@@ -31,7 +31,7 @@ export const COMPONENTES = {
   direcciones: {
     nombre: 'Búsqueda de direcciones',
     afecta: 'Sugerencias de calle, ubicación, barrio y código postal al publicar.',
-    queHacer: 'Suele ser del proveedor (Georef o Photon) y se arregla solo. Si Photon limitó a DOAPP por el uso, hay que pasar a uno propio o pago.',
+    queHacer: 'Suele ser del proveedor (Georef o Photon) y se arregla solo. Si falla Georef, las sugerencias salen de Photon (sin los rangos de números) y siempre se puede escribir a mano. Si Photon limitó a DOAPP por el uso, hay que pasar a uno propio o pago.',
   },
   pagos: {
     nombre: 'Pagos (Mercado Pago y otros)',

@@ -9,12 +9,21 @@ import sanitizer from '../../utils/sanitizer.js';
 import { Op } from 'sequelize';
 import emailService from '../../services/email.js';
 import { escaparHtml } from '../../utils/escaparHtml.js';
+import { logAudit } from '../../utils/auditLog.js';
 
 const router = express.Router();
 
 // All admin routes require authentication and admin/support role
 router.use(protect);
-router.use(authorize('admin', 'support'));
+router.use(authorize('owner', 'super_admin', 'admin', 'support'));
+
+// Las relaciones, con los nombres que tiene el modelo (con otros nombres la lista y el detalle daban error).
+const PERSONAS_DEL_MENSAJE = [
+  { model: User, as: 'userObject', attributes: ['id', 'name'] },
+  { model: User, as: 'assignee', attributes: ['id', 'name'] },
+  { model: User, as: 'responder', attributes: ['id', 'name'] },
+];
+const COLUMNAS_PARA_ORDENAR = ['createdAt', 'status', 'subject', 'respondedAt'];
 
 /**
  * GET /api/admin/contact
@@ -37,7 +46,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     if (subject) where.subject = subject;
 
     const offset = (parseInt(page as string) - 1) * parseInt(limit as string);
-    const order: any = [[sortBy as string, sortOrder === 'desc' ? 'DESC' : 'ASC']];
+    const columna = COLUMNAS_PARA_ORDENAR.includes(String(sortBy)) ? String(sortBy) : 'createdAt';
+    const order: any = [[columna, sortOrder === 'desc' ? 'DESC' : 'ASC']];
 
     const [messages, total] = await Promise.all([
       ContactMessage.findAll({
@@ -45,11 +55,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
         order,
         offset,
         limit: parseInt(limit as string),
-        include: [
-          { model: User, as: 'userContact', attributes: ['name', 'email'] },
-          { model: User, as: 'assignedAdmin', attributes: ['name', 'email'] },
-          { model: User, as: 'responder', attributes: ['name', 'email'] },
-        ],
+        include: PERSONAS_DEL_MENSAJE,
       }),
       ContactMessage.count({ where }),
     ]);
@@ -83,9 +89,7 @@ router.get('/pending', async (req: AuthRequest, res: Response) => {
         status: 'pending',
       },
       order: [['createdAt', 'DESC']],
-      include: [
-        { model: User, as: 'userContact', attributes: ['name', 'email'] },
-      ],
+      include: PERSONAS_DEL_MENSAJE,
     });
 
     res.json({
@@ -113,11 +117,7 @@ router.get(
       }
 
       const message = await ContactMessage.findByPk(req.params.id, {
-        include: [
-          { model: User, as: 'userContact', attributes: ['name', 'email'] },
-          { model: User, as: 'assignedAdmin', attributes: ['name', 'email'] },
-          { model: User, as: 'responder', attributes: ['name', 'email'] },
-        ],
+        include: PERSONAS_DEL_MENSAJE,
       });
 
       if (!message) {
@@ -255,13 +255,15 @@ router.post(
         conRespuesta: true,
       });
       if (!salio) console.warn('La respuesta de contacto quedó guardada pero el correo no salió.');
+      void logAudit({ req, action: 'contact.respond', category: 'system', severity: 'low', description: `Respondió el mensaje de contacto ${message.id}`, targetModel: 'ContactMessage', targetId: String(message.id) });
       // Si quien escribió tiene cuenta, la respuesta también le aparece en DOAPP.
       await avisarEnDoapp({ email: message.email, titulo: 'Respondimos tu mensaje', mensaje: String(req.body.response), ruta: '/help', categoria: 'system' });
 
       res.json({
         success: true,
         data: message,
-        message: 'Response sent successfully',
+        correoEnviado: !!salio,
+        message: salio ? 'La respuesta se envió por correo.' : 'La respuesta quedó guardada, pero el correo no salió. Escribile desde la casilla de soporte.',
       });
     } catch (error) {
       console.error('Error responding to message:', error);
@@ -342,7 +344,10 @@ router.delete(
           .json({ success: false, message: 'Message not found' });
       }
 
+      // Lo borrado queda anotado (qué era y en qué estaba), sin los datos de quien escribió.
+      const borrado = { tema: message.subject, estado: message.status, recibidoEl: (message as any).createdAt, respondido: !!message.respondedAt };
       await message.destroy();
+      void logAudit({ req, action: 'contact.delete', category: 'system', severity: 'medium', description: `Eliminó un mensaje de contacto (${borrado.tema}, ${borrado.estado})`, targetModel: 'ContactMessage', targetId: String(req.params.id), metadata: borrado });
 
       // Invalidate cache
 

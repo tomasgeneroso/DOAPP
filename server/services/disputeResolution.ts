@@ -5,6 +5,7 @@ import { Payment } from '../models/sql/Payment.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 import { logger } from './logger.js';
+import { quienConfirmoElPago } from './controlesDeDinero.js';
 
 export type TipoResolucion = 'full_release' | 'full_refund' | 'partial_refund' | 'no_action';
 
@@ -26,6 +27,111 @@ export interface ResolucionParams {
    * contrato como "cancelado" sin que ninguna plata se moviera.
    */
   devolucionManual?: boolean;
+}
+
+/** Un reclamo viejo no guardó cómo estaba el contrato: se deduce de lo que quedó escrito en él. */
+const estadoSegunSusDatos = (c: any): string => (c.clientConfirmed && c.doerConfirmed ? 'completed' : c.awaitingConfirmationAt ? 'awaiting_confirmation' : 'in_progress');
+
+/**
+ * Cómo estaba el pago antes del reclamo lo anota el modelo al marcarlo «en disputa». Si es un pago viejo sin esa anotación, solo vuelve a figurar con el dinero
+ * adentro cuando hay constancia de que entró; si no la hay, queda «por verificar» para que alguien mire el banco: cerrar un reclamo nunca inventa plata.
+ */
+const estadoDelPagoAlCerrar = (pago: any): string => {
+  const antes = pago.metadata?.estadoAntesDelReclamo;
+  if (antes && antes !== 'disputed') return String(antes);
+  if (quienConfirmoElPago(pago) || pago.paidAt) return pago.isEscrow ? 'held_escrow' : 'completed';
+  return 'pending_verification';
+};
+
+type ReclamoCerrado = { contractStatusBefore?: string | null; paymentId?: string | null };
+
+/** A qué vuelven el contrato y el pago cuando un reclamo se cierra sin decidir sobre la plata. Solo cambia lo que el reclamo había frenado. */
+export function aQueVuelve(d: ReclamoCerrado, contrato: any, pago: any): { contrato: string | null; pago: string | null } {
+  const previo = d.contractStatusBefore && d.contractStatusBefore !== 'disputed' ? d.contractStatusBefore : estadoSegunSusDatos(contrato);
+  return {
+    contrato: String(contrato.status) === 'disputed' ? previo : null,
+    pago: pago && String(pago.status) === 'disputed' ? estadoDelPagoAlCerrar(pago) : null,
+  };
+}
+
+const pagoDelReclamo = (d: ReclamoCerrado, contratoId: string) => (d.paymentId ? Payment.findByPk(d.paymentId) : Payment.findOne({ where: { contractId: contratoId } }));
+
+/**
+ * El reclamo se cerró sin decidir nada sobre la plata (retirado, acuerdo de rehacer el trabajo o resolución «sin medidas»): el contrato vuelve a donde estaba y el
+ * pago deja de estar en disputa.
+ */
+export async function volverElContrato(d: ReclamoCerrado, contract: Contract, ahora = new Date()): Promise<void> {
+  const pago: any = await pagoDelReclamo(d, String(contract.id));
+  const destino = aQueVuelve(d, contract, pago);
+  const cambios: Record<string, unknown> = { disputeId: null, disputeResolvedAt: ahora };
+  if (destino.contrato) {
+    cambios.status = destino.contrato;
+    // El reclamo frena el reloj: si esperaba confirmación, las horas para confirmar empiezan de nuevo (si no, se confirmaría solo en el momento).
+    if (destino.contrato === 'awaiting_confirmation') cambios.awaitingConfirmationAt = ahora;
+  }
+  await contract.update(cambios as any);
+  if (destino.pago) await pago.update({ status: destino.pago, disputeId: null } as any);
+}
+
+const ESTADO_EN_PALABRAS: Record<string, string> = {
+  pending: 'pendiente', ready: 'listo para empezar', accepted: 'aceptado', in_progress: 'en curso', awaiting_confirmation: 'esperando confirmación', completed: 'terminado', cancelled: 'cancelado',
+};
+
+/**
+ * Repara los que quedaron frenados: hasta el 2026-11-29 «sin medidas» cerraba el reclamo pero el contrato seguía «en disputa». Solo toca los que tienen todos sus
+ * reclamos cerrados y el último sin decisión sobre la plata. Los demás (reclamo abierto, sin reclamo como un contracargo, o con una decisión) se muestran y no se tocan.
+ */
+export async function destrabarContratosEnDisputa(aplicar: boolean, escribir: (t: string) => void = console.log): Promise<{ destrabados: string[]; aMano: string[] }> {
+  const corto = (id: unknown) => String(id).slice(0, 8);
+  const destrabados: string[] = [];
+  const aMano: string[] = [];
+  const frenados = (await Contract.findAll({ where: { status: 'disputed' } as any, attributes: ['id'] })).map((c) => String(c.id));
+  const conPagoFrenado = (await Payment.findAll({ where: { status: 'disputed' } as any, attributes: ['contractId'] })).map((p: any) => p.contractId).filter(Boolean).map(String);
+
+  for (const id of new Set([...frenados, ...conPagoFrenado])) {
+    const contrato: any = await Contract.findByPk(id);
+    if (!contrato) continue;
+    const reclamos: any[] = await Dispute.findAll({ where: { contractId: id }, order: [['createdAt', 'ASC']] });
+    if (reclamos.some((d) => d.isOpen())) continue; // está frenado a propósito
+    const ultimo = reclamos[reclamos.length - 1];
+    if (!ultimo || (ultimo.resolutionType && ultimo.resolutionType !== 'no_action')) {
+      aMano.push(id);
+      escribir(`Contrato ${corto(id)} (${contrato.status}): se mira a mano, ${ultimo ? `su reclamo se cerró como ${ultimo.resolutionType}` : 'no tiene ningún reclamo cargado (puede ser un contracargo)'}. No se toca.`);
+      continue;
+    }
+    const pago: any = await pagoDelReclamo(ultimo, id);
+    const destino = aQueVuelve(ultimo, contrato, pago);
+    if (!destino.contrato && !destino.pago) continue;
+    destrabados.push(id);
+    escribir(`Contrato ${corto(id)}: ${destino.contrato ? `en disputa → ${ESTADO_EN_PALABRAS[destino.contrato] || destino.contrato}` : `queda ${contrato.status}`}${destino.pago ? `; pago ${corto(pago.id)}: en disputa → ${destino.pago}` : ''} (reclamo ${corto(ultimo.id)} cerrado sin medidas)`);
+    if (!aplicar) continue;
+    await volverElContrato(ultimo, contrato);
+    await logMoneyEvent({
+      action: 'CONTRACT_UNFROZEN_AFTER_DISPUTE',
+      actor: 'script:destrabarContratosEnDisputa',
+      severity: 'high',
+      description: 'El reclamo estaba cerrado sin medidas y el contrato seguía frenado: volvió a donde estaba.',
+      contractId: id,
+      disputeId: String(ultimo.id),
+      paymentId: pago ? String(pago.id) : undefined,
+      metadata: destino,
+    });
+    const { avisarPorTodosLados } = await import('./avisarPorTodosLados.js');
+    for (const userId of [String(contrato.clientId), String(contrato.doerId)]) {
+      await avisarPorTodosLados({
+        userId,
+        titulo: 'Tu contrato ya no figura en disputa',
+        mensaje: `El reclamo se había cerrado sin medidas, pero el contrato seguía figurando en disputa. Ya lo corregimos${destino.contrato ? `: quedó ${ESTADO_EN_PALABRAS[destino.contrato] || destino.contrato}` : ''}.`,
+        ruta: `/contracts/${id}`,
+        categoria: 'contract',
+        relatedModel: 'Contract',
+        relatedId: id,
+      }).catch((e) => escribir(`No se pudo avisar a una de las partes: ${e?.message}`));
+    }
+  }
+
+  escribir(destrabados.length ? `\n${destrabados.length} para destrabar${aplicar ? ': hecho.' : ' (solo vista previa: falta --aplicar)'}` : '\nNo hay contratos frenados por un reclamo ya cerrado sin medidas.');
+  return { destrabados, aMano };
 }
 
 /**
@@ -68,7 +174,6 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
         status: 'completed',
         paymentStatus: 'released',
         escrowStatus: 'released',
-        disputeStatus: 'resolved',
         clientConfirmed: true,
         doerConfirmed: true,
       } as any);
@@ -170,7 +275,6 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
         status: esTotal ? 'cancelled' : 'completed',
         paymentStatus: esTotal ? 'refunded' : 'partially_refunded',
         escrowStatus: esTotal ? 'refunded' : 'released',
-        disputeStatus: 'resolved',
       } as any);
 
       estadoDisputa = esTotal ? 'resolved_refunded' : 'resolved_partial';
@@ -178,7 +282,7 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
     }
 
     case 'no_action': {
-      await contract.update({ disputeStatus: 'resolved' } as any);
+      await volverElContrato(dispute, contract);
       estadoDisputa = 'resolved_released';
       break;
     }

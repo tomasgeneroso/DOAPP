@@ -7,6 +7,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useAuth } from '../../../context/AuthContext';
 import { get, post } from '../../../services/api';
 import { origenDelPago } from '../../../services/pagos';
+import ReglasDelPresupuesto from '../../../components/ReglasDelPresupuesto';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 
 export default function JobPaymentScreen() {
@@ -199,6 +200,8 @@ export default function JobPaymentScreen() {
             </>
           )}
         </View>
+
+        {job && <ReglasDelPresupuesto startDate={job.startDate} />}
 
         {/* Plan Info */}
         <View style={[styles.card, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>

@@ -1851,6 +1851,7 @@ router.post("/:id/reject-confirmation", protect, async (req: AuthRequest, res: R
     }
 
     // Guardar rechazo
+    const estadoAntes = contract.status;
     contract.confirmationRejectionReason = reason.trim();
     contract.status = 'disputed';
 
@@ -1893,7 +1894,10 @@ router.post("/:id/reject-confirmation", protect, async (req: AuthRequest, res: R
       priority: 'medium',
       evidence: [],
       messages: [],
+      contractStatusBefore: estadoAntes,
     });
+    await contract.update({ disputeId: dispute.id, disputedAt: new Date() } as any);
+    if (payment) await payment.update({ status: 'disputed', disputeId: dispute.id, disputedAt: new Date() } as any);
 
     // Notificar a la otra parte
     const otherPartyId = isClient ? contract.doerId.toString() : contract.clientId.toString();
@@ -3507,21 +3511,26 @@ router.post("/:id/respond-task-claim", protect, async (req: AuthRequest, res: Re
 
       // Create dispute
       const { Dispute } = await import('../models/sql/Dispute.model.js');
+      const { Payment } = await import('../models/sql/Payment.model.js');
+      const pago = await Payment.findOne({ where: { contractId: contract.id } });
       const dispute = await Dispute.create({
         contractId: contract.id,
-        jobId: contract.jobId,
-        initiatorId: req.user.id, // Worker is the initiator since they're denying
-        respondentId: contract.clientId,
-        reason: `Reclamo de tareas denegado: ${rejectionReason}`,
-        description: `El cliente reclamó las siguientes tareas como no completadas. El trabajador ha denegado el reclamo.\n\nTareas reclamadas: ${contract.claimedTaskIds.join(', ')}\n\nRazón del cliente: ${contract.taskClaimReason}\n\nRazón del rechazo del trabajador: ${rejectionReason}`,
+        paymentId: pago?.id || null,
+        initiatedBy: req.user.id, // Worker is the initiator since they're denying
+        against: contract.clientId,
+        reason: `Reclamo de tareas denegado: ${rejectionReason}`.slice(0, 200),
+        detailedDescription: `La persona cliente reclamó tareas como no completadas y quien trabajó no está de acuerdo.\n\nTareas reclamadas: ${(contract.claimedTaskIds || []).join(', ')}\n\nMotivo del reclamo: ${contract.taskClaimReason || 'sin detalle'}\n\nMotivo del rechazo: ${rejectionReason}`.slice(0, 2000),
+        category: 'incomplete_work',
         status: 'open',
-        type: 'task_completion'
-      });
+        priority: 'medium',
+        contractStatusBefore: contract.status,
+      } as any);
 
       contract.status = 'disputed';
       contract.disputeId = dispute.id;
       contract.disputedAt = new Date();
       await contract.save();
+      if (pago) await pago.update({ status: 'disputed', disputeId: dispute.id, disputedAt: new Date() } as any);
 
       // Notify both parties
       await NotificationModel.create({

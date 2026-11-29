@@ -2445,12 +2445,18 @@
         "quality": "Calidad del trabajo",
         "delivery": "Entrega",
         "communication": "Comunicación",
+        "serviceNotDelivered": "El servicio no se entregó",
+        "incompleteWork": "Trabajo incompleto",
+        "qualityIssues": "Problemas de calidad",
+        "paymentIssues": "Problemas con el pago",
+        "breachOfContract": "Incumplimiento del contrato",
         "terms": "Términos del contrato",
         "other": "Otro"
       },
       "descriptionPlaceholder": "Describí el problema en detalle...",
       "attachments": "Adjuntos (opcional)",
       "creating": "Creando...",
+      "disputeTitle": "Título",
       "createDisputeBtn": "Crear disputa"
     },
     "withdrawals": {

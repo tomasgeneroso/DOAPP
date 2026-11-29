@@ -1,9 +1,10 @@
 /**
- * Deshace una baja de presupuesto que NO correspondía: la que se hizo con alguien ya elegido (hasta el 2026-11-27 la ruta lo permitía; reporte del dueño: «este contrato
+ * Deshace una baja de PRECIO que NO correspondía: la que se hizo con alguien ya elegido (hasta el 2026-11-27 la ruta lo permitía; reporte del dueño: «este contrato
  * debería ser de 40.000»). Devuelve el precio del trabajo y de los contratos al monto original y saca de la cuenta del cliente lo que se le había acreditado, con un
  * asiento de ajuste (nunca editando el saldo). Si el cliente ya gastó esa plata, no hace nada y lo dice. Sin `aplicar` solo muestra qué haría.
+ * Antes de decidir imprime la cronología completa de la publicación: la decisión se tiene que poder comprobar con las fechas.
  */
-import { Op, QueryTypes } from 'sequelize';
+import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Contract } from '../models/sql/Contract.model.js';
@@ -13,6 +14,7 @@ import { conSistema } from '../db/contextoRls.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 import { debitarSaldo } from './quotePayment.js';
 import { conElTrabajoBloqueado } from './cambioDePresupuesto.js';
+import { datosDeLaPublicacion, lineasDeLaCronologia, fechaYHoraArgentina } from './cronologiaDePublicacion.js';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -47,7 +49,7 @@ interface Baja {
 const bajasDelTrabajo = async (trabajoId: string, cliente: string): Promise<Baja[]> => {
   const filas = (await conSistema(() =>
     sequelize.query(
-      `SELECT id, amount, status::text AS status, created_at AS "creadoEl", metadata FROM balance_transactions
+      `SELECT id, amount, status::text AS status, created_at::timestamptz AS "creadoEl", metadata FROM balance_transactions
         WHERE user_id = :cliente AND type = 'refund' AND status IN ('completed', 'pending') AND amount > 0
           AND metadata->>'reason' LIKE 'price_decrease%' AND metadata->>'relatedId' = :trabajo AND metadata->>'revertidaPor' IS NULL
         ORDER BY created_at ASC`,
@@ -57,17 +59,48 @@ const bajasDelTrabajo = async (trabajoId: string, cliente: string): Promise<Baja
   return filas.map((f) => ({ id: String(f.id), monto: Number(f.amount), estado: String(f.status), creadoEl: new Date(f.creadoEl), anterior: Number(f.metadata?.oldPrice), nuevo: Number(f.metadata?.newPrice), pagoId: f.metadata?.pagoId ? String(f.metadata.pagoId) : null }));
 };
 
+/**
+ * ¿Había alguien elegido cuando se bajó el precio? Sirve cualquiera de las dos pruebas: un contrato en pie que ya existía a esa hora, o una postulación elegida antes.
+ * Devuelve la prueba en palabras, o nada.
+ */
+const pruebaDeQueHabiaAlguien = (baja: Baja, datos: { contratos: any[]; postulaciones: any[] }): string | null => {
+  const hora = baja.creadoEl.getTime();
+  const antes = (d: unknown) => !!d && new Date(d as any).getTime() <= hora;
+  const contrato = datos.contratos.find((c) => antes(c.createdAt) && !SIN_PLAZA.includes(String(c.status)));
+  if (contrato) return `el contrato ${String(contrato.id).slice(0, 8)} se había creado el ${fechaYHoraArgentina(contrato.createdAt)}`;
+  const elegida = datos.postulaciones.find((p) => String(p.status) === 'approved' && antes(p.approvedAt));
+  return elegida ? `la postulación ${String(elegida.id).slice(0, 8)} se había elegido el ${fechaYHoraArgentina(elegida.approvedAt)}` : null;
+};
+
+/** Un contrato anterior a la baja que hoy está cancelado no alcanza solo: no se guarda cuándo se canceló. Se avisa para mirarlo. */
+const pistaDeContratoCaido = (baja: Baja, contratos: any[]): string => {
+  const caido = contratos.find((c) => SIN_PLAZA.includes(String(c.status)) && new Date(c.createdAt).getTime() <= baja.creadoEl.getTime());
+  return caido ? ` Ojo: el contrato ${String(caido.id).slice(0, 8)} es anterior y hoy está ${caido.status}; no queda guardado desde cuándo.` : '';
+};
+
 export async function revertirBajaDePresupuesto(p: PedidoDeReversion, escribir: (t: string) => void = console.log): Promise<ResultadoDeLaReversion> {
   const trabajo: any = await conSistema(() => Job.findByPk(p.publicacion, { paranoid: false }));
   if (!trabajo) throw new Error(`No existe la publicación ${p.publicacion}`);
   const bajas = await bajasDelTrabajo(String(trabajo.id), String(trabajo.clientId));
+  const datos = await datosDeLaPublicacion(trabajo);
+  escribir(`Publicación: "${trabajo.title}" (${trabajo.id})`);
+  for (const linea of lineasDeLaCronologia(trabajo, datos)) escribir(linea);
+  escribir('');
   if (bajas.length === 0) throw new Error('Esta publicación no tiene bajas de precio sin revertir.');
 
-  const contratos: any[] = await conSistema(() => Contract.findAll({ where: { jobId: trabajo.id, status: { [Op.notIn]: SIN_PLAZA } } as any }));
-  // Solo se deshacen las que se hicieron con alguien ya elegido (su contrato existía antes de la baja).
-  const indebidas = p.forzar ? bajas : bajas.filter((b) => contratos.some((c) => new Date(c.createdAt).getTime() <= b.creadoEl.getTime()));
-  if (indebidas.length === 0) throw new Error('Las bajas de esta publicación se hicieron sin nadie elegido: son correctas. (--forzar las revierte igual).');
-  if (indebidas.some((b) => !(b.anterior > 0))) throw new Error('Una de las bajas no guarda el precio anterior: hay que corregirla a mano.');
+  const contratos: any[] = datos.contratos.filter((c) => !SIN_PLAZA.includes(String(c.status)));
+  // Solo se deshacen las bajas de precio que se hicieron con alguien ya elegido.
+  const revisadas = bajas.map((b) => ({ baja: b, prueba: pruebaDeQueHabiaAlguien(b, datos) }));
+  for (const { baja, prueba } of revisadas) {
+    escribir(`Baja de precio del ${fechaYHoraArgentina(baja.creadoEl)} (${pesos(baja.anterior)} → ${pesos(baja.nuevo)}): ${prueba ? `NO correspondía, ${prueba}.` : `no encontré a nadie elegido antes de esa hora.${pistaDeContratoCaido(baja, datos.contratos)}`}`);
+  }
+  const indebidas = p.forzar ? bajas : revisadas.filter((r) => r.prueba).map((r) => r.baja);
+  if (indebidas.length === 0) {
+    throw new Error(
+      'No toqué nada: en la cronología no aparece nadie elegido antes de ninguna de estas bajas de precio. Mirá las fechas de arriba. Si sabés que sí había alguien elegido, agregá --forzar (sigue siendo vista previa hasta que agregues --aplicar).',
+    );
+  }
+  if (indebidas.some((b) => !(b.anterior > 0))) throw new Error('Una de las bajas de precio no guarda el precio anterior: hay que corregirla a mano.');
 
   const precioAntes = Number(trabajo.price);
   const original = indebidas[0].anterior;
@@ -83,7 +116,7 @@ export async function revertirBajaDePresupuesto(p: PedidoDeReversion, escribir: 
   const cliente: any = await conSistema(() => User.findByPk(trabajo.clientId, { attributes: ['id', 'balanceArs'] }));
   const saldo = Number(cliente?.balanceArs) || 0;
 
-  escribir(`Publicación: "${trabajo.title}" (${trabajo.id}), estado ${trabajo.status}`);
+  escribir(`\nQué se revierte${p.forzar ? ' (con --forzar)' : ''}:`);
   for (const b of indebidas) escribir(`  Baja del ${b.creadoEl.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}: ${pesos(b.anterior)} → ${pesos(b.nuevo)}; acreditó ${pesos(b.monto)} (${b.estado === 'completed' ? 'en el saldo' : 'a favor pendiente'})`);
   escribir(`Precio del trabajo: ${pesos(precioAntes)} → ${pesos(original)}`);
   for (const c of contratos) {

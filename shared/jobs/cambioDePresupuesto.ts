@@ -118,6 +118,35 @@ export interface AnalisisDelCambio {
   elegidos: RepartoDelCambio[];
 }
 
+export interface ReglaDelPresupuesto {
+  cuando: string;
+  que: string;
+}
+
+/**
+ * Lo que se le explica a quien publica en el resumen previo al pago (web y app): cuándo va a poder cambiar el presupuesto y cuándo no. Son las mismas reglas que
+ * hace cumplir `bloqueoDelPresupuesto`. `atencion` avisa cuando el inicio está tan cerca que, una vez pagado, ya no entra en el plazo.
+ */
+export function reglasDelPresupuestoAntesDePagar(d: { startDate?: Date | string | null } = {}, ahora: Date = new Date()): { reglas: ReglaDelPresupuesto[]; atencion: string | null } {
+  const inicio = d.startDate ? new Date(d.startDate).getTime() : NaN;
+  return {
+    atencion:
+      Number.isFinite(inicio) && inicio - ahora.getTime() < HORAS * 3_600_000
+        ? `Tu trabajo empieza en menos de ${HORAS} horas: una vez pagado, el presupuesto se va a poder cambiar solo si ya hay alguien elegido y lo acepta. Si querés otro monto, cambialo ahora.`
+        : null,
+    reglas: [
+      { cuando: 'Ahora, antes de pagar', que: 'Lo cambiás cuando quieras, editando la publicación y sin mover plata.' },
+      { cuando: 'Con el pago en revisión o la publicación esperando aprobación', que: 'Hay que esperar: lo vas a poder cambiar cuando quede publicado.' },
+      { cuando: 'Publicado y sin nadie elegido', que: `Se puede hasta ${HORAS} horas antes del inicio. Las postulaciones que esperan respuesta se quitan y esas personas tienen que postularse de nuevo.` },
+      { cuando: 'Con alguien ya elegido', que: 'Se cambia solo si todas las personas elegidas lo aceptan (si sube, cuando además pagás la diferencia). En este caso no hay límite de horas.' },
+      { cuando: 'Trabajo terminado, cancelado, en confirmación, con un reclamo o con una cancelación pedida', que: 'El precio queda fijo.' },
+      { cuando: 'Si lo bajás', que: 'La diferencia queda a tu favor. La usás en DOAPP cuando la pasarela libera tu pago, y la podés retirar cuando además el trabajo terminó.' },
+      { cuando: 'Si lo subís', que: 'Pagás la diferencia, con su comisión, IVA y gastos de transferencia.' },
+      { cuando: 'Lo que pagás ahora de comisión y gastos de transferencia', que: 'No se devuelve ni se recalcula si después cambiás el precio.' },
+    ],
+  };
+}
+
 const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
 /** Lo que va a pasar, en frases, para avisarle a quien publicó antes de que acepte. La web y la app usan estas mismas. */

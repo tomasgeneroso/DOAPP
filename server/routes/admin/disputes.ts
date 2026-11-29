@@ -13,6 +13,7 @@ import { logAudit } from "../../utils/auditLog.js";
 import emailService from "../../services/email.js";
 import mercadopagoService from "../../services/mercadopago.js";
 import { Op } from 'sequelize';
+import { uploadDisputeAttachments, getFileUrl } from "../../middleware/upload.js";
 import { ROLE_PERMISSIONS, PERMISSIONS } from "../../config/permissions.js";
 
 const router = Router();
@@ -705,20 +706,14 @@ router.post(
   "/create",
   protect,
   authorize("owner", "super_admin", "admin", "support"),
+  // La pantalla manda el formulario con archivos: sin esto los campos llegaban vacíos y la disputa nunca se creaba.
+  uploadDisputeAttachments,
   [
     body("userId").notEmpty().withMessage("El ID del usuario es requerido"),
     body("contractId").notEmpty().withMessage("El ID del contrato es requerido"),
     body("title").notEmpty().withMessage("El título es requerido"),
     body("category")
-      .isIn([
-        "payment_issue",
-        "quality_issue",
-        "delivery_issue",
-        "communication_issue",
-        "scope_dispute",
-        "contract_breach",
-        "other",
-      ])
+      .isIn(["service_not_delivered", "incomplete_work", "quality_issues", "payment_issues", "breach_of_contract", "other"])
       .withMessage("Categoría inválida"),
     body("description").notEmpty().withMessage("La descripción es requerida"),
   ],
@@ -747,12 +742,7 @@ router.post(
       }
 
       // Verify contract exists and belongs to user
-      const contract = await Contract.findByPk(contractId, {
-        include: [
-          { model: User, as: "clientUser" },
-          { model: User, as: "doerUser" },
-        ],
-      });
+      const contract = await Contract.findByPk(contractId);
 
       if (!contract) {
         res.status(404).json({
@@ -763,10 +753,8 @@ router.post(
       }
 
       // Verify user is part of the contract
-      if (
-        contract.client.toString() !== userId &&
-        contract.doer.toString() !== userId
-      ) {
+      const partes = [String(contract.clientId), String(contract.doerId)];
+      if (!partes.includes(String(userId))) {
         res.status(400).json({
           success: false,
           message: "El usuario no es parte de este contrato",
@@ -775,23 +763,15 @@ router.post(
       }
 
       // Determine who the dispute is against
-      const againstUserId =
-        contract.client.toString() === userId
-          ? contract.doer.toString()
-          : contract.client.toString();
+      const againstUserId = partes.find((p) => p !== String(userId))!;
 
       // Find payment for this contract (may not exist for free contracts)
       const payment = await Payment.findOne({ where: { contractId } });
 
-      // Check if dispute already exists for this contract
-      const existingDispute = await Dispute.findOne({
-        where: {
-          contractId,
-          status: { [Op.notIn]: ["resolved_released", "resolved_refunded", "resolved_partial"] },
-        },
-      });
+      // Check if dispute already exists for this contract (una retirada o resuelta no cuenta)
+      const anteriores = await Dispute.findAll({ where: { contractId }, attributes: ["id", "status"] });
 
-      if (existingDispute) {
+      if (anteriores.some((d) => d.isOpen())) {
         res.status(400).json({
           success: false,
           message: "Ya existe una disputa activa para este contrato",
@@ -799,10 +779,15 @@ router.post(
         return;
       }
 
-      // Pause payment (move to disputed status) if exists
-      if (payment) {
-        await payment.update({ status: "disputed" });
-      }
+      const archivos = ((req as any).files || []) as Express.Multer.File[];
+      const evidence = archivos.map((file) => ({
+        fileName: file.originalname,
+        fileUrl: getFileUrl(file.path, req),
+        fileType: file.mimetype.startsWith("image/") ? "image" : file.mimetype.startsWith("video/") ? "video" : file.mimetype === "application/pdf" ? "pdf" : "other",
+        fileSize: file.size,
+        uploadedAt: new Date(),
+        uploadedBy: String(req.user.id),
+      }));
 
       // Create dispute
       const dispute = await Dispute.create({
@@ -810,11 +795,14 @@ router.post(
         paymentId: payment?.id || null,
         initiatedBy: userId,
         against: againstUserId,
-        title,
+        reason: String(title).trim().slice(0, 200),
+        detailedDescription: String(description).trim().slice(0, 2000),
         category,
-        description,
+        evidence: evidence as any,
         priority,
         status: "open",
+        // Cómo estaba el contrato: es a donde vuelve si se cierra sin medidas.
+        contractStatusBefore: contract.status,
         logs: [
           {
             action: "Disputa creada por admin",
@@ -824,6 +812,12 @@ router.post(
           },
         ],
       });
+
+      // El contrato y el pago quedan frenados mientras la disputa esté abierta, igual que cuando la abre una de las partes.
+      await contract.update({ status: "disputed", disputeId: dispute.id, disputedAt: new Date() } as any);
+      if (payment) {
+        await payment.update({ status: "disputed", disputeId: dispute.id, disputedAt: new Date() } as any);
+      }
 
       await dispute.reload({
         include: [

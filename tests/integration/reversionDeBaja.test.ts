@@ -16,6 +16,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
+import { Proposal } from '../../server/models/sql/Proposal.model.js';
 import { conSistema } from '../../server/db/contextoRls.js';
 import { acreditarSaldo, acreditarSaldoPendiente } from '../../server/services/quotePayment.js';
 import { revertirBajaDePresupuesto } from '../../server/services/reversionDeBaja.js';
@@ -36,7 +37,7 @@ const casoDeStaging = async (opciones: { pendiente: boolean; contratoBajado?: bo
   const ref = { relatedModel: 'Job', relatedId: trabajo.id, metadata: { reason: 'price_decrease', jobId: trabajo.id, oldPrice: 40000, newPrice: 20000 } };
   if (opciones.pendiente) await conSistema(() => acreditarSaldoPendiente(cliente.id, 20000, 'Saldo a favor por bajar el precio', { ...ref, metadata: { ...ref.metadata, disponibleDesde: new Date(Date.now() + 86_400_000).toISOString() } }));
   else await conSistema(() => acreditarSaldo(cliente.id, 20000, 'Saldo a favor por bajar el precio', ref));
-  return { cliente, trabajo, contrato };
+  return { cliente, trabajador, trabajo, contrato };
 };
 const estado = async (c: any) => {
   const j: any = await conSistema(() => Job.findByPk(c.trabajo.id));
@@ -88,9 +89,47 @@ describe('deshacer una baja de presupuesto hecha con alguien elegido', () => {
     expect(fila.status).toBe('failed');
   });
 
-  it('una baja hecha sin nadie elegido es correcta: no la toca', async () => {
+  it('sin nadie elegido antes de la baja de precio no toca nada, y antes de decirlo muestra la cronología con fechas', async () => {
     const c = await casoDeStaging({ pendiente: false, sinElegido: true });
-    await expect(conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, callado))).rejects.toThrow(/son correctas/i);
+    const lineas: string[] = [];
+    await expect(conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, (t) => lineas.push(t)))).rejects.toThrow(/no aparece nadie elegido.*bajas de precio/i);
+    const texto = lineas.join('\n');
+    expect(texto).toMatch(/Cronología \(hora argentina\)/);
+    expect(texto).toMatch(/\d{1,2}\/\d{1,2}\/\d{4}.*BAJA DE PRECIO \$40\.000,00 → \$20\.000,00/);
+    expect(texto).toMatch(/Pago [0-9a-f]{8}: job_publication/);
+    expect(texto).toMatch(/no encontré a nadie elegido antes de esa hora/);
+    expect(texto).not.toMatch(/@/); // sin correos
     expect((await estado(c)).saldo).toBe(20000);
+  });
+
+  it('un contrato creado DESPUÉS de la baja no se revierte solo; con --forzar sí, y sin --aplicar sigue siendo vista previa', async () => {
+    const c = await casoDeStaging({ pendiente: false, sinElegido: true });
+    const despues: any = await crearContrato({ jobId: c.trabajo.id, clientId: c.cliente.id, doerId: c.trabajador.id }, { status: 'in_progress', price: 20000, commission: 0, totalPrice: 20000 });
+    await expect(conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, callado))).rejects.toThrow(/--forzar/);
+    const lineas: string[] = [];
+    const vista = await conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: false, forzar: true }, (t) => lineas.push(t)));
+    expect(vista).toMatchObject({ aplicado: false, precioDespues: 40000, aDescontar: 20000 });
+    expect(lineas.join('\n')).toMatch(/con --forzar/);
+    expect((await estado(c)).saldo).toBe(20000);
+    await conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true, forzar: true }, callado));
+    const contrato: any = await conSistema(() => Contract.findByPk(despues.id));
+    expect([(await estado(c)).precio, Number(contrato.price), (await estado(c)).saldo]).toEqual([40000, 40000, 0]);
+  });
+
+  it('alcanza como prueba una postulación elegida antes de la baja, aunque no haya quedado el contrato', async () => {
+    const c = await casoDeStaging({ pendiente: false, sinElegido: true });
+    await conSistema(() => Proposal.create({ jobId: c.trabajo.id, clientId: c.cliente.id, freelancerId: c.trabajador.id, coverLetter: 'Me interesa', proposedPrice: 40000, estimatedDuration: 1, status: 'approved', approvedBy: 'cliente', approvedAt: new Date(Date.now() - 3_600_000) } as any));
+    const lineas: string[] = [];
+    await conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, (t) => lineas.push(t)));
+    expect(lineas.join('\n')).toMatch(/NO correspondía, la postulación [0-9a-f]{8} se había elegido/);
+    expect(await estado(c)).toEqual({ precio: 40000, contrato: null, saldo: 0 });
+  });
+
+  it('un contrato anterior que hoy está cancelado no alcanza solo: lo avisa como pista', async () => {
+    const c = await casoDeStaging({ pendiente: false });
+    await conSistema(() => Contract.update({ status: 'cancelled' } as any, { where: { id: c.contrato.id } as any }));
+    const lineas: string[] = [];
+    await expect(conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, (t) => lineas.push(t)))).rejects.toThrow(/No toqué nada/);
+    expect(lineas.join('\n')).toMatch(/Ojo: el contrato [0-9a-f]{8} es anterior y hoy está cancelled/);
   });
 });

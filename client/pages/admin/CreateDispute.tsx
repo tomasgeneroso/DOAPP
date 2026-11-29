@@ -3,6 +3,7 @@ import { getImageUrl } from '@/utils/imageUrl';
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { adminApi } from "@/lib/adminApi";
+import { contractStatusDescriptions } from "@/utils/statusDescriptions";
 import { ArrowLeft, Send, Search, Upload, X } from "lucide-react";
 
 interface User {
@@ -48,7 +49,7 @@ export default function AdminCreateDispute() {
   const [showUserSelector, setShowUserSelector] = useState(false);
   const [formData, setFormData] = useState({
     title: "",
-    category: "payment",
+    category: "incomplete_work",
     description: "",
   });
   const [files, setFiles] = useState<File[]>([]);
@@ -315,7 +316,7 @@ export default function AdminCreateDispute() {
                                 : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
                             }`}
                           >
-                            {contract.status}
+                            {contractStatusDescriptions[contract.status]?.split(':')[0] || contract.status}
                           </span>
                           <span className="text-xs text-gray-500 dark:text-gray-400">
                             {t('admin.contracts.start', 'Start')}: {new Date(contract.startDate).toLocaleDateString()}
@@ -339,7 +340,7 @@ export default function AdminCreateDispute() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t('admin.disputes.title', 'Title')} *
+                {t('admin.disputes.disputeTitle', 'Title')} *
               </label>
               <input
                 type="text"
@@ -361,11 +362,11 @@ export default function AdminCreateDispute() {
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                 className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-orange-500 focus:border-transparent"
               >
-                <option value="payment">{t('admin.disputes.categories.payment', 'Payment')}</option>
-                <option value="quality">{t('admin.disputes.categories.quality', 'Work Quality')}</option>
-                <option value="delivery">{t('admin.disputes.categories.delivery', 'Delivery')}</option>
-                <option value="communication">{t('admin.disputes.categories.communication', 'Communication')}</option>
-                <option value="terms">{t('admin.disputes.categories.terms', 'Contract Terms')}</option>
+                <option value="service_not_delivered">{t('admin.disputes.categories.serviceNotDelivered', 'Service not delivered')}</option>
+                <option value="incomplete_work">{t('admin.disputes.categories.incompleteWork', 'Incomplete work')}</option>
+                <option value="quality_issues">{t('admin.disputes.categories.qualityIssues', 'Quality issues')}</option>
+                <option value="payment_issues">{t('admin.disputes.categories.paymentIssues', 'Payment issues')}</option>
+                <option value="breach_of_contract">{t('admin.disputes.categories.breachOfContract', 'Breach of contract')}</option>
                 <option value="other">{t('admin.disputes.categories.other', 'Other')}</option>
               </select>
             </div>

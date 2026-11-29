@@ -16,6 +16,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../const
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import EscribirASoporte from '../../components/EscribirASoporte';
+import AccionesDeResena from '../../components/AccionesDeResena';
 import { get, getImageUrl } from '../../services/api';
 import { CancellationMark } from '../../components/CancellationLadder';
 import { mostrarRating } from '../../../shared/rating/display';
@@ -447,6 +448,15 @@ export default function UserProfileScreen() {
                       "{review.comment}"
                     </Text>
                   )}
+                  {review.response ? (
+                    <Text style={{ fontSize: fontSize.sm, color: themeColors.text.secondary, marginTop: spacing.xs, marginLeft: spacing.md }}>Respuesta: {review.response}</Text>
+                  ) : null}
+                  <AccionesDeResena
+                    resena={review}
+                    soyLaPersonaResenada={String(yo?.id) === String(id)}
+                    miId={yo?.id}
+                    onRespondida={(respuesta) => setReviews((lista) => lista.map((r) => (r.id === review.id ? { ...r, response: respuesta } : r)))}
+                  />
                 </View>
               );
             })}

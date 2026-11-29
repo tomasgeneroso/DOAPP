@@ -470,6 +470,7 @@ router.get("/:id/completed-by-category", async (req: Request, res: Response): Pr
       where: {
         contractId: { [Op.in]: contractIds },
         reviewedId: userId,
+        isVisible: { [Op.ne]: false },
       },
       attributes: ['contractId', 'rating', 'workQualityRating'],
     });
@@ -596,6 +597,7 @@ router.get("/:id/completed-jobs", async (req: Request, res: Response): Promise<v
       where: {
         contractId: { [Op.in]: contractIds },
         reviewedId: userId,
+        isVisible: { [Op.ne]: false },
       },
       attributes: ['contractId', 'rating', 'workQualityRating', 'comment', 'createdAt'],
       include: [

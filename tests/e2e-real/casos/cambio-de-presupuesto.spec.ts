@@ -81,6 +81,58 @@ test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que
   await expect(page.getByText('Aceptaron el cambio de presupuesto').first()).toBeVisible();
 });
 
+test('subir el presupuesto con alguien elegido: al aceptar, «Pagar la diferencia» abre el pago del aumento y «Volver» no cancela nada', async ({ page, otraPersona }, info) => {
+  const publica = await administradorEn(page, 'admin');
+  const otra = await otraPersona();
+  const trabaja = await administradorEn(otra, 'support');
+  const cliente = await idDe(publica.correo);
+  const jobId = await trabajoPagado(cliente, `[PRUEBA] Aumento ${Date.now()}`);
+  const postulacion = await otra.request.post('/api/proposals', { data: { job: jobId, coverLetter: 'Me interesa pintar', proposedPrice: 40000, estimatedDuration: 1 } });
+  expect(postulacion.status(), await postulacion.text()).toBe(201);
+  const [{ id: propuesta }] = await consulta<{ id: string }>('SELECT id FROM proposals WHERE job_id = $1', [jobId]);
+  expect((await page.request.put(`/api/proposals/${propuesta}/approve`, { data: {} })).ok()).toBeTruthy();
+  expect(trabaja.correo).toBeTruthy();
+
+  const pedido = await page.request.patch(`/api/jobs/${jobId}/budget`, { data: { newPrice: 48000, reason: 'Se agrega una pared más', aceptaEfectos: true } });
+  expect(pedido.ok(), await pedido.text()).toBeTruthy();
+  const respuesta = await otra.request.post(`/api/jobs/${jobId}/budget/solicitud/responder`, { data: { acepta: true } });
+  expect(respuesta.ok(), await respuesta.text()).toBeTruthy();
+
+  await page.goto(`/jobs/${jobId}`);
+  await page.getByTestId('pagar-la-diferencia').click();
+  await expect(page.getByRole('heading', { name: 'Pago de Aumento de Presupuesto' })).toBeVisible();
+  await expect(page.getByTestId('nota-del-aumento')).toContainText('Mientras tanto el trabajo sigue como está');
+  await expect(page.getByText('Diferencia de presupuesto')).toBeVisible();
+  await expect(page.getByText('+$8.000 ARS')).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('5-pagar-la-diferencia.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Volver', exact: true }).click();
+  await expect(page.getByTestId('cambio-de-presupuesto')).toContainText('Ya aceptaron');
+  expect(Number((await consulta<{ pendiente: string }>('SELECT pending_new_price AS pendiente FROM jobs WHERE id = $1', [jobId]))[0].pendiente)).toBe(48000);
+});
+
+test('el resumen previo al pago dice cuándo se va a poder cambiar el presupuesto', async ({ page }, info) => {
+  const publica = await administradorEn(page, 'admin');
+  const cliente = await idDe(publica.correo);
+  const [{ id: jobId }] = await consulta<{ id: string }>(
+    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, pricing_mode, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '10 hours', now() + interval '1 day', $2, 'pending_payment', ARRAY[]::uuid[], false, 'fixed', now(), now())
+     RETURNING id`,
+    [`[PRUEBA] Reglas ${Date.now()}`, cliente],
+  );
+  await page.goto(`/jobs/${jobId}/payment`);
+  const reglas = page.getByTestId('reglas-del-presupuesto');
+  await expect(reglas).toContainText('hasta 24 horas antes del inicio');
+  await expect(reglas).toContainText('Con alguien ya elegido');
+  await expect(page.getByTestId('atencion-del-presupuesto')).toContainText('Si querés otro monto, cambialo ahora');
+  await reglas.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('6-reglas-antes-de-pagar.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(500);
+  await reglas.screenshot({ path: info.outputPath('7-reglas-en-el-celular.png') });
+});
+
 test('si una acción falla y la pantalla no dice nada, aparece el aviso', async ({ page }, info) => {
   await administradorEn(page, 'admin');
   await page.goto('/');

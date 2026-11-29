@@ -147,7 +147,15 @@ async function resolveRoles(reviews: Review[]): Promise<Map<string, ReviewedRole
 /**
  * Recalcula la reputación de un usuario: global, por rol y por dimensión.
  */
-export async function recalculateUserRatings(userId: string): Promise<RatingBreakdown | null> {
+export async function recalculateUserRatings(userId: string, opciones: { ponerEnCeroSiNoQuedaNinguna?: boolean } = {}): Promise<RatingBreakdown | null> {
+  // Al ocultar la única reseña de alguien, su puntuación tiene que volver a cero: no quedarse con la de la reseña oculta.
+  const sinResenas = async (): Promise<null> => {
+    if (opciones.ponerEnCeroSiNoQuedaNinguna) {
+      const enCero = Object.fromEntries(ALL_DIMENSIONS.map((d) => [LEGACY_DIMENSION_COLUMN[d], 0]));
+      await User.update({ rating: 0, reviewsCount: 0, doerRating: 0, doerReviewsCount: 0, clientRating: 0, clientReviewsCount: 0, ratingBreakdown: {}, ...enCero } as any, { where: { id: userId } });
+    }
+    return null;
+  };
   const allReviews = await Review.findAll({
     where: { reviewedId: userId, isVisible: true },
   });
@@ -160,7 +168,7 @@ export async function recalculateUserRatings(userId: string): Promise<RatingBrea
       r.source !== POST_WORK_DRAFT
   );
 
-  if (conEstrellas.length === 0) return null;
+  if (conEstrellas.length === 0) return sinResenas();
 
   // La puntuación que se muestra es la de la ventana vigente (90 días si hay
   // actividad suficiente, si no el último año). La gente cambia: arrastrar
@@ -168,7 +176,7 @@ export async function recalculateUserRatings(userId: string): Promise<RatingBrea
   // quien se abandonó.
   const ventana = ventanaDeRating(conEstrellas.map((r) => r.createdAt as any));
   const reviews = conEstrellas.filter((r) => entraEnVentana(r.createdAt as any, ventana));
-  if (reviews.length === 0) return null;
+  if (reviews.length === 0) return sinResenas();
 
   const roles = await resolveRoles(reviews);
   const asDoer = reviews.filter((r) => roles.get(r.id) === "doer");

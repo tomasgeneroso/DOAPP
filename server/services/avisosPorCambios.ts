@@ -18,6 +18,11 @@ import { Job } from '../models/sql/Job.model.js';
 import { Proposal } from '../models/sql/Proposal.model.js';
 import { JobTask } from '../models/sql/JobTask.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
+import { ContactMessage } from '../models/sql/ContactMessage.model.js';
+import { Review } from '../models/sql/Review.model.js';
+import { Advertisement } from '../models/sql/Advertisement.model.js';
+import { Promoter } from '../models/sql/Promoter.model.js';
+import { BlacklistEntry } from '../models/sql/BlacklistEntry.model.js';
 import { PaymentProof } from '../models/sql/PaymentProof.model.js';
 import { BalanceTransaction } from '../models/sql/BalanceTransaction.model.js';
 import { WithdrawalRequest } from '../models/sql/WithdrawalRequest.model.js';
@@ -262,6 +267,19 @@ const USUARIOS: Fuente = {
   },
 };
 
+const huellaDeAvisos = new Map<string, string>();
+const PUBLICIDAD: Fuente = {
+  modelo: Advertisement as never,
+  columnas: ['id', 'status', 'isApproved', 'paymentStatus', 'priority', 'rejectionReason'],
+  avisos: (a: Fila, esNueva: boolean) => {
+    const huella = JSON.stringify([a.status, a.isApproved, a.paymentStatus, a.priority, a.rejectionReason]);
+    const previa = huellaDeAvisos.get(String(a.id));
+    if (huellaDeAvisos.size >= TOPE_DE_HUELLAS) huellaDeAvisos.clear();
+    huellaDeAvisos.set(String(a.id), huella);
+    return esNueva || previa !== huella ? [delAdministrador('publicidad', a.id)] : [];
+  },
+};
+
 const NOTIFICACIONES: Fuente = {
   modelo: Notification as never,
   columnas: ['id', 'recipientId', 'read'],
@@ -339,6 +357,11 @@ export function instalarAvisosPorCambios(): void {
     soloParaAdministracion(EmailCampaign, 'campaign', ['id', 'status', 'sentCount', 'failedCount', 'skippedCount']),
     soloParaAdministracion(InfluencerInvite, 'code'),
     soloParaAdministracion(BlogPost, 'blog'),
+    soloParaAdministracion(ContactMessage, 'contacto'),
+    soloParaAdministracion(Review, 'resena'),
+    soloParaAdministracion(Promoter, 'publicidad'),
+    soloParaAdministracion(BlacklistEntry, 'listaNegra'),
+    PUBLICIDAD,
     USUARIOS,
   ]) {
     engancharFuente(fuente);

@@ -1,5 +1,8 @@
 import { Router, Response } from "express";
-import { protect, AuthRequest } from "../middleware/auth";
+import { protect, authorize, AuthRequest } from "../middleware/auth";
+import { sanitizePlainText } from "../utils/sanitizer.js";
+import { logAudit } from "../utils/auditLog.js";
+import { DONDE_ES_ADMIN_O_SOPORTE } from "../utils/admins.js";
 import { Review } from "../models/sql/Review.model.js";
 import { Contract } from "../models/sql/Contract.model.js";
 import { User } from "../models/sql/User.model.js";
@@ -18,6 +21,10 @@ import { recalculateUserRatings } from "../services/userRatings.js";
 import { conSistema } from "../db/contextoRls.js";
 
 const router = Router();
+
+/** Lo de la moderación es del equipo: no sale en las listas que ven las demás personas (el motivo de una denuncia lo escribió alguien). */
+const DATOS_DE_MODERACION = ["flagReason", "isFlagged", "moderatedBy", "moderatedAt"] as const;
+const ROLES_QUE_MODERAN = ["owner", "super_admin", "admin", "support"];
 
 /**
  * Create a review for a completed contract
@@ -523,7 +530,7 @@ router.get("/user/:userId", async (req, res): Promise<void> => {
     const reviews = await conSistema(() => Review.findAll({
       where: publicReviewsWhere,
       // La nota privada no sale del servidor por este camino: es del reseñado.
-      attributes: { exclude: ["privateComment"] },
+      attributes: { exclude: ["privateComment", ...DATOS_DE_MODERACION] },
       include: [
         {
           model: User,
@@ -640,8 +647,10 @@ router.get("/contract/:contractId", protect, async (req: AuthRequest, res: Respo
       order: [["createdAt", "ASC"]],
     });
 
-    const data = reviews.map((r) => {
+    // Una reseña oculta por moderación no se le muestra a las partes.
+    const data = reviews.filter((r) => esAdmin || r.isVisible !== false).map((r) => {
       const j: any = r.toJSON();
+      if (!esAdmin) for (const campo of DATOS_DE_MODERACION) delete j[campo];
       const puedeVerPrivada = esAdmin || String(r.reviewedId) === userId || String(r.reviewerId) === userId;
       if (!puedeVerPrivada) delete j.privateComment;
       return j;
@@ -653,6 +662,104 @@ router.get("/contract/:contractId", protect, async (req: AuthRequest, res: Respo
   }
 });
 
+const erroresDe = (req: AuthRequest): string | null => {
+  const errores = validationResult(req);
+  return errores.isEmpty() ? null : errores.array().map((e: any) => String(e.msg)).filter((v, i, a) => v && a.indexOf(v) === i).join(". ") || "Datos inválidos";
+};
+const esUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+const resenaPorId = (id: string): Promise<any> => (esUuid(id) ? conSistema(() => Review.findByPk(id)) : Promise.resolve(null));
+
+/**
+ * Reseñas para revisar (equipo). `estado`: 'denunciadas' (por defecto) u 'ocultas'.
+ * GET /api/reviews/moderacion
+ */
+router.get("/moderacion", protect, authorize(...ROLES_QUE_MODERAN), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const ocultas = req.query.estado === "ocultas";
+    const personas = ["id", "name", "avatar"];
+    const [lista, denunciadas, escondidas] = await conSistema(() =>
+      Promise.all([
+        Review.findAll({
+          where: ocultas ? { isVisible: false } : { isFlagged: true },
+          attributes: { exclude: ["privateComment"] },
+          include: [
+            { model: User, as: "reviewer", attributes: personas },
+            { model: User, as: "reviewed", attributes: personas },
+            { model: User, as: "moderator", attributes: ["id", "name"] },
+          ],
+          order: [["updatedAt", "DESC"]],
+          limit: 200,
+        }),
+        Review.count({ where: { isFlagged: true } }),
+        Review.count({ where: { isVisible: false } }),
+      ]),
+    );
+    res.json({ success: true, data: lista, totales: { denunciadas, ocultas: escondidas } });
+  } catch (error: any) {
+    console.error("Reviews moderation list error:", error);
+    res.status(500).json({ success: false, message: "No se pudo leer la lista de reseñas" });
+  }
+});
+
+/**
+ * Decisión del equipo sobre una reseña: 'ocultar' (con motivo), 'dejar' (sigue publicada) o 'restaurar' una oculta.
+ * POST /api/reviews/:id/moderar
+ */
+router.post("/:id/moderar", protect, authorize(...ROLES_QUE_MODERAN), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const accion = String(req.body?.accion || "");
+    const motivo = sanitizePlainText(String(req.body?.motivo || "")).trim().slice(0, 500);
+    if (!["ocultar", "dejar", "restaurar"].includes(accion)) {
+      res.status(400).json({ success: false, message: "Elegí qué hacer con la reseña: ocultar, dejar o restaurar." });
+      return;
+    }
+    if (accion === "ocultar" && motivo.length < 10) {
+      res.status(400).json({ success: false, message: "Para ocultarla, escribí el motivo (10 caracteres o más)." });
+      return;
+    }
+    const review = await resenaPorId(req.params.id);
+    if (!review) {
+      res.status(404).json({ success: false, message: "Reseña no encontrada" });
+      return;
+    }
+    if ([String(review.reviewerId), String(review.reviewedId)].includes(String(req.user.id))) {
+      res.status(403).json({ success: false, message: "Esta reseña es tuya o habla de vos: la tiene que revisar otra persona del equipo." });
+      return;
+    }
+    if ((accion === "dejar" && !review.isFlagged) || (accion === "restaurar" && review.isVisible !== false) || (accion === "ocultar" && review.isVisible === false)) {
+      res.status(409).json({ success: false, message: "Alguien ya resolvió esta reseña. Actualizá la lista." });
+      return;
+    }
+    const denuncia = review.flagReason || null;
+    await conSistema(() =>
+      review.update({
+        isVisible: accion !== "ocultar",
+        isFlagged: false,
+        moderatedBy: req.user.id,
+        moderatedAt: new Date(),
+      }),
+    );
+    // La puntuación de la persona se calcula solo con lo que se ve.
+    if (accion !== "dejar") await conSistema(() => recalculateUserRatings(String(review.reviewedId), { ponerEnCeroSiNoQuedaNinguna: true }));
+
+    void logAudit({
+      req, action: `review.${accion === "ocultar" ? "hide" : accion === "restaurar" ? "restore" : "keep"}`, category: "user", severity: accion === "ocultar" ? "medium" : "low",
+      description: `${accion === "ocultar" ? "Ocultó" : accion === "restaurar" ? "Restauró" : "Dejó publicada"} la reseña ${review.id}${motivo ? `: ${motivo}` : ""}`,
+      targetModel: "Review", targetId: String(review.id), metadata: { motivo: motivo || null, denuncia },
+    });
+    if (accion !== "dejar") {
+      const texto = accion === "ocultar" ? `El equipo de DOAPP ocultó una reseña. Motivo: ${motivo}` : "El equipo de DOAPP volvió a publicar una reseña.";
+      for (const recipientId of [String(review.reviewerId), String(review.reviewedId)]) {
+        await Notification.create({ recipientId, type: "info", category: "system", title: accion === "ocultar" ? "Se ocultó una reseña" : "Se restauró una reseña", message: texto.slice(0, 1000), relatedModel: "Review", relatedId: String(review.id), sentVia: ["in_app"] } as any);
+      }
+    }
+    res.json({ success: true, message: accion === "ocultar" ? "Reseña oculta." : accion === "restaurar" ? "La reseña vuelve a estar publicada." : "La reseña queda publicada." });
+  } catch (error: any) {
+    console.error("Moderate review error:", error);
+    res.status(500).json({ success: false, message: "No se pudo guardar la decisión" });
+  }
+});
+
 /**
  * Respond to a review
  * POST /api/reviews/:id/respond
@@ -660,55 +767,38 @@ router.get("/contract/:contractId", protect, async (req: AuthRequest, res: Respo
 router.post(
   "/:id/respond",
   protect,
-  [body("response").isString().isLength({ min: 1, max: 500 })],
+  [body("response").isString().trim().isLength({ min: 1, max: 500 }).withMessage("Escribí una respuesta de hasta 500 caracteres.")],
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        res.status(400).json({
-          success: false,
-          message: errors.array().map((e: any) => String(e.msg)).filter((v, i, a) => v && a.indexOf(v) === i).join('. ') || 'Datos inválidos',
-          errors: errors.array(),
-        });
+      const error = erroresDe(req);
+      if (error) {
+        res.status(400).json({ success: false, message: error });
         return;
       }
-
-      const { id } = req.params;
-      const { response } = req.body;
-      const userId = req.user.id;
-
-      const review = await Review.findByPk(id);
-      if (!review) {
-        res.status(404).json({
-          success: false,
-          message: "Reseña no encontrada",
-        });
+      const review = await resenaPorId(req.params.id);
+      if (!review || review.isVisible === false) {
+        res.status(404).json({ success: false, message: "Reseña no encontrada" });
         return;
       }
-
       // Verify user is the one being reviewed
-      if (review.reviewedId.toString() !== userId.toString()) {
-        res.status(403).json({
-          success: false,
-          message: "Solo puedes responder a tus propias reseñas",
-        });
+      if (String(review.reviewedId) !== String(req.user.id)) {
+        res.status(403).json({ success: false, message: "Solo puedes responder a tus propias reseñas" });
         return;
       }
-
-      review.response = response;
-      review.respondedAt = new Date();
-      await review.save();
-
-      res.json({
-        success: true,
-        data: review,
-      });
+      const respuesta = sanitizePlainText(String(req.body.response)).trim();
+      if (!respuesta) {
+        res.status(400).json({ success: false, message: "Escribí una respuesta de hasta 500 caracteres." });
+        return;
+      }
+      const eraNueva = !review.response;
+      await conSistema(() => review.update({ response: respuesta, respondedAt: new Date() }));
+      if (eraNueva) {
+        await Notification.create({ recipientId: String(review.reviewerId), type: "info", category: "system", title: "Respondieron tu reseña", message: respuesta.slice(0, 300), relatedModel: "Review", relatedId: String(review.id), actionText: "Ver el perfil", data: { link: `/profile/${review.reviewedId}` }, sentVia: ["in_app"] } as any);
+      }
+      res.json({ success: true, data: { id: review.id, response: respuesta, respondedAt: review.respondedAt } });
     } catch (error: any) {
       console.error("Respond to review error:", error);
-      res.status(500).json({
-        success: false,
-        message: error.message || "Error del servidor",
-      });
+      res.status(500).json({ success: false, message: "No se pudo guardar tu respuesta" });
     }
   }
 );
@@ -720,45 +810,37 @@ router.post(
 router.post(
   "/:id/flag",
   protect,
-  [body("reason").isString().isLength({ min: 10, max: 500 })],
+  [body("reason").isString().trim().isLength({ min: 10, max: 500 }).withMessage("Contá el motivo en 10 a 500 caracteres.")],
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        res.status(400).json({
-          success: false,
-          message: errors.array().map((e: any) => String(e.msg)).filter((v, i, a) => v && a.indexOf(v) === i).join('. ') || 'Datos inválidos',
-          errors: errors.array(),
-        });
+      const error = erroresDe(req);
+      if (error) {
+        res.status(400).json({ success: false, message: error });
         return;
       }
-
-      const { id } = req.params;
-      const { reason } = req.body;
-
-      const review = await Review.findByPk(id);
-      if (!review) {
-        res.status(404).json({
-          success: false,
-          message: "Reseña no encontrada",
-        });
+      const review = await resenaPorId(req.params.id);
+      if (!review || review.isVisible === false) {
+        res.status(404).json({ success: false, message: "Reseña no encontrada" });
         return;
       }
-
-      review.isFlagged = true;
-      review.flagReason = reason;
-      await review.save();
-
-      res.json({
-        success: true,
-        message: "Reseña reportada. Será revisada por moderadores.",
-      });
+      if (String(review.reviewerId) === String(req.user.id)) {
+        res.status(400).json({ success: false, message: "Esta reseña la escribiste vos: si querés cambiar algo, escribinos desde el Centro de ayuda." });
+        return;
+      }
+      // Una denuncia ya en revisión no se pisa con otra.
+      if (review.isFlagged) {
+        res.json({ success: true, message: "Esta reseña ya está en revisión." });
+        return;
+      }
+      await conSistema(() => review.update({ isFlagged: true, flagReason: sanitizePlainText(String(req.body.reason)).trim() }));
+      const equipo = await conSistema(() => User.findAll({ where: { ...DONDE_ES_ADMIN_O_SOPORTE } as any, attributes: ["id"] }));
+      for (const persona of equipo) {
+        await Notification.create({ recipientId: persona.id, type: "warning", category: "admin", title: "Reseña denunciada", message: "Hay una reseña denunciada para revisar.", relatedModel: "Review", relatedId: String(review.id), actionText: "Revisar", data: { link: "/admin/resenas" }, sentVia: ["in_app"] } as any);
+      }
+      res.json({ success: true, message: "Gracias. El equipo la va a revisar." });
     } catch (error: any) {
       console.error("Flag review error:", error);
-      res.status(500).json({
-        success: false,
-        message: error.message || "Error del servidor",
-      });
+      res.status(500).json({ success: false, message: "No se pudo enviar la denuncia" });
     }
   }
 );

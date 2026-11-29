@@ -175,6 +175,25 @@ export default function SettingsScreen() {
     );
   };
 
+  const cerrarTodasLasSesiones = () => {
+    Alert.alert('Cerrar sesión en todos los dispositivos', 'Se cierra en todos lados, incluido este teléfono: vas a tener que ingresar de nuevo.', [
+      { text: 'Volver', style: 'cancel' },
+      {
+        text: 'Cerrar todas',
+        style: 'destructive',
+        onPress: async () => {
+          const res: any = await post('/auth/logout-all', {});
+          if (!res.success) {
+            Alert.alert('No se pudieron cerrar', res.message || 'Probá de nuevo.');
+            return;
+          }
+          await logout();
+          router.replace('/(auth)/login' as any);
+        },
+      },
+    ]);
+  };
+
   const handleEmailChangeRequest = () => {
     Alert.alert(
       'Cambiar email',
@@ -458,6 +477,18 @@ export default function SettingsScreen() {
                 <Lock size={20} color={themeColors.text.secondary} />
                 <Text style={[styles.settingLabel, { color: themeColors.text.primary }]}>
                   Cambiar contraseña
+                </Text>
+              </View>
+              <ChevronRight size={20} color={themeColors.text.muted} />
+            </TouchableOpacity>
+
+            <View style={[styles.divider, { backgroundColor: themeColors.border }]} />
+
+            <TouchableOpacity style={styles.settingRow} onPress={cerrarTodasLasSesiones} accessibilityRole="button">
+              <View style={styles.settingLeft}>
+                <LogOut size={20} color={themeColors.text.secondary} />
+                <Text style={[styles.settingLabel, { color: themeColors.text.primary }]}>
+                  Cerrar sesión en todos los dispositivos
                 </Text>
               </View>
               <ChevronRight size={20} color={themeColors.text.muted} />

@@ -122,6 +122,10 @@ const PendingPayments = lazy(() => import("./pages/admin/PendingPayments"));
 // «Publicaciones»: un solo lugar con tres vistas (general, para atender y moderación). Ver pages/admin/AdminPublicaciones.tsx.
 const AdminPublicaciones = lazy(() => import("./pages/admin/AdminPublicaciones"));
 const AdminCancelacionesDeContrato = lazy(() => import("./pages/admin/CancelacionesDeContrato"));
+const AdminMensajesDeContacto = lazy(() => import("./pages/admin/MensajesDeContacto"));
+const AdminResenasDenunciadas = lazy(() => import("./pages/admin/ResenasDenunciadas"));
+const AdminListaNegra = lazy(() => import("./pages/admin/ListaNegra"));
+const AdminPublicidad = lazy(() => import("./pages/admin/Publicidad"));
 const AdminChargebacks = lazy(() => import("./pages/admin/Chargebacks"));
 const AdminUsuariosMarcados = lazy(() => import("./pages/admin/UsuariosMarcados"));
 /** El historial de un usuario ahora es una pestaña de su ficha; la dirección vieja sigue llevando ahí. */
@@ -777,6 +781,10 @@ export default function App() {
               <Route path="jobs/board" element={<Navigate to="/admin/jobs?vista=atender" replace />} />
               <Route path="jobs/:jobId/expediente" element={<AdminExpedienteDePublicacion />} />
               <Route path="chargebacks" element={<AdminChargebacks />} />
+              <Route path="mensajes-de-contacto" element={<AdminMensajesDeContacto />} />
+              <Route path="resenas" element={<AdminResenasDenunciadas />} />
+              <Route path="lista-negra" element={<AdminListaNegra />} />
+              <Route path="publicidad" element={<AdminPublicidad />} />
               <Route path="usuarios-marcados" element={<AdminUsuariosMarcados />} />
               <Route path="identidad-a-revisar" element={<AdminIdentidades inicial="revisar" />} />
               <Route path="historial/:userId" element={<RedirigirHistorial />} />

@@ -1,9 +1,10 @@
 /**
- * Deshace una baja de presupuesto hecha con una persona ya elegida: el trabajo y su contrato vuelven al monto original y lo acreditado sale del saldo del cliente con
- * un asiento de ajuste. Por defecto solo muestra qué haría.
+ * Deshace una baja de PRECIO hecha con una persona ya elegida: el trabajo y su contrato vuelven al monto original y lo acreditado sale del saldo del cliente con
+ * un asiento de ajuste. Muestra primero la cronología de la publicación y por defecto no cambia nada.
  *
  * Uso (en el servidor, desde la carpeta de la app):
- *   npx tsx server/scripts/revertirBajaDePresupuesto.ts --publicacion=<id> [--aplicar]
+ *   npx tsx server/scripts/revertirBajaDePresupuesto.ts --publicacion=<id> [--aplicar] [--forzar]
+ * --forzar: revierte aunque en la cronología no aparezca nadie elegido antes de la baja (sin --aplicar sigue siendo vista previa).
  */
 import dotenv from 'dotenv';
 import path from 'path';

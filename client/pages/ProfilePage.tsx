@@ -33,6 +33,7 @@ import { useAuth } from '../hooks/useAuth';
 import Button from '../components/ui/Button';
 import WorkerModeToggle from '../components/profile/WorkerModeToggle';
 import CompartirResena from "../components/momentos/CompartirResena";
+import AccionesDeResena from "../components/reviews/AccionesDeResena";
 import {
   MapPin,
   Calendar,
@@ -1768,6 +1769,14 @@ export default function ProfilePage() {
                             </p>
                           </div>
                         )}
+
+                        <AccionesDeResena
+                          resena={review}
+                          soyLaPersonaResenada={isOwnProfile()}
+                          miId={currentUser?.id}
+                          token={token}
+                          onRespondida={(respuesta) => setUserReviews((lista) => lista.map((r) => (r.id === review.id ? { ...r, response: respuesta } : r)))}
+                        />
                       </div>
                     ))}
                   </div>

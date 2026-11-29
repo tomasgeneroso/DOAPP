@@ -50,6 +50,8 @@ import {
   ArrowUpDown,
   Menu,
   X,
+  MessageSquare,
+  UserX,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import Transicion from "@/components/ui/Transicion";
@@ -255,6 +257,7 @@ export default function AdminLayout() {
       items: [
         { path: "/admin/content-agent", icon: Sparkles, label: "Agente de contenido", roles: ["owner", "super_admin", "admin", "marketing"] },
         { path: "/admin/correos", icon: Mail, label: 'Correos a usuarios', roles: ["owner", "super_admin", "admin", "marketing"] },
+        { path: "/admin/publicidad", icon: Megaphone, label: 'Publicidad', roles: ["owner", "super_admin", "admin", "marketing"] },
         // Códigos de familia e invitaciones de influencers: una sola entrada con dos pestañas.
         { path: "/admin/codigos", icon: Gift, label: t('admin.sidebar.accessCodes', 'Códigos e invitaciones'), roles: ["owner"] },
       ]
@@ -305,6 +308,9 @@ export default function AdminLayout() {
         { path: "/admin/disputes", icon: AlertTriangle, label: t('admin.sidebar.disputes', 'Disputes'), roles: ["owner", "super_admin", "admin", "support"] },
         { path: "/admin/usuarios-marcados", icon: ShieldAlert, label: t('admin.sidebar.flaggedUsers', 'Usuarios con advertencia'), roles: ["owner", "super_admin", "admin", "support"] },
         { path: "/admin/tickets", icon: TicketIcon, label: t('admin.sidebar.tickets', 'Tickets'), roles: ["owner", "super_admin", "admin", "support"] },
+        { path: "/admin/mensajes-de-contacto", icon: MessageSquare, label: 'Mensajes de contacto', roles: ["owner", "super_admin", "admin", "support"] },
+        { path: "/admin/resenas", icon: Star, label: 'Reseñas denunciadas', roles: ["owner", "super_admin", "admin", "support"] },
+        { path: "/admin/lista-negra", icon: UserX, label: 'Lista negra', roles: ["owner", "super_admin", "admin"] },
       ]
     },
     {

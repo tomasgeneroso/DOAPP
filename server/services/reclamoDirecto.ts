@@ -3,10 +3,9 @@ import { avisarContratoAlChatDelEquipo } from './chatDelEquipo.js';
 import { DONDE_ES_ADMIN_O_SOPORTE } from '../utils/admins.js';
 import { Dispute, IPropuestaAcuerdo, TipoAcuerdo } from '../models/sql/Dispute.model.js';
 import { Contract } from '../models/sql/Contract.model.js';
-import { Payment } from '../models/sql/Payment.model.js';
 import { User } from '../models/sql/User.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
-import { resolverDisputa } from './disputeResolution.js';
+import { resolverDisputa, volverElContrato } from './disputeResolution.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 import { logger } from './logger.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
@@ -346,21 +345,6 @@ export async function escalarReclamo(
 
   logger.info('disputes', `Reclamo ${d.id} escalado (${motivo})`);
   return { ok: true };
-}
-
-/** El contrato vuelve al estado previo al reclamo y el pago deja de estar en disputa. */
-async function volverElContrato(d: Dispute, contract: Contract) {
-  const previo = d.contractStatusBefore || 'in_progress';
-  await contract.update({
-    status: previo,
-    disputeId: null,
-    disputeResolvedAt: new Date(),
-  } as any);
-  const payment = d.paymentId ? await Payment.findByPk(d.paymentId) : await Payment.findOne({ where: { contractId: contract.id } });
-  if (payment && String(payment.status) === 'disputed') {
-    // Vuelve al estado que tenia el escrow: si estaba retenido, sigue retenido.
-    await payment.update({ status: (payment as any).isEscrow ? 'held_escrow' : 'completed', disputeId: null } as any);
-  }
 }
 
 /**

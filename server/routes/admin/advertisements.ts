@@ -11,7 +11,8 @@ const router = express.Router();
 
 // All admin routes require authentication and admin role
 router.use(protect);
-router.use(authorize('admin'));
+router.use(authorize('owner', 'super_admin', 'admin', 'marketing'));
+const COLUMNAS_PARA_ORDENAR = ['createdAt', 'priority', 'status', 'startDate', 'endDate'];
 
 /**
  * GET /api/admin/advertisements
@@ -47,7 +48,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     if (paymentStatus) where.paymentStatus = paymentStatus;
     if (isApproved !== undefined) where.isApproved = isApproved === 'true';
 
-    const order: any = [[sortBy as string, sortOrder === 'desc' ? 'DESC' : 'ASC']];
+    const columna = COLUMNAS_PARA_ORDENAR.includes(String(sortBy)) ? String(sortBy) : 'createdAt';
+    const order: any = [[columna, sortOrder === 'desc' ? 'DESC' : 'ASC']];
 
     const [advertisements, total] = await Promise.all([
       Advertisement.findAll({
@@ -57,7 +59,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
         limit: parseInt(limit as string),
         include: [
           { association: 'advertiser', attributes: ['name', 'email'] },
-          { association: 'approvedBy', attributes: ['name', 'email'] },
+          { association: 'approver', attributes: ['id', 'name'] },
         ],
       }),
       Advertisement.count({ where }),
@@ -403,7 +405,7 @@ router.get(
       const advertisement = await Advertisement.findByPk(req.params.id, {
         include: [
           { association: 'advertiser', attributes: ['name', 'email', 'trustScore'] },
-          { association: 'approvedBy', attributes: ['name', 'email'] },
+          { association: 'approver', attributes: ['id', 'name'] },
           { association: 'payment' },
         ],
       });

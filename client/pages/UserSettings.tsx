@@ -17,6 +17,7 @@ import AddressAutocomplete from "../components/ui/AddressAutocomplete";
 import SeccionSegura from "../components/ui/SeccionSegura";
 import CambiarContrasena from "../components/CambiarContrasena";
 import CuentasVinculadas from "../components/CuentasVinculadas";
+import CerrarSesiones from "../components/CerrarSesiones";
 import EmailVerification from "../components/EmailVerification";
 import MembershipStatus from "../components/MembershipStatus";
 import CanjearCodigoDeFamilia from "../components/CanjearCodigoDeFamilia";
@@ -975,6 +976,9 @@ export default function UserSettings() {
                   <CambiarContrasena />
                   <div className="border-t border-slate-200 dark:border-slate-700 pt-6">
                     <CuentasVinculadas />
+                  </div>
+                  <div className="border-t border-slate-200 dark:border-slate-700 pt-6">
+                    <CerrarSesiones />
                   </div>
                 </div>
               )}

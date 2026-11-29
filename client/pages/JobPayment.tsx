@@ -13,6 +13,7 @@ import TransferenciaBancaria from "@/components/payments/TransferenciaBancaria";
 import { validarDatosDeTransferencia, documentoNormalizado, type DatosDeTransferencia, type ErroresDeTransferencia } from "../../shared/pagos/transferencia";
 import { PROCESSING_COST_LABEL, PROCESSING_COST_HELP } from "../../shared/pricing/processingCost";
 import { MINIMUM_COMMISSION_EUR } from "../../shared/pricing/minimums";
+import ReglasDelPresupuesto from "@/components/jobs/ReglasDelPresupuesto";
 
 export default function JobPayment() {
   const { t } = useTranslation();
@@ -32,7 +33,8 @@ export default function JobPayment() {
   const reasonParam = searchParams.get('reason');
   const oldPriceParam = searchParams.get('oldPrice');
   const newPriceParam = searchParams.get('newPrice');
-  const isBudgetIncrease = reasonParam === 'budget_increase' && amountParam;
+  // El monto no hace falta en la dirección: lo calcula el servidor. Exigirlo dejaba «Pagar la diferencia» (cuando ya aceptaron un aumento) en el pago de una publicación.
+  const isBudgetIncrease = reasonParam === 'budget_increase';
 
   // Payment method selection
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('mercadopago');
@@ -442,7 +444,7 @@ export default function JobPayment() {
 
       <div className="container mx-auto max-w-3xl py-12 px-4">
         <button
-          onClick={isBudgetIncrease ? handleCancelBudgetChange : () => navigate(`/jobs/${id}/edit`)}
+          onClick={() => navigate(isBudgetIncrease ? `/jobs/${id}` : `/jobs/${id}/edit`)}
           className="flex items-center gap-2 text-gray-600 dark:text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 mb-6"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -653,11 +655,13 @@ export default function JobPayment() {
                     <span className="text-sky-600 dark:text-sky-400">{ars2(totalAmount)}</span>
                   </div>
 
-                  {/* Info note */}
+                  {/* Info note: sin nadie elegido el trabajo se pausa; con alguien elegido sigue su curso. */}
                   <div className="mt-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-sm text-blue-800 dark:text-blue-300">
-                    <p>
-                      <strong>Nota:</strong> El trabajo permanecerá pausado hasta que completes este pago.
-                      Una vez procesado, se reactivará automáticamente.
+                    <p data-testid="nota-del-aumento">
+                      <strong>Nota:</strong>{' '}
+                      {job?.status === 'paused'
+                        ? 'El trabajo está en pausa hasta que este pago quede aprobado. Después se reactiva solo.'
+                        : 'El precio cambia cuando este pago quede aprobado. Mientras tanto el trabajo sigue como está.'}
                     </p>
                   </div>
                 </>
@@ -738,6 +742,8 @@ export default function JobPayment() {
               )}
             </div>
           </div>
+
+          {!isBudgetIncrease && job && <ReglasDelPresupuesto startDate={job.startDate} />}
 
           {/* Tips before paying */}
           <details className="group border-t border-gray-200 dark:border-gray-700 bg-amber-50 dark:bg-amber-900/10">

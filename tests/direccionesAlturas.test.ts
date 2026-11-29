@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach, jest } from '@jest/globals';
 import {
+  alFallarElBuscador,
+  ESPERA_MAXIMA_DEL_BUSCADOR_MS,
   alturaEnRango,
   buscarCodigoPostal,
   buscarSugerencias,
@@ -119,6 +121,86 @@ describe('buscarSugerencias (con la red simulada)', () => {
     expect(await buscarSugerencias('Corrientes')).toEqual({ direcciones: [], calles: [] });
     (globalThis as any).fetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
     expect(await buscarSugerencias('Corrientes')).toEqual({ direcciones: [], calles: [] });
+  });
+});
+
+describe('cuando Georef no contesta, las sugerencias salen de Photon', () => {
+  const original = (globalThis as any).fetch;
+  afterEach(() => {
+    (globalThis as any).fetch = original;
+    alFallarElBuscador(null);
+    jest.useRealTimers();
+  });
+  const punto = (p: Record<string, unknown>, lat = -27.47, lon = -58.83) => ({ geometry: { coordinates: [lon, lat] }, properties: { countrycode: 'AR', ...p } });
+  const photon = {
+    features: [
+      punto({ type: 'house', street: 'San Martín', housenumber: '867', city: 'Rosario', state: 'Santa Fe' }, -32.9, -60.6),
+      punto({ type: 'street', name: 'San Martín', city: 'Corrientes', state: 'Corrientes' }),
+      punto({ type: 'house', street: 'San Martín', housenumber: '20', city: 'Goya', state: 'Corrientes' }),
+      punto({ type: 'city', name: 'San Martín', state: 'Corrientes' }), // no es una calle
+      { geometry: { coordinates: [-56.1, -34.9] }, properties: { countrycode: 'UY', type: 'street', name: 'San Martín', state: 'Montevideo' } },
+    ],
+  };
+  const conGeoref = (georef: () => Promise<unknown>) => {
+    const pedidos: string[] = [];
+    (globalThis as any).fetch = jest.fn(async (url: any, op: any) => {
+      pedidos.push(String(url));
+      if (String(url).includes('photon')) return { ok: true, status: 200, json: async () => photon };
+      return georef.call(op);
+    });
+    return pedidos;
+  };
+  const caido = async () => ({ ok: false, status: 503, json: async () => ({}) });
+
+  it('con número: conserva el que escribió la persona, de la provincia elegida y su ciudad primero, sin decir que no existe ni inventar la ubicación', async () => {
+    let fallas = 0;
+    alFallarElBuscador(() => fallas++);
+    const pedidos = conGeoref(caido);
+    const r = await buscarSugerencias('San Martin 867', { provincia: 'Corrientes', ciudad: 'Goya' });
+    expect(r.direcciones.map((d) => d.etiqueta)).toEqual(['San Martín 867, Goya, Corrientes', 'San Martín 867, Corrientes']);
+    expect(r.direcciones.every((d) => d.lat === undefined)).toBe(true);
+    expect([r.calles, r.alturaInexistente]).toEqual([[], undefined]);
+    expect(fallas).toBeGreaterThan(0); // la falla de Georef se sigue avisando
+    expect(pedidos).toHaveLength(2); // Georef una vez y Photon una vez: no se insiste con el que está caído
+    expect(pedidos[1]).toContain('countrycode=AR');
+  });
+
+  it('si Photon tiene justo ese número, da su ubicación; sin número, solo el nombre de la calle', async () => {
+    conGeoref(caido);
+    const exacta = await buscarSugerencias('San Martin 867', { provincia: 'Santa Fe' });
+    expect(exacta.direcciones).toEqual([{ etiqueta: 'San Martín 867, Rosario, Santa Fe', calle: 'San Martín 867', ciudad: 'Rosario', provincia: 'Santa Fe', lat: -32.9, lon: -60.6 }]);
+    const sinNumero = await buscarSugerencias('San Martin');
+    expect(sinNumero.direcciones.map((d) => d.calle)).toEqual(['San Martín', 'San Martín', 'San Martín']);
+    expect(sinNumero.direcciones.every((d) => d.lat === undefined)).toBe(true);
+  });
+
+  it('si Georef TARDA, se lo da por caído a los 4 segundos', async () => {
+    jest.useFakeTimers();
+    let fallas = 0;
+    alFallarElBuscador(() => fallas++);
+    conGeoref(() => new Promise(() => undefined));
+    const pedido = buscarSugerencias('San Martin 20');
+    await jest.advanceTimersByTimeAsync(ESPERA_MAXIMA_DEL_BUSCADOR_MS + 50);
+    expect((await pedido).direcciones.length).toBeGreaterThan(0);
+    expect(fallas).toBe(1);
+  });
+
+  it('si la persona siguió escribiendo (pedido cancelado) no se avisa ninguna falla ni se pregunta a Photon', async () => {
+    let fallas = 0;
+    alFallarElBuscador(() => fallas++);
+    const control = new AbortController();
+    const pedidos = conGeoref(async () => {
+      control.abort();
+      throw Object.assign(new Error('cancelado'), { name: 'AbortError' });
+    });
+    expect(await buscarSugerencias('San Martin 20', { signal: control.signal })).toEqual({ direcciones: [], calles: [] });
+    expect([fallas, pedidos.length]).toEqual([0, 1]);
+  });
+
+  it('un texto que Georef no entiende (400) no es una caída: no se pregunta a Photon', async () => {
+    const pedidos = conGeoref(async () => ({ ok: false, status: 400, json: async () => ({}) }));
+    expect(await buscarSugerencias('San Martin')).toEqual({ direcciones: [], calles: [] });
+    expect(pedidos.some((u) => u.includes('photon'))).toBe(false);
   });
 });
 

@@ -3,7 +3,8 @@
  *
  * Usa la API pública de Georef (datos.gob.ar, Argentina): sin clave, con CORS abierto, y devuelve la calle, la altura, la localidad
  * y la provincia ya separadas, que es lo que piden los campos. Las sugerencias son una ayuda: la persona siempre puede escribir
- * a mano (si la API no responde, o la calle no está, el formulario sigue igual). El código postal no lo da la API: se completa a mano.
+ * a mano (si la calle no está, el formulario sigue igual). Si Georef no contesta o tarda demasiado, las sugerencias salen de Photon (OpenStreetMap), sin los rangos
+ * de números. El código postal no lo da la API: se completa a mano.
  */
 
 export interface SugerenciaDeDireccion {
@@ -81,29 +82,58 @@ export function alFallarElBuscador(fn: (() => void) | null): void {
   avisoDeFalla = fn;
 }
 
+/** Un error del propio servidor del buscador (o que nos limitó). Un texto que no entendió no es una falla suya. */
+const esErrorDelServidor = (estado: number): boolean => estado >= 500 || estado === 403 || estado === 429;
+
 /** Es una falla del buscador un corte de red o una respuesta de error suya (no un pedido cancelado, ni un texto que no entendió). */
 export function anotarFallaDelBuscador(que: { estado?: number; error?: unknown }): void {
   if ((que.error as { name?: string } | undefined)?.name === 'AbortError') return;
-  if (que.estado !== undefined && que.estado < 500 && que.estado !== 403 && que.estado !== 429) return;
+  if (que.estado !== undefined && !esErrorDelServidor(que.estado)) return;
   try {
     avisoDeFalla?.();
   } catch { /* avisar nunca rompe la búsqueda */ }
 }
 
-export async function buscarDirecciones(consulta: string, opciones: { signal?: AbortSignal } & ContextoGeografico = {}): Promise<SugerenciaDeDireccion[]> {
-  const url = urlDeBusqueda(consulta, MAXIMO_DE_SUGERENCIAS, opciones);
-  if (!url) return [];
+/** Lo que se espera a un buscador antes de darlo por caído: Georef a veces no falla, tarda. */
+export const ESPERA_MAXIMA_DEL_BUSCADOR_MS = 4000;
+
+/**
+ * Pide a un buscador con tiempo máximo. `caido` es verdadero solo si falló él (sin red, demora o error de su servidor): no si la persona siguió escribiendo y se
+ * canceló el pedido, ni si el buscador no entendió el texto. Nunca lanza.
+ */
+async function pedir(url: string | null, signal?: AbortSignal): Promise<{ json: unknown; caido: boolean }> {
+  if (!url || signal?.aborted) return { json: null, caido: false };
+  const corte = new AbortController();
+  const cancelar = () => corte.abort();
+  signal?.addEventListener('abort', cancelar);
+  let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
-    const r = await fetch(url, { signal: opciones.signal });
-    if (!r.ok) {
-      anotarFallaDelBuscador({ estado: r.status });
-      return [];
-    }
-    return leerSugerencias(await r.json());
+    const demora = new Promise<never>((_, rechazar) => {
+      reloj = setTimeout(() => {
+        corte.abort();
+        rechazar(new Error('El buscador de direcciones tardó demasiado'));
+      }, ESPERA_MAXIMA_DEL_BUSCADOR_MS);
+    });
+    const respuesta = (async () => {
+      const r = await fetch(url, { signal: corte.signal });
+      return { estado: r.status, ok: r.ok, json: r.ok ? await r.json() : null };
+    })();
+    const r = await Promise.race([respuesta, demora]);
+    if (r.ok) return { json: r.json, caido: false };
+    anotarFallaDelBuscador({ estado: r.estado });
+    return { json: null, caido: r.estado === undefined || esErrorDelServidor(r.estado) };
   } catch (error) {
-    anotarFallaDelBuscador({ error });
-    return [];
+    if (signal?.aborted) return { json: null, caido: false };
+    anotarFallaDelBuscador({ error: (error as Error)?.name === 'AbortError' ? new Error('El buscador de direcciones tardó demasiado') : error });
+    return { json: null, caido: true };
+  } finally {
+    clearTimeout(reloj);
+    signal?.removeEventListener('abort', cancelar);
   }
+}
+
+export async function buscarDirecciones(consulta: string, opciones: { signal?: AbortSignal } & ContextoGeografico = {}): Promise<SugerenciaDeDireccion[]> {
+  return leerSugerencias((await pedir(urlDeBusqueda(consulta, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal)).json);
 }
 
 // ───────────────────────── Alturas que existen y código postal ─────────────────────────
@@ -182,38 +212,33 @@ export interface ResultadoDeBusqueda {
   alturaInexistente?: { altura: number; mayor: number };
 }
 
-async function pedir(url: string | null, signal?: AbortSignal): Promise<unknown> {
-  if (!url) return null;
-  try {
-    const r = await fetch(url, { signal });
-    if (!r.ok) anotarFallaDelBuscador({ estado: r.status });
-    return r.ok ? await r.json() : null;
-  } catch (error) {
-    anotarFallaDelBuscador({ error });
-    return null;
-  }
-}
-
 /**
- * Sugerencias de dirección que EXISTEN:
+ * Sugerencias de dirección:
  *  - con número: las direcciones que Georef reconoce (calle + número dentro del rango de la calle), con su ubicación;
  *  - sin número: las calles con su rango de números («1–6899»), para elegir y escribir un número que exista;
- *  - con un número que no existe en la calle: lo dice y ofrece las calles con su rango.
- * Cualquier falla (sin red, límite, respuesta rara) da listas vacías: la persona siempre puede escribir a mano.
+ *  - con un número que no existe en la calle: lo dice y ofrece las calles con su rango;
+ *  - si Georef no contesta: las calles que conoce Photon (ver `sugerenciasDeRespaldo`).
+ * Cualquier falla (sin red, límite, respuesta rara) termina en listas vacías, nunca en un error: la persona siempre puede escribir a mano.
  */
 export async function buscarSugerencias(consulta: string, opciones: { signal?: AbortSignal } & ContextoGeografico = {}): Promise<ResultadoDeBusqueda> {
   const { calle, altura } = separarCalleYAltura(consulta);
   if (altura !== null) {
-    const direcciones = await buscarDirecciones(consulta, opciones);
+    const completa = await pedir(urlDeBusqueda(consulta, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal);
+    if (completa.caido) return buscarConElRespaldo(calle, altura, opciones);
+    const direcciones = leerSugerencias(completa.json);
     if (direcciones.length > 0) return { direcciones, calles: [] };
-    const calles = leerCalles(await pedir(urlDeCalles(calle, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal));
+    const porCalle = await pedir(urlDeCalles(calle, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal);
+    if (porCalle.caido) return buscarConElRespaldo(calle, altura, opciones);
+    const calles = leerCalles(porCalle.json);
     if (calles.length === 0) return { direcciones: [], calles: [] };
     const sirven = calles.filter((c) => alturaEnRango(altura, c));
     // Si alguna calle sí tiene ese número, Georef simplemente no lo ubicó: se ofrecen esas calles y no se dice que no existe.
     if (sirven.length > 0) return { direcciones: [], calles: sirven };
     return { direcciones: [], calles, alturaInexistente: { altura, mayor: Math.max(...calles.map((c) => c.hasta)) } };
   }
-  return { direcciones: [], calles: leerCalles(await pedir(urlDeCalles(calle, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal)) };
+  const soloCalle = await pedir(urlDeCalles(calle, MAXIMO_DE_SUGERENCIAS, opciones), opciones.signal);
+  if (soloCalle.caido) return buscarConElRespaldo(calle, null, opciones);
+  return { direcciones: [], calles: leerCalles(soloCalle.json) };
 }
 
 // Lo que Georef no trae (lugares por nombre, código postal y barrio de un punto) se pide a Photon (photon.komoot.io, datos de OpenStreetMap). Es un servidor
@@ -245,6 +270,42 @@ export function lugaresDePhoton(json: unknown): LugarDePhoton[] {
     salida.push({ propiedades: p, lat, lon });
   }
   return salida;
+}
+
+const sinTildes = (t: string): string => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const mismaZona = (a: string, b: string): boolean => !!a && !!b && (sinTildes(a).startsWith(sinTildes(b)) || sinTildes(b).startsWith(sinTildes(a)));
+
+/**
+ * Lo que se ofrece cuando Georef no contesta: las calles que conoce Photon, de la provincia elegida. Photon no sabe qué números existen, así que se conserva el que
+ * escribió la persona (nunca se dice que no existe) y solo se da la ubicación exacta si Photon tiene justo ese número.
+ */
+export function sugerenciasDeRespaldo(json: unknown, altura: number | null, contexto?: ContextoGeografico): SugerenciaDeDireccion[] {
+  const vistas = new Set<string>();
+  const salida: SugerenciaDeDireccion[] = [];
+  for (const { propiedades: p, lat, lon } of lugaresDePhoton(json)) {
+    const nombre = texto(p.street) || (p.type === 'street' ? texto(p.name) : '');
+    if (!nombre) continue;
+    const provincia = texto(p.state);
+    if (contexto?.provincia && !mismaZona(provincia, contexto.provincia)) continue;
+    const ciudad = texto(p.city) || texto(p.county);
+    const calle = altura === null ? nombre : `${nombre} ${altura}`;
+    const etiqueta = [calle, ciudad, provincia === ciudad ? '' : provincia].filter(Boolean).join(', ');
+    if (vistas.has(etiqueta)) continue;
+    vistas.add(etiqueta);
+    const exacta = altura !== null && Number(texto(p.housenumber)) === altura;
+    salida.push({ etiqueta, calle, ciudad, provincia, ...(exacta ? { lat, lon } : {}) });
+  }
+  // Las de la localidad elegida, primero.
+  const deLaCiudad = (x: SugerenciaDeDireccion) => (contexto?.ciudad && mismaZona(x.ciudad, contexto.ciudad) ? 0 : 1);
+  return salida.sort((a, b) => deLaCiudad(a) - deLaCiudad(b)).slice(0, MAXIMO_DE_SUGERENCIAS);
+}
+
+async function buscarConElRespaldo(calle: string, altura: number | null, opciones: { signal?: AbortSignal } & ContextoGeografico): Promise<ResultadoDeBusqueda> {
+  const escrito = [calle, altura].filter((x) => x !== null && x !== '').join(' ').trim();
+  if (escrito.length < MINIMO_PARA_BUSCAR) return { direcciones: [], calles: [] };
+  const q = [escrito, opciones.ciudad, opciones.provincia].filter(Boolean).join(', ');
+  const { json } = await pedir(`${URL_PHOTON_BUSQUEDA}?countrycode=AR&lang=${IDIOMA_PHOTON}&limit=10&q=${encodeURIComponent(q)}`, opciones.signal);
+  return { direcciones: sugerenciasDeRespaldo(json, altura, opciones), calles: [] };
 }
 
 /** Códigos postales argentinos: 4 dígitos (1043), con letra (C1043) o CPA completo (C1043AAJ). Lo demás no se usa. */

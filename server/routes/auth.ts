@@ -1879,6 +1879,9 @@ router.post("/logout", protect, async (req: AuthRequest, res: Response): Promise
 router.post("/logout-all", protect, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     await revokeAllUserTokens(req.user.id, "Logged out from all devices");
+    // Este dispositivo también queda afuera: sin sus cookies, como en el cierre de sesión de uno solo.
+    res.clearCookie("panel", { path: "/" });
+    res.clearCookie('token', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' });
 
     res.json({
       success: true,

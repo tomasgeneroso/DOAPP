@@ -9,6 +9,7 @@ import { Advertisement } from "../../models/sql/Advertisement.model.js";
 import { Membership } from "../../models/sql/Membership.model.js";
 import { Op } from 'sequelize';
 import { sequelize } from '../../config/database.js';
+import { logAudit } from '../../utils/auditLog.js';
 
 const router = express.Router();
 
@@ -34,7 +35,7 @@ router.get(
         include: [
           { model: User, as: 'user', attributes: ['name', 'email', 'avatar'] },
           { model: Advertisement, as: 'advertisement' },
-          { model: User, as: 'createdBy', attributes: ['name', 'email'] }
+          { model: User, as: 'creator', attributes: ['id', 'name'] }
         ]
       });
 
@@ -89,8 +90,8 @@ router.post(
       }
 
       const promoter = await Promoter.create({
-        user: userId,
-        advertisement: advertisementId,
+        userId,
+        advertisementId,
         companyName,
         contactName,
         contactEmail,
@@ -121,13 +122,17 @@ router.post(
         include: [
           { model: User, as: 'user', attributes: ['name', 'email', 'avatar'] },
           { model: Advertisement, as: 'advertisement' },
-          { model: User, as: 'createdBy', attributes: ['name', 'email'] }
+          { model: User, as: 'creator', attributes: ['id', 'name'] }
         ]
       });
 
+      void logAudit({ req: req as any, action: 'promoter.create', category: 'system', severity: 'low', description: `Dio de alta el promotor ${promoter.companyName}`, targetModel: 'Promoter', targetId: String(promoter.id) });
       res.status(201).json(promoter);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error creating promoter:", error);
+      if (error?.name === 'SequelizeValidationError') {
+        return res.status(400).json({ message: "Faltan datos del promotor o hay alguno mal escrito." });
+      }
       res.status(500).json({ message: "Error al crear promotor" });
     }
   }
@@ -173,11 +178,8 @@ router.put(
       if (endDate !== undefined) promoter.endDate = endDate;
       if (adType !== undefined) promoter.adType = adType;
       if (paymentPlan !== undefined) promoter.paymentPlan = paymentPlan;
-      if (basePrice !== undefined) promoter.pricing.basePrice = basePrice;
-      if (totalPaid !== undefined) promoter.pricing.totalPaid = totalPaid;
-      if (nextPaymentDate !== undefined) promoter.pricing.nextPaymentDate = nextPaymentDate;
-      if (lastPaymentDate !== undefined) promoter.pricing.lastPaymentDate = lastPaymentDate;
-      if (currency !== undefined) promoter.pricing.currency = currency;
+      const precios = Object.entries({ basePrice, totalPaid, nextPaymentDate, lastPaymentDate, currency }).filter(([, v]) => v !== undefined);
+      if (precios.length) promoter.pricing = { ...promoter.pricing, ...Object.fromEntries(precios) };
       if (status !== undefined) promoter.status = status;
       if (isEnabled !== undefined) promoter.isEnabled = isEnabled;
       if (notes !== undefined) promoter.notes = notes;
@@ -188,7 +190,7 @@ router.put(
         include: [
           { model: User, as: 'user', attributes: ['name', 'email', 'avatar'] },
           { model: Advertisement, as: 'advertisement' },
-          { model: User, as: 'createdBy', attributes: ['name', 'email'] }
+          { model: User, as: 'creator', attributes: ['id', 'name'] }
         ]
       });
 
@@ -213,7 +215,9 @@ router.delete(
         return res.status(404).json({ message: "Promotor no encontrado" });
       }
 
+      const borrado = { empresa: promoter.companyName, estado: promoter.status, totalPagado: promoter.pricing?.totalPaid ?? 0 };
       await promoter.destroy();
+      void logAudit({ req: req as any, action: 'promoter.delete', category: 'system', severity: 'medium', description: `Eliminó el promotor ${borrado.empresa} (${borrado.estado})`, targetModel: 'Promoter', targetId: String(req.params.id), metadata: borrado });
 
       res.json({ message: "Promotor eliminado exitosamente" });
     } catch (error) {
@@ -238,13 +242,19 @@ router.post(
 
       const { amount, paymentDate, nextPaymentDate } = req.body;
 
-      promoter.pricing.totalPaid += amount;
-      promoter.pricing.lastPaymentDate = paymentDate || new Date();
-      if (nextPaymentDate) {
-        promoter.pricing.nextPaymentDate = nextPaymentDate;
+      const monto = Number(amount);
+      if (!Number.isFinite(monto) || monto <= 0) {
+        return res.status(400).json({ message: "El monto tiene que ser un número mayor que cero" });
       }
+      promoter.pricing = {
+        ...promoter.pricing,
+        totalPaid: (Number(promoter.pricing?.totalPaid) || 0) + monto,
+        lastPaymentDate: paymentDate || new Date(),
+        ...(nextPaymentDate ? { nextPaymentDate } : {}),
+      };
 
       await promoter.save();
+      void logAudit({ req: req as any, action: 'promoter.payment', category: 'system', severity: 'medium', description: `Registró un pago de $${monto} del promotor ${promoter.companyName}`, targetModel: 'Promoter', targetId: String(promoter.id) });
 
       res.json(promoter);
     } catch (error) {

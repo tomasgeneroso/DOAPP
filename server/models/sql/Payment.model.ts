@@ -473,6 +473,14 @@ export class Payment extends Model {
    * Antes de guardar, si el pago todavía no tiene trabajo, se lo busca por lo que SÍ sabe de él: su contrato, la propuesta de una cotización pagada o el `jobId` de la
    * metadata. Un fallo acá nunca puede impedir guardar un pago: sin trabajo queda como estaba (y la búsqueda sigue encontrándolo por los otros punteros).
    */
+  /** Al pasar «en disputa» queda anotado cómo estaba: es a lo que vuelve si el reclamo se cierra sin decidir sobre la plata (services/disputeResolution.ts). */
+  @BeforeSave
+  static anotarElEstadoAntesDelReclamo(pago: Payment): void {
+    if (pago.isNewRecord || String(pago.status) !== 'disputed' || !pago.changed('status')) return;
+    const antes = pago.previous('status');
+    if (antes && String(antes) !== 'disputed') pago.metadata = { ...(pago.metadata || {}), estadoAntesDelReclamo: String(antes) };
+  }
+
   @BeforeSave
   static async vincularConElTrabajo(pago: Payment, opciones?: { transaction?: unknown }): Promise<void> {
     try {
