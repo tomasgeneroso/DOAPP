@@ -1,7 +1,10 @@
 import express, { Request, Response } from 'express';
 import { body, param, query, validationResult } from 'express-validator';
 import { Advertisement } from '../../models/sql/Advertisement.model.js';
-import advertisementService from '../../services/advertisementService.js';
+import advertisementService, { olvidarAvisosEnCache } from '../../services/advertisementService.js';
+import { aprobarAviso, conSuEstado, rechazarAviso } from '../../services/publicidadPagada.js';
+import { ROTULO_DEL_ESTADO, accionesDelEquipo, type EstadoDelAviso } from '../../../shared/publicidad/avisos.js';
+import { Op } from 'sequelize';
 import { protect, authorize } from '../../middleware/auth.js';
 import type { AuthRequest } from '../../middleware/auth.js';
 import sanitizer from '../../utils/sanitizer.js';
@@ -13,6 +16,17 @@ const router = express.Router();
 router.use(protect);
 router.use(authorize('owner', 'super_admin', 'admin', 'marketing'));
 const COLUMNAS_PARA_ORDENAR = ['createdAt', 'priority', 'status', 'startDate', 'endDate'];
+
+/** Cada aviso con su situación de ahora y lo que el equipo puede hacer con él (regla en `shared/publicidad/avisos.ts`). */
+async function paraElEquipo(avisos: Advertisement[]) {
+  return (await conSuEstado(avisos)).map(({ aviso, estado, estadoDelPago }) => ({
+    ...aviso.toJSON(),
+    estado,
+    rotulo: ROTULO_DEL_ESTADO[estado as EstadoDelAviso],
+    estadoDelPago,
+    acciones: accionesDelEquipo(aviso as any, estado),
+  }));
+}
 
 /**
  * GET /api/admin/advertisements
@@ -68,7 +82,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     res.json({
       success: true,
       data: {
-        advertisements,
+        advertisements: await paraElEquipo(advertisements),
         pagination: {
           total,
           page: parseInt(page as string),
@@ -92,7 +106,6 @@ router.get('/pending', async (req: AuthRequest, res: Response) => {
     const advertisements = await Advertisement.findAll({
       where: {
         status: 'pending',
-        paymentStatus: 'paid',
         isApproved: false,
       },
       order: [['createdAt', 'DESC']],
@@ -101,7 +114,7 @@ router.get('/pending', async (req: AuthRequest, res: Response) => {
 
     res.json({
       success: true,
-      data: advertisements,
+      data: (await paraElEquipo(advertisements)).filter((a) => a.estado === 'en_revision'),
     });
   } catch (error) {
     console.error('Error fetching pending advertisements:', error);
@@ -111,7 +124,7 @@ router.get('/pending', async (req: AuthRequest, res: Response) => {
 
 /**
  * POST /api/admin/advertisements/:id/approve
- * Approve advertisement
+ * Aprobar el contenido. Sin pago todavía, quien anuncia recibe el aviso para pagarlo; con el pago ya adentro, se publica.
  */
 router.post(
   '/:id/approve',
@@ -126,57 +139,36 @@ router.post(
       const advertisement = await Advertisement.findByPk(req.params.id);
 
       if (!advertisement) {
-        return res
-          .status(404)
-          .json({ success: false, message: 'Advertisement not found' });
+        return res.status(404).json({ success: false, message: 'No encontramos ese aviso' });
       }
 
-      if (advertisement.isApproved) {
-        return res.status(400).json({
-          success: false,
-          message: 'Advertisement already approved',
-        });
+      const estado = await aprobarAviso(advertisement, req.user!.id);
+      if (!estado) {
+        return res.status(409).json({ success: false, code: 'ACCION_NO_DISPONIBLE', message: 'Ese aviso ya no está esperando revisión. Actualizá la página.' });
       }
-
-      if (advertisement.paymentStatus !== 'paid') {
-        return res.status(400).json({
-          success: false,
-          message: 'Advertisement payment must be completed before approval',
-        });
-      }
-
-      advertisement.isApproved = true;
-      advertisement.approvedBy = req.user!.id;
-      advertisement.approvedAt = new Date();
-      advertisement.status = 'active';
-
-      await advertisement.save();
+      olvidarAvisosEnCache();
 
       void logAudit({
         req, action: 'advertisement.approve', category: 'system', severity: 'low',
-        description: `Aprobó la publicidad ${advertisement.id}`,
+        description: `Aprobó la publicidad ${advertisement.id} (queda: ${ROTULO_DEL_ESTADO[estado]})`,
         targetModel: 'Advertisement', targetId: advertisement.id, targetIdentifier: (advertisement as any).title,
       });
 
-      // Invalidate cache
-
-      // TODO: Send notification to advertiser
-
       res.json({
         success: true,
-        data: advertisement,
-        message: 'Advertisement approved successfully',
+        data: (await paraElEquipo([advertisement]))[0],
+        message: estado === 'esperando_pago' ? 'Aprobado. Le avisamos a quien anuncia para que lo pague.' : 'Aprobado y publicado.',
       });
     } catch (error) {
       console.error('Error approving advertisement:', error);
-      res.status(500).json({ success: false, message: 'Server error' });
+      res.status(500).json({ success: false, message: 'No se pudo aprobar. Probá de nuevo.' });
     }
   }
 );
 
 /**
  * POST /api/admin/advertisements/:id/reject
- * Reject advertisement
+ * Rechazar (antes de pagar) o sacar de la web (ya pagado). La plata no se mueve acá: se decide desde «Pagos».
  */
 router.post(
   '/:id/reject',
@@ -185,49 +177,37 @@ router.post(
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        return res.status(400).json({ success: false, errors: errors.array() });
+        return res.status(400).json({ success: false, message: 'Escribí el motivo', errors: errors.array() });
       }
 
       const advertisement = await Advertisement.findByPk(req.params.id);
 
       if (!advertisement) {
-        return res
-          .status(404)
-          .json({ success: false, message: 'Advertisement not found' });
+        return res.status(404).json({ success: false, message: 'No encontramos ese aviso' });
       }
 
-      if (advertisement.status === 'rejected') {
-        return res.status(400).json({
-          success: false,
-          message: 'Advertisement already rejected',
-        });
+      const motivo = String(sanitizer.sanitizeInput(req.body.reason)).slice(0, 500);
+      const pagado = (advertisement as any).paymentStatus === 'paid';
+      if (!(await rechazarAviso(advertisement, req.user!.id, motivo))) {
+        return res.status(409).json({ success: false, code: 'ACCION_NO_DISPONIBLE', message: 'Ese aviso ya está cerrado. Actualizá la página.' });
       }
-
-      advertisement.status = 'rejected';
-      advertisement.isApproved = false;
-      advertisement.rejectionReason = sanitizer.sanitizeInput(req.body.reason);
-
-      await advertisement.save();
+      olvidarAvisosEnCache();
 
       void logAudit({
-        req, action: 'advertisement.reject', category: 'system', severity: 'low',
-        description: `Rechazó la publicidad ${advertisement.id}: ${req.body.reason}`,
+        req, action: 'advertisement.reject', category: 'system', severity: pagado ? 'high' : 'low',
+        description: `${pagado ? 'Sacó de la web la publicidad pagada' : 'Rechazó la publicidad'} ${advertisement.id}: ${motivo}`,
         targetModel: 'Advertisement', targetId: advertisement.id, targetIdentifier: (advertisement as any).title,
-        metadata: { reason: req.body.reason },
+        metadata: { reason: motivo, pagado, pagoId: (advertisement as any).paymentId || null },
       });
-
-      // Invalidate cache
-
-      // TODO: Send notification to advertiser with rejection reason
 
       res.json({
         success: true,
-        data: advertisement,
-        message: 'Advertisement rejected',
+        data: (await paraElEquipo([advertisement]))[0],
+        message: pagado ? 'Aviso sacado de la web. El pago sigue cobrado: decidí desde «Pagos» si se devuelve.' : 'Aviso rechazado',
       });
     } catch (error) {
       console.error('Error rejecting advertisement:', error);
-      res.status(500).json({ success: false, message: 'Server error' });
+      res.status(500).json({ success: false, message: 'No se pudo rechazar. Probá de nuevo.' });
     }
   }
 );
@@ -293,8 +273,21 @@ router.delete(
           .json({ success: false, message: 'Advertisement not found' });
       }
 
+      // Un aviso pagado no se borra: es la constancia de lo que se cobró.
+      const [{ estado }] = await conSuEstado([advertisement]);
+      if (!accionesDelEquipo(advertisement as any, estado).eliminar) {
+        return res.status(409).json({
+          success: false,
+          code: 'ACCION_NO_DISPONIBLE',
+          message: (advertisement as any).paymentStatus === 'paid'
+            ? 'Este aviso tiene un pago: se conserva como constancia. Para sacarlo de la web usá «Sacar de la web».'
+            : 'En esta situación el aviso no se puede eliminar.',
+        });
+      }
+
       const adTitle = (advertisement as any).title;
       await advertisement.destroy();
+      olvidarAvisosEnCache();
 
       void logAudit({
         req, action: 'advertisement.delete', category: 'system', severity: 'medium',
@@ -321,24 +314,16 @@ router.delete(
  */
 router.get('/stats/platform', async (req: AuthRequest, res: Response) => {
   try {
-    const [
-      totalAds,
-      activeAds,
-      pendingAds,
-    ] = await Promise.all([
+    const [totalAds, activeAds, pendingAds, ingresos, vistas, clics] = await Promise.all([
       Advertisement.count(),
       Advertisement.count({ where: { status: 'active' } }),
-      Advertisement.count({ where: { status: 'pending', paymentStatus: 'paid' } }),
+      Advertisement.count({ where: { status: 'pending', isApproved: false } }),
+      Advertisement.sum('totalPrice', { where: { paymentStatus: 'paid' } as any }),
+      Advertisement.sum('impressions', { where: { id: { [Op.ne]: null } } as any }),
+      Advertisement.sum('clicks', { where: { id: { [Op.ne]: null } } as any }),
     ]);
-
-    // TODO: implement totalRevenue aggregation with Sequelize raw query
-    const totalRevenue = 0;
-
-    // TODO: implement totalImpressions aggregation with Sequelize raw query
-    const totalImpressions = 0;
-
-    // TODO: implement totalClicks aggregation with Sequelize raw query
-    const totalClicks = 0;
+    const totalImpressions = Number(vistas) || 0;
+    const totalClicks = Number(clics) || 0;
 
     const stats = {
       overview: {
@@ -347,7 +332,7 @@ router.get('/stats/platform', async (req: AuthRequest, res: Response) => {
         pendingApproval: pendingAds,
       },
       revenue: {
-        total: totalRevenue,
+        total: Number(ingresos) || 0,
       },
       performance: {
         totalImpressions,

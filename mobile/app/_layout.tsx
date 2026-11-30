@@ -13,9 +13,12 @@ import AvisoDePoliticas from '../components/AvisoDePoliticas';
 import { reportarFalla } from '../services/reportarFalla';
 import { instalarRedDeErrores } from '../services/redDeErrores';
 import AvisoDeError from '../components/AvisoDeError';
-import { alFallarElBuscador } from '../../shared/geo/direcciones';
+import { alFallarElBuscador, configurarTercerBuscador } from '../../shared/geo/direcciones';
+import { API_URL } from '../services/api';
 
 alFallarElBuscador(() => reportarFalla('direcciones'));
+// Si Photon está caído, las direcciones salen de LocationIQ a través del servidor de DOAPP (la clave no llega al teléfono).
+configurarTercerBuscador(`${API_URL}/geo/respaldo`);
 // Ninguna falla pasa en silencio: lo que una pantalla no muestre, lo muestra el cartel de abajo.
 instalarRedDeErrores();
 

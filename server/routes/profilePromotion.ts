@@ -5,6 +5,7 @@ import { Advertisement } from '../models/sql/Advertisement.model.js';
 import { User } from '../models/sql/User.model.js';
 import currencyExchange from '../services/currencyExchange.js';
 import { preciosPorDia } from '../services/preciosDePromocion.js';
+import { soloLosQueSePuedenMostrar } from '../services/publicidadPagada.js';
 import { desglosePromocion, PERFILES_POR_DIA, PRECIO_BASE_POR_DIA_EUR, TOPE_POR_DIA_EUR } from '../../shared/pricing/promocionDePerfil.js';
 
 /** Los rubros del perfil para el precio: los que eligió, o ninguno si ofrece «cualquier rubro» (cuenta todos los trabajos). */
@@ -455,9 +456,11 @@ router.get('/activos', async (req, res: Response): Promise<void> => {
       include: [{ association: 'advertiser', attributes: ['id', 'name', 'username', 'avatar', 'rating', 'reviewsCount', 'profession', 'address'] }],
       limit: 30,
     });
+    // Con la plata adentro AHORA: una promoción cuyo pago se devolvió o está en disputa no se muestra.
+    const conPlata = await soloLosQueSePuedenMostrar(activos, { exigirPago: false });
     const vistos = new Set<string>();
     const perfiles = [];
-    for (const a of activos) {
+    for (const a of conPlata) {
       const u: any = (a as any).advertiser;
       if (!u || vistos.has(String(u.id)) || String(u.id) === excluir) continue;
       vistos.add(String(u.id));

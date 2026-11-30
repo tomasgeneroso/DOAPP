@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { Loader2, Megaphone, Users } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
@@ -9,10 +10,11 @@ import Transicion from '../../components/ui/Transicion';
 import { BarraDePestanas, PanelDePestana, usePestana, type Pestana } from '../../components/admin/Pestanas';
 import { pedirAlServidor } from '../../components/admin/pedirAlServidor';
 import Promotores, { type AvisoParaPromotor } from '../../components/admin/Promotores';
+import { ROTULO_DEL_FORMATO, type EstadoDelAviso, type accionesDelEquipo } from '../../../shared/publicidad/avisos';
 
 /**
- * Avisos publicitarios (aprobar, rechazar, ordenar, eliminar) y promotores. Un aviso se aprueba cuando su pago figura registrado; hoy DOAPP no tiene un paso para
- * pagarlos, y la pantalla lo dice en vez de ofrecer un botón que va a fallar.
+ * Avisos publicitarios (aprobar, rechazar o sacar de la web, ordenar, eliminar) y promotores. Primero se aprueba y después se paga. Qué botones tiene cada aviso lo
+ * decide el servidor con la regla de `shared/publicidad/avisos.ts`.
  */
 export interface Aviso extends AvisoParaPromotor {
   description: string;
@@ -27,10 +29,13 @@ export interface Aviso extends AvisoParaPromotor {
   endDate: string;
   rejectionReason?: string | null;
   advertiser?: { name: string; email?: string } | null;
+  adType: string;
+  estado: EstadoDelAviso;
+  rotulo: string;
+  estadoDelPago?: string | null;
+  acciones: ReturnType<typeof accionesDelEquipo>;
 }
 
-const ESTADOS: Record<string, string> = { pending: 'Pendiente', active: 'Publicado', paused: 'En pausa', expired: 'Vencido', rejected: 'Rechazado' };
-const PAGOS: Record<string, string> = { pending: 'Sin pago registrado', paid: 'Pagado', failed: 'El pago falló', refunded: 'Pago devuelto' };
 const fecha = (d: string) => new Date(d).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
 
 export default function Publicidad() {
@@ -81,7 +86,7 @@ export default function Publicidad() {
 
   const rechazar = (e: FormEvent, a: Aviso) => {
     e.preventDefault();
-    void hacer(() => pedirAlServidor(`/api/admin/advertisements/${a.id}/reject`, { metodo: 'POST', cuerpo: { reason: motivo.trim() }, token }), 'Aviso rechazado');
+    void hacer(() => pedirAlServidor(`/api/admin/advertisements/${a.id}/reject`, { metodo: 'POST', cuerpo: { reason: motivo.trim() }, token }), a.paymentStatus === 'paid' ? 'Aviso sacado de la web' : 'Aviso rechazado');
   };
   const eliminar = (a: Aviso) =>
     confirm({
@@ -97,7 +102,7 @@ export default function Publicidad() {
       <Helmet><title>Publicidad · Administración</title></Helmet>
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Publicidad</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Los avisos publicados se ven en el inicio y en la búsqueda de trabajos.</p>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Primero se aprueba y después se paga: al aprobar, quien anuncia recibe el aviso para pagarlo. Los publicados se ven entre los trabajos del inicio, para quienes entraron con su cuenta.</p>
       </div>
       {vePromotores && <BarraDePestanas pestanas={pestanas} actual={vista} onCambiar={cambiarVista} etiqueta="Publicidad" />}
       <Transicion mostrar={!!error}><div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div></Transicion>
@@ -108,17 +113,18 @@ export default function Publicidad() {
         ) : avisos === null ? (
           !error && <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-sky-500" aria-label="Cargando" />
         ) : avisos.length === 0 ? (
-          <p className="rounded-lg bg-white p-8 text-center text-slate-500 shadow dark:bg-slate-800 dark:text-slate-400">Todavía no hay avisos. Hoy la web no tiene una pantalla publicada para que alguien cargue uno.</p>
+          <p className="rounded-lg bg-white p-8 text-center text-slate-500 shadow dark:bg-slate-800 dark:text-slate-400">Todavía no hay avisos. Se cargan desde <Link to="/publicidad" className="text-sky-600 hover:underline dark:text-sky-400">Publicitá en DOAPP</Link>, enlazado al pie de la web.</p>
         ) : (
           <ul className="space-y-3">
             {avisos.map((a) => {
-              const sePuedeAprobar = !a.isApproved && a.paymentStatus === 'paid';
+              const pagado = a.paymentStatus === 'paid';
               return (
                 <li key={a.id} data-testid="aviso-publicitario" className="space-y-3 rounded-lg bg-white p-4 shadow dark:bg-slate-800">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-semibold text-slate-900 dark:text-white">{a.title}</h2>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{ESTADOS[a.status] || a.status}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${a.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'}`}>{PAGOS[a.paymentStatus] || a.paymentStatus}</span>
+                    <span data-testid="estado-del-aviso" className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{a.rotulo}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${pagado ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'}`}>{pagado ? 'Pagado' : 'Sin pagar'}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{ROTULO_DEL_FORMATO[a.adType] || a.adType}</span>
                   </div>
                   <p className="text-sm text-slate-700 dark:text-slate-300">{a.description}</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -127,19 +133,23 @@ export default function Publicidad() {
                   </p>
                   {a.rejectionReason && a.status === 'rejected' && <p className="text-sm text-red-700 dark:text-red-300">Motivo del rechazo: {a.rejectionReason}</p>}
                   <div className="flex flex-wrap items-center gap-2">
-                    {!a.isApproved && (
-                      <button type="button" disabled={ocupado || !sePuedeAprobar} onClick={() => void hacer(() => pedirAlServidor(`/api/admin/advertisements/${a.id}/approve`, { metodo: 'POST', token }), 'Aviso aprobado y publicado')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Aprobar y publicar</button>
+                    {a.acciones.aprobar && (
+                      <button type="button" disabled={ocupado} onClick={() => void hacer(() => pedirAlServidor(`/api/admin/advertisements/${a.id}/approve`, { metodo: 'POST', token }), pagado ? 'Aprobado y publicado' : 'Aprobado: le avisamos para que lo pague')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Aprobar</button>
                     )}
-                    {a.status !== 'rejected' && <button type="button" disabled={ocupado} aria-expanded={rechazando === a.id} onClick={() => { setRechazando(rechazando === a.id ? null : a.id); setMotivo(''); }} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900/20">Rechazar</button>}
-                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                    {a.acciones.rechazar && <button type="button" disabled={ocupado} aria-expanded={rechazando === a.id} onClick={() => { setRechazando(rechazando === a.id ? null : a.id); setMotivo(''); }} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-700 dark:text-red-300 dark:hover:bg-red-900/20">{pagado ? 'Sacar de la web' : 'Rechazar'}</button>}
+                    {a.acciones.prioridad && <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                       Prioridad
                       <select value={a.priority ?? 0} disabled={ocupado} onChange={(e) => void hacer(() => pedirAlServidor(`/api/admin/advertisements/${a.id}/priority`, { metodo: 'PUT', cuerpo: { priority: Number(e.target.value) }, token }), 'Prioridad guardada')} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-700 dark:text-white">
                         {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}</option>)}
                       </select>
-                    </label>
-                    <button type="button" disabled={ocupado} onClick={() => eliminar(a)} className="ml-auto rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-900/20">Eliminar</button>
+                    </label>}
+                    {a.acciones.eliminar && <button type="button" disabled={ocupado} onClick={() => eliminar(a)} className="ml-auto rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-900/20">Eliminar</button>}
                   </div>
-                  {!a.isApproved && a.paymentStatus !== 'paid' && <p className="text-xs text-amber-700 dark:text-amber-300">Se va a poder aprobar cuando el pago figure registrado. Hoy DOAPP no tiene un paso para pagar avisos.</p>}
+                  {a.estado === 'rechazado' && pagado && a.estadoDelPago === 'completed' && (
+                    <p data-testid="pago-sin-devolver" className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
+                      Este aviso está fuera de la web y su pago sigue cobrado. Decidí desde <Link to="/admin/pending-payments" className="font-semibold underline">Pagos</Link> si se devuelve.
+                    </p>
+                  )}
                   <Transicion mostrar={rechazando === a.id}>
                     {rechazando === a.id && (
                       <form onSubmit={(e) => rechazar(e, a)} className="flex flex-col gap-2 sm:flex-row">

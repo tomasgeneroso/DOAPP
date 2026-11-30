@@ -19,6 +19,7 @@ import { User } from '../models/sql/User.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import cacheService from './cacheService.js';
 import logger from './logger.js';
+import { logEvento } from '../utils/auditLog.js';
 import { presupuestoDevuelto } from './presupuestoDelTrabajo.js';
 import { acreditarDevolucion, debitarSaldo, fraseDelAFavor, liquidarAumento } from './quotePayment.js';
 import { comprobarSaldoContraLibro, detalleDeSaldoContraLibro, ErrorDeDinero } from './controlesDeDinero.js';
@@ -311,6 +312,35 @@ async function avisarCambiosEnVivo(job: any): Promise<void> {
   }
 }
 
+const ACCIONES_DEL_PRESUPUESTO = {
+  pedido: 'budget.change_requested', acepto: 'budget.change_accepted', aplicado: 'budget.change_applied', falta_pagar: 'budget.change_awaiting_payment',
+  rechazado: 'budget.change_rejected', cancelado: 'budget.change_cancelled', vencido: 'budget.change_expired',
+} as const;
+
+/**
+ * Cada paso de un cambio de presupuesto queda en el registro de acciones de la publicación: quién (o el sistema), cuándo y qué. Quién respondió qué va solo acá, que
+ * ve el equipo: el historial del precio viaja con el trabajo y no lleva datos de las personas.
+ */
+export async function anotarCambioDePresupuesto(job: any, paso: keyof typeof ACCIONES_DEL_PRESUPUESTO, texto: string, metadata: Record<string, unknown> = {}, quien?: string): Promise<void> {
+  await logEvento({
+    action: ACCIONES_DEL_PRESUPUESTO[paso],
+    actor: quien ? `user:${quien}` : 'system',
+    performedBy: quien,
+    category: 'payment',
+    severity: 'medium',
+    description: `${texto} («${job.title}»)`,
+    targetModel: 'Job',
+    targetId: String(job.id),
+    metadata,
+  });
+}
+
+/** Lo que del pedido va al registro: los montos, el motivo y qué contestó cada persona elegida (por id). */
+const registroDelPedido = (p: PedidoDeCambio) => ({
+  pedidoId: p.id, precioAnterior: p.precioAnterior, precioNuevo: p.precioNuevo, motivo: p.motivo, pedidoEl: p.pedidoEl,
+  elegidos: p.elegidos.map((e) => ({ trabajadorId: e.trabajadorId, montoActual: e.montoActual, montoNuevo: e.montoNuevo, respuesta: e.respuesta, respondidoEl: (e as any).respondidoEl ?? null })),
+});
+
 /**
  * Escribe el precio nuevo: el del trabajo, el de cada contrato de las personas elegidas (la comisión cobrada no se toca) y las asignaciones; después quita las
  * postulaciones sin elegir. La plata (a favor o cobro) la resuelve quien llama, ANTES o DESPUÉS según el sentido del cambio.
@@ -395,12 +425,12 @@ export async function conElTrabajoBloqueado<T>(jobId: string, tarea: (job: any) 
 }
 
 /** Baja de precio pagada: primero se baja el precio y recién después se anota lo a favor; si anotarlo falla, el precio vuelve. */
-async function aplicarBaja(job: any, base: number, nuevo: number, motivo: string, repartos: RepartoDelCambio[]) {
+async function aplicarBaja(job: any, base: number, nuevo: number, motivo: string, repartos: RepartoDelCambio[], pedidoEl?: string) {
   const dinero = await comprobarElDineroDelTrabajo(job, base);
   const aFavor = r2(base - nuevo);
   const pagoOriginal = dinero.pagos.find((p) => p.paymentType === 'job_publication') ?? dinero.pagos[0];
   const anterior = { price: job.price, priceHistory: job.priceHistory };
-  const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo, repartos, historial: { refundedToBalance: aFavor } });
+  const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo, repartos, historial: { refundedToBalance: aFavor, ...(pedidoEl ? { pedidoEl } : {}) } });
   try {
     const baja = await acreditarDevolucion(String(job.clientId), aFavor, `Saldo a favor por bajar el precio de "${job.title}"`, {
       relatedModel: 'Job',
@@ -438,7 +468,7 @@ async function aplicarOPedirElPagoDelAumento(job: any, base: number, nuevo: numb
       relatedId: String(job.id),
       metadata: { jobId: String(job.id), origen: 'aumento_de_precio', oldPrice: base, newPrice: nuevo, comision: cuenta.comision, iva: cuenta.iva },
     });
-    const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo, repartos, historial: { paidFromBalance: cuenta.totalRequerido } });
+    const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo, repartos, historial: { paidFromBalance: cuenta.totalRequerido, ...(pedido ? { pedidoEl: pedido.pedidoEl } : {}) } });
     return { tipo: 'aplicado', mensaje: `Presupuesto aumentado. Se descontaron ${pesos(cuenta.totalRequerido)} de tu saldo.`, postulantesQuitados: quitados };
   }
 
@@ -491,6 +521,7 @@ export async function cambiarElPresupuesto(jobId: string, p: { precioNuevo: numb
 
     if (analisis.modo === 'libre') {
       const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo });
+      await anotarCambioDePresupuesto(job, 'aplicado', `Presupuesto cambiado de ${pesos(base)} a ${pesos(nuevo)} antes de pagar`, { precioAnterior: base, precioNuevo: nuevo, motivo }, p.por);
       return { tipo: 'aplicado', mensaje: 'Presupuesto actualizado. Lo pagás al publicar.', postulantesQuitados: quitados };
     }
 
@@ -507,6 +538,7 @@ export async function cambiarElPresupuesto(jobId: string, p: { precioNuevo: numb
       };
       // Un aumento anterior sin pagar queda sin efecto.
       await job.update({ budgetChangeRequest: pedido, pendingNewPrice: null, pendingPaymentAmount: 0, pendingBalanceDeduction: 0 } as any);
+      await anotarCambioDePresupuesto(job, 'pedido', `Se pidió cambiar el presupuesto de ${pesos(base)} a ${pesos(nuevo)}; falta que acepten`, registroDelPedido(pedido), p.por);
       for (const e of pedido.elegidos) {
         await avisar(
           e.trabajadorId,
@@ -527,19 +559,24 @@ export async function cambiarElPresupuesto(jobId: string, p: { precioNuevo: numb
 
     if (analisis.diferencia < 0) {
       const r = await aplicarBaja(job, base, nuevo, motivo, []);
+      await anotarCambioDePresupuesto(job, 'aplicado', `Presupuesto bajado de ${pesos(base)} a ${pesos(nuevo)}, sin nadie elegido; ${pesos(r.aFavor)} a favor`, { precioAnterior: base, precioNuevo: nuevo, motivo, aFavor: r.aFavor }, p.por);
       return { tipo: 'aplicado', mensaje: `Presupuesto reducido. ${r.frase}`, postulantesQuitados: r.quitados, aFavor: r.aFavor, pendiente: r.baja.pendiente, disponibleDesde: r.baja.pendiente ? r.baja.disponibleDesde : undefined };
     }
-    return aplicarOPedirElPagoDelAumento(job, base, nuevo, motivo, [], null);
+    const subida = await aplicarOPedirElPagoDelAumento(job, base, nuevo, motivo, [], null);
+    await anotarCambioDePresupuesto(job, subida.tipo === 'falta_pagar' ? 'falta_pagar' : 'aplicado', `Suba del presupuesto de ${pesos(base)} a ${pesos(nuevo)}${subida.tipo === 'falta_pagar' ? ': falta pagar la diferencia' : ', pagada con saldo'}`, { precioAnterior: base, precioNuevo: nuevo, motivo }, p.por);
+    return subida;
   });
 }
 
 /** Cierra un pedido sin aplicarlo: queda en el historial del trabajo qué se pidió y por qué no se hizo. */
-async function cerrarPedidoSinAplicar(job: any, pedido: PedidoDeCambio, resultado: 'rechazado' | 'cancelado' | 'vencido'): Promise<void> {
+async function cerrarPedidoSinAplicar(job: any, pedido: PedidoDeCambio, resultado: 'rechazado' | 'cancelado' | 'vencido', quien?: string): Promise<void> {
   await job.update({
     budgetChangeRequest: null,
     ...(pedido.estado === 'esperando_pago' ? { pendingNewPrice: null, pendingPaymentAmount: 0, pendingBalanceDeduction: 0, previousStatus: null, priceChangeReason: null } : {}),
-    priceHistory: [...(job.priceHistory || []), { oldPrice: pedido.precioAnterior, newPrice: pedido.precioNuevo, reason: pedido.motivo, changedAt: new Date(), resultado }],
+    priceHistory: [...(job.priceHistory || []), { oldPrice: pedido.precioAnterior, newPrice: pedido.precioNuevo, reason: pedido.motivo, changedAt: new Date(), resultado, pedidoEl: pedido.pedidoEl }],
   } as any);
+  const comoTermino = { rechazado: 'No se aceptó', cancelado: 'Quien publicó retiró', vencido: 'Quedó sin efecto' }[resultado];
+  await anotarCambioDePresupuesto(job, resultado, `${comoTermino} el cambio de presupuesto de ${pesos(pedido.precioAnterior)} a ${pesos(pedido.precioNuevo)}`, registroDelPedido(pedido), quien);
   await avisarCambiosEnVivo(job);
 }
 
@@ -598,13 +635,15 @@ export async function responderElCambio(jobId: string, trabajadorId: string, ace
     };
 
     if (!acepta) {
-      await cerrarPedidoSinAplicar(job, nuevoPedido, 'rechazado');
+      await cerrarPedidoSinAplicar(job, nuevoPedido, 'rechazado', String(trabajadorId));
       await avisar(String(job.clientId), 'No aceptaron el cambio de presupuesto', `${mio.nombre} no aceptó el cambio de presupuesto de "${job.title}". El precio sigue como estaba.`, `/jobs/${job.id}`, String(job.id), 'warning');
       for (const e of nuevoPedido.elegidos.filter((x) => x.trabajadorId !== String(trabajadorId))) {
         await avisar(e.trabajadorId, 'El cambio de presupuesto quedó sin efecto', `En "${job.title}" el presupuesto sigue como estaba.`, `/jobs/${job.id}`, String(job.id));
       }
       return { tipo: 'rechazado', mensaje: 'No aceptaste el cambio: el presupuesto sigue como estaba.' };
     }
+
+    await anotarCambioDePresupuesto(job, 'acepto', `Una persona elegida aceptó el cambio de ${pesos(pedido.precioAnterior)} a ${pesos(pedido.precioNuevo)}`, registroDelPedido(nuevoPedido), String(trabajadorId));
 
     if (nuevoPedido.elegidos.some((e) => e.respuesta !== 'acepta')) {
       await job.update({ budgetChangeRequest: nuevoPedido } as any);
@@ -619,7 +658,7 @@ export async function responderElCambio(jobId: string, trabajadorId: string, ace
     const repartos: RepartoDelCambio[] = nuevoPedido.elegidos.map(({ respuesta: _r, respondidoEl: _e, ...r }) => r);
     let resultado: ResultadoDelPedido;
     if (nuevo < base) {
-      const r = await aplicarBaja(job, base, nuevo, pedido.motivo, repartos);
+      const r = await aplicarBaja(job, base, nuevo, pedido.motivo, repartos, pedido.pedidoEl);
       resultado = { tipo: 'aplicado', mensaje: 'Aceptaste: el presupuesto ya quedó con el monto nuevo.', postulantesQuitados: r.quitados };
       await avisar(String(job.clientId), 'Aceptaron el cambio de presupuesto', `El presupuesto de "${job.title}" quedó en ${pesos(nuevo)}. ${r.frase}`, `/jobs/${job.id}`, String(job.id), 'success');
     } else {
@@ -634,6 +673,8 @@ export async function responderElCambio(jobId: string, trabajadorId: string, ace
       );
       if (resultado.tipo === 'falta_pagar') resultado = { ...resultado, mensaje: 'Aceptaste. El presupuesto cambia cuando se pague la diferencia.' };
     }
+    const falta = resultado.tipo === 'falta_pagar';
+    await anotarCambioDePresupuesto(job, falta ? 'falta_pagar' : 'aplicado', `Aceptaron todas las personas elegidas: de ${pesos(base)} a ${pesos(nuevo)}${falta ? '; falta pagar la diferencia' : ', ya aplicado'}`, registroDelPedido(nuevoPedido));
     return resultado;
   });
 }
@@ -647,7 +688,7 @@ export async function cancelarElPedido(jobId: string): Promise<void> {
     if (pagos.some((x) => x.paymentType === 'budget_increase' && x.status === 'pending_verification')) {
       throw new CambioFrenado('AUMENTO_PAGADO_EN_REVISION', 'Ya pagaste este aumento y está en revisión: no se puede cancelar.');
     }
-    await cerrarPedidoSinAplicar(job, pedido, 'cancelado');
+    await cerrarPedidoSinAplicar(job, pedido, 'cancelado', String(job.clientId));
     for (const e of pedido.elegidos) {
       await avisar(e.trabajadorId, 'Retiraron el pedido de cambio de presupuesto', `En "${job.title}" el presupuesto sigue como estaba.`, `/jobs/${job.id}`, String(job.id));
     }

@@ -90,6 +90,19 @@ export const CORREOS = {
   remitente: SOPORTE,
 } as const;
 
+/**
+ * El teléfono que se publica en el pie de la web. Sale del `.env` del servidor (`VITE_CONTACT_PHONE`, se lee al compilar la web) y no se
+ * escribe en el código. Sin la variable, o con algo que no es un teléfono, el pie no muestra ninguno: antes mostraba un número de ejemplo.
+ */
+export function telefonoDeContacto(valor: unknown): { texto: string; enlace: string } | null {
+  if (typeof valor !== 'string') return null;
+  const texto = valor.trim();
+  if (!/^\+?[0-9][0-9 ().-]*$/.test(texto)) return null;
+  const digitos = texto.replace(/\D/g, '');
+  if (digitos.length < 8 || digitos.length > 15) return null;
+  return { texto, enlace: `tel:${texto.startsWith('+') ? '+' : ''}${digitos}` };
+}
+
 /** Todas las direcciones publicadas, para poder verificarlas de una. */
 export const CORREOS_PUBLICADOS: string[] = Array.from(new Set(Object.values(CORREOS)));
 

@@ -39,6 +39,8 @@ export function etiquetaDelTipoDePago(tipo: unknown): string {
   const mapa: Record<string, string> = {
     job_publication: 'Publicación de un trabajo',
     budget_increase: 'Aumento de precio',
+    advertisement: 'Publicidad',
+    profile_promotion: 'Promoción de perfil',
     contract_payment: 'Garantía de un contrato',
     escrow_deposit: 'Garantía de un contrato',
     contract: 'Garantía de un contrato',

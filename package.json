@@ -23,6 +23,7 @@
     "preview": "vite preview",
     "start": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
+    "puerta": "node scripts/puerta.mjs",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --selectProjects esm",
     "test:integration": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --selectProjects integration --runInBand --forceExit",
     "test:staging": "cross-env API_URL=https://staging.doapparg.com API_BASE=https://staging.doapparg.com/api NODE_OPTIONS=--experimental-vm-modules jest --selectProjects e2e --runInBand --forceExit",

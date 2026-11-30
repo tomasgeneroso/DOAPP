@@ -83,18 +83,22 @@ describe('publicidad y promotores', () => {
     return String(r.body.data?.id || r.body.data?.advertisement?.id);
   };
 
-  it('el dueño y marketing ven los avisos; sin pago registrado no se aprueban; se pueden priorizar, rechazar y eliminar', async () => {
+  // Regla del 2026-11-29: primero se aprueba y después se paga (antes pedía el pago para aprobar, y no había cómo pagar). El circuito entero: circuitoDePublicidad.test.ts.
+  it('el dueño y marketing ven los avisos; aprobado queda esperando el pago; se pueden priorizar, rechazar y eliminar (pagado no se borra)', async () => {
     const id = await crearAviso(await crearUsuario());
     for (const quien of [dueno, marketing]) expect((await request(app).get('/api/admin/advertisements?limit=100').set(con(quien))).status).toBe(200);
     expect((await request(app).get('/api/admin/advertisements').set(con(soporte))).status).toBe(403);
-    const sinPago = await request(app).post(`/api/admin/advertisements/${id}/approve`).set(con(dueno));
-    expect([sinPago.status, ((await Advertisement.findByPk(id)) as any).isApproved]).toEqual([400, false]);
+    const aprobado = await request(app).post(`/api/admin/advertisements/${id}/approve`).set(con(dueno));
+    expect([aprobado.status, aprobado.body.data?.estado]).toEqual([200, 'esperando_pago']);
     expect((await request(app).put(`/api/admin/advertisements/${id}/priority`).set(con(dueno)).send({ priority: 3 })).status).toBe(200);
     expect((await request(app).post(`/api/admin/advertisements/${id}/reject`).set(con(dueno)).send({ reason: 'La imagen no corresponde' })).body.data.status).toBe('rejected');
+    // Una carga vieja que ya figuraba pagada y sin aprobar: al aprobarla se publica.
     await Advertisement.update({ paymentStatus: 'paid', status: 'pending', isApproved: false } as any, { where: { id } as any });
     const conPago = await request(app).post(`/api/admin/advertisements/${id}/approve`).set(con(marketing));
     expect([conPago.status, ((await Advertisement.findByPk(id)) as any).status]).toEqual([200, 'active']);
     expect((await request(app).get(`/api/admin/advertisements/${id}/full`).set(con(dueno))).status).toBe(200);
+    expect((await request(app).delete(`/api/admin/advertisements/${id}`).set(con(dueno))).status).toBe(409);
+    await Advertisement.update({ paymentStatus: 'pending', status: 'rejected', isApproved: false } as any, { where: { id } as any });
     expect((await request(app).delete(`/api/admin/advertisements/${id}`).set(con(dueno))).status).toBe(200);
   });
 

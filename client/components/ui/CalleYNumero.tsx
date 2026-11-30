@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Hash, Home, Loader2, MapPin, Route } from "lucide-react";
 import { buscarSugerencias, MINIMO_PARA_BUSCAR, type CalleSugerida, type SugerenciaDeDireccion } from "../../../shared/geo/direcciones";
 import { sanearCalle, sanearNumeroDePuerta } from "../../../shared/geo/lugares";
+import EnlaceDelBuscador from "./EnlaceDelBuscador";
 
 /**
  * «Calle» y «Número de puerta» del formulario de un trabajo.
@@ -186,6 +187,7 @@ export default function CalleYNumero({
                   <span>{i.tipo === "direccion" ? i.s.etiqueta : i.c.etiqueta}</span>
                 </li>
               ))}
+              <li role="presentation"><EnlaceDelBuscador sugerencias={items.map((i) => (i.tipo === "direccion" ? i.s : {}))} /></li>
             </ul>
           )}
         </div>

@@ -1,4 +1,4 @@
-import { anotarFallaDelBuscador, IDIOMA_PHOTON, URL_PHOTON_BUSQUEDA, URL_PHOTON_INVERSO, lugaresDePhoton, normalizarCodigoPostal, separarCalleYAltura } from './direcciones.js';
+import { IDIOMA_PHOTON, URL_PHOTON_BUSQUEDA, URL_PHOTON_INVERSO, lugaresDePhoton, normalizarCodigoPostal, pedirAPhoton, separarCalleYAltura } from './direcciones.js';
 
 /**
  * Lugares y direcciones reales para el formulario de un trabajo (Ubicación, Calle, Número, Barrio y Código postal).
@@ -21,6 +21,8 @@ export interface LugarSugerido {
   codigoPostal: string | null;
   lat: number;
   lon: number;
+  /** Cuando salió del tercer buscador (LocationIQ): hay que mostrar su enlace. */
+  fuente?: 'locationiq';
 }
 
 const txt = (x: unknown): string => (typeof x === 'string' ? x.trim() : '');
@@ -75,7 +77,7 @@ export function leerLugares(json: unknown, consulta = ''): LugarSugerido[] {
     const etiqueta = [principal, barrio && barrio !== principal ? barrio : '', ciudad && ciudad !== principal ? ciudad : '', provincia].filter(Boolean).join(', ');
     if (!principal || vistos.has(etiqueta)) continue;
     vistos.add(etiqueta);
-    salida.push({ etiqueta, calle, numero, barrio, ciudad, provincia, codigoPostal: normalizarCodigoPostal(p.postcode), lat, lon });
+    salida.push({ etiqueta, calle, numero, barrio, ciudad, provincia, codigoPostal: normalizarCodigoPostal(p.postcode), lat, lon, ...(p.fuente === 'locationiq' ? { fuente: 'locationiq' as const } : {}) });
   }
   return salida;
 }
@@ -83,14 +85,8 @@ export function leerLugares(json: unknown, consulta = ''): LugarSugerido[] {
 export async function buscarLugares(consulta: string, opciones: { signal?: AbortSignal } = {}): Promise<LugarSugerido[]> {
   const url = urlDeLugares(consulta);
   if (!url) return [];
-  try {
-    const r = await fetch(url, { signal: opciones.signal });
-    if (!r.ok) anotarFallaDelBuscador({ estado: r.status });
-    return r.ok ? leerLugares(await r.json(), consulta) : [];
-  } catch (error) {
-    anotarFallaDelBuscador({ error });
-    return [];
-  }
+  const json = await pedirAPhoton(url, { q: consulta.replace(/\s+/g, ' ').trim() }, opciones.signal);
+  return leerLugares(json, consulta);
 }
 
 export interface DetallesDeUbicacion {
@@ -105,24 +101,18 @@ export async function detallesDeUbicacion(lat: unknown, lon: unknown, opciones: 
   const la = num(lat);
   const lo = num(lon);
   if (la === undefined || lo === undefined || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
-  try {
-    const r = await fetch(`${URL_PHOTON_INVERSO}?lat=${la}&lon=${lo}&lang=${IDIOMA_PHOTON}&limit=5`, {
-      signal: opciones.signal,
-      headers: opciones.userAgent ? { 'User-Agent': opciones.userAgent } : undefined,
-    });
-    if (!r.ok) {
-      anotarFallaDelBuscador({ estado: r.status });
-      return null;
-    }
-    const cerca = lugaresDePhoton(await r.json()).map((l) => l.propiedades);
-    if (cerca.length === 0) return null;
-    // Barrio, ciudad y provincia del punto más cercano; el código postal, del más cercano que lo tenga cargado.
-    const p = cerca[0];
-    const codigoPostal = cerca.map((x) => normalizarCodigoPostal(x.postcode)).find((cp) => !!cp) || null;
-    return { codigoPostal, barrio: barrioDe(p), ciudad: ciudadDe(p), provincia: txt(p.state) };
-  } catch {
-    return null;
-  }
+  const json = await pedirAPhoton(
+    `${URL_PHOTON_INVERSO}?lat=${la}&lon=${lo}&lang=${IDIOMA_PHOTON}&limit=5`,
+    { lat: la, lon: lo },
+    opciones.signal,
+    opciones.userAgent ? { 'User-Agent': opciones.userAgent } : undefined,
+  );
+  const cerca = lugaresDePhoton(json).map((l) => l.propiedades);
+  if (cerca.length === 0) return null;
+  // Barrio, ciudad y provincia del punto más cercano; el código postal, del más cercano que lo tenga cargado.
+  const p = cerca[0];
+  const codigoPostal = cerca.map((x) => normalizarCodigoPostal(x.postcode)).find((cp) => !!cp) || null;
+  return { codigoPostal, barrio: barrioDe(p), ciudad: ciudadDe(p), provincia: txt(p.state) };
 }
 
 // ───────────────────────── Calle y número: lo que se guarda ─────────────────────────

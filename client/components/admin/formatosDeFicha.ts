@@ -4,8 +4,10 @@ export const $ = (n: number) => {
   const r = Math.abs(Math.round(n * 100) / 100);
   return (n < 0 ? "-" : "") + "$" + r.toLocaleString("es-AR", { minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2 });
 };
-export const dia = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" }) : "—");
-export const diaYHora = (v: string) => new Date(v).toLocaleString("es-AR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** Las fichas muestran la hora de Argentina (igual que los scripts del servidor), esté donde esté quien mira. */
+const ZONA = "America/Argentina/Buenos_Aires";
+export const dia = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("es-AR", { timeZone: ZONA, day: "2-digit", month: "short", year: "numeric" }) : "—");
+export const diaYHora = (v: string) => new Date(v).toLocaleString("es-AR", { timeZone: ZONA, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export const ESTADOS: Record<string, string> = {
   pending: "Pendiente", ready: "Listo", accepted: "Aceptado", in_progress: "En curso", awaiting_confirmation: "Esperando confirmación",

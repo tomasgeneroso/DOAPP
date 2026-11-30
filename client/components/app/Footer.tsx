@@ -2,12 +2,16 @@ import { Link, useLocation } from "react-router-dom";
 import { Mail, MapPin, Phone, Facebook, Instagram, Linkedin, Globe } from "lucide-react";
 import IconoX from "../ui/IconoX";
 import { REDES_SOCIALES } from "../../../shared/constants/redesSociales";
+import { telefonoDeContacto } from "../../../shared/constants/contacto";
 import { useTranslation } from "react-i18next";
 import { features } from "../../../shared/featureFlags";
 import { useAuth } from "../../hooks/useAuth";
 import { guardarEleccionDeCookies } from "../../utils/consentimientoDeCookies";
 import DescargarApk from "../DescargarApk";
 import MediosDePago from "../MediosDePago";
+
+// Sale del `.env` del servidor al compilar la web; sin la variable, el pie no muestra teléfono.
+const TELEFONO = telefonoDeContacto(import.meta.env.VITE_CONTACT_PHONE);
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -128,6 +132,16 @@ export default function Footer() {
                   {t('footer.contact')}
                 </Link>
               </li>
+              {features.advertisements && (
+              <li>
+                <Link
+                  to="/publicidad"
+                  className="text-gray-600 dark:text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 transition text-sm"
+                >
+                  {t('footer.advertise', 'Publicitá en DOAPP')}
+                </Link>
+              </li>
+              )}
               {features.sitemap && (
               <li>
                 <Link
@@ -207,12 +221,14 @@ export default function Footer() {
                   support@doapparg.com
                 </a>
               </li>
-              <li className="flex items-start gap-2 text-slate-500 dark:text-slate-400 text-sm">
-                <Phone className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <a href="tel:+5491112345678" className="hover:text-sky-600 dark:hover:text-sky-400 transition">
-                  +54 9 11 1234-5678
-                </a>
-              </li>
+              {TELEFONO && (
+                <li className="flex items-start gap-2 text-slate-500 dark:text-slate-400 text-sm">
+                  <Phone className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                  <a data-testid="telefono-de-contacto" href={TELEFONO.enlace} className="hover:text-sky-600 dark:hover:text-sky-400 transition">
+                    {TELEFONO.texto}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         </div>

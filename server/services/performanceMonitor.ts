@@ -474,7 +474,8 @@ export function performanceMiddleware() {
       const responseTime = Number(endTime - startTime) / 1_000_000; // Convert to ms
 
       performanceMonitor.recordRequest({
-        route: req.originalUrl || req.url,
+        // Sin lo que va después del «?»: puede traer lo que la persona buscó o un código de un solo uso.
+        route: String(req.originalUrl || req.url || '').split('?')[0],
         method: req.method,
         statusCode: res.statusCode,
         responseTime,

@@ -248,6 +248,8 @@ const ETIQUETA_DEL_TIPO: Record<string, string> = {
   escrow_deposit: 'Pago de contrato',
   contract: 'Pago de contrato',
   job_publication: 'Publicación de trabajo',
+  advertisement: 'Publicidad',
+  profile_promotion: 'Promoción del perfil',
   budget_increase: 'Aumento de presupuesto',
   quote_payment: 'Pago de cotización',
   on_completion: 'Pago al terminar el trabajo',

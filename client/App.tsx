@@ -126,6 +126,7 @@ const AdminMensajesDeContacto = lazy(() => import("./pages/admin/MensajesDeConta
 const AdminResenasDenunciadas = lazy(() => import("./pages/admin/ResenasDenunciadas"));
 const AdminListaNegra = lazy(() => import("./pages/admin/ListaNegra"));
 const AdminPublicidad = lazy(() => import("./pages/admin/Publicidad"));
+const AdvertisementManager = lazy(() => import("./pages/AdvertisementManager"));
 const AdminChargebacks = lazy(() => import("./pages/admin/Chargebacks"));
 const AdminUsuariosMarcados = lazy(() => import("./pages/admin/UsuariosMarcados"));
 /** El historial de un usuario ahora es una pestaña de su ficha; la dirección vieja sigue llevando ahí. */
@@ -216,6 +217,8 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<Index />} />
               <Route path="/jobs/:id" element={<JobDetail />} />
+              {/* Pública: muestra precios y, con sesión, mis avisos. */}
+              {features.advertisements && <Route path="/publicidad" element={<AdvertisementManager />} />}
               <Route
                 path="/jobs/:id/edit"
                 element={

@@ -856,7 +856,7 @@ export default function LoginScreen() {
                   privado
                   note={t(
                     'auth.dniPrivacy',
-                    'Se usa únicamente para verificar tu identidad y cumplir con la normativa de pagos. Nunca se muestra a otros usuarios.'
+                    'Se usa únicamente para identificarte y cumplir con la normativa de pagos. Nunca se muestra a otros usuarios.'
                   )}
                 >
                   {(field) => (

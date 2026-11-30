@@ -270,13 +270,15 @@ const USUARIOS: Fuente = {
 const huellaDeAvisos = new Map<string, string>();
 const PUBLICIDAD: Fuente = {
   modelo: Advertisement as never,
-  columnas: ['id', 'status', 'isApproved', 'paymentStatus', 'priority', 'rejectionReason'],
+  columnas: ['id', 'advertiserId', 'status', 'isApproved', 'paymentStatus', 'priority', 'rejectionReason'],
   avisos: (a: Fila, esNueva: boolean) => {
     const huella = JSON.stringify([a.status, a.isApproved, a.paymentStatus, a.priority, a.rejectionReason]);
     const previa = huellaDeAvisos.get(String(a.id));
     if (huellaDeAvisos.size >= TOPE_DE_HUELLAS) huellaDeAvisos.clear();
     huellaDeAvisos.set(String(a.id), huella);
-    return esNueva || previa !== huella ? [delAdministrador('publicidad', a.id)] : [];
+    return esNueva || previa !== huella
+      ? [delAdministrador('publicidad', a.id), { usuarios: [a.advertiserId], evento: 'publicidad:actualizada', datos: { id: String(a.id) } }]
+      : [];
   },
 };
 

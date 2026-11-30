@@ -82,6 +82,8 @@ export type PaymentType =
   | 'quote_payment'
   /** Días de promoción del perfil (se paga con Mercado Pago; al confirmarse activa los días reservados). */
   | 'profile_promotion'
+  /** El aviso de un anunciante (se paga después de aprobado; al confirmarse se publica). */
+  | 'advertisement'
   /**
    * La orden de pago del modo sin protección: se crea cuando el trabajo
    * termina y el cliente la paga ahí. Es una fila de payments como cualquier

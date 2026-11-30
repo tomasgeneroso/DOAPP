@@ -239,6 +239,8 @@ export default function FinancialTransactions() {
         contract_payment: 'Contrato',
         membership: 'Membresía',
         job_publication: 'Publicación',
+        advertisement: 'Publicidad',
+        profile_promotion: 'Promoción de perfil',
         budget_increase: 'Aumento Presupuesto',
         escrow_deposit: 'Escrow',
         escrow_release: 'Liberación',
@@ -694,6 +696,16 @@ export default function FinancialTransactions() {
         label: 'Publicación',
         tooltip: 'Pago por publicar un trabajo en la plataforma. El trabajo queda visible para que los profesionales apliquen.',
         color: 'bg-sky-100 text-sky-800 dark:bg-sky-900/20 dark:text-sky-400'
+      },
+      advertisement: {
+        label: 'Publicidad',
+        tooltip: 'Pago de un aviso de un anunciante. El aviso se paga después de aprobado y se publica al confirmarse.',
+        color: 'bg-purple-100 text-purple-800 dark:bg-purple-900/20 dark:text-purple-400'
+      },
+      profile_promotion: {
+        label: 'Promoción de perfil',
+        tooltip: 'Días en que una persona paga para aparecer destacada en el muro.',
+        color: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-900/20 dark:text-fuchsia-400'
       },
       budget_increase: {
         label: 'Aumento Presupuesto',

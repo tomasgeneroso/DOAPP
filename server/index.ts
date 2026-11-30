@@ -51,6 +51,7 @@ import { startDisputeSilenceJob } from "./jobs/disputeSilence.js";
 import { startReclamoDirectoJob } from "./services/reclamoDirecto.js";
 import { startResetReferralDiscountsJob } from "./jobs/resetReferralDiscounts.js";
 import { startVencerElProDeLanzamientoJob } from "./jobs/vencerElProDeLanzamiento.js";
+import { startVencimientoDeAvisos } from "./services/publicidadPagada.js";
 import { startCampanasDeCorreoJob } from "./jobs/campanasDeCorreo.js";
 import { startAutoConfirmContractsJob } from "./jobs/autoConfirmContracts.js";
 import { startCicloDelContratoJob } from "./jobs/cicloDelContrato.js";
@@ -190,9 +191,11 @@ import appAndroidRoutes from "./routes/appAndroid.js";
 import actividadRoutes from "./routes/actividad.js";
 import momentosRoutes from "./routes/momentos.js";
 import { startAvisoSinPostulacionesJob } from "./jobs/avisoSinPostulaciones.js";
+import { startAvisoPuntuacionPendienteJob } from "./jobs/avisoPuntuacionPendiente.js";
 import adminMetricasRoutes from "./routes/admin/metricas.js";
 import claveDePanelRoutes from "./routes/claveDePanel.js";
 import saludRoutes from "./routes/salud.js";
+import geoRespaldoRoutes from "./routes/geoRespaldo.js";
 import { startChequeosDeSalud } from "./jobs/chequeosDeSalud.js";
 import { avisosAlDuenoActivos } from "./services/avisosAlDuenoActivos.js";
 import { borrarUsoViejo } from "./services/registroDeUso.js";
@@ -521,6 +524,8 @@ app.use("/api/momentos", momentosRoutes);
 app.use("/api/admin/metricas", adminMetricasRoutes);
 app.use("/api/clave-de-panel", claveDePanelRoutes);
 app.use("/api/salud", saludRoutes);
+// Tercer buscador de direcciones (LocationIQ): solo lo usan la web y la app cuando Photon está caído.
+app.use("/api/geo/respaldo", geoRespaldoRoutes);
 app.use("/api/admin/influencer-invites", adminInfluencerInvitesRoutes);
 app.use("/api/admin/business-plan", adminBusinessPlanRoutes);
 app.use("/api/admin/modules", adminModulesRoutes);
@@ -597,8 +602,10 @@ startReclamoDirectoJob();
 // Initialize reset referral discounts (daily at midnight)
 startResetReferralDiscountsJob();
 startVencerElProDeLanzamientoJob();
+startVencimientoDeAvisos();
 startCampanasDeCorreoJob();
 startAvisoSinPostulacionesJob();
+startAvisoPuntuacionPendienteJob();
 // El registro de uso se guarda 13 meses: lo más viejo se borra una vez por día.
 setInterval(() => { void borrarUsoViejo().catch((e) => console.error('Limpieza del registro de uso:', e?.message)); }, 24 * 60 * 60 * 1000);
 

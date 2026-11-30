@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
+import { execFileSync } from 'child_process';
 import { join } from 'path';
 
 /**
@@ -17,6 +18,29 @@ describe('vite.config.ts fija la dirección de la API del build', () => {
   });
 
   it('usa la forma de función de defineConfig para conocer el comando', () => {
-    expect(config).toMatch(/defineConfig\(\(\{ command \}\) => \(\{/);
+    expect(config).toMatch(/defineConfig\(\(\{ command, mode \}\) => \(\{/);
+  });
+});
+
+describe('ninguna clave secreta del .env puede llegar a la web', () => {
+  it('por prefijo entran solo las variables VITE_', () => {
+    expect(config).toMatch(/envPrefix: \['VITE_'\],/);
+    expect(config.match(/envPrefix:/g)).toHaveLength(1);
+  });
+
+  it('sin ese prefijo pasa únicamente el identificador público de Facebook, nombrado entero', () => {
+    const pasadas = [...config.matchAll(/'import\.meta\.env\.([A-Z0-9_]+)':/g)].map((m) => m[1]).sort();
+    expect(pasadas).toEqual(['FACEBOOK_APP_ID', 'VITE_API_URL']);
+    expect([...config.matchAll(/loadEnv\(mode, process\.cwd\(\), '([^']*)'\)/g)].map((m) => m[1])).toEqual(['FACEBOOK_APP_ID']);
+  });
+
+  it('la web nunca pide la lista completa de variables (con eso Vite las publica todas)', () => {
+    let salida = '';
+    try {
+      salida = execFileSync('git', ['grep', '-nE', 'import\\.meta\\.env([^.]|$)', '--', 'client', 'shared', 'index.html'], { encoding: 'utf8' });
+    } catch (e: any) {
+      if (e.status !== 1) throw e; // 1 = no encontró nada
+    }
+    expect(salida).toBe('');
   });
 });

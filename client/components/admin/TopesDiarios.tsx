@@ -64,7 +64,12 @@ export default function TopesDiarios({ token }: { token: string | null }) {
   return (
     <section data-testid="topes-diarios" aria-labelledby="titulo-topes" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
       <h2 id="titulo-topes" className="text-lg font-semibold text-slate-900 dark:text-white">Topes diarios de dinero por rol</h2>
-      <p className="text-sm text-slate-600 dark:text-slate-400">Lo máximo que cada rol puede mover en un día. El acumulado cuenta las acciones sobre contratos; los reembolsos por transferencia se controlan uno por uno. Con tope cero, el rol no mueve dinero.</p>
+      <p className="text-sm text-slate-600 dark:text-slate-400">
+        Cuánta plata puede mover <strong>cada persona</strong> del equipo en un día, según su rol, al devolverle a un cliente o al transferir un retiro. Si una operación pasa su tope, se frena y la tiene que hacer alguien con más tope. En devoluciones se puede usar como máximo el 30&nbsp;% del tope: con $1.000.000, hasta $300.000. Con tope cero, el rol no mueve dinero.
+      </p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Cómo se suma el día: cuentan las devoluciones y los pagos hechos sobre contratos. Cada retiro y cada devolución por transferencia se compara solo, sin sumarse a lo anterior. «Marcar pagado» al trabajador y resolver una disputa suman, pero no se frenan.
+      </p>
       <Transicion mostrar={!!error}><div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div></Transicion>
       {vigentes === null ? (
         !error && <Loader2 className="h-6 w-6 animate-spin text-sky-500" aria-label="Cargando" />

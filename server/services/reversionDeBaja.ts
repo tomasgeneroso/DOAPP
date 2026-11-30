@@ -60,17 +60,29 @@ const bajasDelTrabajo = async (trabajoId: string, cliente: string): Promise<Baja
 };
 
 /**
- * ¿Había alguien elegido cuando se bajó el precio? Sirve cualquiera de las dos pruebas: un contrato en pie que ya existía a esa hora, o una postulación elegida antes.
- * Devuelve la prueba en palabras, o nada.
+ * ¿Había alguien elegido cuando se bajó el precio? Cuatro pruebas con hora, cualquiera alcanza: un contrato en pie que ya existía; una postulación elegida antes; el
+ * presupuesto ya asignado a una persona; o una postulación que hoy figura elegida y no cambió desde antes de esa hora. Devuelve la prueba en palabras, o nada.
  */
-const pruebaDeQueHabiaAlguien = (baja: Baja, datos: { contratos: any[]; postulaciones: any[] }): string | null => {
+const pruebaDeQueHabiaAlguien = (baja: Baja, trabajo: any, datos: { contratos: any[]; postulaciones: any[] }): string | null => {
   const hora = baja.creadoEl.getTime();
   const antes = (d: unknown) => !!d && new Date(d as any).getTime() <= hora;
+  const id = (x: unknown) => String(x).slice(0, 8);
   const contrato = datos.contratos.find((c) => antes(c.createdAt) && !SIN_PLAZA.includes(String(c.status)));
-  if (contrato) return `el contrato ${String(contrato.id).slice(0, 8)} se había creado el ${fechaYHoraArgentina(contrato.createdAt)}`;
-  const elegida = datos.postulaciones.find((p) => String(p.status) === 'approved' && antes(p.approvedAt));
-  return elegida ? `la postulación ${String(elegida.id).slice(0, 8)} se había elegido el ${fechaYHoraArgentina(elegida.approvedAt)}` : null;
+  if (contrato) return `el contrato ${id(contrato.id)} se había creado el ${fechaYHoraArgentina(contrato.createdAt)}`;
+  const elegidas = datos.postulaciones.filter((p) => String(p.status) === 'approved');
+  const conHora = elegidas.find((p) => antes(p.approvedAt));
+  if (conHora) return `la postulación ${id(conHora.id)} se había elegido el ${fechaYHoraArgentina(conHora.approvedAt)}`;
+  const asignada = (Array.isArray(trabajo.workerAllocations) ? trabajo.workerAllocations : []).find((a: any) => antes(a.allocatedAt));
+  if (asignada) return `a la persona ${id(asignada.workerId)} se le había asignado el presupuesto el ${fechaYHoraArgentina(asignada.allocatedAt)}`;
+  const sinCambios = elegidas.find((p) => !p.approvedAt && antes(p.updatedAt));
+  return sinCambios ? `la postulación ${id(sinCambios.id)} figura elegida y no cambió desde el ${fechaYHoraArgentina(sinCambios.updatedAt)}` : null;
 };
+
+/** Qué dice cada postulación, para cuando ninguna prueba alcanza: es lo primero que hay que mirar. */
+const loQueDicenLasPostulaciones = (postulaciones: any[]): string =>
+  postulaciones.length === 0
+    ? ' No hay ninguna postulación.'
+    : ` Postulaciones: ${postulaciones.map((p) => `${String(p.id).slice(0, 8)} figura «${p.status}» (último cambio ${fechaYHoraArgentina(p.updatedAt)})`).join('; ')}.`;
 
 /** Un contrato anterior a la baja que hoy está cancelado no alcanza solo: no se guarda cuándo se canceló. Se avisa para mirarlo. */
 const pistaDeContratoCaido = (baja: Baja, contratos: any[]): string => {
@@ -90,9 +102,9 @@ export async function revertirBajaDePresupuesto(p: PedidoDeReversion, escribir: 
 
   const contratos: any[] = datos.contratos.filter((c) => !SIN_PLAZA.includes(String(c.status)));
   // Solo se deshacen las bajas de precio que se hicieron con alguien ya elegido.
-  const revisadas = bajas.map((b) => ({ baja: b, prueba: pruebaDeQueHabiaAlguien(b, datos) }));
+  const revisadas = bajas.map((b) => ({ baja: b, prueba: pruebaDeQueHabiaAlguien(b, trabajo, datos) }));
   for (const { baja, prueba } of revisadas) {
-    escribir(`Baja de precio del ${fechaYHoraArgentina(baja.creadoEl)} (${pesos(baja.anterior)} → ${pesos(baja.nuevo)}): ${prueba ? `NO correspondía, ${prueba}.` : `no encontré a nadie elegido antes de esa hora.${pistaDeContratoCaido(baja, datos.contratos)}`}`);
+    escribir(`Baja de precio del ${fechaYHoraArgentina(baja.creadoEl)} (${pesos(baja.anterior)} → ${pesos(baja.nuevo)}): ${prueba ? `NO correspondía, ${prueba}.` : `no encontré a nadie elegido antes de esa hora.${pistaDeContratoCaido(baja, datos.contratos)}${loQueDicenLasPostulaciones(datos.postulaciones)}`}`);
   }
   const indebidas = p.forzar ? bajas : revisadas.filter((r) => r.prueba).map((r) => r.baja);
   if (indebidas.length === 0) {
@@ -172,6 +184,7 @@ export async function revertirBajaDePresupuesto(p: PedidoDeReversion, escribir: 
     actor: 'script:revertirBajaDePresupuesto',
     severity: 'high',
     description: `Se deshizo una baja de presupuesto hecha con una persona ya elegida: "${trabajo.title}" vuelve de ${pesos(precioAntes)} a ${pesos(original)}.`,
+    trabajoId: String(trabajo.id),
     userId: String(trabajo.clientId),
     monto: r2(aDescontar + pendienteAnulado),
     moneda: 'ARS',

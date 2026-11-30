@@ -9,7 +9,7 @@ import { disputesEs } from '../../shared/legal/disputes.es.js';
 import { disputesEn } from '../../shared/legal/disputes.en.js';
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { DOMINIO, SOPORTE, CORREOS, esDelDominio } from '../../shared/constants/contacto.js';
+import { DOMINIO, SOPORTE, CORREOS, esDelDominio, telefonoDeContacto } from '../../shared/constants/contacto.js';
 
 /**
  * Ninguna dirección publicada puede estar fuera del dominio de DOAPP.
@@ -266,5 +266,21 @@ describe('las direcciones del código, no sólo las de los documentos', () => {
     // la forma más fácil de que una verificación se vuelva decorativa.
     const total = CARPETAS.reduce((n, c) => n + archivos(join(RAIZ, c)).length, 0);
     expect(total).toBeGreaterThan(200);
+  });
+});
+
+describe('el teléfono del pie sale del .env, nunca del código', () => {
+  it('con un número arma el texto y el enlace para llamar', () => {
+    expect(telefonoDeContacto(' +54 11 4000 0000 ')).toEqual({ texto: '+54 11 4000 0000', enlace: 'tel:+541140000000' });
+  });
+
+  it.each([undefined, null, '', '   ', 'llamanos', 'javascript:alert(1)', '12345', '+54 11 4000 0000 ext. 3'])('con %p no se muestra ninguno', (valor) => {
+    expect(telefonoDeContacto(valor)).toBeNull();
+  });
+
+  it('el pie de la web no tiene ningún teléfono escrito a mano', () => {
+    const pie = readFileSync(join(process.cwd(), 'client', 'components', 'app', 'Footer.tsx'), 'utf8');
+    expect(pie).toContain('telefonoDeContacto(import.meta.env.VITE_CONTACT_PHONE)');
+    expect(pie).not.toMatch(/tel:\+?\d|\+54[ 0-9-]{6,}/);
   });
 });

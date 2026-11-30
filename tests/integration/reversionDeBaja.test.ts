@@ -17,6 +17,8 @@ import { Job } from '../../server/models/sql/Job.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
+import { Notification } from '../../server/models/sql/Notification.model.js';
+import { sequelize } from '../../server/config/database.js';
 import { conSistema } from '../../server/db/contextoRls.js';
 import { acreditarSaldo, acreditarSaldoPendiente } from '../../server/services/quotePayment.js';
 import { revertirBajaDePresupuesto } from '../../server/services/reversionDeBaja.js';
@@ -123,6 +125,51 @@ describe('deshacer una baja de presupuesto hecha con alguien elegido', () => {
     await conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, (t) => lineas.push(t)));
     expect(lineas.join('\n')).toMatch(/NO correspondía, la postulación [0-9a-f]{8} se había elegido/);
     expect(await estado(c)).toEqual({ precio: 40000, contrato: null, saldo: 0 });
+  });
+
+  it('la cronología dice lo que se le asignó EN ESE MOMENTO, no el monto de hoy', async () => {
+    const c = await casoDeStaging({ pendiente: true, sinElegido: true });
+    // La asignación y el contrato guardan el monto de HOY ($20.000); al elegir eran $40.000.
+    await conSistema(() => Job.update({ workerAllocations: [{ workerId: c.trabajador.id, allocatedAmount: 20000, percentage: 100, allocatedAt: new Date(Date.now() - 3_600_000).toISOString() }] } as any, { where: { id: c.trabajo.id } as any }));
+    await conSistema(() => crearContrato({ jobId: c.trabajo.id, clientId: c.cliente.id, doerId: c.trabajador.id }, { status: 'pending', price: 20000, priceModificationHistory: [{ previousPrice: 40000, newPrice: 20000, modifiedBy: c.cliente.id, modifiedAt: new Date(), reason: 'prueba' }] }));
+    const { datosDeLaPublicacion, lineasDeLaCronologia } = await import('../../server/services/cronologiaDePublicacion.js');
+    const trabajo: any = await conSistema(() => Job.findByPk(c.trabajo.id));
+    const texto = lineasDeLaCronologia(trabajo, await datosDeLaPublicacion(trabajo)).join('\n');
+    expect(texto).toMatch(/Se le asignó \$40\.000,00 del presupuesto/);
+    expect(texto).not.toMatch(/Se le asignó \$20\.000,00/);
+    expect(texto).toMatch(/creado \(hoy: pending, \$20\.000,00\)/);
+  });
+
+  it('alcanza como prueba que el presupuesto ya estuviera asignado a una persona, aunque no haya contrato ni hora en la postulación', async () => {
+    const c = await casoDeStaging({ pendiente: true, sinElegido: true });
+    await conSistema(() => Job.update({ workerAllocations: [{ workerId: c.trabajador.id, allocatedAmount: 40000, percentage: 100, allocatedAt: new Date(Date.now() - 3_600_000).toISOString() }] } as any, { where: { id: c.trabajo.id } as any }));
+    const lineas: string[] = [];
+    await conSistema(() => revertirBajaDePresupuesto({ publicacion: c.trabajo.id, aplicar: true }, (t) => lineas.push(t)));
+    const texto = lineas.join('\n');
+    expect(texto).toMatch(/Se le asignó \$40\.000,00 del presupuesto/);
+    expect(texto).toMatch(/NO correspondía, a la persona [0-9a-f]{8} se le había asignado el presupuesto/);
+    expect(texto).toMatch(/todavía no es saldo porque la pasarela no liberó el pago; no tiene que ver con elegir a alguien/);
+    expect((await estado(c)).precio).toBe(40000);
+  });
+
+  it('también alcanza una postulación que figura elegida y no cambió desde antes de la baja; si cambió después, lo dice y no toca nada', async () => {
+    const conPostulacion = async (cambioHace: string) => {
+      const c = await casoDeStaging({ pendiente: false, sinElegido: true });
+      const p: any = await conSistema(() => Proposal.create({ jobId: c.trabajo.id, clientId: c.cliente.id, freelancerId: c.trabajador.id, coverLetter: 'Me interesa', proposedPrice: 40000, estimatedDuration: 1, status: 'approved' } as any));
+      await conSistema(() => sequelize.query(`UPDATE proposals SET created_at = now() - interval '2 hours', updated_at = now() ${cambioHace} WHERE id = :id`, { replacements: { id: p.id } }));
+      await conSistema(() => Notification.create({ recipientId: c.trabajador.id, title: '¡Propuesta aprobada!', message: 'x', type: 'success', category: 'contract', relatedModel: 'Job', relatedId: c.trabajo.id } as any));
+      return c;
+    };
+    const antes = await conPostulacion("- interval '1 hour'");
+    const lineas: string[] = [];
+    await conSistema(() => revertirBajaDePresupuesto({ publicacion: antes.trabajo.id, aplicar: false }, (t) => lineas.push(t)));
+    expect(lineas.join('\n')).toMatch(/NO correspondía, la postulación [0-9a-f]{8} figura elegida y no cambió desde/);
+    expect(lineas.join('\n')).toMatch(/Aviso enviado: «¡Propuesta aprobada!»/);
+
+    const despues = await conPostulacion('');
+    const otras: string[] = [];
+    await expect(conSistema(() => revertirBajaDePresupuesto({ publicacion: despues.trabajo.id, aplicar: true }, (t) => otras.push(t)))).rejects.toThrow(/No toqué nada/);
+    expect(otras.join('\n')).toMatch(/Postulaciones: [0-9a-f]{8} figura «approved» \(último cambio/);
   });
 
   it('un contrato anterior que hoy está cancelado no alcanza solo: lo avisa como pista', async () => {

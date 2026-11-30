@@ -1815,6 +1815,13 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
       }
     }
 
+    // Publicidad que había quedado en revisión (por ejemplo, Mercado Pago informó otro monto): al aprobarla se activa lo comprado.
+    if (payment.paymentType === 'profile_promotion' || payment.paymentType === 'advertisement') {
+      const { activarPublicidadDeUnPago } = await import('../../services/publicidadPagada.js');
+      await activarPublicidadDeUnPago(payment as any);
+      (await import('../../services/advertisementService.js')).olvidarAvisosEnCache();
+    }
+
     // Notify user
     const hasMercadoPagoId = !!payment.mercadopagoPaymentId;
     await Notification.create({

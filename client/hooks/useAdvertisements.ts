@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 
 interface Advertisement {
@@ -50,7 +50,12 @@ export const useAdvertisements = (options: UseAdvertisementsOptions = {}) => {
     }
   }, [autoFetch, fetchAds]);
 
+  // Una vista por aviso en cada visita a la pantalla. El inicio vuelve a pedir la lista y dibuja las tarjetas de nuevo: cada tarjeta nueva contaba otra vista
+  // (una sola visita sumaba 3), y ese número es el que ve quien anuncia.
+  const yaContados = useRef(new Set<string>());
   const recordImpression = useCallback(async (adId: string) => {
+    if (yaContados.current.has(adId)) return;
+    yaContados.current.add(adId);
     try {
       await axios.post(`/api/advertisements/${adId}/impression`);
     } catch (err) {
@@ -73,209 +78,5 @@ export const useAdvertisements = (options: UseAdvertisementsOptions = {}) => {
     fetchAds,
     recordImpression,
     recordClick,
-  };
-};
-
-// Hook for managing user's own advertisements
-export const useMyAdvertisements = () => {
-  const [ads, setAds] = useState<Advertisement[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [stats, setStats] = useState<any>(null);
-
-  const fetchMyAds = useCallback(async (status?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(
-        '/api/advertisements',
-        {
-          params: { status },
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      setAds(response.data.data.advertisements);
-    } catch (err: any) {
-      console.error('Error fetching my advertisements:', err);
-      setError(err.response?.data?.message || 'Failed to fetch advertisements');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchStats = useCallback(async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(
-        '/api/advertisements/stats/overview',
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      setStats(response.data.data);
-    } catch (err) {
-      console.error('Error fetching stats:', err);
-    }
-  }, []);
-
-  const createAd = useCallback(async (adData: any) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.post(
-        '/api/advertisements',
-        adData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      return response.data.data;
-    } catch (err: any) {
-      console.error('Error creating advertisement:', err);
-      setError(err.response?.data?.message || 'Failed to create advertisement');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const updateAd = useCallback(async (adId: string, adData: any) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.put(
-        `/api/advertisements/${adId}`,
-        adData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      return response.data.data;
-    } catch (err: any) {
-      console.error('Error updating advertisement:', err);
-      setError(err.response?.data?.message || 'Failed to update advertisement');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const pauseAd = useCallback(async (adId: string) => {
-    try {
-      const token = localStorage.getItem('token');
-      await axios.post(
-        `/api/advertisements/${adId}/pause`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      // Refresh ads
-      await fetchMyAds();
-    } catch (err: any) {
-      console.error('Error pausing advertisement:', err);
-      throw err;
-    }
-  }, [fetchMyAds]);
-
-  const resumeAd = useCallback(async (adId: string) => {
-    try {
-      const token = localStorage.getItem('token');
-      await axios.post(
-        `/api/advertisements/${adId}/resume`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      // Refresh ads
-      await fetchMyAds();
-    } catch (err: any) {
-      console.error('Error resuming advertisement:', err);
-      throw err;
-    }
-  }, [fetchMyAds]);
-
-  const deleteAd = useCallback(async (adId: string) => {
-    try {
-      const token = localStorage.getItem('token');
-      await axios.delete(
-        `/api/advertisements/${adId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      // Refresh ads
-      await fetchMyAds();
-    } catch (err: any) {
-      console.error('Error deleting advertisement:', err);
-      throw err;
-    }
-  }, [fetchMyAds]);
-
-  const getPerformance = useCallback(async (adId: string) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(
-        `/api/advertisements/${adId}/performance`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-      return response.data.data;
-    } catch (err: any) {
-      console.error('Error fetching performance:', err);
-      throw err;
-    }
-  }, []);
-
-  const getPricing = useCallback(async (adType: string, durationDays: number, priority: number = 0) => {
-    try {
-      const response = await axios.get(
-        '/api/advertisements/pricing',
-        {
-          params: { adType, durationDays, priority },
-        }
-      );
-      return response.data.data;
-    } catch (err) {
-      console.error('Error fetching pricing:', err);
-      throw err;
-    }
-  }, []);
-
-  return {
-    ads,
-    loading,
-    error,
-    stats,
-    fetchMyAds,
-    fetchStats,
-    createAd,
-    updateAd,
-    pauseAd,
-    resumeAd,
-    deleteAd,
-    getPerformance,
-    getPricing,
   };
 };

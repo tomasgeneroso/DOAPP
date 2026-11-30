@@ -179,6 +179,8 @@ export interface MoneyEventParams {
   contractId?: string;
   disputeId?: string;
   paymentId?: string;
+  /** La publicación: si no hay contrato, disputa ni pago, el asiento queda atado a ella (así aparece en su expediente). */
+  trabajoId?: string;
   userId?: string;
   monto?: number;
   moneda?: string;
@@ -214,14 +216,14 @@ export const logMoneyEvent = async (params: MoneyEventParams): Promise<void> => 
   try {
     const {
       action, actor, description, severity = 'high',
-      contractId, disputeId, paymentId, userId, monto, moneda = 'ARS', cuentas, metadata,
+      contractId, disputeId, paymentId, trabajoId, userId, monto, moneda = 'ARS', cuentas, metadata,
     } = params;
 
     // El objetivo principal es el contrato si lo hay: es la unidad sobre la que
     // se discute. La disputa y el pago quedan en metadata, que se puede
     // consultar igual.
-    const targetModel = contractId ? 'Contract' : disputeId ? 'Dispute' : paymentId ? 'Payment' : 'System';
-    const targetId = contractId || disputeId || paymentId || undefined;
+    const targetModel = contractId ? 'Contract' : disputeId ? 'Dispute' : paymentId ? 'Payment' : trabajoId ? 'Job' : 'System';
+    const targetId = contractId || disputeId || paymentId || trabajoId || undefined;
 
     await AuditLog.create({
       performedBy: undefined,

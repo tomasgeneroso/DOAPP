@@ -197,7 +197,7 @@ export default function SettingsScreen() {
   const handleEmailChangeRequest = () => {
     Alert.alert(
       'Cambiar email',
-      'Para cambiar tu email, debemos verificar tu identidad. Se creará un ticket de soporte y nuestro equipo te contactará.\n\n¿Querés continuar?',
+      'Para cambiar tu email, tenemos que confirmar que sos vos. Se creará un ticket de soporte y nuestro equipo te contactará.\n\n¿Querés continuar?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -211,7 +211,7 @@ export default function SettingsScreen() {
                 priority: 'medium',
               });
               if (res.success) {
-                Alert.alert('Solicitud enviada', 'Creamos un ticket de soporte. Nuestro equipo te contactará para verificar tu identidad y completar el cambio.');
+                Alert.alert('Solicitud enviada', 'Creamos un ticket de soporte. Nuestro equipo te contactará para confirmar que sos vos y completar el cambio.');
               } else {
                 Alert.alert('Error', (res as any).message || 'No se pudo crear la solicitud');
               }

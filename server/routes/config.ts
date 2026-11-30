@@ -1,6 +1,7 @@
 import { Router, Response, Request } from 'express';
 import { ModuleConfig } from '../models/sql/ModuleConfig.model.js';
 import { getPhaseInfo } from '../services/platformPhase.js';
+import { verificacionConDiditActiva } from '../services/didit.js';
 
 const router = Router();
 
@@ -32,7 +33,8 @@ function isDeliverable(moduleId: string): boolean {
  */
 router.get('/phase', async (_req: Request, res: Response) => {
   try {
-    res.json({ success: true, data: await getPhaseInfo() });
+    // `verificacionConDidit`: las pantallas sin sesión prometen verificación solo cuando de verdad está encendida.
+    res.json({ success: true, data: { ...(await getPhaseInfo()), verificacionConDidit: verificacionConDiditActiva() } });
   } catch (e: any) {
     res.status(500).json({ success: false, message: e.message });
   }

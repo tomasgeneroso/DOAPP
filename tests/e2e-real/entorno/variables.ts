@@ -121,5 +121,6 @@ export function variablesDelServidor(raiz: string): Record<string, string> {
 export function variablesDelBuild(raiz: string): Record<string, string> {
   const salida: Record<string, string> = {};
   for (const clave of Object.keys(leerEnv(join(raiz, '.env')))) if (/^(VITE_|FACEBOOK_|GOOGLE_)/.test(clave)) salida[clave] = '';
-  return { ...salida, VITE_API_URL: '' };
+  // El pie muestra el teléfono del `.env` (se lee al compilar): las pruebas compilan con uno inventado.
+  return { ...salida, VITE_API_URL: '', VITE_CONTACT_PHONE: '+54 11 4000 0000' };
 }

@@ -318,6 +318,12 @@ export default function Index() {
       jobIndex++;
     }
 
+    // Los avisos pagados que no entraron en un hueco van al final: con pocos trabajos, un aviso pago igual se tiene que ver.
+    while (adIndex < ads.length) {
+      mixed.push({ type: "ad", data: ads[adIndex] });
+      adIndex++;
+    }
+
     return mixed;
   };
 
@@ -839,6 +845,7 @@ export default function Index() {
                 <div className="h-12 w-12 animate-spin rounded-full border-4 border-solid border-sky-500 border-t-transparent"></div>
               </div>
             ) : jobs.length === 0 ? (
+              <>
               <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-8">
                 <Briefcase className="h-16 w-16 text-slate-300 dark:text-slate-600 mx-auto mb-4" />
                 <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2">
@@ -864,6 +871,12 @@ export default function Index() {
                   </Link>
                 )}
               </div>
+              {ads.length > 0 && (
+                <div className="mt-6 grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 auto-rows-[minmax(200px,auto)] grid-flow-dense">
+                  {ads.map((ad) => <Advertisement key={`ad-${ad.id}`} ad={ad} onImpression={recordImpression} onClick={recordClick} />)}
+                </div>
+              )}
+              </>
             ) : (
               <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 auto-rows-[minmax(200px,auto)] grid-flow-dense">
                 {getMixedContent().map((item, index) => {

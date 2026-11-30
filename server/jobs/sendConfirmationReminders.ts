@@ -8,168 +8,87 @@ import fcmService from '../services/fcm.js';
 import { Op } from 'sequelize';
 import { enmascararCorreo } from '../../shared/seguridad/datosPersonales.js';
 import { fallaDeTarea } from '../services/avisarFalla.js';
+import { conSistema } from '../db/contextoRls.js';
+import { reservarElAviso } from '../services/avisosConContexto.js';
+import { claveDeLaConfirmacion } from '../../shared/momentos/momentos.js';
+import { POLITICAS } from '../../shared/constants/policies.js';
 
 /**
- * Cron job to send confirmation reminders when job end date has passed
- * Runs every 30 minutes
- * Sends email and push notification to both client and doer reminding them to confirm
+ * Recordatorio de trabajo por confirmar: cuando llega la fecha de fin y alguna de las dos partes todavía no confirmó. Una vez por contrato. Cuenta para el tope de
+ * los avisos con contexto, pero no se frena por él: pasadas las horas de la política, el trabajo se confirma solo.
  */
+export async function enviarRecordatoriosDeConfirmacion(ahora: Date = new Date()): Promise<number> {
+  return conSistema(async () => {
+    const contracts = await Contract.findAll({
+      where: {
+        status: { [Op.in]: ['accepted', 'in_progress', 'awaiting_confirmation'] },
+        confirmationReminderSent: false,
+        [Op.or]: [
+          { clientConfirmed: false },
+          { doerConfirmed: false },
+        ],
+      },
+      include: [
+        { model: Job, as: 'job', required: true, where: { endDate: { [Op.lte]: ahora }, status: { [Op.in]: ['open', 'in_progress'] } }, attributes: ['id', 'title', 'endDate'] },
+        { model: User, as: 'client', attributes: ['id', 'name', 'email'] },
+        { model: User, as: 'doer', attributes: ['id', 'name', 'email'] },
+      ],
+    });
+
+    let enviados = 0;
+    for (const contract of contracts) {
+      try {
+        const job = contract.job as any;
+        const client = contract.client as any;
+        const doer = contract.doer as any;
+        if (!job || !client || !doer) continue;
+
+        // Se anota ANTES de mandar, y solo si seguía sin anotar: antes se anotaba al final y una falla en el medio repetía el correo cada 30 minutos.
+        const [reclamado] = await Contract.update({ confirmationReminderSent: true } as any, { where: { id: contract.id, confirmationReminderSent: false } as any });
+        if (!reclamado) continue;
+
+        const partes = [
+          { persona: client, falta: !contract.clientConfirmed, esCliente: true },
+          { persona: doer, falta: !contract.doerConfirmed, esCliente: false },
+        ].filter((p) => p.falta);
+        for (const { persona, esCliente } of partes) {
+          await reservarElAviso(String(persona.id), claveDeLaConfirmacion(String(contract.id)), ahora);
+          // La campana primero: es lo que no se puede perder.
+          await Notification.create({
+            recipientId: persona.id,
+            type: 'confirm_remind',
+            category: 'contract',
+            title: 'Falta tu confirmación',
+            message: `«${job.title}» llegó a su fin. Contá cómo salió. Si hubo un problema, avisalo desde el contrato: pasadas ${POLITICAS.AUTO_CONFIRMACION_HORAS} horas sin aviso, se da por terminado solo.`,
+            relatedModel: 'Contract',
+            relatedId: contract.id,
+            actionUrl: `/contracts/${contract.id}`,
+            actionText: 'Confirmar trabajo',
+            data: { contractId: contract.id, jobId: job.id },
+            read: false,
+          } as any);
+          enviados++;
+          // El correo y el aviso al celular no frenan a la otra parte si fallan.
+          try {
+            if (persona.email) await emailService.sendConfirmationReminder(persona.email, persona.name, job.title, contract.id, esCliente);
+            await fcmService.sendToUser({ userId: persona.id, title: 'Falta tu confirmación', body: `«${job.title}» llegó a su fin. Confirmá cómo salió.`, data: { type: 'confirmation_reminder', contractId: contract.id } });
+          } catch (error) {
+            fallaDeTarea('sendConfirmationReminders', `❌ [CRON] El recordatorio quedó en DOAPP, pero no salió por correo o celular (contrato ${contract.id}):`, enmascararCorreo(String(persona.email || '')) + ' ' + ((error as Error)?.name || ''));
+          }
+        }
+      } catch (error) {
+        fallaDeTarea('sendConfirmationReminders', `❌ [CRON] Error sending reminder for contract ${contract.id}:`, error);
+      }
+    }
+    return enviados;
+  });
+}
+
 export function startConfirmationReminderJob() {
-  // Run every 30 minutes: */30 * * * *
   cron.schedule('*/30 * * * *', async () => {
     try {
-      console.log('📧 [CRON] Checking for jobs needing confirmation reminders...');
-
-      const now = new Date();
-
-      // Find contracts where:
-      // - Job end date has passed
-      // - Contract is not completed, cancelled, or disputed
-      // - Reminder hasn't been sent yet
-      // - At least one party hasn't confirmed
-      const contracts = await Contract.findAll({
-        where: {
-          status: { [Op.in]: ['accepted', 'in_progress', 'awaiting_confirmation'] },
-          confirmationReminderSent: false,
-          [Op.or]: [
-            { clientConfirmed: false },
-            { doerConfirmed: false },
-          ],
-        },
-        include: [
-          {
-            model: Job,
-            as: 'job',
-            required: true,
-            where: {
-              endDate: { [Op.lte]: now },
-              status: { [Op.in]: ['open', 'in_progress'] },
-            },
-            attributes: ['id', 'title', 'endDate'],
-          },
-          {
-            model: User,
-            as: 'client',
-            attributes: ['id', 'name', 'email'],
-          },
-          {
-            model: User,
-            as: 'doer',
-            attributes: ['id', 'name', 'email'],
-          },
-        ],
-      });
-
-      if (contracts.length === 0) {
-        console.log('✅ [CRON] No contracts need confirmation reminders');
-        return;
-      }
-
-      console.log(`📨 [CRON] Found ${contracts.length} contracts needing confirmation reminders`);
-
-      let remindersSent = 0;
-
-      for (const contract of contracts) {
-        try {
-          const job = contract.job as any;
-          const client = contract.client as any;
-          const doer = contract.doer as any;
-
-          if (!job || !client || !doer) {
-            console.warn(`⚠️ [CRON] Contract ${contract.id} missing required data, skipping`);
-            continue;
-          }
-
-          const jobTitle = job.title;
-          const contractId = contract.id;
-
-          // Send to client if not confirmed
-          if (!contract.clientConfirmed && client.email) {
-            await emailService.sendConfirmationReminder(
-              client.email,
-              client.name,
-              jobTitle,
-              contractId,
-              true // isClient
-            );
-
-            // Create notification for client
-            await Notification.create({
-              recipientId: client.id,
-              type: 'confirm_remind',
-              category: 'contract',
-              title: '¡El trabajo ha terminado!',
-              message: `El trabajo "${jobTitle}" ha finalizado. Por favor confirma que fue completado correctamente.`,
-              relatedModel: 'Contract',
-              relatedId: contractId,
-              actionText: 'Confirmar trabajo',
-              data: {
-                contractId,
-                jobId: job.id,
-              },
-              read: false,
-            });
-
-            // Send push notification
-            await fcmService.sendToUser({
-              userId: client.id,
-              title: '¡Trabajo terminado!',
-              body: `El trabajo "${jobTitle}" ha finalizado. Confirma para proceder con el pago.`,
-              data: { type: 'confirmation_reminder', contractId },
-            });
-
-            console.log(`✅ [CRON] Confirmation reminder sent to client ${enmascararCorreo(client.email)} for contract ${contractId}`);
-          }
-
-          // Send to doer if not confirmed
-          if (!contract.doerConfirmed && doer.email) {
-            await emailService.sendConfirmationReminder(
-              doer.email,
-              doer.name,
-              jobTitle,
-              contractId,
-              false // isClient
-            );
-
-            // Create notification for doer
-            await Notification.create({
-              recipientId: doer.id,
-              type: 'confirm_remind',
-              category: 'contract',
-              title: '¡El trabajo ha terminado!',
-              message: `El trabajo "${jobTitle}" ha finalizado. Por favor confirma para recibir tu pago.`,
-              relatedModel: 'Contract',
-              relatedId: contractId,
-              actionText: 'Confirmar trabajo',
-              data: {
-                contractId,
-                jobId: job.id,
-              },
-              read: false,
-            });
-
-            // Send push notification
-            await fcmService.sendToUser({
-              userId: doer.id,
-              title: '¡Trabajo terminado!',
-              body: `El trabajo "${jobTitle}" ha finalizado. Confirma para recibir tu pago.`,
-              data: { type: 'confirmation_reminder', contractId },
-            });
-
-            console.log(`✅ [CRON] Confirmation reminder sent to doer ${enmascararCorreo(doer.email)} for contract ${contractId}`);
-          }
-
-          // Mark reminder as sent
-          contract.confirmationReminderSent = true;
-          await contract.save();
-          remindersSent++;
-
-        } catch (error) {
-          fallaDeTarea('sendConfirmationReminders', `❌ [CRON] Error sending reminder for contract ${contract.id}:`, error);
-        }
-      }
-
-      console.log(`🎯 [CRON] Confirmation reminders completed: ${remindersSent} contracts processed`);
+      const n = await enviarRecordatoriosDeConfirmacion();
+      if (n > 0) console.log(`📨 [CRON] ${n} recordatorio(s) de confirmación enviados`);
     } catch (error) {
       fallaDeTarea('sendConfirmationReminders', '❌ [CRON] Error in confirmation reminder job:', error);
     }

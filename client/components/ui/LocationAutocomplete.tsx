@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 import { buscarLugares, type LugarSugerido } from '../../../shared/geo/lugares';
+import EnlaceDelBuscador from './EnlaceDelBuscador';
 
 interface LocationAutocompleteProps {
   value: string;
@@ -169,6 +170,7 @@ export default function LocationAutocomplete({
               </button>
             );
           })}
+          <EnlaceDelBuscador sugerencias={suggestions} />
         </div>
       )}
     </div>

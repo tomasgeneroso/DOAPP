@@ -3,6 +3,7 @@ import { useTranslation, Trans } from 'react-i18next';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle, Crown, TrendingUp, Shield, BarChart3, ArrowRight, Sparkles } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useVerificacionEncendida } from "../hooks/usePlatformPhase";
 import { MEMBERSHIP_PRICES_EUR, MEMBERSHIP_PROMO_DAYS } from "../../shared/constants/membershipPricing";
 
 interface PaymentConfirmation {
@@ -15,6 +16,7 @@ export default function MembershipPaymentSuccess() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
+  const conVerificacion = useVerificacionEncendida();
 
   // Get initial state from URL params
   const getInitialState = (): PaymentConfirmation => {
@@ -255,7 +257,7 @@ export default function MembershipPaymentSuccess() {
                   {t('membershipSuccess.benefit2Title')}
                 </h3>
                 <p className="text-gray-600 dark:text-gray-300 text-sm">
-                  {t('membershipSuccess.benefit2Desc')}
+                  {t(conVerificacion ? 'membershipSuccess.benefit2DescVerificado' : 'membershipSuccess.benefit2Desc')}
                 </p>
               </div>
             </div>

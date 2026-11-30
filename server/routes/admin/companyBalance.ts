@@ -92,6 +92,13 @@ router.get(
         }
       }
 
+      // Avisos y promociones cobrados: el ingreso de DOAPP es el precio sin IVA ni costo de la pasarela (queda en el desglose del pago).
+      const pagosDePublicidad = await Payment.findAll({
+        where: { paymentType: { [Op.in]: ["advertisement", "profile_promotion"] }, status: "completed" } as any,
+        attributes: ["amount", "metadata"],
+      });
+      for (const pago of pagosDePublicidad as any[]) totalAdRevenueARS += Number(pago.metadata?.neto) || 0;
+
       // Pending withdrawals (all in ARS)
       const pendingWithdrawals = await WithdrawalRequest.findAll({
         where: { status: { [Op.in]: ["pending", "approved", "processing"] } },

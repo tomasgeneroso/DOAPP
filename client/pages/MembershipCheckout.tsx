@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
+import { useVerificacionEncendida } from '../hooks/usePlatformPhase';
 import { useToast } from '../components/ui/Toast';
 import { Crown, Check, TrendingUp, Shield, BarChart3, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -17,6 +18,7 @@ const PLAN = 'monthly';
 export default function MembershipCheckout() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const conVerificacion = useVerificacionEncendida();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -126,8 +128,9 @@ export default function MembershipCheckout() {
       { icon: Shield, title: 'Prioridad en la atención de soporte', description: 'Tus consultas y reclamos se atienden primero' },
       { icon: TrendingUp, title: `${MEMBERSHIP_PROMO_DAYS} días de promoción de tu perfil por mes`, description: 'Elegís los días en que querés que tu perfil aparezca destacado' },
       { icon: Shield, title: 'Prioridad en resultados de búsqueda', description: 'Aparece primero cuando clientes busquen servicios' },
-      { icon: Crown, title: 'Verificación de identidad', description: 'Verificamos tus IDs necesarios para que ganes veracidad' },
-      { icon: Crown, title: 'Badge PRO dorado junto a tu nombre', description: 'Destaca como profesional verificado' },
+      // Solo con la verificación de identidad encendida (módulo del panel): DOAPP promete solo lo que hace.
+      ...(conVerificacion ? [{ icon: Crown, title: 'Verificación de identidad', description: 'Verificamos tus IDs necesarios para que ganes veracidad' }] : []),
+      { icon: Crown, title: 'Badge PRO dorado junto a tu nombre', description: conVerificacion ? 'Destaca como profesional verificado' : 'Se ve junto a tu nombre' },
       { icon: BarChart3, title: 'Estadísticas avanzadas sobre trabajos', description: 'Analytics detallados de tus contratos y aplicaciones' },
       { icon: BarChart3, title: 'Analytics de balances', description: 'Visualiza tus ingresos y gastos en detalle' },
     ],

@@ -8,7 +8,7 @@ import "./global.css";
 import "./styles/datepicker.css";
 import { puedeRecargarSola, recargarPorVersionNueva } from "./utils/versionNuevaDeLaWeb";
 import { instalarVigiaDeFotos, reportarFalla } from './utils/reportarFalla';
-import { alFallarElBuscador } from '../shared/geo/direcciones';
+import { alFallarElBuscador, configurarTercerBuscador } from '../shared/geo/direcciones';
 // Note: quill (CreatePost) and leaflet (LocationPinMap) CSS are imported inside
 // those lazy components so they stay out of the critical-path bundle.
 
@@ -28,4 +28,6 @@ instalarFotosRotas();
 // Lo que falla en el navegador se le cuenta al servidor para que avise (solo el nombre de la parte).
 instalarVigiaDeFotos();
 alFallarElBuscador(() => reportarFalla('direcciones'));
+// Si Photon está caído, las direcciones salen de LocationIQ a través del servidor de DOAPP (la clave no llega al navegador).
+configurarTercerBuscador(`${import.meta.env.VITE_API_URL || '/api'}/geo/respaldo`);
 createRoot(document.getElementById("root")!).render(<App />);

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Loader2, Map as MapIcon, MapPin, Plus, X } from 'lucide-react';
 import { RADIOS_DE_TRABAJO_KM, MAXIMO_DE_ZONAS, MAXIMO_DE_AREAS_EN_MAPA, type AreaEnMapa } from '../../../shared/perfiles/zonaDeTrabajo';
 import { buscarLugares, type LugarSugerido } from '../../../shared/geo/lugares';
+import EnlaceDelBuscador from '../ui/EnlaceDelBuscador';
 import MapaDeZonas from './MapaDeZonas';
 
 /**
@@ -205,6 +206,7 @@ export default function ZonaDeTrabajo({ ciudad, provincia, radioKm, onRadio, zon
                     </button>
                   </li>
                 ))}
+                <li role="presentation"><EnlaceDelBuscador sugerencias={sugerencias} /></li>
               </ul>
             )}
           </div>

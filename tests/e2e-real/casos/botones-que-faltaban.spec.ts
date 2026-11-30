@@ -92,8 +92,9 @@ test('el panel: mensajes de contacto, topes diarios, lista negra, publicidad y p
   expect(aviso.status(), await aviso.text()).toBeLessThan(300);
   await page.goto('/admin/publicidad');
   const tarjeta = page.getByTestId('aviso-publicitario').filter({ hasText: tituloDelAviso });
-  await expect(tarjeta).toContainText('Sin pago registrado');
-  await expect(tarjeta.getByRole('button', { name: 'Aprobar y publicar' })).toBeDisabled();
+  await expect(tarjeta).toContainText('Sin pagar');
+  await expect(tarjeta.getByTestId('estado-del-aviso')).toHaveText('En revisión');
+  await expect(tarjeta.getByRole('button', { name: 'Aprobar' })).toBeEnabled();
   await tarjeta.getByRole('button', { name: 'Rechazar' }).click();
   await tarjeta.getByLabel('Motivo del rechazo').fill('La imagen no se ve');
   await tarjeta.getByRole('button', { name: 'Confirmar rechazo' }).click();

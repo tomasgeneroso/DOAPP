@@ -106,8 +106,9 @@ export function usePendingTasks(): PendingTasksResult {
         id: "dni_number",
         labelKey: "dashboard.completeProfile.dniLabel",
         label: "Número de DNI",
-        descKey: "dashboard.completeProfile.dniDesc",
-        desc: "Necesario para verificar tu identidad.",
+        // «Verificar» solo con la verificación encendida; sin ella, el número sirve para identificar la cuenta.
+        descKey: u.capabilities?.verificacionConDidit === true ? "dashboard.completeProfile.dniDescVerificacion" : "dashboard.completeProfile.dniDesc",
+        desc: u.capabilities?.verificacionConDidit === true ? "Necesario para verificar tu identidad." : "Necesario para identificarte.",
         done: !!u.dni && !u.needsDni,
         priority: "high",
         // El DNI se escribe en Información Básica (es la clave de la cuenta).

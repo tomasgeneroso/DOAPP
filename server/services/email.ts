@@ -593,7 +593,7 @@ ${ctaBlock}
       title: `Tu identidad quedó verificada, ${userName}.`,
       body: `
         <p>Buenas noticias <strong>${userName}</strong>: confirmamos tu identidad. Tu perfil ahora muestra la insignia de <strong>verificado</strong>, lo que genera más confianza con clientes y Doers.</p>
-        ${this.callout('success', 'Subió tu confianza', 'Los perfiles verificados reciben en promedio más propuestas. Completá tu portafolio para sumar todavía más confianza.')}
+        ${this.callout('success', 'Un paso más', 'Podés sumar a tu perfil fotos de los trabajos que hiciste.')}
       `,
       // /profile solo no es una pantalla (pide el id de la persona): sin id se lleva al inicio.
       cta: userId ? { label: 'Ver mi perfil', url: `${config.clientUrl}/profile/${userId}` } : { label: 'Ir a DOAPP', url: `${config.clientUrl}/` },

@@ -78,6 +78,8 @@ export interface ExpedienteDePublicacion {
     titulo: string;
     estado: string;
     precio: number;
+    /** El precio con el que se creó (si después se cambió, `precio` es el de hoy). */
+    precioOriginal: number;
     modoDePrecio: string | null;
     trabajadoresPedidos: number;
     trabajadoresElegidos: number;
@@ -141,7 +143,7 @@ export interface ExpedienteDePublicacion {
     canceladoPor: Persona | null;
     motivoDeCancelacion: string | null;
   }>;
-  postulaciones: { total: number; porEstado: Record<string, number> };
+  postulaciones: { total: number; porEstado: Record<string, number>; lista: Array<{ id: string; persona: Persona | null; estado: string; creadaEl: string | null; elegidaEl: string | null; elegidaPor: string | null }> };
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
   linea: EventoDeLaLinea[];
   alertas: Alerta[];
@@ -165,7 +167,7 @@ export const ACCION_QUITAR_EXPLICACION = 'expediente.quitar_explicacion';
 export const CODIGOS_DE_ALERTA = [
   'devolucion-sin-cobro-corregida', 'devolucion-sin-cobro', 'figura-pagada-sin-pago', 'pago-no-recibido', 'pago-aprobado-por-el-pagador', 'pago-manual',
   'devuelto-de-mas', 'doble-devolucion', 'pago-menor-que-el-precio', 'pago-anulado', 'devolucion-sin-pago-anotado', 'ajustes-manuales', 'pausada-por-admin',
-  'reprogramada', 'plata-a-favor-pendiente', 'saldo-vinculado',
+  'reprogramada', 'plata-a-favor-pendiente', 'saldo-vinculado', 'en-curso-sin-contrato',
 ] as const;
 
 /**
@@ -208,6 +210,8 @@ export interface DatosParaLasAlertas {
   corregidoAMano?: number;
   /** Plata a favor del dueño que todavía NO está en su saldo (el pago original sigue en Mercado Pago), con la fecha en que pasa a ser saldo. */
   pendientes?: Array<{ monto: number; disponibleDesde: string | null }>;
+  /** Contratos que siguen en pie (sin los cancelados ni los rechazados). */
+  contratosVigentes?: number;
 }
 
 /** Lo que no cierra de una publicación, en palabras y con qué hacer. Pura: se prueba sin base de datos. */
@@ -216,6 +220,15 @@ export function alertasDeLaPublicacion(d: DatosParaLasAlertas): Alerta[] {
   const totalDevuelto = r2(d.devoluciones.reduce((s, x) => s + x.monto, 0));
   const corregido = d.corregidoAMano ?? 0;
   const pagoVigente = d.pago && d.pago.estado !== 'cancelled' && d.pago.estado !== 'failed' && d.pago.estado !== 'rejected';
+
+  if (d.estado === 'in_progress' && d.contratosVigentes === 0) {
+    alertas.push({
+      nivel: 'alta',
+      codigo: 'en-curso-sin-contrato', titulo: 'Figura en curso y no tiene ningún contrato',
+      detalle: 'Un trabajo en curso tiene que tener el contrato de quien lo está haciendo. Sin contrato nadie puede confirmarlo, cobrarlo ni reclamar.',
+      queHacer: 'Mirá la cronología y las postulaciones para ver si se eligió a alguien. Si no corresponde que siga en curso, hablá con quien publicó antes de tocar nada.',
+    });
+  }
 
   // La publicación NO tiene ningún pago detrás (ni registro de pago ni descuento de saldo) y aun así se devolvió plata.
   if (d.devoluciones.length > 0 && !d.pagoId && !d.pagadaConSaldo) {
@@ -379,7 +392,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
         }),
       [] as any[],
     ),
-    seguro('postulaciones', () => Proposal.findAll({ where: { jobId }, attributes: ['id', 'status', 'freelancerId', 'createdAt'] }), [] as any[]),
+    seguro('postulaciones', () => Proposal.findAll({ where: { jobId }, attributes: ['id', 'status', 'freelancerId', 'createdAt', 'approvedAt', 'approvedBy'], order: [['createdAt', 'ASC']] }), [] as any[]),
     idsDeContratos.length > 0
       ? seguro('pagos de los contratos', () => Payment.findAll({ where: { contractId: { [Op.in]: idsDeContratos } } as any, order: [['createdAt', 'ASC']], limit: 100 }), [] as any[])
       : Promise.resolve([] as any[]),
@@ -396,6 +409,9 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
   };
   [job.clientId, job.cancelledById, job.reviewedBy, pagoRegistrado?.payerId, pagoRegistrado?.approvedBy, pagoRegistrado?.escrowVerifiedBy].forEach(sumar);
   for (const c of contratos) [c.doerId, c.cancelledBy].forEach(sumar);
+  for (const p of postulaciones) sumar(p.freelancerId);
+  for (const a of Array.isArray(job.workerAllocations) ? job.workerAllocations : []) sumar(a.workerId);
+  sumar(job.doerId);
   for (const m of movimientosCrudos) {
     sumar(m.userId);
     sumar(m.metadata?.actor?.id);
@@ -466,11 +482,15 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
       }
     : null;
 
+  const historialDePrecios: any[] = Array.isArray(job.priceHistory) ? job.priceHistory : [];
+  const precioOriginal = Number(historialDePrecios[0]?.oldPrice) || Number(job.originalPrice) || Number(job.price) || 0;
+
   const publicacion: ExpedienteDePublicacion['publicacion'] = {
     id: String(job.id),
     titulo: String(job.title),
     estado: String(job.status),
     precio: Number(job.price) || 0,
+    precioOriginal,
     modoDePrecio: job.pricingMode ?? null,
     trabajadoresPedidos: Number(job.maxWorkers) || 1,
     trabajadoresElegidos: elegidos,
@@ -510,6 +530,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     devoluciones: devoluciones.map((d) => ({ monto: d.monto, pagoId: d.pagoId })),
     corregidoAMano,
     pendientes,
+    contratosVigentes: contratos.filter((c) => !['cancelled', 'rejected'].includes(String(c.status))).length,
   });
   const alertas = conExplicaciones(
     alertasSinExplicar,
@@ -551,7 +572,42 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
   const evento = (fecha: string | null, e: Omit<EventoDeLaLinea, 'fecha'>) => {
     if (fecha) linea.push({ fecha, ...e });
   };
-  evento(publicacion.creadaEl, { tipo: 'publicacion', titulo: 'Publicación creada', quien: dueno?.nombre ?? null, monto: publicacion.precio });
+  evento(publicacion.creadaEl, { tipo: 'publicacion', titulo: 'Publicación creada', quien: dueno?.nombre ?? null, monto: precioOriginal });
+  // Cada cambio de precio, haya terminado como haya terminado, y el que esté esperando respuesta.
+  const COMO_TERMINO: Record<string, string> = { rechazado: 'no se aceptó', cancelado: 'lo retiró quien publicó', vencido: 'quedó sin efecto' };
+  for (const h of historialDePrecios) {
+    const montos = `${pesos(Number(h.oldPrice))} → ${pesos(Number(h.newPrice))}`;
+    const plata = h.refundedToBalance ? ` · ${pesos(Number(h.refundedToBalance))} a favor del dueño` : h.paidViaGateway ? ` · pagó ${pesos(Number(h.paidViaGateway))}` : h.paidFromBalance ? ` · ${pesos(Number(h.paidFromBalance))} descontados de su saldo` : '';
+    evento(iso(h.pedidoEl), { tipo: 'publicacion', titulo: `Cambio de precio pedido: ${montos}`, detalle: h.reason, quien: dueno?.nombre ?? null });
+    evento(iso(h.changedAt), {
+      tipo: 'publicacion',
+      titulo: h.resultado ? `Cambio de precio sin aplicar (${COMO_TERMINO[h.resultado] || h.resultado}): ${montos}` : `Precio cambiado: ${montos}`,
+      detalle: `${h.reason || ''}${plata}`,
+    });
+  }
+  const enCurso: any = job.budgetChangeRequest;
+  if (enCurso) {
+    evento(iso(enCurso.pedidoEl), {
+      tipo: 'publicacion',
+      titulo: `Cambio de precio pedido y todavía sin aplicar: ${pesos(Number(enCurso.precioAnterior))} → ${pesos(Number(enCurso.precioNuevo))}`,
+      detalle: `${enCurso.motivo} · ${enCurso.estado === 'esperando_pago' ? 'aceptado: falta pagar la diferencia' : 'falta que acepten'}`,
+      quien: dueno?.nombre ?? null,
+    });
+  }
+  const QUIEN_ELIGIO: Record<string, string> = { cliente: 'la eligió quien publicó', automatica: 'selección automática', directa: 'aceptación directa' };
+  const ESTADO_DE_LA_POSTULACION: Record<string, string> = { pending: 'pendiente', approved: 'aceptada', rejected: 'rechazada', withdrawn: 'la retiró', cancelled: 'quitada' };
+  // Lo que valía el contrato de cada persona CUANDO se la eligió: antes del primer cambio, si hubo alguno. El contrato y la asignación guardan el monto de hoy.
+  const montoAlPrincipio = (c: any): number | null => Number(c?.priceModificationHistory?.[0]?.previousPrice) || null;
+  const montoAlElegir = new Map(contratos.map((c: any) => [String(c.doerId), montoAlPrincipio(c)] as const));
+  const montoAlCrearElContrato = new Map(contratos.map((c: any) => [String(c.id), montoAlPrincipio(c)] as const));
+  for (const p of postulaciones) {
+    const nombre = persona(p.freelancerId)?.nombre ?? null;
+    evento(iso(p.createdAt), { tipo: 'postulacion', titulo: 'Postulación recibida', detalle: `hoy: ${ESTADO_DE_LA_POSTULACION[String(p.status)] || p.status}`, quien: nombre });
+    evento(iso(p.approvedAt), { tipo: 'postulacion', titulo: 'Postulación elegida', detalle: QUIEN_ELIGIO[p.approvedBy] || 'sin dato de quién', quien: nombre });
+  }
+  for (const a of Array.isArray(job.workerAllocations) ? job.workerAllocations : []) {
+    evento(iso(a.allocatedAt), { tipo: 'postulacion', titulo: 'Persona elegida: se le asignó el presupuesto', quien: persona(a.workerId)?.nombre ?? null, monto: montoAlElegir.get(String(a.workerId)) ?? (Number(a.allocatedAmount) || null) });
+  }
   evento(publicacion.pagadaEl, { tipo: 'publicacion', titulo: 'Quedó marcada como pagada', detalle: publicacion.pagoId ? `pago ${publicacion.pagoId.slice(0, 8)}…` : 'sin pago registrado' });
   evento(publicacion.revisadaEl, { tipo: 'publicacion', titulo: 'Revisada por un administrador', quien: publicacion.revisadaPor?.nombre ?? null });
   evento(publicacion.reprogramadaDesde?.el ?? null, { tipo: 'publicacion', titulo: 'Reprogramada', detalle: 'cambiaron las fechas' });
@@ -574,8 +630,18 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
       monto: m.monto,
     });
   }
-  for (const c of contratosSalida) evento(c.creadoEl, { tipo: 'contrato', titulo: `Contrato creado (${c.estado})`, quien: c.trabajador?.nombre ?? null, monto: c.precio });
-  for (const a of auditoria) evento(a.fecha, { tipo: 'auditoria', titulo: a.accion, detalle: a.descripcion, quien: a.quien });
+  for (const c of contratosSalida) evento(c.creadoEl, { tipo: 'contrato', titulo: `Contrato creado (${c.estado})`, quien: c.trabajador?.nombre ?? null, monto: montoAlCrearElContrato.get(c.id) ?? c.precio });
+  // De los cambios de presupuesto la línea ya cuenta el pedido y cómo terminó (con el historial del precio): del registro se suma solo lo que dice QUIÉN respondió.
+  // En la pestaña de auditoría están todos los pasos.
+  const PASOS_DEL_PRESUPUESTO: Record<string, string | null> = {
+    'budget.change_requested': null, 'budget.change_applied': null, 'budget.change_cancelled': null, 'budget.change_expired': null,
+    'budget.change_accepted': 'Aceptaron el cambio de presupuesto', 'budget.change_rejected': 'Rechazaron el cambio de presupuesto', 'budget.change_awaiting_payment': 'Cambio aceptado: falta pagar la diferencia',
+  };
+  for (const a of auditoria) {
+    const rotulo = PASOS_DEL_PRESUPUESTO[a.accion];
+    if (rotulo === null) continue;
+    evento(a.fecha, { tipo: 'auditoria', titulo: rotulo ?? a.accion, detalle: a.descripcion, quien: a.quien });
+  }
   linea.sort((x, y) => x.fecha.localeCompare(y.fecha));
 
   return {
@@ -592,7 +658,11 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     })),
     movimientos,
     contratos: contratosSalida,
-    postulaciones: { total: postulaciones.length, porEstado },
+    postulaciones: {
+      total: postulaciones.length,
+      porEstado,
+      lista: postulaciones.map((p) => ({ id: String(p.id), persona: persona(p.freelancerId), estado: String(p.status), creadaEl: iso(p.createdAt), elegidaEl: iso(p.approvedAt), elegidaPor: p.approvedBy ?? null })),
+    },
     auditoria,
     linea,
     alertas,

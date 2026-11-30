@@ -79,6 +79,26 @@ test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que
 
   await page.goto('/notifications');
   await expect(page.getByText('Aceptaron el cambio de presupuesto').first()).toBeVisible();
+
+  // ── La ficha de la publicación (pedido del 2026-11-29): el precio con el que se creó se conserva, el pedido queda escrito y se ve a quién se eligió ──
+  await page.goto(`/admin/jobs/${jobId}/expediente`);
+  await expect(page.getByTestId('precio-original')).toContainText(/Se creó con \$\s?40\.000/);
+  await page.getByRole('tab', { name: /Cronología/ }).click();
+  const cronologia = page.getByRole('tabpanel');
+  await expect(cronologia).toContainText(/Publicación creada/);
+  await expect(cronologia).toContainText(/Cambio de precio pedido/);
+  await expect(cronologia).toContainText(/Precio cambiado/);
+  // La elección y el contrato dicen lo que valían entonces ($40.000), y no quedan códigos internos de los pasos.
+  await expect(cronologia.getByRole('listitem').filter({ hasText: 'Persona elegida: se le asignó el presupuesto' })).toContainText(/\$\s?40\.000/);
+  await expect(cronologia.getByRole('listitem').filter({ hasText: 'Contrato creado' })).toContainText(/\$\s?40\.000/);
+  await expect(cronologia).not.toContainText('budget.');
+  await expect(cronologia).toContainText('Aceptaron el cambio de presupuesto');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: info.outputPath('4-ficha-cronologia.png'), fullPage: true });
+  await page.getByRole('tab', { name: /Postulaciones/ }).click();
+  await expect(page.getByRole('tabpanel')).toContainText(/Elegida/);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: info.outputPath('5-ficha-postulaciones.png'), fullPage: true });
 });
 
 test('subir el presupuesto con alguien elegido: al aceptar, «Pagar la diferencia» abre el pago del aumento y «Volver» no cancela nada', async ({ page, otraPersona }, info) => {

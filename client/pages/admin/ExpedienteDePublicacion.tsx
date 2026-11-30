@@ -23,7 +23,7 @@ interface Movimiento {
 interface Evento { fecha: string; tipo: "publicacion" | "pago" | "saldo" | "contrato" | "postulacion" | "auditoria"; titulo: string; detalle?: string; quien?: string | null; monto?: number | null }
 interface Expediente {
   publicacion: {
-    id: string; titulo: string; estado: string; precio: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
+    id: string; titulo: string; estado: string; precio: number; precioOriginal: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
     puedeEmpezarConMenos: boolean; inicio: string | null; fin: string | null; creadaEl: string | null; dueno: Persona | null; figuraPagada: boolean;
     pagadaEl: string | null; pagoId: string | null; pagadaConSaldo: boolean; creditoVinculado: number; revisadaPor: Persona | null; revisadaEl: string | null;
     motivoDeRechazo: string | null; pausadaPorAdmin: boolean; reprogramadaDesde: { inicio: string | null; fin: string | null; el: string | null } | null;
@@ -41,7 +41,7 @@ interface Expediente {
     confirmoElDueno: boolean; confirmoElTrabajador: boolean; inicio: string | null; fin: string | null; creadoEl: string | null;
     canceladoPor: Persona | null; motivoDeCancelacion: string | null;
   }>;
-  postulaciones: { total: number; porEstado: Record<string, number> };
+  postulaciones: { total: number; porEstado: Record<string, number>; lista: Array<{ id: string; persona: Persona | null; estado: string; creadaEl: string | null; elegidaEl: string | null; elegidaPor: string | null }> };
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
   linea: Evento[];
   alertas: Alerta[];
@@ -309,7 +309,7 @@ function Pagina({ jobId }: { jobId: string }) {
           <div className="grid gap-4 md:grid-cols-3">
             <Tarjeta titulo="La publicación">
               <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5 text-sm">
-                <Dato rotulo="Precio">{$(p.precio)}{p.modoDePrecio ? <span className="ml-1 text-xs text-slate-500">({p.modoDePrecio})</span> : null}</Dato>
+                <Dato rotulo="Precio">{$(p.precio)}{p.modoDePrecio ? <span className="ml-1 text-xs text-slate-500">({p.modoDePrecio})</span> : null}{p.precioOriginal !== p.precio ? <span data-testid="precio-original" className="block text-xs text-slate-500 dark:text-slate-400">Se creó con {$(p.precioOriginal)}</span> : null}</Dato>
                 <Dato rotulo="Equipo">{p.trabajadoresElegidos} de {p.trabajadoresPedidos}{p.trabajadoresPedidos > 1 ? (p.puedeEmpezarConMenos ? " · puede empezar con menos" : " · necesita el equipo completo") : ""}</Dato>
                 <Dato rotulo="Fechas">{p.inicio ? diaYHora(p.inicio) : "—"}{p.fin ? ` → ${dia(p.fin)}` : ""}</Dato>
                 {p.reprogramadaDesde && <Dato rotulo="Reprogramada"><span className="text-amber-700 dark:text-amber-300">antes: {p.reprogramadaDesde.inicio ? diaYHora(p.reprogramadaDesde.inicio) : "—"}{p.reprogramadaDesde.fin ? ` → ${dia(p.reprogramadaDesde.fin)}` : ""}</span></Dato>}
@@ -372,7 +372,7 @@ function Pagina({ jobId }: { jobId: string }) {
         )}
 
         {actual === "cronologia" && (
-          <Tarjeta titulo="Qué pasó, en orden">
+          <Tarjeta titulo="Qué pasó, en orden (hora de Argentina)">
             {e.linea.length === 0 ? <Vacio texto="Sin eventos." /> : (
               <ol className="relative space-y-3 border-l border-slate-200 pl-5 dark:border-slate-700">
                 {e.linea.map((ev, i) => (
@@ -456,11 +456,15 @@ function Pagina({ jobId }: { jobId: string }) {
         {actual === "postulaciones" && (
           <Tarjeta titulo="Postulaciones">
             {e.postulaciones.total === 0 ? <Vacio texto="Nadie se postuló." /> : (
-              <ul className="flex flex-wrap gap-2 text-sm">
-                {Object.entries(e.postulaciones.porEstado).map(([k, n]) => (
-                  <li key={k} className="rounded-full bg-slate-100 px-3 py-1 text-slate-700 dark:bg-slate-700 dark:text-slate-200">{estado(k)}: <strong>{n}</strong></li>
-                ))}
-              </ul>
+              <Tabla
+                columnas={["Persona", "Estado hoy", "Se postuló", "Elegida"]}
+                filas={e.postulaciones.lista.map((x) => [
+                  <PersonaEnlace key="p" p={x.persona} />,
+                  estado(x.estado),
+                  x.creadaEl ? diaYHora(x.creadaEl) : "—",
+                  x.elegidaEl ? `${diaYHora(x.elegidaEl)}${x.elegidaPor === "automatica" ? " (selección automática)" : ""}` : x.estado === "approved" ? "Sí, sin hora guardada" : "—",
+                ])}
+              />
             )}
           </Tarjeta>
         )}

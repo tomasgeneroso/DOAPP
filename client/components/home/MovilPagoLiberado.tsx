@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useVerificacionEncendida } from "../../hooks/usePlatformPhase";
 import { ShieldCheck, ChevronLeft, Check, Star, Pause, Play } from "lucide-react";
 
 /**
@@ -28,6 +29,7 @@ const MS_MOSTRANDO_RESULTADO = 5200;
 
 export default function MovilPagoLiberado({ className = "" }: { className?: string }) {
   const { t } = useTranslation();
+  const conVerificacion = useVerificacionEncendida();
   // Pausado: el ciclo se detiene y queda el estado final (la historia completa en una sola imagen).
   const [pausado, setPausado] = useState(false);
   const sinMovimiento = pausado;
@@ -120,10 +122,12 @@ export default function MovilPagoLiberado({ className = "" }: { className?: stri
                 <p className="truncate text-sm font-semibold text-white">Matías R.</p>
                 <p className="truncate text-[11px] text-slate-400">{t("home.movilOficio", "Técnico en computadoras")}</p>
                 <div className="mt-1 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
-                    <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
-                    {t("home.movilVerificado", "Verificado")}
-                  </span>
+                  {conVerificacion && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
+                      <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                      {t("home.movilVerificado", "Verificado")}
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-0.5 text-[9px] text-slate-400">
                     <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" aria-hidden="true" />
                     4,9

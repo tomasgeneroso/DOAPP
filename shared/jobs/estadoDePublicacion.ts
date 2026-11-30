@@ -23,7 +23,7 @@ export function estadoDePublicacion(job: { id: string; status: string }): Estado
     case 'draft':
       return {
         etiqueta: 'Sin publicar',
-        explicacion: 'Todavía no está en el muro: falta pagar la publicación (o verificar tu identidad, si no lo hiciste).',
+        explicacion: 'Todavía no está en el muro: falta pagar la publicación (y, si no lo hiciste, completar tu registro y confirmar tu correo).',
         accion: pagar,
         enElMuro: false,
         tono: 'atencion',

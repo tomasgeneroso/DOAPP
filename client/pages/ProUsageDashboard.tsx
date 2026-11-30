@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
+import { useVerificacionEncendida } from '../hooks/usePlatformPhase';
 import { MembershipUsage } from '../types';
 import { Crown, TrendingUp, Calendar, Gift, CheckCircle, Sparkles } from 'lucide-react';
 import Button from '../components/ui/Button';
@@ -10,6 +11,7 @@ import { POLITICAS } from '../../shared/constants/policies';
 
 export default function ProUsageDashboard() {
   const { user } = useAuth();
+  const conVerificacion = useVerificacionEncendida();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [usage, setUsage] = useState<MembershipUsage | null>(null);
@@ -214,7 +216,7 @@ export default function ProUsageDashboard() {
                   ? 'text-purple-600 dark:text-purple-400'
                   : 'text-blue-600 dark:text-blue-400'
               }`} />
-              <span>{t('proUsage.benefitBadge', 'Badge {{tier}} verificado y prioridad en búsquedas', { tier: 'PRO' })}</span>
+              <span>{conVerificacion ? t('proUsage.benefitBadgeVerificado', 'Badge {{tier}} verificado y prioridad en búsquedas', { tier: 'PRO' }) : t('proUsage.benefitBadge', 'Insignia {{tier}} y prioridad en búsquedas', { tier: 'PRO' })}</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
@@ -230,7 +232,7 @@ export default function ProUsageDashboard() {
                   ? 'text-purple-600 dark:text-purple-400'
                   : 'text-blue-600 dark:text-blue-400'
               }`} />
-              <span>{t('proUsage.benefitStats', 'Estadísticas avanzadas y verificación de documentos de identidad')}</span>
+              <span>{conVerificacion ? t('proUsage.benefitStatsVerificado', 'Estadísticas avanzadas y verificación de documentos de identidad') : t('proUsage.benefitStats', 'Estadísticas avanzadas')}</span>
             </li>
             {user?.membershipTier === 'super_pro' && (
               <>

@@ -189,6 +189,26 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
       END $$;
     `,
   },
+  // Los pagos de publicidad como tipo de pago (solo hace algo donde payment_type sea un ENUM; en un VARCHAR no hay nada que agregar).
+  {
+    label: "payments.payment_type += 'profile_promotion' y 'advertisement'",
+    sql: `
+      DO $$
+      DECLARE nombre_tipo text;
+      BEGIN
+        SELECT t.typname INTO nombre_tipo
+        FROM pg_type t
+        JOIN pg_attribute a ON a.atttypid = t.oid
+        JOIN pg_class c ON c.oid = a.attrelid
+        WHERE c.relname = 'payments' AND a.attname = 'payment_type' AND t.typtype = 'e';
+
+        IF nombre_tipo IS NOT NULL THEN
+          EXECUTE format('ALTER TYPE %I ADD VALUE IF NOT EXISTS %L', nombre_tipo, 'profile_promotion');
+          EXECUTE format('ALTER TYPE %I ADD VALUE IF NOT EXISTS %L', nombre_tipo, 'advertisement');
+        END IF;
+      END $$;
+    `,
+  },
   // Registro en pasos: la cuenta existe pero falta verificar la identidad y completar los datos.
   { label: 'users.registration_pending', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS registration_pending BOOLEAN NOT NULL DEFAULT false` },
   // Contratos libres de comisión: se gasta un cupo una sola vez por trabajo.

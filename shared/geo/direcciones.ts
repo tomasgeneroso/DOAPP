@@ -4,7 +4,7 @@
  * Usa la API pública de Georef (datos.gob.ar, Argentina): sin clave, con CORS abierto, y devuelve la calle, la altura, la localidad
  * y la provincia ya separadas, que es lo que piden los campos. Las sugerencias son una ayuda: la persona siempre puede escribir
  * a mano (si la calle no está, el formulario sigue igual). Si Georef no contesta o tarda demasiado, las sugerencias salen de Photon (OpenStreetMap), sin los rangos
- * de números. El código postal no lo da la API: se completa a mano.
+ * de números; y si Photon también está caído, de LocationIQ (a través del servidor de DOAPP). El código postal no lo da Georef: se pide a Photon.
  */
 
 export interface SugerenciaDeDireccion {
@@ -16,6 +16,8 @@ export interface SugerenciaDeDireccion {
   provincia: string;
   lat?: number;
   lon?: number;
+  /** Cuando la sugerencia salió del tercer buscador: su plan pide un enlace visible («Search by LocationIQ.com»). */
+  fuente?: 'locationiq';
 }
 
 export const URL_GEOREF = 'https://apis.datos.gob.ar/georef/api/direcciones';
@@ -101,7 +103,7 @@ export const ESPERA_MAXIMA_DEL_BUSCADOR_MS = 4000;
  * Pide a un buscador con tiempo máximo. `caido` es verdadero solo si falló él (sin red, demora o error de su servidor): no si la persona siguió escribiendo y se
  * canceló el pedido, ni si el buscador no entendió el texto. Nunca lanza.
  */
-async function pedir(url: string | null, signal?: AbortSignal): Promise<{ json: unknown; caido: boolean }> {
+async function pedir(url: string | null, signal?: AbortSignal, { headers, anotar = true, cuerpo }: { headers?: Record<string, string>; anotar?: boolean; cuerpo?: object } = {}): Promise<{ json: unknown; caido: boolean }> {
   if (!url || signal?.aborted) return { json: null, caido: false };
   const corte = new AbortController();
   const cancelar = () => corte.abort();
@@ -115,16 +117,17 @@ async function pedir(url: string | null, signal?: AbortSignal): Promise<{ json: 
       }, ESPERA_MAXIMA_DEL_BUSCADOR_MS);
     });
     const respuesta = (async () => {
-      const r = await fetch(url, { signal: corte.signal });
+      const envio = cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : headers ? { headers } : {};
+      const r = await fetch(url, { signal: corte.signal, ...envio });
       return { estado: r.status, ok: r.ok, json: r.ok ? await r.json() : null };
     })();
     const r = await Promise.race([respuesta, demora]);
     if (r.ok) return { json: r.json, caido: false };
-    anotarFallaDelBuscador({ estado: r.estado });
+    if (anotar) anotarFallaDelBuscador({ estado: r.estado });
     return { json: null, caido: r.estado === undefined || esErrorDelServidor(r.estado) };
   } catch (error) {
     if (signal?.aborted) return { json: null, caido: false };
-    anotarFallaDelBuscador({ error: (error as Error)?.name === 'AbortError' ? new Error('El buscador de direcciones tardó demasiado') : error });
+    if (anotar) anotarFallaDelBuscador({ error: (error as Error)?.name === 'AbortError' ? new Error('El buscador de direcciones tardó demasiado') : error });
     return { json: null, caido: true };
   } finally {
     clearTimeout(reloj);
@@ -256,6 +259,35 @@ export interface LugarDePhoton {
   lon: number;
 }
 
+// ───────────────────────── Tercer buscador: solo si Photon está caído ─────────────────────────
+
+let urlDelTercero: string | null = null;
+
+/**
+ * La web y la app anotan acá la dirección del tercer buscador EN EL SERVIDOR DE DOAPP (`…/api/geo/respaldo`), que consulta a LocationIQ con la clave que no sale
+ * del servidor y responde con la misma forma que Photon. Sin clave configurada, el servidor contesta una lista vacía. Lo buscado viaja DENTRO del pedido (POST):
+ * una dirección escrita en la URL quedaría en los registros por donde pasa.
+ */
+export function configurarTercerBuscador(url: string | null): void {
+  urlDelTercero = url;
+}
+
+/** Lo que se le pregunta al tercero: un texto, o un punto del mapa. */
+export type ConsultaAlTercero = { q: string } | { lat: number; lon: number };
+
+/**
+ * Pide a Photon y, SOLO si Photon está caído (sin red, demora o error de su servidor), al tercer buscador. Que Photon no encuentre nada no es una caída. Nunca lanza.
+ */
+export async function pedirAPhoton(urlDePhoton: string, consulta: ConsultaAlTercero, signal?: AbortSignal, headers?: Record<string, string>): Promise<unknown> {
+  const photon = await pedir(urlDePhoton, signal, { headers });
+  if (!photon.caido || !urlDelTercero) return photon.json;
+  const destino = 'q' in consulta ? urlDelTercero : `${urlDelTercero}/inverso`;
+  // Las fallas del tercero las anota el servidor, que es quien habla con él.
+  return (await pedir(destino, signal, { anotar: false, cuerpo: consulta })).json;
+}
+
+const deQueBuscador = (p: Record<string, unknown>): { fuente?: 'locationiq' } => (p.fuente === 'locationiq' ? { fuente: 'locationiq' } : {});
+
 /** Los resultados de Photon (GeoJSON) que sirven: con ubicación y de la Argentina. Una respuesta rara da una lista vacía. */
 export function lugaresDePhoton(json: unknown): LugarDePhoton[] {
   const lista = (json as { features?: unknown } | null | undefined)?.features;
@@ -293,7 +325,7 @@ export function sugerenciasDeRespaldo(json: unknown, altura: number | null, cont
     if (vistas.has(etiqueta)) continue;
     vistas.add(etiqueta);
     const exacta = altura !== null && Number(texto(p.housenumber)) === altura;
-    salida.push({ etiqueta, calle, ciudad, provincia, ...(exacta ? { lat, lon } : {}) });
+    salida.push({ etiqueta, calle, ciudad, provincia, ...(exacta ? { lat, lon } : {}), ...deQueBuscador(p) });
   }
   // Las de la localidad elegida, primero.
   const deLaCiudad = (x: SugerenciaDeDireccion) => (contexto?.ciudad && mismaZona(x.ciudad, contexto.ciudad) ? 0 : 1);
@@ -304,7 +336,7 @@ async function buscarConElRespaldo(calle: string, altura: number | null, opcione
   const escrito = [calle, altura].filter((x) => x !== null && x !== '').join(' ').trim();
   if (escrito.length < MINIMO_PARA_BUSCAR) return { direcciones: [], calles: [] };
   const q = [escrito, opciones.ciudad, opciones.provincia].filter(Boolean).join(', ');
-  const { json } = await pedir(`${URL_PHOTON_BUSQUEDA}?countrycode=AR&lang=${IDIOMA_PHOTON}&limit=10&q=${encodeURIComponent(q)}`, opciones.signal);
+  const json = await pedirAPhoton(`${URL_PHOTON_BUSQUEDA}?countrycode=AR&lang=${IDIOMA_PHOTON}&limit=10&q=${encodeURIComponent(q)}`, { q }, opciones.signal);
   return { direcciones: sugerenciasDeRespaldo(json, altura, opciones), calles: [] };
 }
 
@@ -325,19 +357,11 @@ export function urlDeCodigoPostal(lat: unknown, lon: unknown): string | null {
 export async function buscarCodigoPostal(lat: unknown, lon: unknown, opciones: { signal?: AbortSignal; userAgent?: string } = {}): Promise<string | null> {
   const url = urlDeCodigoPostal(lat, lon);
   if (!url) return null;
-  try {
-    const r = await fetch(url, { signal: opciones.signal, headers: opciones.userAgent ? { 'User-Agent': opciones.userAgent } : undefined });
-    if (!r.ok) {
-      anotarFallaDelBuscador({ estado: r.status });
-      return null;
-    }
-    // Solo lugares de la Argentina (un punto en el límite no puede devolver el código de otro país): el primero que tenga un código con forma válida.
-    for (const l of lugaresDePhoton(await r.json())) {
-      const cp = normalizarCodigoPostal(l.propiedades.postcode);
-      if (cp) return cp;
-    }
-    return null;
-  } catch {
-    return null;
+  const json = await pedirAPhoton(url, { lat: Number(lat), lon: Number(lon) }, opciones.signal, opciones.userAgent ? { 'User-Agent': opciones.userAgent } : undefined);
+  // Solo lugares de la Argentina (un punto en el límite no puede devolver el código de otro país): el primero que tenga un código con forma válida.
+  for (const l of lugaresDePhoton(json)) {
+    const cp = normalizarCodigoPostal(l.propiedades.postcode);
+    if (cp) return cp;
   }
+  return null;
 }

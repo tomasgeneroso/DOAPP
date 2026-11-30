@@ -159,7 +159,7 @@ export function esIdDePagoMp(valor: unknown): valor is string {
  * (webhook) NO los procesa ni con la llave encendida: si llegara primero (llega a los segundos) los dejaría en
  * revisión y al volver el comprador vería un error aunque pagó. El webhook sólo guarda su vínculo (el id de MercadoPago).
  */
-export const TIPOS_QUE_CONFIRMA_EL_RETORNO: readonly string[] = ['job_publication', 'membership', 'budget_increase'];
+export const TIPOS_QUE_CONFIRMA_EL_RETORNO: readonly string[] = ['job_publication', 'membership', 'budget_increase', 'profile_promotion', 'advertisement'];
 
 /** Estados desde los que `capture-order` puede completar un pago. Cualquier otro ya se procesó o terminó. */
 export const ESTADOS_CAPTURABLES = ['pending', 'processing'] as const;

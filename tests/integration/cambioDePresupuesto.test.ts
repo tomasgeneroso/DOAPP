@@ -24,6 +24,7 @@ import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
+import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
 import { conSistema } from '../../server/db/contextoRls.js';
 import { bajasSinPago } from '../../server/services/bajasSinPago.js';
@@ -369,6 +370,47 @@ describe('cambiar el presupuesto', () => {
       await elegir(cliente, trabajo, 100000);
       const r = await request(app).put(`/api/jobs/${trabajo.id}`).set(con(cliente)).send({ startDate: enDias(8).toISOString(), endDate: enDias(9).toISOString() });
       expect([r.status, r.body.code]).toEqual([409, 'FECHAS_ACORDADAS_EN_EL_CONTRATO']);
+    });
+  });
+
+  describe('cada paso queda registrado en la publicación', () => {
+    const registro = async (t: any) =>
+      ((await conSistema(() => AuditLog.findAll({ where: { targetModel: 'Job', targetId: t.id } as any, order: [['createdAt', 'ASC']] }))) as any[]).filter((f) => String(f.action).startsWith('budget.'));
+
+    it('pedido, aceptación y aplicación, con quién hizo cada paso; en el historial del precio queda cuándo se pidió y ningún dato de las personas', async () => {
+      const { cliente, trabajo } = await armar();
+      const { persona } = await elegir(cliente, trabajo, 100000);
+      expect((await cambiar(cliente, trabajo, 80000)).status).toBe(200);
+      expect((await responder(persona, trabajo, true)).status).toBe(200);
+      const filas = await registro(trabajo);
+      expect(filas.map((f) => f.action)).toEqual(['budget.change_requested', 'budget.change_accepted', 'budget.change_applied']);
+      expect([String(filas[0].performedBy), String(filas[1].performedBy)]).toEqual([String(cliente.id), String(persona.id)]);
+      expect(filas[0].description).toContain('de $100.000 a $80.000');
+      expect(filas[1].metadata.elegidos[0]).toMatchObject({ respuesta: 'acepta', montoNuevo: 80000 });
+      const t = await trabajoAhora(trabajo);
+      const ultimo = t.priceHistory[t.priceHistory.length - 1];
+      expect(ultimo).toMatchObject({ oldPrice: 100000, newPrice: 80000, pedidoEl: expect.any(String) });
+      expect(JSON.stringify(t.priceHistory)).not.toContain(String(persona.id));
+    });
+
+    it.each([['se rechaza', 'budget.change_rejected'], ['se retira', 'budget.change_cancelled']])('si %s también queda', async (como, accion) => {
+      const { cliente, trabajo } = await armar();
+      const { persona } = await elegir(cliente, trabajo, 100000);
+      await cambiar(cliente, trabajo, 80000);
+      if (como === 'se rechaza') expect((await responder(persona, trabajo, false)).status).toBe(200);
+      else expect((await request(app).delete('/api/jobs/' + trabajo.id + '/budget/solicitud').set(con(cliente))).status).toBe(200);
+      const filas = await registro(trabajo);
+      expect(filas.map((f) => f.action)).toEqual(['budget.change_requested', accion]);
+      expect(String(filas[1].performedBy)).toBe(String(como === 'se rechaza' ? persona.id : cliente.id));
+      expect(await precio(trabajo)).toBe(100000);
+    });
+
+    it('una baja sin nadie elegido queda como aplicada', async () => {
+      const { cliente, trabajo } = await armar();
+      expect((await cambiar(cliente, trabajo, 60000)).status).toBe(200);
+      const filas = await registro(trabajo);
+      expect(filas.map((f) => f.action)).toEqual(['budget.change_applied']);
+      expect(filas[0].metadata).toMatchObject({ precioAnterior: 100000, precioNuevo: 60000, aFavor: 40000 });
     });
   });
 

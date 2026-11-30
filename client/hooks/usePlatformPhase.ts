@@ -8,6 +8,18 @@ export interface PhaseInfo {
   betaDaysLeft: number;
   /** When the owner actually flipped the switch, if they did. */
   phaseChangedAt?: string | null;
+  /** Solo en el dato público: si la verificación de identidad (módulo del panel) está encendida. Con sesión viene en `user.capabilities`. */
+  verificacionConDidit?: boolean;
+}
+
+/**
+ * Si DOAPP está comprobando identidades ahora (módulo `identity:didit` del panel). Todo texto que prometa «verificado» depende de esto: DOAPP promete solo lo que
+ * hace, y el texto vuelve solo el día que la verificación se enciende. Mientras no se sabe, se responde que no.
+ */
+export function useVerificacionEncendida(): boolean {
+  const { user } = useAuth() as any;
+  const { phase } = usePlatformPhase();
+  return user?.capabilities?.verificacionConDidit === true || phase?.verificacionConDidit === true;
 }
 
 /**

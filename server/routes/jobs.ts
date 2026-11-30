@@ -2065,78 +2065,10 @@ router.delete("/:id", protect, async (req: AuthRequest, res: Response): Promise<
 });
 
 // @route   PUT /api/jobs/:id/apply
-// @desc    Aplicar a un trabajo
-// @access  Private
-router.put("/:id/apply", protect, async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const job = await Job.findByPk(req.params.id);
-
-    if (!job) {
-      res.status(404).json({
-        success: false,
-        message: "Trabajo no encontrado",
-      });
-      return;
-    }
-
-    if (job.status !== "open") {
-      res.status(400).json({
-        success: false,
-        message: "Este trabajo ya no está disponible",
-      });
-      return;
-    }
-
-    if (job.doerId) {
-      res.status(400).json({
-        success: false,
-        message: "Este trabajo ya tiene un doer asignado",
-      });
-      return;
-    }
-
-    job.doerId = req.user.id;
-    job.status = "in_progress";
-    await job.save();
-
-    // Populate for response
-    const populatedJob = await Job.findByPk(job.id, {
-      include: [
-        {
-          model: User,
-          as: 'client',
-          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount']
-        },
-        {
-          model: User,
-          as: 'doer',
-          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount'],
-          required: false
-        }
-      ]
-    });
-
-    // Send real-time notifications via Socket.io
-    socketService.notifyJobUpdate(
-      job.id,
-      job.clientId,
-      {
-        action: 'applied',
-        job: populatedJob?.toJSON(),
-        doer: req.user.id
-      }
-    );
-
-    res.json({
-      success: true,
-      job: populatedJob?.toJSON(),
-    });
-  } catch (error: any) {
-    res.status(500).json({
-      success: false,
-      message: error.message || "Error del servidor",
-    });
-  }
+// Cerrada (2026-11-29): dejaba que cualquier cuenta se quedara con cualquier trabajo abierto (la anotaba como elegida y lo ponía «en curso», sin que quien publicó
+// aceptara, sin contrato y sin mirar el pago). Ninguna pantalla la usaba. A un trabajo se entra solo postulándose: POST /api/proposals.
+router.put("/:id/apply", protect, (_req: AuthRequest, res: Response): void => {
+  res.status(410).json({ success: false, code: 'USAR_POSTULACIONES', message: 'Para postularte usá el botón «Postularme» del trabajo.' });
 });
 
 // @route   POST /api/jobs/:id/initiate-payment

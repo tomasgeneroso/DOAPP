@@ -293,7 +293,7 @@ export default function RegisterScreen() {
                   maxLength={9}
                 />
                 <Text style={[styles.helperText, { color: themeColors.text.muted }]}>
-                  Solo el número, sin puntos ni espacios. Se usa únicamente para verificar tu identidad y cumplir con la normativa de pagos; nunca se muestra a otros usuarios.
+                  Solo el número, sin puntos ni espacios. Se usa únicamente para identificarte y cumplir con la normativa de pagos; nunca se muestra a otros usuarios.
                 </Text>
               </View>
 

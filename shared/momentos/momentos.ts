@@ -74,6 +74,21 @@ export const HORAS_SIN_POSTULACIONES_PARA_AVISAR = 24;
 export const DIAS_ENTRE_AVISOS_A_LA_MISMA_PERSONA = 7;
 export const claveDelAvisoSinPostulaciones = (jobId: string): string => `sin_postulaciones:${jobId}`;
 
+/**
+ * Avisos según lo que la persona hizo (plan «Momentos DOAPP»: «hacer, con un tope por semana»): publicación sin postulaciones, trabajo por confirmar y puntuación
+ * pendiente. Entre los tres, como mucho `TOPE_DE_AVISOS_CON_CONTEXTO_POR_SEMANA` por persona cada `DIAS_DEL_TOPE` días. El de confirmación sale SIEMPRE (a las 24
+ * horas el trabajo se confirma solo), pero cuenta para el tope: las sugerencias esperan.
+ */
+export const TOPE_DE_AVISOS_CON_CONTEXTO_POR_SEMANA = 2;
+export const DIAS_DEL_TOPE = 7;
+/** La puntuación pendiente se recuerda recién a los 2 días de terminado el trabajo, y nunca después de 3 semanas. */
+export const DIAS_PARA_RECORDAR_LA_PUNTUACION = 2;
+export const DIAS_MAXIMOS_PARA_RECORDAR_LA_PUNTUACION = 21;
+export const claveDeLaPuntuacionPendiente = (contractId: string): string => `resena_pendiente:${contractId}`;
+export const claveDeLaConfirmacion = (contractId: string): string => `por_confirmar:${contractId}`;
+/** Cómo empiezan las claves que cuentan para el tope. */
+export const PREFIJOS_DE_AVISOS_CON_CONTEXTO = ['sin_postulaciones:', 'resena_pendiente:', 'por_confirmar:'] as const;
+
 /** Lo que se acepta al contratar (T&C 6.8). Se muestra donde se elige a un trabajador y donde alguien se postula, en la web y en la app. */
 export const AVISO_DE_FOTOS_AL_CONTRATAR =
   'Al contratar, las dos partes autorizan que las fotos del trabajo se publiquen en DOAPP (Términos, punto 6.8). Quien trabaja puede mostrarlas en su perfil como parte de su trabajo.';

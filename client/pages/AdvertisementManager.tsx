@@ -1,490 +1,319 @@
-import React, { useEffect, useState } from 'react';
-import { getImageUrl } from '@/utils/imageUrl';
-import { useTranslation } from 'react-i18next';
-import { useMyAdvertisements } from '@/hooks/useAdvertisements';
-import ConfirmModal from '@/components/ui/ConfirmModal';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Helmet } from 'react-helmet-async';
+import { Loader2, Megaphone, Plus } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { useEventoEnVivo } from '../hooks/useSocket';
+import useDialog from '../hooks/useDialog';
+import { useToast } from '../components/ui/Toast';
+import Transicion from '../components/ui/Transicion';
+import { pedirAlServidor } from '../components/admin/pedirAlServidor';
+import { getImageUrl } from '../utils/imageUrl';
+import {
+  DIAS_POR_MES, FORMATOS_DE_AVISO, MESES_MAXIMOS, ROTULO_DEL_FORMATO, TEXTO_DE_LA_PAUSA,
+  type EstadoDelAviso, type accionesDeQuienAnuncia,
+} from '../../shared/publicidad/avisos';
 
-const AdvertisementManager: React.FC = () => {
-  const { t } = useTranslation();
-  // Replaces native confirm()/alert()
-  const [notice, setNotice] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{
-    tone: 'danger' | 'warning' | 'success';
-    title: string;
-    message: string;
-    confirmLabel?: string;
-    onConfirm: () => void;
-  } | null>(null);
-  const {
-    ads,
-    loading,
-    error,
-    stats,
-    fetchMyAds,
-    fetchStats,
-    pauseAd,
-    resumeAd,
-    deleteAd,
-    getPerformance,
-  } = useMyAdvertisements();
+/**
+ * Publicidad de anunciantes: precios, carga de un aviso, su situación y el pago. Qué botones tiene cada aviso lo decide el servidor con la regla de
+ * `shared/publicidad/avisos.ts`; el pago se hace después de que el equipo lo aprueba.
+ */
+interface MiAviso {
+  id: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  targetUrl: string;
+  adType: string;
+  startDate: string;
+  endDate: string;
+  meses: number;
+  totalPrice: number;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  pagado: boolean;
+  rejectionReason: string | null;
+  estado: EstadoDelAviso;
+  rotulo: string;
+  explicacion: string;
+  acciones: ReturnType<typeof accionesDeQuienAnuncia>;
+}
 
-  const [selectedAd, setSelectedAd] = useState<any>(null);
-  const [performance, setPerformance] = useState<any>(null);
-  const [filterStatus, setFilterStatus] = useState<string>('');
+interface Precio {
+  totalPrice: number;
+  desglose: { neto: number; iva: number; procesamiento: number; ivaProcesamiento: number; total: number };
+}
 
+const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
+const fecha = (d: string) => new Date(d).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+const hoy = () => new Date().toLocaleDateString('en-CA');
+const meses = (n: number) => `${n} ${n === 1 ? 'mes' : 'meses'}`;
+
+const TONOS: Record<EstadoDelAviso, string> = {
+  en_revision: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  esperando_pago: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
+  pago_en_revision: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  programado: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
+  publicado: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+  en_pausa: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200',
+  terminado: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200',
+  rechazado: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
+  pago_devuelto: 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200',
+};
+
+const CAMPO = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white';
+const BOTON = 'rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50';
+const BOTON_SUAVE = 'rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700';
+const TARJETA = 'rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800';
+
+function Desglose({ precio }: { precio: Precio }) {
+  const d = precio.desglose;
+  const filas: Array<[string, number]> = [['Precio', d.neto], ['IVA', d.iva], ['Costo de procesamiento', d.procesamiento], ['IVA del procesamiento', d.ivaProcesamiento]];
+  return (
+    <dl data-testid="desglose-del-aviso" className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-900/50">
+      {filas.map(([nombre, valor]) => (
+        <div key={nombre} className="flex justify-between gap-4 text-slate-600 dark:text-slate-300"><dt>{nombre}</dt><dd>{pesos(valor)}</dd></div>
+      ))}
+      <div className="flex justify-between gap-4 border-t border-slate-200 pt-1 font-semibold text-slate-900 dark:border-slate-700 dark:text-white"><dt>Total</dt><dd>{pesos(d.total)}</dd></div>
+    </dl>
+  );
+}
+
+function usePrecio(adType: string, cantidad: number, activo: boolean) {
+  const [precio, setPrecio] = useState<Precio | null>(null);
   useEffect(() => {
-    fetchMyAds(filterStatus);
-    fetchStats();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterStatus]);
+    if (!activo) return;
+    let vigente = true;
+    setPrecio(null);
+    pedirAlServidor(`/api/advertisements/pricing?adType=${adType}&durationMonths=${cantidad}`)
+      .then((d) => vigente && setPrecio(d.data))
+      .catch(() => undefined);
+    return () => { vigente = false; };
+  }, [adType, cantidad, activo]);
+  return precio;
+}
 
-  const handleViewPerformance = async (adId: string) => {
+const VACIO = { title: '', description: '', imageUrl: '', targetUrl: '', adType: 'model3', desde: '', cantidad: 1 };
+
+function FormularioDeAviso({ token, onCargado, onCancelar }: { token: string | null; onCargado: () => void; onCancelar: () => void }) {
+  const toast = useToast();
+  const [v, setV] = useState({ ...VACIO, desde: hoy() });
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const precio = usePrecio(v.adType, v.cantidad, true);
+  const cambiar = (campo: keyof typeof VACIO) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [campo]: campo === 'cantidad' ? Number(e.target.value) : e.target.value }));
+  const completo = v.title.trim() && v.description.trim() && v.imageUrl.startsWith('https://') && v.targetUrl.startsWith('https://') && v.desde;
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (enviando) return;
+    setEnviando(true);
+    setError(null);
     try {
-      const perf = await getPerformance(adId);
-      setPerformance(perf);
-      setSelectedAd(ads.find((ad) => ad.id === adId));
-    } catch (err) {
-      console.error('Error loading performance:', err);
+      // Si empieza hoy, desde este momento; si no, desde las 0 h del día elegido en el reloj de la persona.
+      const inicio = v.desde === hoy() ? new Date() : new Date(`${v.desde}T00:00:00`);
+      const fin = new Date(inicio.getTime() + v.cantidad * DIAS_POR_MES * 24 * 60 * 60 * 1000);
+      await pedirAlServidor('/api/advertisements', { metodo: 'POST', token, cuerpo: { title: v.title, description: v.description, imageUrl: v.imageUrl.trim(), targetUrl: v.targetUrl.trim(), adType: v.adType, startDate: inicio.toISOString(), endDate: fin.toISOString() } });
+      toast.success('Tu aviso quedó en revisión');
+      onCargado();
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setEnviando(false);
     }
   };
 
-  const handlePause = (adId: string) => {
-    setDialog({
-      tone: 'warning',
-      title: t('ads.pause', 'Pausar'),
-      message: t('ads.confirmPause', 'Pause this advertisement?'),
-      onConfirm: async () => {
-        setDialog(null);
-        try {
-          await pauseAd(adId);
-        } catch {
-          setNotice(t('ads.pauseError', 'Error pausing advertisement'));
-        }
-      },
-    });
+  return (
+    <form onSubmit={enviar} data-testid="formulario-de-aviso" className={`${TARJETA} space-y-4`}>
+      <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Tu aviso</h2>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Formato
+          <select value={v.adType} onChange={cambiar('adType')} className={CAMPO}>{FORMATOS_DE_AVISO.map((f) => <option key={f} value={f}>{ROTULO_DEL_FORMATO[f]}</option>)}</select>
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Título
+          <input value={v.title} maxLength={100} onChange={cambiar('title')} className={CAMPO} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 md:col-span-2">Texto
+          <textarea value={v.description} maxLength={500} rows={3} onChange={cambiar('description')} className={CAMPO} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Dirección de la imagen (https)
+          <input type="url" inputMode="url" placeholder="https://…" value={v.imageUrl} onChange={cambiar('imageUrl')} className={CAMPO} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">A dónde lleva el aviso (https)
+          <input type="url" inputMode="url" placeholder="https://…" value={v.targetUrl} onChange={cambiar('targetUrl')} className={CAMPO} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Desde
+          <input type="date" min={hoy()} value={v.desde} onChange={cambiar('desde')} className={CAMPO} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Por cuánto tiempo
+          <select value={v.cantidad} onChange={cambiar('cantidad')} className={CAMPO}>{Array.from({ length: MESES_MAXIMOS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{meses(n)}</option>)}</select>
+        </label>
+      </div>
+      <Transicion mostrar={v.imageUrl.startsWith('https://')}>
+        <img src={v.imageUrl} alt="Vista previa de la imagen del aviso" className="max-h-48 rounded-lg border border-slate-200 object-contain dark:border-slate-700" />
+      </Transicion>
+      {precio ? <Desglose precio={precio} /> : <p className="text-sm text-slate-500 dark:text-slate-400">Calculando el precio…</p>}
+      <p className="text-xs text-slate-500 dark:text-slate-400">Un mes son {DIAS_POR_MES} días. Se paga cuando el equipo lo aprueba, con el dólar del día del pago. Si el pago llega después de la fecha elegida, se muestra desde ese día y por todo el tiempo comprado.</p>
+      <Transicion mostrar={!!error}><p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</p></Transicion>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={enviando || !completo} className={BOTON}>{enviando ? 'Enviando…' : 'Enviar a revisión'}</button>
+        <button type="button" onClick={onCancelar} className={BOTON_SUAVE}>Cerrar</button>
+      </div>
+    </form>
+  );
+}
+
+function TarjetaDeAviso({ a, token, onCambio }: { a: MiAviso; token: string | null; onCambio: () => Promise<void> | void }) {
+  const toast = useToast();
+  const { confirm, dialog } = useDialog();
+  const [panel, setPanel] = useState<'pagar' | 'editar' | null>(null);
+  const [edicion, setEdicion] = useState({ title: a.title, description: a.description, imageUrl: a.imageUrl, targetUrl: a.targetUrl });
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const precio = usePrecio(a.adType, a.meses, panel === 'pagar');
+
+  const hacer = async (accion: () => Promise<any>, exito?: string) => {
+    if (ocupado) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      await accion();
+      if (exito) toast.success(exito);
+      setPanel(null);
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setOcupado(false);
+      await onCambio();
+    }
   };
-
-  const handleResume = (adId: string) => {
-    setDialog({
-      tone: 'success',
-      title: t('ads.resume', 'Reanudar'),
-      message: t('ads.confirmResume', 'Resume this advertisement?'),
-      onConfirm: async () => {
-        setDialog(null);
-        try {
-          await resumeAd(adId);
-        } catch {
-          setNotice(t('ads.resumeError', 'Error resuming advertisement'));
-        }
-      },
-    });
-  };
-
-  const handleDelete = (adId: string) => {
-    setDialog({
-      tone: 'danger',
-      title: t('ads.delete', 'Eliminar'),
-      message: t('ads.confirmDelete', 'Delete this advertisement? This action cannot be undone.'),
-      confirmLabel: t('common.yesDelete', 'Sí, eliminar'),
-      onConfirm: async () => {
-        setDialog(null);
-        try {
-          await deleteAd(adId);
-        } catch {
-          setNotice(t('ads.deleteError', 'Error deleting advertisement'));
-        }
-      },
-    });
-  };
-
-  const getStatusBadge = (status: string) => {
-    const badges: Record<string, { bg: string; text: string; label: string }> = {
-      pending: { bg: 'bg-yellow-100', text: 'text-yellow-800', label: t('ads.status.pending', 'Pending') },
-      active: { bg: 'bg-green-100', text: 'text-green-800', label: t('ads.status.active', 'Active') },
-      paused: { bg: 'bg-gray-100', text: 'text-gray-800', label: t('ads.status.paused', 'Paused') },
-      expired: { bg: 'bg-red-100', text: 'text-red-800', label: t('ads.status.expired', 'Expired') },
-      rejected: { bg: 'bg-red-100', text: 'text-red-800', label: t('ads.status.rejected', 'Rejected') },
-    };
-
-    const badge = badges[status] || badges.pending;
-
-    return (
-      <span
-        className={`px-2 py-1 text-xs font-medium rounded-full ${badge.bg} ${badge.text}`}
-      >
-        {badge.label}
-      </span>
-    );
-  };
-
-  const getAdTypeLabel = (adType: string) => {
-    const labels: Record<string, string> = {
-      model1: 'Banner 3x1',
-      model2: 'Sidebar 1x2',
-      model3: 'Card 1x1',
-    };
-    return labels[adType] || adType;
+  const irAPagar = () => hacer(async () => {
+    const r = await pedirAlServidor(`/api/advertisements/${a.id}/pay`, { metodo: 'POST', token });
+    window.location.assign(r.data.paymentUrl);
+  });
+  const guardar = (e: FormEvent) => {
+    e.preventDefault();
+    void hacer(() => pedirAlServidor(`/api/advertisements/${a.id}`, { metodo: 'PUT', cuerpo: edicion, token }), 'Cambios guardados');
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            {t('ads.manager', 'Advertisement Manager')}
-          </h1>
-          <p className="text-gray-600 dark:text-gray-400">
-            {t('ads.managerDesc', 'Manage your advertising campaigns and see their performance')}
+    <li data-testid="mi-aviso" className={`${TARJETA} space-y-3`}>
+      <div className="flex gap-4">
+        <img src={getImageUrl(a.imageUrl)} alt="" className="h-20 w-20 shrink-0 rounded-lg object-cover" />
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-semibold text-slate-900 dark:text-white">{a.title}</h3>
+            <span data-testid="estado-del-aviso" className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONOS[a.estado]}`}>{a.rotulo}</span>
+          </div>
+          <p className="text-sm text-slate-700 dark:text-slate-300">{a.explicacion}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {ROTULO_DEL_FORMATO[a.adType]} · {meses(a.meses)} · {a.pagado ? `del ${fecha(a.startDate)} al ${fecha(a.endDate)}` : `desde el ${fecha(a.startDate)}`}
+            {' · '}{a.pagado ? `pagaste ${pesos(a.totalPrice)} + IVA y procesamiento` : `precio de referencia ${pesos(a.totalPrice)} + IVA y procesamiento`}
           </p>
+          {a.rejectionReason && a.estado === 'rechazado' && <p className="text-sm text-red-700 dark:text-red-300">Motivo: {a.rejectionReason} <Link to="/help" className="font-semibold underline">Escribir a soporte</Link></p>}
+          {a.pagado && <p className="text-xs text-slate-500 dark:text-slate-400">Vistas: {a.impressions.toLocaleString('es-AR')} · Clics: {a.clicks.toLocaleString('es-AR')} · {a.ctr.toFixed(2)} % de las vistas hizo clic</p>}
         </div>
-
-        {/* Stats Overview */}
-        {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-              <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
-                {t('ads.totalAds', 'Total Ads')}
-              </h3>
-              <p className="text-3xl font-bold text-gray-900 dark:text-white">
-                {stats.totalAds}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-              <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
-                {t('ads.activeAds', 'Active')}
-              </h3>
-              <p className="text-3xl font-bold text-green-600 dark:text-green-400">
-                {stats.activeAds}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-              <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
-                {t('ads.totalImpressions', 'Total Impressions')}
-              </h3>
-              <p className="text-3xl font-bold text-blue-600 dark:text-blue-400">
-                {stats.totalImpressions?.toLocaleString()}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-6 shadow">
-              <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">
-                {t('ads.totalClicks', 'Total Clicks')}
-              </h3>
-              <p className="text-3xl font-bold text-purple-600 dark:text-purple-400">
-                {stats.totalClicks?.toLocaleString()}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Filters */}
-        <div className="mb-6">
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
-          >
-            <option value="">{t('ads.allStatuses', 'All statuses')}</option>
-            <option value="active">{t('ads.filter.active', 'Active')}</option>
-            <option value="pending">{t('ads.filter.pending', 'Pending')}</option>
-            <option value="paused">{t('ads.filter.paused', 'Paused')}</option>
-            <option value="expired">{t('ads.filter.expired', 'Expired')}</option>
-            <option value="rejected">{t('ads.filter.rejected', 'Rejected')}</option>
-          </select>
-        </div>
-
-        {/* Ads List */}
-        {loading ? (
-          <div className="flex justify-center py-16">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-500" />
-          </div>
-        ) : error ? (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
-            {error}
-          </div>
-        ) : ads.length === 0 ? (
-          <div className="text-center py-16 bg-white dark:bg-gray-800 rounded-lg shadow">
-            <div className="text-6xl mb-4">📢</div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-              {t('ads.noAds', 'You have no advertisements')}
-            </h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-6">
-              {t('ads.createFirst', 'Create your first advertising campaign')}
-            </p>
-            <button className="px-6 py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg transition-colors">
-              {t('ads.createAd', 'Create Advertisement')}
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {ads.map((ad) => (
-              <div
-                key={ad.id}
-                className="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"
-              >
-                {/* Image */}
-                <div className="relative h-48">
-                  <img
-                    src={getImageUrl(ad.imageUrl)}
-                    alt={ad.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-2 right-2">
-                    {getStatusBadge(ad.status)}
-                  </div>
-                </div>
-
-                {/* Content */}
-                <div className="p-6">
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">
-                    {ad.title}
-                  </h3>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-4 line-clamp-2">
-                    {ad.description}
-                  </p>
-
-                  {/* Stats */}
-                  <div className="grid grid-cols-3 gap-4 mb-4 pb-4 border-b border-gray-200 dark:border-gray-700">
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {t('ads.impressions', 'Impressions')}
-                      </p>
-                      <p className="text-lg font-bold text-gray-900 dark:text-white">
-                        {ad.impressions}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{t('ads.clicks', 'Clicks')}</p>
-                      <p className="text-lg font-bold text-gray-900 dark:text-white">
-                        {ad.clicks}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">CTR</p>
-                      <p className="text-lg font-bold text-gray-900 dark:text-white">
-                        {ad.ctr.toFixed(2)}%
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Info */}
-                  <div className="space-y-2 mb-4">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-gray-500 dark:text-gray-400">{t('ads.type', 'Type')}:</span>
-                      <span className="font-medium text-gray-900 dark:text-white">
-                        {getAdTypeLabel(ad.adType)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="space-y-2">
-                    <button
-                      onClick={() => handleViewPerformance(ad.id)}
-                      className="w-full px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white font-medium rounded-lg transition-colors"
-                    >
-                      {t('ads.viewPerformance', 'View Performance')}
-                    </button>
-
-                    {ad.status === 'active' && (
-                      <button
-                        onClick={() => handlePause(ad.id)}
-                        className="w-full px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition-colors"
-                      >
-                        {t('ads.pause', 'Pause')}
-                      </button>
-                    )}
-
-                    {ad.status === 'paused' && (
-                      <button
-                        onClick={() => handleResume(ad.id)}
-                        className="w-full px-4 py-2 bg-green-500 hover:bg-green-600 text-white font-medium rounded-lg transition-colors"
-                      >
-                        {t('ads.resume', 'Resume')}
-                      </button>
-                    )}
-
-                    {ad.status === 'pending' && (
-                      <button
-                        onClick={() => handleDelete(ad.id)}
-                        className="w-full px-4 py-2 bg-red-500 hover:bg-red-600 text-white font-medium rounded-lg transition-colors"
-                      >
-                        {t('ads.delete', 'Delete')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Performance Modal */}
-        {selectedAd && performance && (
-          <div
-            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50"
-            onClick={() => {
-              setSelectedAd(null);
-              setPerformance(null);
-            }}
-          >
-            <div
-              className="bg-white dark:bg-gray-800 rounded-lg max-w-2xl w-full max-h-[80vh] overflow-y-auto p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
-                {t('ads.performanceTitle', 'Performance')}: {selectedAd.title}
-              </h2>
-
-              <div className="space-y-6">
-                {/* Performance Stats */}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
-                    {t('ads.statistics', 'Statistics')}
-                  </h3>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {t('ads.impressions', 'Impressions')}
-                      </p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                        {performance.performance.impressions?.toLocaleString()}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {performance.performance.impressionsPerDay} {t('ads.perDay', 'per day')}
-                      </p>
-                    </div>
-                    <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                      <p className="text-sm text-gray-500 dark:text-gray-400">{t('ads.clicks', 'Clicks')}</p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                        {performance.performance.clicks?.toLocaleString()}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {performance.performance.clicksPerDay} {t('ads.perDay', 'per day')}
-                      </p>
-                    </div>
-                    <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                      <p className="text-sm text-gray-500 dark:text-gray-400">CTR</p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                        {performance.performance.ctr?.toFixed(2)}%
-                      </p>
-                    </div>
-                    <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {t('ads.totalCost', 'Total Cost')}
-                      </p>
-                      <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                        ${performance.cost.total}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Duration */}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
-                    {t('ads.duration', 'Duration')}
-                  </h3>
-                  <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                    <div className="grid grid-cols-3 gap-4 text-center">
-                      <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {t('ads.total', 'Total')}
-                        </p>
-                        <p className="text-xl font-bold text-gray-900 dark:text-white">
-                          {performance.duration.totalDays} {t('ads.days', 'days')}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {t('ads.activeDays', 'Active')}
-                        </p>
-                        <p className="text-xl font-bold text-green-600 dark:text-green-400">
-                          {performance.duration.daysActive} {t('ads.days', 'days')}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          {t('ads.remaining', 'Remaining')}
-                        </p>
-                        <p className="text-xl font-bold text-blue-600 dark:text-blue-400">
-                          {performance.duration.daysRemaining} {t('ads.days', 'days')}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cost Analysis */}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">
-                    {t('ads.costAnalysis', 'Cost Analysis')}
-                  </h3>
-                  <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-gray-400">
-                        {t('ads.costPerDay', 'Cost per day')}:
-                      </span>
-                      <span className="font-semibold text-gray-900 dark:text-white">
-                        ${performance.cost.perDay}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-gray-400">
-                        {t('ads.costPerImpression', 'Cost per impression')}:
-                      </span>
-                      <span className="font-semibold text-gray-900 dark:text-white">
-                        ${performance.cost.costPerImpression}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600 dark:text-gray-400">
-                        {t('ads.costPerClick', 'Cost per click')}:
-                      </span>
-                      <span className="font-semibold text-gray-900 dark:text-white">
-                        ${performance.cost.costPerClick}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    setSelectedAd(null);
-                    setPerformance(null);
-                  }}
-                  className="w-full px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white font-medium rounded-lg transition-colors"
-                >
-                  {t('common.close', 'Close')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
+      <div className="flex flex-wrap gap-2">
+        {a.acciones.pagar && <button type="button" disabled={ocupado} aria-expanded={panel === 'pagar'} onClick={() => setPanel(panel === 'pagar' ? null : 'pagar')} className={BOTON}>Pagar</button>}
+        {a.acciones.editar && <button type="button" disabled={ocupado} aria-expanded={panel === 'editar'} onClick={() => setPanel(panel === 'editar' ? null : 'editar')} className={BOTON_SUAVE}>Editar</button>}
+        {a.acciones.pausar && <button type="button" disabled={ocupado} onClick={() => confirm({ title: 'Pausar el aviso', message: TEXTO_DE_LA_PAUSA, confirmLabel: 'Pausar', tone: 'warning', onConfirm: () => hacer(() => pedirAlServidor(`/api/advertisements/${a.id}/pause`, { metodo: 'POST', token }), 'Aviso en pausa') })} className={BOTON_SUAVE}>Pausar</button>}
+        {a.acciones.reanudar && <button type="button" disabled={ocupado} onClick={() => void hacer(() => pedirAlServidor(`/api/advertisements/${a.id}/resume`, { metodo: 'POST', token }), 'Aviso publicado de nuevo')} className={BOTON}>Reanudar</button>}
+        {a.acciones.eliminar && <button type="button" disabled={ocupado} onClick={() => confirm({ title: 'Eliminar el aviso', message: `«${a.title}» se borra y no se recupera. No pagaste nada por él.`, confirmLabel: 'Sí, eliminar', tone: 'danger', onConfirm: () => hacer(() => pedirAlServidor(`/api/advertisements/${a.id}`, { metodo: 'DELETE', token }), 'Aviso eliminado') })} className="ml-auto rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-900/20">Eliminar</button>}
+      </div>
+      <Transicion mostrar={panel === 'pagar' && a.acciones.pagar}>
+        <div className="space-y-3">
+          {precio ? <Desglose precio={precio} /> : <p className="text-sm text-slate-500 dark:text-slate-400">Calculando el precio de hoy…</p>}
+          <button type="button" disabled={ocupado || !precio} onClick={() => void irAPagar()} className={BOTON}>{ocupado ? 'Abriendo Mercado Pago…' : 'Ir a pagar con Mercado Pago'}</button>
+        </div>
+      </Transicion>
+      <Transicion mostrar={panel === 'editar' && a.acciones.editar}>
+        <form onSubmit={guardar} className="space-y-2">
+          <input aria-label="Título" value={edicion.title} maxLength={100} onChange={(e) => setEdicion({ ...edicion, title: e.target.value })} className={CAMPO} />
+          <textarea aria-label="Texto" value={edicion.description} maxLength={500} rows={3} onChange={(e) => setEdicion({ ...edicion, description: e.target.value })} className={CAMPO} />
+          <input aria-label="Dirección de la imagen" type="url" value={edicion.imageUrl} onChange={(e) => setEdicion({ ...edicion, imageUrl: e.target.value })} className={CAMPO} />
+          <input aria-label="A dónde lleva el aviso" type="url" value={edicion.targetUrl} onChange={(e) => setEdicion({ ...edicion, targetUrl: e.target.value })} className={CAMPO} />
+          <button type="submit" disabled={ocupado} className={BOTON}>Guardar cambios</button>
+        </form>
+      </Transicion>
+      <Transicion mostrar={!!error}><p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</p></Transicion>
+      {dialog}
+    </li>
+  );
+}
 
-      <ConfirmModal
-        open={!!dialog}
-        tone={dialog?.tone || 'warning'}
-        title={dialog?.title || ''}
-        message={dialog?.message || ''}
-        confirmLabel={dialog?.confirmLabel}
-        onConfirm={() => dialog?.onConfirm()}
-        onClose={() => setDialog(null)}
-      />
+export default function AdvertisementManager() {
+  const { user, token } = useAuth();
+  const [parametros] = useSearchParams();
+  const [avisos, setAvisos] = useState<MiAviso[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [precios, setPrecios] = useState<Record<string, { pricePerMonth: number }> | null>(null);
 
-      <ConfirmModal
-        open={!!notice}
-        tone="danger"
-        title={t('common.attention', 'Atención')}
-        message={notice || ''}
-        confirmLabel={t('common.accept', 'Aceptar')}
-        hideCancel
-        onConfirm={() => setNotice(null)}
-        onClose={() => setNotice(null)}
-      />
+  const cargar = useCallback(async () => {
+    if (!user) return;
+    try {
+      const d = await pedirAlServidor('/api/advertisements?limit=100', { token });
+      setAvisos(d.data.advertisements);
+      setError(null);
+    } catch (x) {
+      setError((x as Error).message);
+    }
+  }, [user, token]);
+
+  useEffect(() => { void cargar(); }, [cargar]);
+  useEventoEnVivo(['publicidad:actualizada', 'socket:reconectado'], () => void cargar());
+  useEffect(() => {
+    pedirAlServidor('/api/advertisements/pricing').then((d) => setPrecios(d.data.basePricing)).catch(() => undefined);
+  }, []);
+
+  const pasos = ['Cargás tu aviso.', 'Lo revisa el equipo.', 'Cuando lo aprueba, lo pagás con Mercado Pago.', 'Se publica por el tiempo que elegiste, entre los trabajos del inicio, para quienes entraron con su cuenta.'];
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5 px-4 py-8">
+      <Helmet><title>Publicitá en DOAPP</title></Helmet>
+      <header className="space-y-2">
+        <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900 dark:text-white"><Megaphone className="h-6 w-6 text-sky-600" />Publicitá en DOAPP</h1>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">{pasos.map((p) => <li key={p}>{p}</li>)}</ol>
+      </header>
+
+      <Transicion mostrar={parametros.get('pago') === 'cancelado'}><p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">El pago quedó sin completar. Cuando quieras, tocá «Pagar» en tu aviso.</p></Transicion>
+
+      {precios && (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {FORMATOS_DE_AVISO.map((f) => (
+            <li key={f} className={TARJETA}>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">{ROTULO_DEL_FORMATO[f]}</p>
+              <p className="text-xl font-bold text-sky-700 dark:text-sky-300">{pesos(precios[f]?.pricePerMonth)}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">por mes, + IVA y costo de procesamiento</p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!user ? (
+        <div className={TARJETA}>
+          <p className="mb-3 text-sm text-slate-700 dark:text-slate-300">Para cargar un aviso entrá con tu cuenta de DOAPP (con el correo confirmado).</p>
+          <Link to="/login" className={`${BOTON} inline-block`}>Ingresar</Link>
+        </div>
+      ) : (
+        <>
+          <Transicion mostrar={!cargando}><button type="button" onClick={() => setCargando(true)} className={`${BOTON} inline-flex items-center gap-2`}><Plus className="h-4 w-4" />Cargar un aviso</button></Transicion>
+          <Transicion mostrar={cargando}>{cargando && <FormularioDeAviso token={token} onCancelar={() => setCargando(false)} onCargado={() => { setCargando(false); void cargar(); }} />}</Transicion>
+          <section aria-labelledby="mis-avisos" className="space-y-3">
+            <h2 id="mis-avisos" className="text-lg font-semibold text-slate-900 dark:text-white">Mis avisos</h2>
+            <Transicion mostrar={!!error}><p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</p></Transicion>
+            {avisos === null ? (
+              !error && <Loader2 className="mx-auto my-8 h-6 w-6 animate-spin text-sky-500" aria-label="Cargando" />
+            ) : avisos.length === 0 ? (
+              <p className={`${TARJETA} text-center text-sm text-slate-500 dark:text-slate-400`}>Todavía no cargaste ningún aviso.</p>
+            ) : (
+              <ul className="space-y-3">{avisos.map((a) => <TarjetaDeAviso key={a.id} a={a} token={token} onCambio={cargar} />)}</ul>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
-};
-
-export default AdvertisementManager;
+}

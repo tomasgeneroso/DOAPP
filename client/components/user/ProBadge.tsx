@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useVerificacionEncendida } from '../../hooks/usePlatformPhase';
 import { Crown } from 'lucide-react';
 
 interface ProBadgeProps {
@@ -10,6 +11,8 @@ interface ProBadgeProps {
 
 export default function ProBadge({ size = 'md', showTooltip = true, className = '' }: ProBadgeProps) {
   const { t } = useTranslation();
+  // «Verificado» solo con la verificación de identidad encendida: tener PRO no comprueba nada.
+  const rotulo = useVerificacionEncendida() ? 'Usuario PRO Verificado' : 'Usuario PRO';
   const sizes = {
     sm: 'w-4 h-4',
     md: 'w-5 h-5',
@@ -19,7 +22,7 @@ export default function ProBadge({ size = 'md', showTooltip = true, className = 
   const badge = (
     <div
       className={`inline-flex items-center justify-center ${className}`}
-      title={showTooltip ? 'Usuario PRO Verificado' : undefined}
+      title={showTooltip ? rotulo : undefined}
     >
       <Crown className={`${sizes[size]} text-yellow-500 fill-yellow-400`} />
     </div>
@@ -31,7 +34,7 @@ export default function ProBadge({ size = 'md', showTooltip = true, className = 
         {badge}
         <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 hidden group-hover:block z-10">
           <div className="bg-gray-900 dark:bg-gray-700 text-white text-xs rounded py-1 px-2 whitespace-nowrap">
-            Usuario PRO Verificado
+            {rotulo}
             <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
               <div className="border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"></div>
             </div>

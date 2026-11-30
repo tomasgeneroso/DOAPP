@@ -169,6 +169,7 @@ export async function aplicarAumentoDePrecio(payment: Payment, origen: OrigenDel
         paidFromBalance: saldoDebitado,
         paidViaGateway: Number(payment.amount) || 0,
         approvedBy: origen === 'admin' ? String(adminId || '') : origen === 'automatico' ? 'automatico' : 'retorno',
+        ...((pedido as any)?.pedidoEl ? { pedidoEl: (pedido as any).pedidoEl } : {}),
       },
     ];
 
@@ -194,7 +195,8 @@ export async function aplicarAumentoDePrecio(payment: Payment, origen: OrigenDel
   if (!resultado.aplicado || !trabajo) return resultado;
 
   // Ya con el precio nuevo: los contratos de las personas elegidas y las postulaciones que esperaban respuesta (eran por el precio anterior).
-  const { aplicarEfectosDelPrecioNuevo } = await import('./cambioDePresupuesto.js');
+  const { aplicarEfectosDelPrecioNuevo, anotarCambioDePresupuesto } = await import('./cambioDePresupuesto.js');
+  await anotarCambioDePresupuesto(trabajo, 'aplicado', `El aumento quedó aplicado al aprobarse su pago: de $${Number(resultado.precioAnterior).toLocaleString('es-AR')} a $${Number(resultado.precioNuevo).toLocaleString('es-AR')}`, { precioAnterior: resultado.precioAnterior, precioNuevo: resultado.precioNuevo, origen });
   await aplicarEfectosDelPrecioNuevo(trabajo, {
     precioAnterior: pedido ? (pedido as any).precioAnterior : resultado.precioAnterior!,
     precioNuevo: pedido ? (pedido as any).precioNuevo : resultado.precioNuevo!,

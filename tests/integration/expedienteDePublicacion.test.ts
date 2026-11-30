@@ -124,6 +124,85 @@ describe('expediente de una publicación (admin)', () => {
     expect(e.linea.some((x: any) => /Ajuste manual/.test(x.titulo))).toBe(true);
   });
 
+  it('el caso de la captura del dueño: muestra con cuánto se creó, el cambio de precio, las postulaciones, y avisa que figura en curso sin contrato', async () => {
+    const { Proposal } = await import('../../server/models/sql/Proposal.model.js');
+    const persona: any = await crearUsuario({ role: 'doer' });
+    const t = await crearTrabajo(dueno.id, {
+      title: 'flete', status: 'in_progress', price: 20000, selectedWorkers: [persona.id],
+      workerAllocations: [{ workerId: persona.id, allocatedAmount: 40000, percentage: 100, allocatedAt: new Date(Date.now() - 7_200_000).toISOString() }],
+      priceHistory: [
+        { oldPrice: 40000, newPrice: 35000, reason: 'Pedido que no se aceptó', changedAt: new Date(Date.now() - 5_400_000), pedidoEl: new Date(Date.now() - 6_000_000).toISOString(), resultado: 'rechazado' },
+        { oldPrice: 40000, newPrice: 20000, reason: 'Menos cosas para llevar', changedAt: new Date(Date.now() - 3_600_000), refundedToBalance: 20000 },
+      ],
+    });
+    jobs.push(t.id);
+    await Proposal.create({ jobId: t.id, clientId: dueno.id, freelancerId: persona.id, coverLetter: 'Me interesa', proposedPrice: 40000, estimatedDuration: 1, status: 'approved', approvedBy: 'cliente', approvedAt: new Date(Date.now() - 7_200_000) } as any);
+
+    const e = (await request(app).get(`/api/admin/jobs/${t.id}/expediente`).set(con(admin))).body.data;
+    expect([e.publicacion.precio, e.publicacion.precioOriginal]).toEqual([20000, 40000]);
+    const titulos = e.linea.map((x: any) => x.titulo);
+    expect(e.linea.find((x: any) => x.titulo === 'Publicación creada').monto).toBe(40000);
+    expect(titulos).toEqual(expect.arrayContaining([
+      'Cambio de precio pedido: $40.000,00 → $35.000,00',
+      'Cambio de precio sin aplicar (no se aceptó): $40.000,00 → $35.000,00',
+      'Precio cambiado: $40.000,00 → $20.000,00',
+      'Postulación recibida', 'Postulación elegida', 'Persona elegida: se le asignó el presupuesto',
+    ]));
+    expect(e.linea.find((x: any) => x.titulo === 'Precio cambiado: $40.000,00 → $20.000,00').detalle).toBe('Menos cosas para llevar · $20.000,00 a favor del dueño');
+    expect(e.postulaciones.lista).toEqual([expect.objectContaining({ estado: 'approved', elegidaPor: 'cliente', elegidaEl: expect.any(String), persona: expect.objectContaining({ id: persona.id }) })]);
+    expect(e.alertas.find((a: any) => a.codigo === 'en-curso-sin-contrato')).toMatchObject({ nivel: 'alta' });
+  });
+
+  it('un cambio todavía esperando respuesta también figura; un trabajo en curso CON contrato no da esa alerta', async () => {
+    const { crearContrato } = await import('../helpers/fixtures.js');
+    const persona: any = await crearUsuario({ role: 'doer' });
+    const t = await crearTrabajo(dueno.id, {
+      title: 'con pedido', status: 'in_progress', price: 40000,
+      budgetChangeRequest: { id: 'p', estado: 'esperando_respuesta', precioAnterior: 40000, precioNuevo: 30000, motivo: 'Menos trabajo', pedidoPor: dueno.id, pedidoEl: new Date().toISOString(), elegidos: [] },
+    });
+    jobs.push(t.id);
+    await crearContrato({ jobId: t.id, clientId: dueno.id, doerId: persona.id }, { status: 'in_progress' });
+    const e = (await request(app).get(`/api/admin/jobs/${t.id}/expediente`).set(con(admin))).body.data;
+    expect(e.linea.find((x: any) => /Cambio de precio pedido y todavía sin aplicar/.test(x.titulo)).detalle).toBe('Menos trabajo · falta que acepten');
+    expect(e.publicacion.precioOriginal).toBe(40000);
+    expect(e.alertas.some((a: any) => a.codigo === 'en-curso-sin-contrato')).toBe(false);
+  });
+
+  it('cada renglón muestra lo que valía EN ESE MOMENTO, sin códigos internos ni pasos repetidos', async () => {
+    const { crearContrato } = await import('../helpers/fixtures.js');
+    const { Proposal } = await import('../../server/models/sql/Proposal.model.js');
+    const { AuditLog } = await import('../../server/models/sql/AuditLog.model.js');
+    const persona: any = await crearUsuario({ role: 'doer' });
+    const hace = (min: number) => new Date(Date.now() - min * 60_000);
+    // Se eligió por $40.000 y después el presupuesto bajó a $32.000: el contrato y la asignación hoy dicen $32.000.
+    const t = await crearTrabajo(dueno.id, {
+      title: 'bajó después de elegir', status: 'in_progress', price: 32000, selectedWorkers: [persona.id],
+      workerAllocations: [{ workerId: persona.id, allocatedAmount: 32000, percentage: 100, allocatedAt: hace(60).toISOString() }],
+      priceHistory: [{ oldPrice: 40000, newPrice: 32000, reason: 'Habitación más chica', changedAt: hace(10), pedidoEl: hace(30).toISOString() }],
+    });
+    jobs.push(t.id);
+    await Proposal.create({ jobId: t.id, clientId: dueno.id, freelancerId: persona.id, coverLetter: 'Me interesa', proposedPrice: 40000, estimatedDuration: 1, status: 'approved', approvedBy: 'cliente', approvedAt: hace(60) } as any);
+    await crearContrato({ jobId: t.id, clientId: dueno.id, doerId: persona.id }, { status: 'pending', price: 32000, originalPrice: 40000, priceModificationHistory: [{ previousPrice: 40000, newPrice: 32000, modifiedBy: dueno.id, modifiedAt: hace(10), reason: 'Habitación más chica' }] });
+    for (const [accion, quien] of [['budget.change_requested', dueno.id], ['budget.change_accepted', persona.id], ['budget.change_applied', null]] as Array<[string, string | null]>) {
+      await AuditLog.create({ action: accion, category: 'payment', severity: 'medium', description: `paso ${accion}`, targetModel: 'Job', targetId: t.id, performedBy: quien || undefined, actor: quien ? `user:${quien}` : 'system' } as any);
+    }
+
+    const e = (await request(app).get(`/api/admin/jobs/${t.id}/expediente`).set(con(admin))).body.data;
+    const renglon = (titulo: RegExp) => e.linea.find((x: any) => titulo.test(x.titulo));
+    expect(renglon(/^Persona elegida/).monto).toBe(40000);
+    expect(renglon(/^Contrato creado/).monto).toBe(40000);
+    // El contrato de hoy sigue diciendo lo de hoy.
+    expect(e.contratos[0].precio).toBe(32000);
+    const titulos: string[] = e.linea.map((x: any) => x.titulo);
+    expect(titulos.filter((x) => x.startsWith('budget.'))).toEqual([]);
+    expect(titulos).toContain('Aceptaron el cambio de presupuesto');
+    expect(titulos.filter((x) => /Cambio de precio pedido/.test(x))).toHaveLength(1);
+    expect(titulos.filter((x) => /Precio cambiado/.test(x))).toHaveLength(1);
+    expect(renglon(/^Postulación recibida/).detalle).toBe('hoy: aceptada');
+    // La pestaña de auditoría conserva todos los pasos.
+    expect(e.auditoria.map((a: any) => a.accion)).toEqual(expect.arrayContaining(['budget.change_requested', 'budget.change_accepted', 'budget.change_applied']));
+  });
+
   it('solo administradores; uno inexistente es 404; un id inválido es 400', async () => {
     expect((await request(app).get(`/api/admin/jobs/${jobs[0]}/expediente`).set(con(comun))).status).toBeGreaterThanOrEqual(401);
     expect((await request(app).get('/api/admin/jobs/00000000-0000-4000-8000-000000000000/expediente').set(con(admin))).status).toBe(404);

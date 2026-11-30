@@ -1,6 +1,12 @@
 import { Advertisement } from "../models/sql/Advertisement.model.js";
 import { Op } from 'sequelize';
 import currencyExchange from './currencyExchange.js';
+import { soloLosQueSePuedenMostrar, vencerAvisos } from './publicidadPagada.js';
+import { FORMATOS_DE_AVISO } from '../../shared/publicidad/avisos.js';
+
+const FORMATOS: string[] = [...FORMATOS_DE_AVISO];
+/** Corto a propósito: un pago devuelto o un aviso sacado de la web dejan de verse en menos de un minuto aunque nadie vacíe la memoria. */
+const SEGUNDOS_EN_MEMORIA = 60;
 
 // Simple in-memory cache
 const memoryCache = new Map<string, { data: any; expiresAt: number }>();
@@ -22,15 +28,8 @@ const cacheSet = async (key: string, data: any, ttl: number): Promise<void> => {
   });
 };
 
-const cacheDelPattern = async (pattern: string): Promise<void> => {
-  const keys = Array.from(memoryCache.keys());
-  const regex = new RegExp(pattern.replace('*', '.*'));
-  keys.forEach(key => {
-    if (regex.test(key)) {
-      memoryCache.delete(key);
-    }
-  });
-};
+/** Para cuando el equipo o quien anuncia cambia qué se muestra: el próximo pedido lee la base. */
+export const olvidarAvisosEnCache = (): void => memoryCache.clear();
 
 interface AdPlacementConfig {
   model1Count: number; // 3x1 ads
@@ -74,21 +73,30 @@ class AdvertisementService {
       where.placement = { [Op.in]: [placement, 'all'] };
     }
 
-    let ads = await Advertisement.findAll({
+    // Solo avisos de anunciantes (las promociones de perfil se muestran por su lado y no traen imagen).
+    where.adType = { [Op.in]: FORMATOS };
+
+    const encontrados = await Advertisement.findAll({
       where,
       order: [
         ['priority', 'DESC'],
         ['createdAt', 'DESC']
       ],
     });
+    // Además de lo que dice el aviso, tiene que estar la plata adentro AHORA (un pago devuelto o en disputa lo esconde).
+    let visibles: any[] = await soloLosQueSePuedenMostrar(encontrados, { exigirPago: true });
 
     // If config is provided, balance the mix of ad types
     if (config) {
-      ads = this.balanceAdMix(ads, config);
+      visibles = this.balanceAdMix(visibles, config);
     }
 
-    // Cache for 5 minutes
-    await cacheSet(cacheKey, ads, 300);
+    // Es una lista pública: solo lo que se dibuja, nada de quien anuncia ni de su pago.
+    const ads = visibles.map((a: any) => ({
+      id: a.id, title: a.title, description: a.description, imageUrl: a.imageUrl, targetUrl: a.targetUrl, adType: a.adType, placement: a.placement, priority: a.priority,
+    }));
+
+    await cacheSet(cacheKey, ads, SEGUNDOS_EN_MEMORIA);
 
     return ads;
   }
@@ -212,12 +220,9 @@ class AdvertisementService {
    */
   async recordImpression(adId: string): Promise<void> {
     try {
-      const ad = await Advertisement.findByPk(adId);
-      if (ad) {
-        await ad.recordImpression();
-        // Invalidate cache
-        await cacheDelPattern('ads:*');
-      }
+      // Solo cuenta lo que se puede estar mostrando. No se vacía la memoria: contar una vista no cambia qué se muestra.
+      const ad = await Advertisement.findOne({ where: { id: adId, adType: { [Op.in]: FORMATOS }, status: 'active', paymentStatus: 'paid' } as any });
+      if (ad) await ad.recordImpression();
     } catch (error) {
       console.error('Error recording impression:', error);
     }
@@ -228,12 +233,9 @@ class AdvertisementService {
    */
   async recordClick(adId: string): Promise<void> {
     try {
-      const ad = await Advertisement.findByPk(adId);
-      if (ad) {
-        await ad.recordClick();
-        // Invalidate cache
-        await cacheDelPattern('ads:*');
-      }
+      // Solo cuenta lo que se puede estar mostrando. No se vacía la memoria: contar una vista no cambia qué se muestra.
+      const ad = await Advertisement.findOne({ where: { id: adId, adType: { [Op.in]: FORMATOS }, status: 'active', paymentStatus: 'paid' } as any });
+      if (ad) await ad.recordClick();
     } catch (error) {
       console.error('Error recording click:', error);
     }
@@ -250,7 +252,8 @@ class AdvertisementService {
       return cached;
     }
 
-    const ads = await Advertisement.findAll({ where: { advertiser: advertiserId } });
+    // Antes filtraba por una columna que no existe («advertiser») y la ruta daba error.
+    const ads = await Advertisement.findAll({ where: { advertiserId, adType: { [Op.in]: FORMATOS } } as any });
 
     const stats = {
       totalAds: ads.length,
@@ -259,11 +262,11 @@ class AdvertisementService {
       totalClicks: ads.reduce((sum, ad) => sum + ad.clicks, 0),
       averageCTR:
         ads.length > 0
-          ? ads.reduce((sum, ad) => sum + ad.ctr, 0) / ads.length
+          ? ads.reduce((sum, ad) => sum + Number(ad.ctr), 0) / ads.length
           : 0,
       totalSpent: ads
         .filter((ad) => ad.paymentStatus === 'paid')
-        .reduce((sum, ad) => sum + ad.totalPrice, 0),
+        .reduce((sum, ad) => sum + Number(ad.totalPrice), 0),
       byType: {
         model1: ads.filter((ad) => ad.adType === 'model1').length,
         model2: ads.filter((ad) => ad.adType === 'model2').length,
@@ -271,8 +274,7 @@ class AdvertisementService {
       },
     };
 
-    // Cache for 10 minutes
-    await cacheSet(cacheKey, stats, 600);
+    await cacheSet(cacheKey, stats, SEGUNDOS_EN_MEMORIA);
 
     return stats;
   }
@@ -281,21 +283,9 @@ class AdvertisementService {
    * Check and expire ads
    */
   async expireAds(): Promise<number> {
-    const now = new Date();
-    const [affectedCount] = await Advertisement.update(
-      { status: 'expired' },
-      {
-        where: {
-          status: 'active',
-          endDate: { [Op.lt]: now },
-        },
-      }
-    );
-
-    // Invalidate cache
-    await cacheDelPattern('ads:*');
-
-    return affectedCount;
+    const n = await vencerAvisos();
+    olvidarAvisosEnCache();
+    return n;
   }
 
   /**
@@ -328,7 +318,7 @@ class AdvertisementService {
       performance: {
         impressions: ad.impressions,
         clicks: ad.clicks,
-        ctr: ad.ctr,
+        ctr: Number(ad.ctr) || 0,
         impressionsPerDay:
           daysActive > 0 ? Math.round(ad.impressions / daysActive) : 0,
         clicksPerDay: daysActive > 0 ? Math.round(ad.clicks / daysActive) : 0,

@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, Linking } from 'react-native';
 import { MapPin, Route } from 'lucide-react-native';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { MINIMO_PARA_BUSCAR, buscarSugerencias, type CalleSugerida, type SugerenciaDeDireccion } from '../../../shared/geo/direcciones';
 import { buscarLugares, detallesDeUbicacion, sanearCalle, sanearNumeroDePuerta, type LugarSugerido } from '../../../shared/geo/lugares';
+
+/** El enlace que pide el plan de LocationIQ (tercer buscador): solo cuando las sugerencias salieron de ahí. */
+const enlaceDelBuscador = (sugerencias: Array<{ fuente?: string }>) =>
+  sugerencias.some((s) => s.fuente === 'locationiq') ? (
+    <Text accessibilityRole="link" onPress={() => void Linking.openURL('https://locationiq.com')} style={{ fontSize: 11, textAlign: 'right', paddingHorizontal: 12, paddingVertical: 6, textDecorationLine: 'underline', color: colors.primary[500] }}>
+      Search by LocationIQ.com
+    </Text>
+  ) : null;
 
 /**
  * Ubicación, calle y número de puerta de un trabajo (lo mismo que la web).
@@ -204,6 +212,7 @@ export default function DireccionDelTrabajo({
                 </View>
               </TouchableOpacity>
             ))}
+            {enlaceDelBuscador(lugares)}
           </View>
         )}
       </View>
@@ -238,6 +247,7 @@ export default function DireccionDelTrabajo({
                 <Text style={[styles.filaTexto, { color: themeColors.text.primary }]}>{i.tipo === 'direccion' ? i.s.etiqueta : i.c.etiqueta}</Text>
               </TouchableOpacity>
             ))}
+            {enlaceDelBuscador(items.map((i) => (i.tipo === 'direccion' ? i.s : {})))}
           </View>
         )}
         {rango && items.length === 0 ? (

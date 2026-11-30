@@ -132,6 +132,8 @@ export default function PaymentsScreen() {
     switch (type) {
       case 'contract_payment': return 'Pago de contrato';
       case 'job_publication': return 'Publicacion de trabajo';
+      case 'advertisement': return 'Publicidad';
+      case 'profile_promotion': return 'Promocion del perfil';
       case 'membership': return 'Membresia';
       case 'escrow_deposit': return 'Deposito escrow';
       case 'escrow_release': return 'Liberacion escrow';
