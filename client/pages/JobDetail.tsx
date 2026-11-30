@@ -50,6 +50,7 @@ import { POLITICAS } from "../../shared/constants/policies";
 import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
 import { esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { sePuedeDarPorTerminado, AVISO_DE_CONTRATO_FALTANTE } from "../../shared/jobs/coherenciaDeEstados";
 import { SuspendedNotice, CancellationMark } from "../components/CancellationLadder";
 import { mostrarRating } from "../../shared/rating/display";
 import LocationCircleMap from "../components/map/LocationCircleMap";
@@ -184,6 +185,9 @@ export default function JobDetail() {
     /** El reclamo de este contrato. */
     disputeId?: string | null;
   } | null>(null);
+
+  // El servidor contestó que este trabajo no tiene ningún contrato (distinto de «todavía no llegó» y de «no se pudo preguntar»).
+  const [contratoInexistente, setContratoInexistente] = useState(false);
 
   // All contracts for team jobs (to check if all workers confirmed)
   const [allContractsData, setAllContractsData] = useState<{
@@ -651,6 +655,7 @@ export default function JobDetail() {
           },
         );
         const data = await response.json();
+        setContratoInexistente(response.status === 404);
         if (data.success && data.contract) {
           setLiquidacion(data.liquidacion ?? null);
           setContractData({
@@ -1626,8 +1631,10 @@ export default function JobDetail() {
   // hora de inicio (server/services/cicloDelContrato.ts). Si no empezó es porque falta algo (el pago acreditado o resolver un pedido abierto), y eso
   // es lo que se le dice, no «¡Trabajo finalizado!» junto a «el contrato está pendiente».
   const contratoSinEmpezar = !!contractData && ["pending", "ready", "accepted"].includes(String(contractData.status));
-  const trabajoYaTermino = !!job.endDate && new Date(job.endDate) <= new Date() && !contratoSinEmpezar;
+  const trabajoYaTermino = sePuedeDarPorTerminado(job.endDate, contractData);
   const horaDeInicioPaso = !!job.startDate && new Date(job.startDate) <= new Date();
+  // Publicado, con los lugares cubiertos y el contrato todavía sin empezar.
+  const cubiertoYPorEmpezar = job.status === "open" && contratoSinEmpezar && (job.selectedWorkers?.length ?? 0) >= (job.maxWorkers || 1);
 
   // Check if current user is a worker on this job
   const isWorkerOnJob =
@@ -1636,6 +1643,15 @@ export default function JobDetail() {
     (job.doerId === userId ||
       (job.selectedWorkers && job.selectedWorkers.includes(userId)) ||
       contractData?.doerId === userId);
+
+  // Tiene a alguien anotado y no tiene contrato: no está «en progreso» ni se puede confirmar. Se dice tal cual, a las dos partes.
+  const faltaElContrato = Boolean(
+    contratoInexistente &&
+      !contractData &&
+      (isOwnJob || isWorkerOnJob) &&
+      ["open", "in_progress"].includes(String(job.status)) &&
+      (job.doerId || (job.selectedWorkers?.length ?? 0) > 0),
+  );
 
   // Una sola sección para todo lo del contrato: quién terminó, quién aceptó, reclamos, confirmar el trabajo de cada uno y el contrato mismo (pedido del dueño, 2026-11-22: «Confirmaciones de finalización,
   // Trabajadores del proyecto y Seguimiento del contrato hacen lo mismo, dejar uno solo»). Si no se puede armar (equipo de DOAPP, contratos sin cargar) quedan las tarjetas de antes.
@@ -1772,7 +1788,9 @@ export default function JobDetail() {
                       {job.status === "cancelled" && (
                         <XCircle className="h-3.5 w-3.5" />
                       )}
-                      {job.status === "completed"
+                      {faltaElContrato
+                        ? AVISO_DE_CONTRATO_FALTANTE.corto
+                        : job.status === "completed"
                         ? t("status.completed", "Completed")
                         : job.status === "in_progress"
                           ? contratoSinEmpezar
@@ -1781,7 +1799,9 @@ export default function JobDetail() {
                               ? t("status.awaitingConfirmation", "Awaiting confirmation")
                               : t("status.inProgress", "In Progress")
                           : job.status === "open"
-                            ? t("status.open", "Open")
+                            ? cubiertoYPorEmpezar
+                              ? t("status.toStart", "Por empezar")
+                              : t("status.open", "Open")
                             : job.status === "pending_approval"
                               ? t("status.pending", "Pending")
                               : job.status === "pending_payment"
@@ -2002,6 +2022,18 @@ export default function JobDetail() {
                 </div>
               )}
 
+              <Transicion mostrar={faltaElContrato}>
+                {faltaElContrato && (
+                  <div role="alert" className="mt-4 rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" data-testid="falta-el-contrato">
+                    <p className="font-semibold">{AVISO_DE_CONTRATO_FALTANTE.titulo}</p>
+                    <p className="mt-1">{AVISO_DE_CONTRATO_FALTANTE.detalle}</p>
+                    <Link to={`/tickets/new?type=job&jobId=${job.id}&jobTitle=${encodeURIComponent(job.title)}`} className="mt-2 inline-block font-semibold underline">
+                      Escribir a soporte
+                    </Link>
+                  </div>
+                )}
+              </Transicion>
+
               {/* Contract/Job Info Section - VISTA COMPLETA - Siempre visible para dueño o trabajador */}
               {(isOwnJob || isWorkerOnJob) && (
                 <div className="mt-4 space-y-4">
@@ -2018,7 +2050,7 @@ export default function JobDetail() {
                     {/* {t('jobs.detail.parties')} + {t('jobs.detail.paymentDetails')} + Fechas */}
                     <details open className="group mb-4">
                       <summary className="mb-3 flex cursor-pointer list-none items-center justify-between rounded-lg bg-white/60 px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-white dark:bg-slate-800/60 dark:text-sky-200 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
-                        <span>Detalles del contrato</span>
+                        <span>{contractData ? "Detalles del contrato" : "Detalles del trabajo"}</span>
                         <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
                       </summary>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -2027,7 +2059,7 @@ export default function JobDetail() {
                         <div className="flex items-center gap-2 mb-3">
                           <Users className="h-5 w-5 text-sky-600 dark:text-sky-400" />
                           <h3 className="font-semibold text-gray-900 dark:text-white">
-                            {t("jobs.detail.parties")}
+                            {contractData ? t("jobs.detail.parties") : "Partes"}
                           </h3>
                         </div>
                         <div className="space-y-2">
@@ -2286,7 +2318,9 @@ export default function JobDetail() {
                                           : "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300"
                           }`}
                         >
-                          {contractData
+                          {faltaElContrato
+                            ? AVISO_DE_CONTRATO_FALTANTE.corto
+                            : contractData
                             ? contractData.status === "completed"
                               ? t("status.completed", "Completed")
                               : contractData.status === "in_progress"
@@ -2297,11 +2331,9 @@ export default function JobDetail() {
                                       "status.awaitingConfirmation",
                                       "Awaiting confirmation",
                                     )
-                                  : contractData.status === "accepted"
-                                    ? t("status.accepted", "Accepted")
-                                    : contractData.status === "pending"
-                                      ? t("status.pending", "Pending")
-                                      : contractData.status
+                                  : contratoSinEmpezar
+                                    ? t("status.toStart", "Por empezar")
+                                    : contractData.status
                             : job.status === "completed"
                               ? t("status.completed", "Completed")
                               : job.status === "in_progress"
@@ -2626,7 +2658,7 @@ export default function JobDetail() {
                         </div>
                         {isOwnJob && renderConfirmarTodo()}
                       </div>
-                    ) : job.selectedWorkers && job.selectedWorkers.length > 0 && ["in_progress", "completed"].includes(String(job.status)) ? (
+                    ) : faltaElContrato ? null : job.selectedWorkers && job.selectedWorkers.length > 0 && ["in_progress", "completed"].includes(String(job.status)) ? (
                       // Ya hay trabajadores elegidos y el trabajo está en curso (o terminado): decir «va a aparecer cuando haya un trabajador» era falso. Se dice lo que pasa y se puede reintentar.
                       <div className="rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20" data-testid="contrato-no-cargo">
                         <p className="text-sm text-amber-900 dark:text-amber-100">
@@ -3302,7 +3334,9 @@ export default function JobDetail() {
                 <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-700">
                   <div
                     className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium ${
-                      job.status === "completed"
+                      faltaElContrato
+                        ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300"
+                        : job.status === "completed"
                         ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300"
                         : job.status === "in_progress" && contractData?.status === "awaiting_confirmation"
                           ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300"
@@ -3311,7 +3345,12 @@ export default function JobDetail() {
                             : "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300"
                     }`}
                   >
-                    {job.status === "completed" ? (
+                    {faltaElContrato ? (
+                      <>
+                        <AlertTriangle className="h-4 w-4" />
+                        {AVISO_DE_CONTRATO_FALTANTE.corto}
+                      </>
+                    ) : job.status === "completed" ? (
                       <>
                         <CheckCircle className="h-4 w-4" />
                         {t("jobs.jobCompleted", "Job completed")}
@@ -3683,7 +3722,7 @@ export default function JobDetail() {
                           )}
                         </div>
                       </div>
-                    ) : new Date(job.startDate) <= new Date() ? (
+                    ) : faltaElContrato ? null : new Date(job.startDate) <= new Date() ? (
                       // Job has started but not finished - show "in progress" message
                       <div className="rounded-2xl border border-green-300 dark:border-green-600 bg-green-50 dark:bg-green-900/30 p-4">
                         <div className="flex items-center gap-2 mb-2">
@@ -3973,7 +4012,7 @@ export default function JobDetail() {
                             )}
                           </div>
                         </div>
-                      ) : (
+                      ) : faltaElContrato ? null : (
                         // Job is still in progress
                         <div className="rounded-2xl border border-green-300 dark:border-green-600 bg-green-50 dark:bg-green-900/30 p-4">
                           <div className="flex items-center gap-2 mb-2">
@@ -5303,13 +5342,9 @@ export default function JobDetail() {
                                   "status.awaitingConfirmation",
                                   "Awaiting confirmation",
                                 )
-                              : contractData.status === "pending"
-                                ? t("status.pending", "Pending")
-                                : contractData.status === "ready"
-                                  ? t("status.ready", "Ready")
-                                  : contractData.status === "accepted"
-                                    ? t("status.accepted", "Accepted")
-                                    : contractData.status}
+                              : contratoSinEmpezar
+                                ? t("status.toStart", "Por empezar")
+                                : contractData.status}
                       </span>
                     </div>
 

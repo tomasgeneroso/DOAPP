@@ -117,6 +117,38 @@ describe('promoción del perfil: reservar, pagar y activar', () => {
     expect(otraVez.body.data.alreadyProcessed).toBe(true);
   });
 
+  it('quien pagó ve su tarjeta: la de hoy si ya se ve, o qué día empieza; mirarla no suma vistas', async () => {
+    // Los dos días que compró la primera prueba empiezan mañana.
+    const antes = await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(persona));
+    expect(antes.status).toBe(200);
+    expect(antes.body.data).toMatchObject({ seVeHoy: false, diasPagados: 2, tarjeta: { id: persona.id, name: 'Persona Promocionada' } });
+    const manana = (await request(app).get('/api/profile-promotion/options').set(con(persona))).body.data.dias[1].start;
+    expect(antes.body.data.proximoDia).toBe(manana);
+
+    // Con un día pago que es HOY, se ve hoy; el muro de los demás la trae y las vistas no suben cuando la mira su dueña.
+    const hoy = (await request(app).get('/api/profile-promotion/options').set(con(persona))).body.data.dias[0];
+    const reserva = await request(app).post('/api/profile-promotion').set(con(persona)).send({ dias: [hoy.start] });
+    await Advertisement.update({ paymentStatus: 'paid', status: 'active', isApproved: true } as any, { where: { id: reserva.body.data.ids } as any });
+    const conHoy = await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(persona));
+    expect(conHoy.body.data).toMatchObject({ seVeHoy: true, proximoDia: null, vistasDeHoy: 0 });
+    await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(persona));
+    await request(app).get(`/api/profile-promotion/activos?excluir=${persona.id}`);
+    expect(Number(((await Advertisement.findByPk(reserva.body.data.ids[0])) as any).impressions)).toBe(0);
+
+    // Quien no compró nada no tiene tarjeta; sin sesión no se consulta.
+    const nadie: any = await crearUsuario({ role: 'doer' });
+    expect((await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(nadie))).body.data).toBeNull();
+    expect((await request(app).get('/api/profile-promotion/mi-tarjeta')).status).toBe(401);
+    await User.destroy({ where: { id: nadie.id }, force: true });
+  });
+
+  it('los días son de Argentina: a las 22:30 de allá todavía es el mismo día', async () => {
+    const { upcomingDays } = await import('../../server/routes/profilePromotion.js');
+    const [primero, segundo] = upcomingDays(new Date('2026-11-30T01:30:00Z')); // 29/11 22:30 en Argentina
+    expect([primero.label, primero.start, primero.end]).toEqual(['29/11', '2026-11-29T03:00:00.000Z', '2026-11-30T02:59:59.999Z']);
+    expect([primero.weekday, segundo.label, segundo.weekday]).toEqual(['dom', '30/11', 'lun']);
+  });
+
   it('no se puede pagar un día ajeno ni sin elegir ninguno', async () => {
     const opciones = await request(app).get('/api/profile-promotion/options').set(con(otra));
     const dia = opciones.body.data.dias[5].start;

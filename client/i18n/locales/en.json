@@ -2885,6 +2885,7 @@
     "logout": "Log out"
   },
   "status": {
+    "toStart": "About to start",
     "completed": "Completed",
     "inProgress": "In progress",
     "notStarted": "Not started yet",

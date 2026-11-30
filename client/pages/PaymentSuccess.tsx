@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle, Clock, Users, FileText, ArrowRight, Crown, Shield } from "lucide-react";
 import { COMMISSION_RATES, MEMBERSHIP_PROMO_DAYS } from "../../shared/constants/membershipPricing";
+import { despuesDePagar } from "../../shared/pagos/despuesDePagar";
 import { useAuth } from "../hooks/useAuth";
 import { analytics } from "../utils/analytics";
 import { avisarMomentoParaNotificaciones } from "../utils/momentoDeAvisos";
@@ -19,6 +20,8 @@ interface PaymentConfirmation {
   budgetPendingApproval?: boolean;
   approvalHours?: number;
   amount?: number;
+  /** Días de promoción que activó este pago. */
+  dias?: number;
   message?: string;
 }
 
@@ -38,6 +41,8 @@ export default function PaymentSuccess() {
     status: "processing",
   });
   const [countdown, setCountdown] = useState(15);
+  // Qué se pagó y qué conviene hacer ahora: nombre y botones según el tipo.
+  const despues = despuesDePagar(paymentType, { jobId: confirmation.jobId || searchParams.get("jobId"), contractId: confirmation.contractId || searchParams.get("contractId"), dias: confirmation.dias });
   // Sube cada vez que la persona toca «Reintentar»: vuelve a confirmar el pago contra el servidor.
   const [reintento, setReintento] = useState(0);
   const [isMounted, setIsMounted] = useState(false);
@@ -173,6 +178,7 @@ Si acabas de realizar un pago y ves este error, por favor contacta a soporte.`
           budgetPendingApproval: data.data?.budgetPendingApproval === true,
           approvalHours: data.data?.approvalHours,
           amount: paymentAmount,
+          dias: data.data?.dias,
         });
       } catch (error: any) {
         console.error("❌❌❌ Payment capture error:", error);
@@ -202,9 +208,9 @@ Si acabas de realizar un pago y ves este error, por favor contacta a soporte.`
       const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
       return () => clearTimeout(timer);
     } else if (countdown === 0) {
-      navigate("/");
+      navigate(despues.principal.ruta);
     }
-  }, [confirmation.status, countdown, navigate]);
+  }, [confirmation.status, countdown, navigate, despues.principal.ruta]);
 
   // Emergency fallback - always visible
   if (!isMounted) {
@@ -346,6 +352,10 @@ Si acabas de realizar un pago y ves este error, por favor contacta a soporte.`
         {/* Información del pago */}
         <div className="p-8 md:p-12">
           <div className="bg-gray-50 dark:bg-gray-700 rounded-xl p-6 mb-8">
+            <div className="flex items-center justify-between gap-3 mb-4 text-sm">
+              <span className="text-gray-500 dark:text-gray-400">Qué pagaste</span>
+              <span className="text-right font-semibold text-gray-900 dark:text-white" data-testid="que-pagaste">{despues.quePagaste}</span>
+            </div>
             <div className="flex items-center justify-between mb-4">
               <span className="text-gray-600 dark:text-gray-300 font-medium">{t('paymentResult.amountPaid')}</span>
               <span className="text-3xl font-bold text-gray-900 dark:text-white">
@@ -466,8 +476,12 @@ Si acabas de realizar un pago y ves este error, por favor contacta a soporte.`
                   </div>
                 )}
               </>
+            ) : paymentType === 'contract' ? (
+              <p data-testid="pago-de-contrato" className="text-gray-700 dark:text-slate-300">
+                Registramos el pago de este contrato. En el contrato ves su estado y lo que sigue.
+              </p>
             ) : (
-              // Contenido original para pago de contrato
+              // Publicación de un trabajo
               <>
                 {/* Paso 1 */}
                 <div className="flex gap-4">
@@ -571,17 +585,19 @@ Si acabas de realizar un pago y ves este error, por favor contacta a soporte.`
           {/* Botones de acción */}
           <div className="flex flex-col sm:flex-row gap-4">
             <button
-              onClick={() => window.location.href = "/"}
+              onClick={() => window.location.href = despues.principal.ruta}
               className="flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold px-6 py-4 rounded-xl transition-colors flex items-center justify-center gap-2 group"
+              data-testid="boton-principal"
             >
-              Ver Trabajos
+              {despues.principal.texto}
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </button>
             <button
-              onClick={() => window.location.href = "/dashboard"}
+              onClick={() => window.location.href = despues.secundario.ruta}
               className="flex-1 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-white font-semibold px-6 py-4 rounded-xl transition-colors"
+              data-testid="boton-secundario"
             >
-              Ir al Dashboard
+              {despues.secundario.texto}
             </button>
           </div>
 

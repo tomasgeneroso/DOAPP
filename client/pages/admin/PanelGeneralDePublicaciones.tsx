@@ -26,7 +26,7 @@ interface Fila {
   trabajadores: Array<{ id: string; nombre: string }>;
   estadoFinal: { clave: string; rotulo: string };
   contrato: { clave: string; rotulo: string; cantidad: number; terminados: number; contratoId: string | null };
-  pago: { clave: string; rotulo: string; detalle: string | null; pagoId: string | null };
+  pago: { clave: string; rotulo: string; detalle: string | null; deLaPublicacion: { clave: string; rotulo: string } | null; pagoId: string | null };
   alerta: string | null;
   coincide: string[];
 }
@@ -47,6 +47,10 @@ export const COLOR_DE_CONTRATO: Record<string, string> = {
 export const COLOR_DE_PAGO: Record<string, string> = {
   sin_pagar: TONOS.espera, en_revision: TONOS.espera, verificado: TONOS.fin, rechazado: TONOS.atender, devuelto: TONOS.cancelada, falta_pagar_trabajador: TONOS.atender, pagado_trabajador: TONOS.fin,
 };
+
+const EtiquetaDePago = ({ clave, rotulo }: { clave: string; rotulo: string }) => (
+  <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${COLOR_DE_PAGO[clave] ?? TONOS.espera}`} data-testid="etiqueta-de-pago">{rotulo}</span>
+);
 
 const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR')}`;
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' });
@@ -215,13 +219,18 @@ export default function PanelGeneralDePublicaciones() {
                     {f.contrato.cantidad > 1 && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{f.contrato.terminados} de {f.contrato.cantidad} terminados</div>}
                   </td>
                   <td className="px-4 py-3">
-                    {elPagoRepiteElEstadoFinal(f.estadoFinal.clave, f.pago.clave) ? (
-                      // El estado final ya lo dice: acá queda lo que no se repite, el pago de la publicación.
-                      <span className="text-xs text-slate-600 dark:text-slate-300">{f.pago.detalle ? `Publicación: ${f.pago.detalle}` : '—'}</span>
+                    {/* Siempre etiquetas, con el mismo texto y color para el mismo estado (pedido del dueño, 2026-11-30). Si el estado final ya dice lo del
+                        trabajador, acá va la etiqueta del pago de la publicación. */}
+                    {elPagoRepiteElEstadoFinal(f.estadoFinal.clave, f.pago.clave) && f.pago.deLaPublicacion ? (
+                      <EtiquetaDePago clave={f.pago.deLaPublicacion.clave} rotulo={f.pago.deLaPublicacion.rotulo} />
                     ) : (
                       <>
-                        <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${COLOR_DE_PAGO[f.pago.clave] ?? TONOS.espera}`}>{f.pago.rotulo}</span>
-                        {f.pago.detalle && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{f.pago.detalle}</div>}
+                        <EtiquetaDePago clave={f.pago.clave} rotulo={f.pago.rotulo} />
+                        {f.pago.deLaPublicacion && (
+                          <div className="mt-1">
+                            <EtiquetaDePago clave={f.pago.deLaPublicacion.clave} rotulo={f.pago.deLaPublicacion.rotulo} />
+                          </div>
+                        )}
                       </>
                     )}
                   </td>

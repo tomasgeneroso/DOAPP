@@ -12,6 +12,7 @@ import IdBadge from "@/components/admin/IdBadge";
 import PaymentProcessTimeline from "@/components/admin/PaymentProcessTimeline";
 import { TONOS, tonoDe, COLOR_DE_CONTRATO, COLOR_DE_PAGO } from "./PanelGeneralDePublicaciones";
 import { rotuloDelEstadoDeUnPago, elPagoRepiteElEstadoFinal } from '../../../shared/admin/resumenDePublicacion';
+import { IntentosAnteriores, IntentosSinPagar, type PagoSinPagar } from "@/components/admin/IntentosDePago";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
 import ImagenProtegida from "../../components/ui/ImagenProtegida";
 import Pestanas from "../../components/ui/Pestanas";
@@ -258,6 +259,8 @@ export default function PendingPayments() {
 
   // Verification payments state (client → platform payments pending admin approval)
   const [verificationPayments, setVerificationPayments] = useState<any[]>([]);
+  // Los intentos que nunca se pagaron: el servidor los manda aparte y acá van plegados.
+  const [sinPagar, setSinPagar] = useState<PagoSinPagar[]>([]);
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [approvingPaymentId, setApprovingPaymentId] = useState<string | null>(null);
   /** Pago abierto en el modal de devolución. Null = cerrado. */
@@ -434,6 +437,7 @@ export default function PendingPayments() {
       // administrador acababa de abrir «Verificado»).
       if (data.success && filtroUsado === filtroAbiertoRef.current) {
         setVerificationPayments(data.data || []);
+        setSinPagar(data.sinPagar || []);
       }
     } catch (error) {
       console.error("Error loading verification payments:", error);
@@ -2094,25 +2098,7 @@ export default function PendingPayments() {
                         {Array.isArray(payment.intentos) && payment.intentos.length > 0 && (
                           <tr className="bg-gray-50/70 dark:bg-gray-900/30" data-testid="intentos-de-pago">
                             <td colSpan={appSubFilter === "rejected" ? 11 : 10} className="px-4 pb-3 pt-1">
-                              <div className="ml-6 space-y-1 border-l-2 border-gray-300 pl-3 dark:border-gray-600">
-                                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                                  ↳ {payment.intentos.length === 1 ? '1 intento de pago anterior' : `${payment.intentos.length} intentos de pago anteriores`} de esta operación, sin completar (solo rastro, no movieron dinero)
-                                </p>
-                                {[...payment.intentos].reverse().map((intento: any, posicion: number) => (
-                                  <div
-                                    key={intento.id}
-                                    data-testid="intento-de-pago"
-                                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-                                  >
-                                    <span className="font-semibold text-gray-800 dark:text-gray-100">Intento de pago {payment.intentos.length - posicion}</span>
-                                    <span>{new Date(intento.createdAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
-                                    <span>${Number(intento.amount || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                    <span data-testid="metodo-del-intento">{rotuloDelMetodo(intento.paymentMethod) ?? "Método sin dato"}</span>
-                                    <span>{rotuloDelEstadoDeUnPago(intento.status).rotulo}</span>
-                                    <IdBadge id={intento.id} />
-                                  </div>
-                                ))}
-                              </div>
+                              <IntentosAnteriores intentos={payment.intentos} renderId={(idDelIntento) => <IdBadge id={idDelIntento} />} />
                             </td>
                           </tr>
                         )}
@@ -2123,6 +2109,15 @@ export default function PendingPayments() {
                 </table>
               </div>
             </div>
+          )}
+          {appSubFilter === "pending" && (
+            <IntentosSinPagar
+              pagos={sinPagar}
+              onAbrir={(idDelPago) => {
+                setSearchQuery(idDelPago);
+                setAppSubFilter("all");
+              }}
+            />
           )}
         </>
       )}

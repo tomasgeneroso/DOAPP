@@ -88,7 +88,6 @@ describe('correo confirmado para publicar o trabajar', () => {
       const sin = await cuenta({ isVerified: false });
       for (const [metodo, ruta] of [
         ['post', '/api/proposals'],
-        ['post', '/api/proposals/apply-and-accept'],
         ['post', '/api/balance/withdraw'],
       ] as const) {
         const r = await (request(app) as any)[metodo](ruta).set(con(sin)).send({});

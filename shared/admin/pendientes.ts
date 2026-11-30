@@ -48,6 +48,8 @@ export const UMBRALES_DE_ESPERA: Record<string, Umbral> = {
   cancelaciones: { importante: 6, urgente: 24 },
   disputas: { importante: 24, urgente: 72 },
   trabajosVencidos: { importante: 48, urgente: 168 },
+  // Un trabajo trabado no se puede terminar ni pagar: sube rápido.
+  estadosQueNoCoinciden: { importante: 1, urgente: 12 },
   identidadAReviser: { importante: 24, urgente: 96 },
   verificaciones: { importante: 24, urgente: 72 },
   tickets: { importante: 24, urgente: 72 },

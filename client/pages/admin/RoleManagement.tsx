@@ -462,22 +462,22 @@ export default function RoleManagement() {
           <table className="w-full">
             <thead className="bg-slate-50 dark:bg-slate-700">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('admin.roles.user', 'User')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Email
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('admin.roles.adminRole', 'Admin Role')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('admin.roles.permissions', 'Permissions')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('admin.roles.statusLabel', 'Status')}
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <th className="px-3 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   {t('admin.roles.actions', 'Actions')}
                 </th>
               </tr>
@@ -498,7 +498,7 @@ export default function RoleManagement() {
               ) : (
                 users.map((user) => (
                   <tr key={user.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/50">
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-3">
                         <AvatarConInicial src={user.avatar ? getImageUrl(user.avatar) : null} nombre={user.name} className="h-8 w-8 rounded-full" />
                         <span className="text-sm font-medium text-slate-900 dark:text-white">
@@ -506,10 +506,10 @@ export default function RoleManagement() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
+                    <td className="max-w-[14rem] break-all px-3 py-4 text-sm text-slate-600 dark:text-slate-400">
                       {user.email}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       {user.adminRole ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 dark:bg-sky-900/30 text-sky-800 dark:text-sky-300">
                           {user.adminRole.replace("_", " ").toUpperCase()}
@@ -518,10 +518,10 @@ export default function RoleManagement() {
                         <span className="text-sm text-slate-400">{t('admin.roles.noAdminRole', 'No admin role')}</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
+                    <td className="px-3 py-4 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
                       {user.permissions?.length || 0} {t('admin.roles.permissions', 'permissions')}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
+                    <td className="px-3 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         {user.isVerified && (
                           <span title="Verificado">
@@ -535,9 +535,10 @@ export default function RoleManagement() {
                         )}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
+                    <td className="px-3 py-4 text-sm">
+                      <div className="flex flex-col items-start gap-1">
                       {user.sePuedeCambiar ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1">
                           <button
                             onClick={() => openRoleModal(user)}
                             className="px-3 py-1 text-xs font-medium text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/20 rounded transition"
@@ -557,10 +558,11 @@ export default function RoleManagement() {
                         <span className="text-xs text-slate-400">Lo cambia alguien de un nivel superior</span>
                       )}
                       {isOwner && user.adminRole && user.id !== currentUser?.id && (
-                        <button type="button" onClick={() => { void reiniciarClaveDePanel(user); }} className="ml-2 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded transition">
+                        <button type="button" onClick={() => { void reiniciarClaveDePanel(user); }} className="whitespace-nowrap px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 rounded transition">
                           Reiniciar clave de panel
                         </button>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))

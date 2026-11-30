@@ -35,11 +35,16 @@ export const MONTO_DOBLE_CONFIRMACION_ARS = 200_000;
 // Topes del dueño: shared/constants/topesDeDinero.ts (los usa también controlesDeDinero, que no puede importar este archivo: arrastra modelos).
 export { TOPE_DIARIO_RETIRO_USUARIO_ARS, DEVOLUCION_QUE_PIDE_DUENO_ARS } from '../../shared/constants/topesDeDinero.js';
 
+/** Las 00:00 de hoy en Argentina (UTC-3, sin horario de verano). El servidor corre en hora universal: «hoy» no se calcula con su reloj. */
+export function inicioDelDiaArgentino(ahora: Date = new Date()): Date {
+  const ar = new Date(ahora.getTime() - 3 * 3_600_000);
+  return new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate()) + 3 * 3_600_000);
+}
+
 /** Lo que un usuario ya pidió retirar HOY (día argentino, UTC-3), sin contar lo rechazado o cancelado. */
 export async function retiradoHoyPorElUsuario(userId: string, ahora = new Date()): Promise<number> {
   const { WithdrawalRequest } = await import('../models/sql/WithdrawalRequest.model.js');
-  const ar = new Date(ahora.getTime() - 3 * 3_600_000);
-  const inicio = new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate()) + 3 * 3_600_000);
+  const inicio = inicioDelDiaArgentino(ahora);
   const suma = await (WithdrawalRequest as any).sum('amount', {
     where: { userId, status: { [Op.in]: ['pending', 'approved', 'processing', 'completed'] }, createdAt: { [Op.gte]: inicio } },
   });
@@ -154,9 +159,9 @@ export interface EgresoDelDia {
   total: number;
 }
 
-export async function egresoDelDia(adminId: string): Promise<EgresoDelDia> {
-  const desde = new Date();
-  desde.setHours(0, 0, 0, 0);
+export async function egresoDelDia(adminId: string, ahora: Date = new Date()): Promise<EgresoDelDia> {
+  // El día de Argentina: con el reloj del servidor el contador volvía a cero a las 21:00.
+  const desde = inicioDelDiaArgentino(ahora);
 
   const acciones = await PaymentAction.findAll({
     where: {

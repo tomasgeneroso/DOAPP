@@ -39,8 +39,6 @@ export default function JobApplicationSummary() {
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [coverLetter, setCoverLetter] = useState<string>("");
-  const [proposedPrice, setProposedPrice] = useState<number | null>(null);
 
   useEffect(() => {
     const fetchJob = async () => {
@@ -49,10 +47,6 @@ export default function JobApplicationSummary() {
         const data = await response.json();
         if (data.success) {
           setJob(data.job);
-          // Set default cover letter and price
-          const price = data.job.price;
-          setProposedPrice(price);
-          setCoverLetter(`Estoy interesado en realizar este trabajo. Me comprometo a cumplir con los requisitos y entregar un trabajo de calidad.`);
         } else {
           setError(data.message || "No se pudo cargar el trabajo");
         }
@@ -78,7 +72,7 @@ export default function JobApplicationSummary() {
 
   const miPostulacion = useMiPostulacion(id, localStorage.getItem("token"));
 
-  /** Un trabajo de varios lugares no se toma de un clic: el cliente elige entre las propuestas (el servidor lo rechaza con JOB_REQUIRES_PROPOSAL). */
+  /** Con uno o varios lugares es lo mismo: queda una postulación pendiente y quien publicó elige (ahí se crea el contrato). */
   const variosLugares = Number((job as any)?.maxWorkers) > 1;
   const lugares = lugaresDelTrabajo(job as any);
   const precioPorLugar = precioDeUnLugar(job as any);
@@ -99,7 +93,7 @@ export default function JobApplicationSummary() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           job: job.id,
-          coverLetter: "Me postulo para este trabajo con el precio publicado para mi lugar.",
+          coverLetter: variosLugares ? "Me postulo para este trabajo con el precio publicado para mi lugar." : "Me postulo para este trabajo con el precio publicado.",
           proposedPrice: Math.round((Number(job.price) / lugares) * 100) / 100,
           estimatedDuration: dias,
         }),
@@ -110,52 +104,6 @@ export default function JobApplicationSummary() {
         navigate("/my-jobs?tab=applied");
       } else {
         setError(data.message || "No se pudo enviar la postulación");
-      }
-    } catch (err: any) {
-      setError(err.message || "Error al procesar la solicitud");
-    } finally {
-      setAccepting(false);
-    }
-  };
-
-  const handleAccept = async () => {
-    if (!user || !job) return;
-
-    setAccepting(true);
-    setError(null);
-
-    try {
-      const response = await fetch(`/api/proposals/apply-and-accept`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          jobId: job.id,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        avisarMomentoParaNotificaciones();
-        // Redirect to chat with job context (accepted)
-        navigate(`/chat/${data.conversationId}`, {
-          state: {
-            jobContext: {
-              jobId: job.id,
-              title: job.title,
-              description: job.description,
-              budget: job.price,
-              category: job.category,
-              accepted: true, // Indicar que ya aceptó las condiciones
-              allowNegotiation: (job as any).allowCounterOffers !== false, // Owner setting
-            }
-          }
-        });
-      } else {
-        setError(data.message || "No se pudo aceptar el trabajo");
       }
     } catch (err: any) {
       setError(err.message || "Error al procesar la solicitud");
@@ -501,7 +449,7 @@ export default function JobApplicationSummary() {
             <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 ${miPostulacion || miPostulacion === undefined ? "hidden" : ""}`}>
               {/* Apply without quote */}
               <button
-                onClick={variosLugares ? handlePostularse : handleAccept}
+                onClick={handlePostularse}
                 disabled={accepting}
                 className="flex flex-col items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 px-6 py-5 font-semibold text-white shadow-lg shadow-sky-500/30 transition-all hover:from-sky-600 hover:to-sky-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >

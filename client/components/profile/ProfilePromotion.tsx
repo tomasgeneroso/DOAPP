@@ -230,8 +230,8 @@ export default function ProfilePromotion() {
         <div>
           <h3 className="font-semibold text-slate-900 dark:text-white">Hacete más conocido</h3>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Tu perfil aparece entre los trabajos del muro, en tu zona y tus oficios. Elegís
-            qué días y pagás sólo esos.
+            Los días que elijas, tu tarjeta aparece destacada arriba de los trabajos del inicio,
+            con la marca «Promocionado», para quienes entran con su cuenta. Pagás sólo esos días.
           </p>
         </div>
       </div>
@@ -247,12 +247,14 @@ export default function ProfilePromotion() {
         </div>
       )}
 
-      <div>
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-          Así se va a ver tu tarjeta
-        </p>
-        <PromotedCard p={opts.preview} />
-      </div>
+      {elegidas.length === 0 && (
+        <div data-testid="vista-previa-de-la-tarjeta">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+            Así se va a ver tu tarjeta
+          </p>
+          <PromotedCard p={opts.preview} />
+        </div>
+      )}
 
       <div>
         <div className="flex items-baseline justify-between mb-2">
@@ -301,6 +303,10 @@ export default function ProfilePromotion() {
           <div className="flex justify-between text-base font-bold border-t border-slate-200 dark:border-slate-700 pt-2">
             <span className="text-slate-900 dark:text-white">Total a pagar</span>
             <span className="text-amber-600 dark:text-amber-400">{cotizacion ? arsConCentavos(total) : '… calculando'}</span>
+          </div>
+          <div className="pt-2" data-testid="vista-previa-de-la-tarjeta">
+            <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">Antes de pagar: así se va a ver en el inicio</p>
+            <PromotedCard p={opts.preview} />
           </div>
           <button
             onClick={() => void reservar()}

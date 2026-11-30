@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getImageUrl } from "@/utils/imageUrl";
 import { COMMISSION_RATES } from "../../../shared/constants/membershipPricing";
 import { MINIMUM_COMMISSION_EUR } from "../../../shared/pricing/minimums";
-import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
+import { IntentosAnteriores } from "../../components/admin/IntentosDePago";
 import ExcelJS from "exceljs";
 import {
   DollarSign,
@@ -55,13 +55,6 @@ interface IntentoDePago {
   totalAmount: number;
   paymentMethod?: string | null;
 }
-
-const ROTULO_DE_INTENTO: Record<string, string> = {
-  pending: 'Sin pagar',
-  processing: 'Sin completar',
-  failed: 'Fallido',
-  cancelled: 'Cancelado',
-};
 
 interface Transaction {
   id: string;
@@ -1490,16 +1483,10 @@ export default function FinancialTransactions() {
                 {transaction.intentos && transaction.intentos.length > 0 && (
                   <tr className="bg-gray-50/70 dark:bg-gray-900/30" data-testid="intentos-de-pago">
                     <td colSpan={20} className="px-6 py-2">
-                      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                        ↳ {transaction.intentos.length === 1 ? '1 intento de pago anterior' : `${transaction.intentos.length} intentos de pago anteriores`} de esta operación, sin completar (solo rastro, no movieron dinero)
-                      </p>
-                      <ul className="mt-1 space-y-0.5">
-                        {transaction.intentos.map((i) => (
-                          <li key={i.id} className="text-xs text-gray-500 dark:text-gray-400 font-mono">
-                            {i.id.slice(-8).toUpperCase()} · {new Date(i.date).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · {rotuloDelMetodo((i as any).paymentMethod) ?? 'Método sin dato'} · {ROTULO_DE_INTENTO[i.status] || i.status}
-                          </li>
-                        ))}
-                      </ul>
+                      <IntentosAnteriores
+                        intentos={transaction.intentos.map((i: any) => ({ id: i.id, createdAt: i.date, status: i.status, amount: i.totalAmount, paymentMethod: i.paymentMethod }))}
+                        renderId={(idDelIntento) => <span className="font-mono">{idDelIntento.slice(-8).toUpperCase()}</span>}
+                      />
                     </td>
                   </tr>
                 )}

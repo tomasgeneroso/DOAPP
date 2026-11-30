@@ -36,7 +36,7 @@ describe('GET /api/admin/payments/pending: intentos de pago anidados', () => {
   const listar = async (query = '') => {
     const r = await request(app).get(`/api/admin/payments/pending?limit=200${query}`).set(con(dueno));
     expect(r.status).toBe(200);
-    return r.body as { data: any[]; pagination: { total: number } };
+    return r.body as { data: any[]; sinPagar: any[]; pagination: { total: number } };
   };
 
   beforeAll(async () => {
@@ -58,10 +58,32 @@ describe('GET /api/admin/payments/pending: intentos de pago anidados', () => {
     }
   });
 
+  it('3 intentos que nunca se pagaron: no están en la lista de «por verificar»; van aparte, una sola vez, con sus 2 anteriores contados', async () => {
+    const otro = await crearTrabajo(cliente.id, { status: 'pending_payment' });
+    try {
+      const meta = { metadata: { jobId: otro.id } };
+      const a = await crear('pending', 20, meta);
+      const b = await crear('pending', 14, meta);
+      const c = await crear('pending', 8, meta);
+      const r = await listar('&status=unverified');
+      expect(r.data.filter((p) => [a.id, b.id, c.id].includes(p.id))).toEqual([]);
+      const apartados = r.sinPagar.filter((p) => [a.id, b.id, c.id].includes(p.id));
+      expect(apartados).toEqual([expect.objectContaining({ id: c.id, intentosAnteriores: 2, paymentType: 'job_publication', pagador: expect.objectContaining({ id: cliente.id }) })]);
+
+      // Apenas hay una señal de plata (el número de Mercado Pago), deja de ser un intento y vuelve a la lista.
+      await c.update({ mercadopagoPaymentId: `MP-SENAL-${c.id}` });
+      const despues = await listar('&status=unverified');
+      expect(despues.data.map((p) => p.id)).toContain(c.id);
+      expect(despues.sinPagar.map((p) => p.id)).not.toContain(c.id);
+    } finally {
+      await Job.destroy({ where: { id: otro.id }, force: true });
+    }
+  });
+
   it('3 intentos, el último todavía en revisión: una fila (la última) con 2 intentos anidados, del más viejo al más nuevo', async () => {
     const a = await crear('pending', 20);
     const b = await crear('pending', 14);
-    const c = await crear('pending', 8);
+    const c = await crear('pending_verification', 8);
     const { data, pagination } = await listar('&status=unverified');
     const propias = data.filter((p) => [a.id, b.id, c.id].includes(p.id));
     expect(propias.map((p) => p.id)).toEqual([c.id]);
@@ -78,7 +100,7 @@ describe('GET /api/admin/payments/pending: intentos de pago anidados', () => {
       const a = await crear('pending', 30, sinTrabajo);
       const b = await crear('pending', 25, sinTrabajo);
       // el último sí está atado a su trabajo, como pasaba antes: lo apunta el trabajo y por eso tiene job_id
-      const c = await crear('pending', 20, { ...sinTrabajo, metadata: { jobId: otro.id }, jobId: otro.id });
+      const c = await crear('pending_verification', 20, { ...sinTrabajo, metadata: { jobId: otro.id }, jobId: otro.id });
       const { data } = await listar('&status=unverified');
       const propias = data.filter((p) => [a.id, b.id, c.id].includes(p.id));
       expect(propias.map((p) => p.id)).toEqual([c.id]);
@@ -97,7 +119,7 @@ describe('GET /api/admin/payments/pending: intentos de pago anidados', () => {
   it('un pago de otro trabajo no se mezcla', async () => {
     const otro = await crearTrabajo(cliente.id, { status: 'pending_payment' });
     try {
-      const suelto = await crear('pending', 3, { metadata: { jobId: otro.id, userId: cliente.id, paymentType: 'job_publication' } });
+      const suelto = await crear('pending_verification', 3, { metadata: { jobId: otro.id, userId: cliente.id, paymentType: 'job_publication' } });
       const { data } = await listar('&status=unverified');
       const fila = data.find((p) => p.id === suelto.id);
       expect(fila).toBeTruthy();

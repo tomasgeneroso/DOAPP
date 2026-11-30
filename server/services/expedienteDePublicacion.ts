@@ -8,6 +8,9 @@ import { AuditLog } from '../models/sql/AuditLog.model.js';
 import BalanceTransaction from '../models/sql/BalanceTransaction.model.js';
 import { quienConfirmoElPago } from './controlesDeDinero.js';
 import { esDevolucionDeLaPublicacion } from './creditoDePublicacion.js';
+import { ChatMessage } from '../models/sql/ChatMessage.model.js';
+import { eleccionDeLaPostulacion, cambiosDePrecioSinAnotar, precioConQueSeCreo } from '../../shared/admin/historiaDePublicacion.js';
+import { incoherenciasDelTrabajo, INCOHERENCIAS } from '../../shared/jobs/coherenciaDeEstados.js';
 
 /**
  * El EXPEDIENTE de una publicación: todo lo que administración necesita para entender qué pasó con ella y con su plata, en un solo lugar.
@@ -167,7 +170,7 @@ export const ACCION_QUITAR_EXPLICACION = 'expediente.quitar_explicacion';
 export const CODIGOS_DE_ALERTA = [
   'devolucion-sin-cobro-corregida', 'devolucion-sin-cobro', 'figura-pagada-sin-pago', 'pago-no-recibido', 'pago-aprobado-por-el-pagador', 'pago-manual',
   'devuelto-de-mas', 'doble-devolucion', 'pago-menor-que-el-precio', 'pago-anulado', 'devolucion-sin-pago-anotado', 'ajustes-manuales', 'pausada-por-admin',
-  'reprogramada', 'plata-a-favor-pendiente', 'saldo-vinculado', 'en-curso-sin-contrato',
+  'reprogramada', 'plata-a-favor-pendiente', 'saldo-vinculado', 'en-curso-sin-contrato', 'estados-que-no-coinciden',
 ] as const;
 
 /**
@@ -212,6 +215,9 @@ export interface DatosParaLasAlertas {
   pendientes?: Array<{ monto: number; disponibleDesde: string | null }>;
   /** Contratos que siguen en pie (sin los cancelados ni los rechazados). */
   contratosVigentes?: number;
+  /** Lo que no coincide entre el trabajo, sus contratos y sus postulaciones (shared/jobs/coherenciaDeEstados.ts). */
+  estadosQueNoCoinciden?: string[];
+  jobId?: string;
 }
 
 /** Lo que no cierra de una publicación, en palabras y con qué hacer. Pura: se prueba sin base de datos. */
@@ -226,7 +232,14 @@ export function alertasDeLaPublicacion(d: DatosParaLasAlertas): Alerta[] {
       nivel: 'alta',
       codigo: 'en-curso-sin-contrato', titulo: 'Figura en curso y no tiene ningún contrato',
       detalle: 'Un trabajo en curso tiene que tener el contrato de quien lo está haciendo. Sin contrato nadie puede confirmarlo, cobrarlo ni reclamar.',
-      queHacer: 'Mirá la cronología y las postulaciones para ver si se eligió a alguien. Si no corresponde que siga en curso, hablá con quien publicó antes de tocar nada.',
+      queHacer: `Mirá la cronología y las postulaciones para ver a quién se eligió. En el servidor, npx tsx server/scripts/revisarCoherenciaDeEstados.ts --publicacion=${d.jobId || '<id>'} muestra las dos formas de arreglarlo sin cambiar nada.`,
+    });
+  } else if ((d.estadosQueNoCoinciden?.length ?? 0) > 0) {
+    alertas.push({
+      nivel: 'alta',
+      codigo: 'estados-que-no-coinciden', titulo: 'El trabajo, sus contratos y sus postulaciones no coinciden',
+      detalle: `${d.estadosQueNoCoinciden!.join('. ')}.`,
+      queHacer: `En el servidor, npx tsx server/scripts/revisarCoherenciaDeEstados.ts --publicacion=${d.jobId || '<id>'} muestra qué se puede hacer sin cambiar nada.`,
     });
   }
 
@@ -392,7 +405,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
         }),
       [] as any[],
     ),
-    seguro('postulaciones', () => Proposal.findAll({ where: { jobId }, attributes: ['id', 'status', 'freelancerId', 'createdAt', 'approvedAt', 'approvedBy'], order: [['createdAt', 'ASC']] }), [] as any[]),
+    seguro('postulaciones', () => Proposal.findAll({ where: { jobId }, attributes: ['id', 'status', 'freelancerId', 'createdAt', 'updatedAt', 'approvedAt', 'approvedBy'], order: [['createdAt', 'ASC']] }), [] as any[]),
     idsDeContratos.length > 0
       ? seguro('pagos de los contratos', () => Payment.findAll({ where: { contractId: { [Op.in]: idsDeContratos } } as any, order: [['createdAt', 'ASC']], limit: 100 }), [] as any[])
       : Promise.resolve([] as any[]),
@@ -483,7 +496,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     : null;
 
   const historialDePrecios: any[] = Array.isArray(job.priceHistory) ? job.priceHistory : [];
-  const precioOriginal = Number(historialDePrecios[0]?.oldPrice) || Number(job.originalPrice) || Number(job.price) || 0;
+  const precioOriginal = precioConQueSeCreo(job, movimientosCrudos);
 
   const publicacion: ExpedienteDePublicacion['publicacion'] = {
     id: String(job.id),
@@ -531,6 +544,8 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     corregidoAMano,
     pendientes,
     contratosVigentes: contratos.filter((c) => !['cancelled', 'rejected'].includes(String(c.status))).length,
+    estadosQueNoCoinciden: incoherenciasDelTrabajo(job, contratos, postulaciones).map((c) => INCOHERENCIAS[c].titulo),
+    jobId: String(job.id),
   });
   const alertas = conExplicaciones(
     alertasSinExplicar,
@@ -554,6 +569,19 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     canceladoPor: persona(c.cancelledBy),
     motivoDeCancelacion: c.cancellationReason ?? null,
   }));
+
+  // Cuándo y cómo se eligió a cada persona. En datos viejos, la tarjeta del chat dice si fue la selección automática.
+  const aceptadas = postulaciones.filter((p) => String(p.status) === 'approved' && !p.approvedBy).map((p) => String(p.id));
+  const tarjetasAutomaticas: any[] = aceptadas.length
+    ? await seguro('tarjetas del chat', () => ChatMessage.findAll({ where: { type: 'system', 'metadata.proposalId': { [Op.in]: aceptadas } } as any, attributes: ['metadata'], limit: 200 }), [] as any[])
+    : [];
+  const autoEnElChat = new Set(tarjetasAutomaticas.filter((m) => m.metadata?.autoSelected === true).map((m) => String(m.metadata.proposalId)));
+  const elecciones = new Map(
+    postulaciones.flatMap((p) => {
+      const eleccion = eleccionDeLaPostulacion(p, { contratoCreadoEl: contratos.find((c) => String(c.doerId) === String(p.freelancerId))?.createdAt, autoEnElChat: autoEnElChat.has(String(p.id)) });
+      return eleccion ? [[String(p.id), eleccion] as const] : [];
+    }),
+  );
 
   const porEstado: Record<string, number> = {};
   for (const p of postulaciones) porEstado[String(p.status)] = (porEstado[String(p.status)] || 0) + 1;
@@ -585,6 +613,9 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
       detalle: `${h.reason || ''}${plata}`,
     });
   }
+  for (const c of cambiosDePrecioSinAnotar(historialDePrecios, movimientosCrudos)) {
+    evento(c.fecha, { tipo: 'publicacion', titulo: `Precio cambiado: ${pesos(c.anterior)} → ${pesos(c.nuevo)}`, detalle: 'Quedó anotado solo en el movimiento de plata.' });
+  }
   const enCurso: any = job.budgetChangeRequest;
   if (enCurso) {
     evento(iso(enCurso.pedidoEl), {
@@ -594,7 +625,6 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
       quien: dueno?.nombre ?? null,
     });
   }
-  const QUIEN_ELIGIO: Record<string, string> = { cliente: 'la eligió quien publicó', automatica: 'selección automática', directa: 'aceptación directa' };
   const ESTADO_DE_LA_POSTULACION: Record<string, string> = { pending: 'pendiente', approved: 'aceptada', rejected: 'rechazada', withdrawn: 'la retiró', cancelled: 'quitada' };
   // Lo que valía el contrato de cada persona CUANDO se la eligió: antes del primer cambio, si hubo alguno. El contrato y la asignación guardan el monto de hoy.
   const montoAlPrincipio = (c: any): number | null => Number(c?.priceModificationHistory?.[0]?.previousPrice) || null;
@@ -603,7 +633,8 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
   for (const p of postulaciones) {
     const nombre = persona(p.freelancerId)?.nombre ?? null;
     evento(iso(p.createdAt), { tipo: 'postulacion', titulo: 'Postulación recibida', detalle: `hoy: ${ESTADO_DE_LA_POSTULACION[String(p.status)] || p.status}`, quien: nombre });
-    evento(iso(p.approvedAt), { tipo: 'postulacion', titulo: 'Postulación elegida', detalle: QUIEN_ELIGIO[p.approvedBy] || 'sin dato de quién', quien: nombre });
+    const eleccion = elecciones.get(String(p.id));
+    if (eleccion) evento(eleccion.fecha, { tipo: 'postulacion', titulo: eleccion.titulo, detalle: eleccion.detalle, quien: nombre });
   }
   for (const a of Array.isArray(job.workerAllocations) ? job.workerAllocations : []) {
     evento(iso(a.allocatedAt), { tipo: 'postulacion', titulo: 'Persona elegida: se le asignó el presupuesto', quien: persona(a.workerId)?.nombre ?? null, monto: montoAlElegir.get(String(a.workerId)) ?? (Number(a.allocatedAmount) || null) });
@@ -661,7 +692,10 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     postulaciones: {
       total: postulaciones.length,
       porEstado,
-      lista: postulaciones.map((p) => ({ id: String(p.id), persona: persona(p.freelancerId), estado: String(p.status), creadaEl: iso(p.createdAt), elegidaEl: iso(p.approvedAt), elegidaPor: p.approvedBy ?? null })),
+      lista: postulaciones.map((p) => {
+        const eleccion = elecciones.get(String(p.id));
+        return { id: String(p.id), persona: persona(p.freelancerId), estado: String(p.status), creadaEl: iso(p.createdAt), elegidaEl: eleccion?.fecha ?? null, elegidaPor: eleccion?.como ?? null, horaAproximada: eleccion ? !eleccion.horaExacta : false };
+      }),
     },
     auditoria,
     linea,

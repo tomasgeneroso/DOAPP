@@ -7,9 +7,7 @@ import jwt from 'jsonwebtoken';
  * La máquina de estados de los contratos.
  *
  * Lo que había: casi ninguna ruta miraba en qué estado estaba el contrato antes de moverlo.
- *  - POST /contracts creaba un contrato sobre un trabajo en borrador, pausado, cancelado o ya contratado,
- *    dejaba contratarse a uno mismo, concatenaba el precio si llegaba como texto y descontaba el contrato
- *    gratis ANTES de crear (si fallaba, se perdía; dos pedidos juntos gastaban el mismo).
+ *  - POST /contracts creaba contratos sin postulación y sin mirar lo pagado (hoy está cerrada).
  *  - POST /:id/confirm "completaba" un contrato pendiente, cancelado o en disputa.
  *  - generate-pairing lo podía usar cualquiera (pisaba el código de un contrato ajeno).
  *  - confirm-pairing y force-start-pairing arrancaban un contrato pendiente o cancelado.
@@ -60,19 +58,6 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
     return c;
   };
   const estado = async (id: string) => ((await Contract.findByPk(id)) as any).status as string;
-  const crearContratoVia = (body: Record<string, unknown>, quien = cliente) =>
-    request(app).post('/api/contracts').set(como(quien)).send(body);
-  const cuerpo = (jobId: string, extra: Record<string, unknown> = {}) => ({
-    job: jobId,
-    doer: trabajador.id,
-    price: 5000,
-    startDate: new Date(Date.now() + 86_400_000).toISOString(),
-    endDate: new Date(Date.now() + 3 * 86_400_000).toISOString(),
-    termsAccepted: true,
-    ...extra,
-  });
-  const gratisDe = async () => Number(((await User.findByPk(cliente.id)) as any).freeContractsRemaining);
-  const contratosDelTrabajo = (jobId: string) => Contract.count({ where: { jobId } });
 
   beforeAll(async () => {
     app = express();
@@ -101,101 +86,20 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
   /* ---------------- POST /contracts ---------------- */
 
   describe('POST /api/contracts', () => {
-    beforeEach(async () => {
-      await User.update({ freeContractsRemaining: 3 } as any, { where: { id: cliente.id } });
-    });
-
-    it('sobre un trabajo abierto crea el contrato y lo pasa a "en progreso"', async () => {
+    it('está cerrada (410): se contrata aceptando una postulación, y no cambia nada', async () => {
       const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id));
-      expect(r.status).toBe(201);
-      expect(((await Job.findByPk(t.id)) as any).status).toBe('in_progress');
-      expect(await contratosDelTrabajo(t.id)).toBe(1);
-    });
-
-    it.each(['draft', 'pending_payment', 'pending_approval', 'paused', 'cancelled', 'completed', 'in_progress'])(
-      'sobre un trabajo "%s" responde 409: no crea contrato, no cambia el trabajo y no gasta el contrato gratis',
-      async (estadoDelTrabajo) => {
-        const t = await trabajoEn(estadoDelTrabajo);
-        const r = await crearContratoVia(cuerpo(t.id, { useFreeContract: true }));
-        expect([estadoDelTrabajo, r.status]).toEqual([estadoDelTrabajo, 409]);
-        expect(await contratosDelTrabajo(t.id)).toBe(0);
-        expect(((await Job.findByPk(t.id)) as any).status).toBe(estadoDelTrabajo);
-        expect(await gratisDe()).toBe(3);
-      },
-    );
-
-    it('un trabajo de varios trabajadores ya en marcha sí admite otro contrato', async () => {
-      const t = await trabajoEn('in_progress', { maxWorkers: 3 });
-      const r = await crearContratoVia(cuerpo(t.id));
-      expect(r.status).toBe(201);
-    });
-
-    it('nadie se contrata a sí mismo', async () => {
-      const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id, { doer: cliente.id }));
-      expect(r.status).toBe(400);
-      expect(await contratosDelTrabajo(t.id)).toBe(0);
+      const r = await request(app).post('/api/contracts').set(como(cliente)).send({
+        job: t.id,
+        doer: trabajador.id,
+        price: 999999,
+        startDate: new Date(Date.now() + 86_400_000).toISOString(),
+        endDate: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+        termsAccepted: true,
+      });
+      expect(r.status).toBe(410);
+      expect(r.body.code).toBe('SE_CONTRATA_DESDE_LA_POSTULACION');
+      expect(await Contract.count({ where: { jobId: t.id } })).toBe(0);
       expect(((await Job.findByPk(t.id)) as any).status).toBe('open');
-    });
-
-    it('un precio como texto numérico se trata como número (no se concatena con la comisión)', async () => {
-      const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id, { price: '5000' }));
-      expect(r.status).toBe(201);
-      const c: any = await Contract.findOne({ where: { jobId: t.id } });
-      expect(Number(c.price)).toBe(5000);
-      expect(Number(c.totalPrice)).toBe(5000 + Number(c.commission));
-      expect(Number(c.totalPrice)).toBeLessThan(100000);
-    });
-
-    it.each([['abc'], [0], [-5], [null]])('un precio inválido (%p) es un 400', async (precio) => {
-      const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id, { price: precio }));
-      expect(r.status).toBe(400);
-      expect(await contratosDelTrabajo(t.id)).toBe(0);
-    });
-
-    it('la fecha de fin no puede ser anterior a la de inicio', async () => {
-      const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id, {
-        startDate: new Date(Date.now() + 5 * 86_400_000).toISOString(),
-        endDate: new Date(Date.now() + 86_400_000).toISOString(),
-      }));
-      expect(r.status).toBe(400);
-    });
-
-    it('otro cliente no puede crear el contrato de un trabajo ajeno', async () => {
-      const t = await trabajoEn('open');
-      const r = await crearContratoVia(cuerpo(t.id), ajeno);
-      expect(r.status).toBe(403);
-    });
-
-    it('con useFreeContract descuenta UN contrato gratis', async () => {
-      const t = await trabajoEn('open');
-      expect((await crearContratoVia(cuerpo(t.id, { useFreeContract: true }))).status).toBe(201);
-      expect(await gratisDe()).toBe(2);
-    });
-
-    it('si la creación del contrato falla, el contrato gratis se devuelve (antes se perdía)', async () => {
-      const t = await trabajoEn('open');
-      jest.spyOn(Contract, 'create').mockRejectedValueOnce(new Error('falla simulada'));
-      const r = await crearContratoVia(cuerpo(t.id, { useFreeContract: true }));
-      expect(r.status).toBe(500);
-      expect(await gratisDe()).toBe(3);
-      expect(((await Job.findByPk(t.id)) as any).status).toBe('open');
-    });
-
-    it('con un solo contrato gratis y dos pedidos simultáneos, se gasta uno y nunca queda en negativo', async () => {
-      await User.update({ freeContractsRemaining: 1 } as any, { where: { id: cliente.id } });
-      const t1 = await trabajoEn('open');
-      const t2 = await trabajoEn('open');
-      const [a, b] = await Promise.all([
-        crearContratoVia(cuerpo(t1.id, { useFreeContract: true })),
-        crearContratoVia(cuerpo(t2.id, { useFreeContract: true })),
-      ]);
-      expect([a.status, b.status]).toEqual([201, 201]);
-      expect(await gratisDe()).toBe(0);
     });
   });
 

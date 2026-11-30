@@ -146,7 +146,7 @@ describe('expediente de una publicación (admin)', () => {
       'Cambio de precio pedido: $40.000,00 → $35.000,00',
       'Cambio de precio sin aplicar (no se aceptó): $40.000,00 → $35.000,00',
       'Precio cambiado: $40.000,00 → $20.000,00',
-      'Postulación recibida', 'Postulación elegida', 'Persona elegida: se le asignó el presupuesto',
+      'Postulación recibida', 'Postulación elegida: a mano (quien publicó)', 'Persona elegida: se le asignó el presupuesto',
     ]));
     expect(e.linea.find((x: any) => x.titulo === 'Precio cambiado: $40.000,00 → $20.000,00').detalle).toBe('Menos cosas para llevar · $20.000,00 a favor del dueño');
     expect(e.postulaciones.lista).toEqual([expect.objectContaining({ estado: 'approved', elegidaPor: 'cliente', elegidaEl: expect.any(String), persona: expect.objectContaining({ id: persona.id }) })]);
@@ -201,6 +201,33 @@ describe('expediente de una publicación (admin)', () => {
     expect(renglon(/^Postulación recibida/).detalle).toBe('hoy: aceptada');
     // La pestaña de auditoría conserva todos los pasos.
     expect(e.auditoria.map((a: any) => a.accion)).toEqual(expect.arrayContaining(['budget.change_requested', 'budget.change_accepted', 'budget.change_applied']));
+  });
+
+  it('el del 27/11: dice cuándo quedó aceptada y que no la eligió nadie, y con cuánto se creó aunque la baja no esté en el historial', async () => {
+    const { Proposal } = await import('../../server/models/sql/Proposal.model.js');
+    const { acreditarSaldo } = await import('../../server/services/quotePayment.js');
+    const persona: any = await crearUsuario({ role: 'doer' });
+    // Como lo dejó el código viejo y su corrección: el historial solo tiene la CORRECCIÓN ($20.000 → $40.000).
+    const t = await crearTrabajo(dueno.id, {
+      title: 'flete del 27', status: 'in_progress', price: 40000, doerId: persona.id,
+      priceHistory: [{ oldPrice: 20000, newPrice: 40000, reason: 'Corrección: se había bajado el presupuesto con una persona ya elegida', changedAt: new Date(Date.now() + 60_000) }],
+    });
+    jobs.push(t.id);
+    // La postulación nació aceptada (botón «aceptar directo»): sin hora de elección ni quién.
+    const p: any = await Proposal.create({ jobId: t.id, clientId: dueno.id, freelancerId: persona.id, coverLetter: 'Aplicación directa', proposedPrice: 40000, estimatedDuration: 1, status: 'approved' } as any);
+    await acreditarSaldo(String(dueno.id), 20000, 'Saldo a favor por bajar el precio', { relatedModel: 'Job', relatedId: t.id, tipo: 'refund', metadata: { origen: 'baja_de_precio', reason: 'price_decrease', jobId: String(t.id), oldPrice: 40000, newPrice: 20000, disponibleDesde: new Date().toISOString() } });
+
+    const e = (await request(app).get(`/api/admin/jobs/${t.id}/expediente`).set(con(admin))).body.data;
+
+    expect(e.publicacion.precioOriginal).toBe(40000);
+    expect(e.linea.find((x: any) => x.titulo === 'Publicación creada').monto).toBe(40000);
+    expect(e.linea.find((x: any) => x.titulo === 'Precio cambiado: $40.000,00 → $20.000,00').detalle).toBe('Quedó anotado solo en el movimiento de plata.');
+    const eleccion = e.linea.find((x: any) => x.titulo === 'Postulación aceptada al enviarse (no la eligió nadie)');
+    expect(eleccion).toBeTruthy();
+    expect(new Date(eleccion.fecha).getTime()).toBe(new Date(p.createdAt).getTime());
+    expect(eleccion.detalle).toContain('No fue la selección automática');
+    expect(e.postulaciones.lista[0]).toMatchObject({ elegidaPor: 'directa', horaAproximada: false, elegidaEl: expect.any(String) });
+    expect(e.alertas.find((a: any) => a.codigo === 'en-curso-sin-contrato').queHacer).toContain(`revisarCoherenciaDeEstados.ts --publicacion=${t.id}`);
   });
 
   it('solo administradores; uno inexistente es 404; un id inválido es 400', async () => {

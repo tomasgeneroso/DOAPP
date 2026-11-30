@@ -62,7 +62,6 @@ import { startAprobarAumentosDePrecioJob } from "./jobs/aprobarAumentosDePrecio.
 import { startConfirmationReminderJob } from "./jobs/sendConfirmationReminders.js";
 import { startLicenseExpiryReminderJob } from "./jobs/licenseExpiryReminders.js";
 import { startMonotributoRecategorizationReminderJob } from "./jobs/monotributoRecategorizationReminders.js";
-import { startScheduledAutoSelectionsJob } from "./jobs/processScheduledAutoSelections.js";
 
 // Rutas
 import authRoutes from "./routes/auth.js";
@@ -624,9 +623,6 @@ startAprobarAumentosDePrecioJob();
 
 // Initialize confirmation reminders (when job ends, remind both parties to confirm)
 startConfirmationReminderJob();
-
-// Initialize scheduled auto-selections (every 5 minutes, select workers at programmed time)
-startScheduledAutoSelectionsJob();
 
 // Initialize license-expiry reminders (daily 09:00, remind SUPER PRO users to renew their matrícula)
 startLicenseExpiryReminderJob();

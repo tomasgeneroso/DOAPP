@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { POLITICAS } from '../shared/constants/policies.js';
+import { sePuedeDarPorTerminado } from '../shared/jobs/coherenciaDeEstados';
 
 /**
  * El contrato empieza solo a la hora de inicio y termina cuando las dos partes lo confirman o 24 h después de la hora de fin (regla del dueño,
@@ -28,7 +29,10 @@ describe('el ciclo del contrato en las pantallas y en los mensajes', () => {
   it('el cartel de «trabajo finalizado» no sale mientras el contrato no empezó', () => {
     const pantalla = leer('client/pages/JobDetail.tsx');
     expect(pantalla).toMatch(/const contratoSinEmpezar = /);
-    expect(pantalla).toMatch(/const trabajoYaTermino = .*&& !contratoSinEmpezar/);
+    // La regla vive en shared/jobs/coherenciaDeEstados.ts: pide un contrato que haya empezado (uno sin empezar, o la falta de contrato, nunca «terminó»).
+    expect(pantalla).toContain('const trabajoYaTermino = sePuedeDarPorTerminado(job.endDate, contractData);');
+    for (const status of ['pending', 'ready', 'accepted']) expect(sePuedeDarPorTerminado('2020-01-01', { status })).toBe(false);
+    expect(sePuedeDarPorTerminado('2020-01-01', null)).toBe(false);
     // Los tres carteles (el del cliente y los dos del trabajador) miran esa bandera, no solo la fecha de fin.
     expect((pantalla.match(/trabajoYaTermino/g) || []).length).toBeGreaterThanOrEqual(4);
   });

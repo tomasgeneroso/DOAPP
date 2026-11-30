@@ -12,6 +12,7 @@ import {
   Index,
   BeforeValidate,
   BeforeCreate,
+  AfterUpdate,
 } from 'sequelize-typescript';
 import { User } from './User.model.js';
 import { Job } from './Job.model.js';
@@ -1166,6 +1167,17 @@ export class Contract extends Model {
       console.warn(`⚠️ No se pudo leer el modo de pago del trabajo ${instance.jobId}: ${e?.message}`);
       instance.paymentMode = 'escrow';
     }
+  }
+
+  /**
+   * El trabajo sigue al contrato: cuando un contrato pasa a «en curso» (código de emparejamiento, inicio forzado o cualquier ruta que lo
+   * guarde), el trabajo publicado pasa a «en curso» en la misma operación. El reloj de inicio usa un UPDATE en bloque y hace lo mismo
+   * en `iniciarContratosQueLlegaronASuHora`.
+   */
+  @AfterUpdate
+  static async elTrabajoSigueAlContrato(instance: Contract, opciones?: { transaction?: unknown }) {
+    if (!instance.changed('status') || instance.status !== 'in_progress' || !instance.jobId) return;
+    await Job.update({ status: 'in_progress' } as never, { where: { id: instance.jobId, status: 'open' } as never, transaction: opciones?.transaction as never });
   }
 }
 

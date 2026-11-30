@@ -69,6 +69,20 @@ export function emparejarIntentos(pagos: PagoParaEmparejar[], intentos: PagoPara
 }
 
 /**
+ * Un intento que nunca se pagó (pedido del dueño, 2026-11-30: «el panel no debe contar los intentos que nunca se pagaron»): quedó «pendiente» porque alguien
+ * tocó «Pagar» y no hay NADA que diga que entró plata: ni número de Mercado Pago, ni confirmación, ni comprobante. No es trabajo para el equipo: no cuenta como
+ * «pago por verificar» y en la lista de Pagos va aparte, plegado. Apenas aparece cualquiera de esas señales, deja de ser un intento y vuelve a la lista.
+ *
+ * Se usa dentro de una consulta sobre `payments` con el alias "Payment".
+ */
+export const SQL_SIN_SENAL_DE_DINERO = `(
+  "Payment"."status"::text IN ('pending', 'processing')
+  AND "Payment"."mercadopago_payment_id" IS NULL
+  AND "Payment"."mercadopago_verified_at" IS NULL
+  AND NOT EXISTS (SELECT 1 FROM payment_proofs pp WHERE pp.payment_id = "Payment"."id" AND pp.is_active = true)
+)`;
+
+/**
  * La condición SQL equivalente (para no listar los intentos ni contarlos en el total): un pago sin dinero al que le sigue, del mismo trato, otro pago (pagado o
  * no: el último es el que cuenta). Se usa dentro de una consulta sobre `payments` con el alias "Payment".
  */

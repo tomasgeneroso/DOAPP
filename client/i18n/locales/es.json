@@ -238,6 +238,7 @@
     "send": "Enviar cotización"
   },
   "status": {
+    "toStart": "Por empezar",
     "completed": "Completado",
     "inProgress": "En progreso",
     "notStarted": "Todavía no empezó",

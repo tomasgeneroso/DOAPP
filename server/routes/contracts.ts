@@ -5,12 +5,11 @@ import { DONDE_ES_ADMIN } from '../utils/admins.js';
 import { limpiarCampos, valoresAnteriores } from '../utils/limpiarCampos.js';
 import { getEffectiveTier } from '../services/platformPhase.js';
 import { situacionesDeContratosParaPersona } from "../services/panelDePublicaciones.js";
-import { MINIMUM_COMMISSION_ARS, MINIMUM_EXTENSION_ARS } from '../../shared/pricing/minimums.js';
+import { MINIMUM_EXTENSION_ARS } from '../../shared/pricing/minimums.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { config } from '../config/env.js';
 import { paraQuienMira, puedeVerDireccion } from '../services/privacidadTrabajo.js';
 import { montoParaElTrabajador } from '../services/payoutAmount.js';
-import { body, validationResult } from "express-validator";
 import { Contract } from "../models/sql/Contract.model.js";
 import { Job } from "../models/sql/Job.model.js";
 import { User } from "../models/sql/User.model.js";
@@ -22,10 +21,8 @@ import type { AuthRequest } from "../types/index.js";
 import { socketService } from "../index.js";
 import { Op, literal } from 'sequelize';
 import { calculateCommission } from "../services/commissionService.js";
-import { reclamarContratoLibre, devolverContratoLibre, type CupoDeExencion } from "../services/exencionDeComision.js";
 import { liquidacionDelContrato } from "../services/liquidacionDelContrato.js";
 import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCubierto.js";
-import { requireRole } from "../middleware/permissions.js";
 import { buildContractEvidence, evidenceToHtml } from "../services/contractEvidence.js";
 import { buildDailyLog, diasDelContrato, marcarDiasAlFinalizar } from "../services/dailyLog.js";
 import { uploadDailyLogAttachments, uploadDeliveryPhotos } from "../middleware/upload.js";
@@ -61,11 +58,6 @@ function isAdminUser(user: any): boolean {
   return user?.adminRole && ['owner', 'super_admin', 'admin'].includes(user.adminRole);
 }
 
-// No hay minimo de trabajo: lo unico obligatorio es la comision minima, que
-// aplica calculateCommission. Si un trabajo es chico, la comision es el piso.
-// Que el trabajo valga menos que su comision es decision del cliente.
-const MINIMUM_CONTRACT_AMOUNT = 1;
-const MINIMUM_COMMISSION = MINIMUM_COMMISSION_ARS;
 
 /**
  * Process referral credit when a referred user completes their first contract
@@ -778,100 +770,6 @@ router.get("/:id/evidence", protect, async (req: AuthRequest, res: Response): Pr
   }
 });
 
-// @route   POST /api/contracts/repair-job/:jobId
-// @desc    Crear contrato faltante para trabajo con doerId asignado (temporal)
-// @access  Private
-// Sólo administración: crea contratos, y cualquier usuario autenticado podía
-// llamarlo. Es una herramienta de reparación, no una vía normal.
-router.post("/repair-job/:jobId", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const jobId = req.params.jobId;
-    const userId = req.user.id.toString();
-
-    // Find the job
-    const job = await Job.findByPk(jobId);
-    if (!job) {
-      res.status(404).json({ success: false, message: 'Trabajo no encontrado' });
-      return;
-    }
-
-    // Check if user is the client
-    if (job.clientId !== userId) {
-      res.status(403).json({ success: false, message: 'Solo el cliente puede reparar este trabajo' });
-      return;
-    }
-
-    // Check if job has doerId but no contract
-    if (!job.doerId) {
-      res.status(400).json({ success: false, message: 'El trabajo no tiene trabajador asignado' });
-      return;
-    }
-
-    // Check if contract already exists
-    const existingContract = await Contract.findOne({
-      where: { jobId, doerId: job.doerId }
-    });
-
-    if (existingContract) {
-      res.status(400).json({ success: false, message: 'Ya existe un contrato para este trabajo', contractId: existingContract.id });
-      return;
-    }
-
-    // Create the missing contract
-    //
-    // La comisión sale del servicio, no de un 10% escrito a mano. El valor fijo
-    // ignoraba la fase beta (habría cobrado 10% con la plataforma en 0%), el
-    // plan del usuario, sus contratos gratis y el piso de comisión.
-    const price = parseFloat(job.price?.toString() || '0');
-    const c = await calculateCommission(job.clientId, price);
-    const commission = c.commission;
-    const totalPrice = price + commission;
-
-    const startDate = job.startDate ? new Date(job.startDate) : new Date();
-    const endDate = job.endDate ? new Date(job.endDate) : new Date(startDate.getTime() + 7 * 24 * 60 * 60 * 1000);
-
-    const contract = await Contract.create({
-      jobId: job.id,
-      clientId: job.clientId,
-      doerId: job.doerId,
-      type: 'trabajo',
-      price,
-      commission,
-      totalPrice,
-      startDate,
-      endDate,
-      status: 'pending',
-      // Los términos del contrato se aceptan al contratar: el cliente al elegir al trabajador, el trabajador al postularse. Ya no hay un paso aparte (T&C 7.x; el contrato empieza solo a la hora de inicio).
-      termsAccepted: true,
-      termsAcceptedAt: new Date(),
-      termsAcceptedByClient: true,
-      termsAcceptedByDoer: true,
-    });
-
-    // Update job's selectedWorkers if empty
-    if (!job.selectedWorkers || job.selectedWorkers.length === 0) {
-      job.selectedWorkers = [job.doerId];
-      await job.save();
-    }
-
-    console.log(`✅ Contract ${contract.id} created for job ${job.id} with doer ${job.doerId}`);
-
-    res.json({
-      success: true,
-      message: 'Contrato creado exitosamente',
-      contract: {
-        id: contract.id,
-        status: contract.status,
-        price: contract.price,
-        doerId: contract.doerId,
-      }
-    });
-  } catch (error: any) {
-    console.error('Error repairing job:', error);
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
 // @route   GET /api/contracts/all-by-job/:jobId
 // @desc    Obtener TODOS los contratos de un trabajo (para team jobs)
 // @access  Private
@@ -1064,213 +962,11 @@ router.get("/:id", protect, async (req: AuthRequest, res: Response): Promise<voi
 });
 
 // @route   POST /api/contracts
-// @desc    Crear nuevo contrato
-// @access  Private
-router.post(
-  "/",
-  protect,
-  [
-    body("job").notEmpty().withMessage("El trabajo es requerido"),
-    body("doer").notEmpty().withMessage("El doer es requerido"),
-    body("price").isNumeric().withMessage("El precio debe ser un número"),
-    body("startDate").isISO8601().withMessage("Fecha de inicio inválida"),
-    body("endDate").isISO8601().withMessage("Fecha de fin inválida"),
-    body("termsAccepted", "Debes aceptar los términos del contrato")
-      .custom((value) => value === true),
-  ],
-  async (req: AuthRequest, res: Response): Promise<void> => {
-    try {
-      const errors = validationResult(req);
-      if (!errors.isEmpty()) {
-        res.status(400).json({
-          success: false,
-          message: errors.array().map((e: any) => String(e.msg)).filter((v, i, a) => v && a.indexOf(v) === i).join('. ') || 'Datos inválidos',
-          errors: errors.array(),
-        });
-        return;
-      }
-
-      const { job: jobId, doer: doerId, price: precioRecibido, startDate, endDate, termsAccepted, notes, useFreeContract } = req.body;
-
-      // `isNumeric` acepta el texto "1000": con un string, `price + commission` concatenaba ("1000" + 100 =
-      // "1000100") y el total salía disparatado. Se trabaja siempre con el número.
-      const price = Number(precioRecibido);
-      if (!Number.isFinite(price) || price <= 0) {
-        res.status(400).json({ success: false, message: "El precio no es válido" });
-        return;
-      }
-      if (new Date(endDate).getTime() < new Date(startDate).getTime()) {
-        res.status(400).json({ success: false, message: "La fecha de fin no puede ser anterior a la de inicio" });
-        return;
-      }
-
-      // Validar el monto mínimo de contrato (MINIMUM_CONTRACT_AMOUNT)
-      if (price < MINIMUM_CONTRACT_AMOUNT) {
-        res.status(400).json({
-          success: false,
-          message: `El monto mínimo del contrato es de $${MINIMUM_CONTRACT_AMOUNT.toLocaleString()} ARS`,
-        });
-        return;
-      }
-
-      // Verificar que el trabajo existe
-      const job = await Job.findByPk(jobId);
-      if (!job) {
-        res.status(404).json({
-          success: false,
-          message: "Trabajo no encontrado",
-        });
-        return;
-      }
-
-      // Verificar que el usuario sea el dueño del trabajo
-      if (job.clientId.toString() !== req.user.id.toString()) {
-        res.status(403).json({
-          success: false,
-          message: "No tienes permiso para crear un contrato para este trabajo",
-        });
-        return;
-      }
-
-      // Verificar que el doer existe
-      const doer = await User.findByPk(doerId);
-      if (!doer) {
-        res.status(404).json({
-          success: false,
-          message: "Doer no encontrado",
-        });
-        return;
-      }
-
-      // Nadie se contrata a sí mismo: un autocontrato deja completar un trabajo "entre uno mismo",
-      // sumar reputación y reseñas propias y cobrar referidos.
-      if (String(doerId) === String(req.user.id)) {
-        res.status(400).json({ success: false, message: "No podés contratarte a vos mismo" });
-        return;
-      }
-
-      // El trabajo tiene que estar esperando contrato: publicado (open) o, si admite varios trabajadores,
-      // ya en marcha. Antes se creaba contrato sobre un trabajo en borrador, sin pagar la publicación, en
-      // revisión, pausado, cancelado o terminado, y se lo pasaba a "en progreso".
-      const admitidos = (Number((job as any).maxWorkers) || 1) > 1 ? ["open", "in_progress"] : ["open"];
-      if (!admitidos.includes(String(job.status))) {
-        res.status(409).json({
-          success: false,
-          message: `El trabajo está en estado "${job.status}" y no admite un contrato nuevo.`,
-        });
-        return;
-      }
-
-      // El contrato gratis se RECLAMA con un UPDATE condicional (dos pedidos simultáneos no gastan el mismo)
-      // y se devuelve si el contrato no llega a crearse. Antes se descontaba antes de crear: si la creación
-      // fallaba, el cliente perdía el contrato gratis.
-      let cupoReclamado: CupoDeExencion | null = null;
-      if (useFreeContract) cupoReclamado = await reclamarContratoLibre(String(req.user.id));
-      const isFreeContract = cupoReclamado !== null;
-
-      let contract: any;
-      try {
-        // Calcular la comisión: la misma tasa para todos los planes (COMMISSION_RATES),
-        // 0% en la beta, con Plan Familia y contratos gratuitos como excepciones. El piso es
-        // MINIMUM_COMMISSION_EUR convertido con la cotización de respaldo
-        // (MINIMUM_COMMISSION_ARS): los Términos (7.4) prometen el cambio del día y el código
-        // todavía no lo hace.
-        const commissionResult = await calculateCommission(req.user.id, price, {
-          isFreeContract,
-        });
-
-        const commissionRate = commissionResult.rate;
-        const commission = commissionResult.commission;
-        const totalPrice = price + commission;
-
-        // Crear contrato
-        contract = await Contract.create({
-          jobId: jobId,
-          clientId: req.user.id,
-          doerId: doerId,
-          type: "trabajo", // tipo por defecto
-          price,
-          commission,
-          commissionPercentage: commissionRate,
-          totalPrice,
-          startDate,
-          endDate,
-          termsAccepted,
-          termsAcceptedAt: termsAccepted ? new Date() : undefined,
-          termsAcceptedByClient: termsAccepted,
-          notes,
-        });
-      } catch (error) {
-        if (cupoReclamado) await devolverContratoLibre(String(req.user.id), cupoReclamado).catch(() => undefined);
-        throw error;
-      }
-
-      // Actualizar estado del trabajo
-      job.status = "in_progress";
-      job.doerId = doerId as any;
-      await job.save();
-
-      const populatedContract = await Contract.findByPk(contract.id, {
-        include: [
-          {
-            model: Job,
-            as: 'job'
-          },
-          {
-            model: User,
-            as: 'client',
-            attributes: ['name', 'email', 'phone', 'avatar']
-          },
-          {
-            model: User,
-            as: 'doer',
-            attributes: ['name', 'email', 'phone', 'avatar']
-          }
-        ]
-      });
-
-      // Send email notifications
-      const emailService = (await import('../services/email.js')).default;
-      const jobPopulated = populatedContract!.job as any;
-      await emailService.sendContractCreatedEmail(
-        req.user.id.toString(),
-        doerId,
-        contract.id.toString(),
-        jobPopulated.title || 'Contrato',
-        price,
-        'ARS'
-      );
-
-      // Send real-time notifications via Socket.io
-      for (const parte of [req.user.id.toString(), String(doerId)]) {
-        await avisarEnDoapp({ userId: parte, titulo: 'Contrato creado', mensaje: `Se creó el contrato de "${jobPopulated.title || 'Contrato'}".`, ruta: `/contracts/${contract.id}`, tipo: 'success', categoria: 'contract', relatedModel: 'Contract', relatedId: String(contract.id) });
-      }
-      socketService.notifyContractUpdate(
-        contract.id.toString(),
-        req.user.id.toString(),
-        doerId,
-        {
-          action: 'created',
-          contract: populatedContract
-        }
-      );
-
-      // Notify dashboard refresh
-      socketService.notifyDashboardRefresh(req.user.id.toString());
-      socketService.notifyDashboardRefresh(doerId);
-
-      res.status(201).json({
-        success: true,
-        contract: populatedContract,
-      });
-    } catch (error: any) {
-      res.status(500).json({
-        success: false,
-        message: error.message || "Error del servidor",
-      });
-    }
-  }
-);
+// @desc    CERRADA (410). Creaba un contrato sin postulación, sin que la persona aceptara y sin comparar el monto con lo pagado. Ninguna
+//          pantalla la usaba. Se contrata aceptando una postulación (puerta única: services/contratacion.ts).
+router.post("/", protect, (_req: AuthRequest, res: Response): void => {
+  res.status(410).json({ success: false, code: "SE_CONTRATA_DESDE_LA_POSTULACION", message: "Para contratar, la persona se postula a tu trabajo y la elegís." });
+});
 
 // @route   PUT /api/contracts/:id/accept
 // @desc    Aceptar contrato (por el cliente o doer)

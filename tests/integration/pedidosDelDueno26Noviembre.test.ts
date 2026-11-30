@@ -82,8 +82,10 @@ describe('pedidos del dueño del 26 de noviembre', () => {
       const pago = (status: string, hace: number) => Payment.create({ payerId: cliente.id, paymentType: 'job_publication', status, amount: 5000, currency: 'ARS', paymentMethod: 'mercadopago', description: descripcion, createdAt: new Date(Date.now() - hace * 60_000) } as any);
       await pago('pending', 30);
       await pago('pending', 20);
-      expect(await porVerificar()).toBe(antes + 1); // sin ninguno pagado cuenta el último
-      await pago('completed', 10);
+      expect(await porVerificar()).toBe(antes); // intentos que nunca se pagaron: no son trabajo para nadie (pedido del dueño, 2026-11-30)
+      const enRevision: any = await pago('pending_verification', 15);
+      expect(await porVerificar()).toBe(antes + 1); // con plata para revisar, cuenta
+      await enRevision.update({ status: 'completed' });
       expect(await porVerificar()).toBe(antes); // pagado: los dos intentos quedan debajo y no hay nada por verificar
     });
   });

@@ -5,6 +5,9 @@ import { Job } from '../models/sql/Job.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
 import { ContractChangeRequest } from '../models/sql/ContractChangeRequest.model.js';
 import { ContractCancellationRequest } from '../models/sql/ContractCancellationRequest.model.js';
+import { sequelize } from '../config/database.js';
+import { intentarDevolverPresupuesto } from './presupuestoDelTrabajo.js';
+import { puedeArrancarElTrabajo } from '../../shared/jobs/coherenciaDeEstados.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 
 /**
@@ -65,10 +68,10 @@ const avisar = (recipientId: string, contractId: string, title: string, message:
 export async function iniciarContratosQueLlegaronASuHora(ahora: Date = new Date(), soloElContrato?: string): Promise<number> {
   const candidatos = (await Contract.findAll({
     where: { status: { [Op.in]: [...ESTADOS_SIN_EMPEZAR] }, startDate: { [Op.lte]: ahora }, ...(soloElContrato ? { id: soloElContrato } : {}) } as never,
-    include: [{ model: Job, as: 'job', attributes: ['id', 'title', 'status', 'publicationPaid'] }],
+    include: [{ model: Job, as: 'job', attributes: ['id', 'title', 'status', 'publicationPaid', 'maxWorkers', 'partialStartAllowed', 'selectedWorkers'] }],
     order: [['startDate', 'ASC']],
     limit: 200,
-  })) as unknown as Array<Contract & { job?: { title?: string; status?: string; publicationPaid?: boolean } }>;
+  })) as unknown as Array<Contract & { job?: { title?: string; status?: string; publicationPaid?: boolean; maxWorkers?: number; partialStartAllowed?: boolean; selectedWorkers?: string[] } }>;
 
   let empezaron = 0;
   for (const contrato of candidatos) {
@@ -76,22 +79,31 @@ export async function iniciarContratosQueLlegaronASuHora(ahora: Date = new Date(
       const trabajo = contrato.job;
       if (!trabajo || !['open', 'in_progress'].includes(String(trabajo.status))) continue;
       if (!hayPlataAsegurada(contrato, trabajo)) continue;
+      if (!puedeArrancarElTrabajo(trabajo)) continue;
       if (await tieneAlgoSinResolver(String(contrato.id))) continue;
 
       // Si se creó después de la hora de inicio, empezó cuando se creó.
       const creado = (contrato as unknown as { createdAt?: Date }).createdAt;
       const empezoEl = creado && new Date(creado) > new Date(contrato.startDate) ? new Date(creado) : new Date(contrato.startDate);
-      const [filas] = await Contract.update(
-        {
-          status: 'in_progress',
-          actualStartDate: empezoEl,
-          // Sin código de emparejamiento no hubo verificación de presencia: queda anotado, no «pendiente».
-          locationVerificationStatus: contrato.locationVerificationStatus === 'pending' || !contrato.locationVerificationStatus ? 'skipped' : contrato.locationVerificationStatus,
-        } as never,
-        { where: { id: contrato.id, status: { [Op.in]: [...ESTADOS_SIN_EMPEZAR] } } as never },
-      );
+      // El contrato y el trabajo pasan a «en curso» en la MISMA transacción: nunca queda uno empezado y el otro como publicado.
+      const [filas, trabajosQueEmpezaron] = await sequelize.transaction(async (t) => {
+        const [contratos] = await Contract.update(
+          {
+            status: 'in_progress',
+            actualStartDate: empezoEl,
+            // Sin código de emparejamiento no hubo verificación de presencia: queda anotado, no «pendiente».
+            locationVerificationStatus: contrato.locationVerificationStatus === 'pending' || !contrato.locationVerificationStatus ? 'skipped' : contrato.locationVerificationStatus,
+          } as never,
+          { where: { id: contrato.id, status: { [Op.in]: [...ESTADOS_SIN_EMPEZAR] } } as never, transaction: t },
+        );
+        if (contratos === 0) return [0, 0];
+        const [trabajos] = await Job.update({ status: 'in_progress' } as never, { where: { id: contrato.jobId, status: 'open' } as never, transaction: t });
+        return [contratos, trabajos];
+      });
       if (filas === 0) continue;
       empezaron += 1;
+      // Un equipo que arranca ya no suma gente: lo que no se contrató vuelve a quien publicó (si falla, el barrido de devolución lo reintenta).
+      if (trabajosQueEmpezaron > 0 && (Number(trabajo.maxWorkers) || 1) > 1) await intentarDevolverPresupuesto(String(contrato.jobId));
       void avisarContratoAlChatDelEquipo(String(contrato.id), (n) => `▶️ Empezó el trabajo de ${n}.`, 'contrato_empezo');
 
       const titulo = trabajo.title || 'el trabajo';

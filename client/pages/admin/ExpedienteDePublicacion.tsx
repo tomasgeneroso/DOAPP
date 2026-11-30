@@ -9,6 +9,7 @@ import { BarraDePestanas, PanelDePestana, usePestana, type Pestana } from "../..
 import { Tarjeta, Tabla, Vacio } from "../../components/admin/PiezasDeFicha";
 import { $, dia, diaYHora, estado, enlace } from "../../components/admin/formatosDeFicha";
 import Transicion from "../../components/ui/Transicion";
+import { COMO_SE_ELIGIO, type ComoSeEligio } from "../../../shared/admin/historiaDePublicacion";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -41,7 +42,7 @@ interface Expediente {
     confirmoElDueno: boolean; confirmoElTrabajador: boolean; inicio: string | null; fin: string | null; creadoEl: string | null;
     canceladoPor: Persona | null; motivoDeCancelacion: string | null;
   }>;
-  postulaciones: { total: number; porEstado: Record<string, number>; lista: Array<{ id: string; persona: Persona | null; estado: string; creadaEl: string | null; elegidaEl: string | null; elegidaPor: string | null }> };
+  postulaciones: { total: number; porEstado: Record<string, number>; lista: Array<{ id: string; persona: Persona | null; estado: string; creadaEl: string | null; elegidaEl: string | null; elegidaPor: string | null; horaAproximada?: boolean }> };
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
   linea: Evento[];
   alertas: Alerta[];
@@ -462,7 +463,7 @@ function Pagina({ jobId }: { jobId: string }) {
                   <PersonaEnlace key="p" p={x.persona} />,
                   estado(x.estado),
                   x.creadaEl ? diaYHora(x.creadaEl) : "—",
-                  x.elegidaEl ? `${diaYHora(x.elegidaEl)}${x.elegidaPor === "automatica" ? " (selección automática)" : ""}` : x.estado === "approved" ? "Sí, sin hora guardada" : "—",
+                  x.elegidaEl ? `${diaYHora(x.elegidaEl)}${x.horaAproximada ? " (hora aproximada)" : ""} · ${COMO_SE_ELIGIO[(x.elegidaPor as ComoSeEligio) || "sin_dato"]}` : x.estado === "approved" ? "Sí, sin hora guardada" : "—",
                 ])}
               />
             )}

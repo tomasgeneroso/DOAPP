@@ -632,13 +632,16 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                   {contract.job?.title || contract.jobId?.title || t('contracts.contract', 'Contract')}
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600 dark:text-gray-400">
-                  <span
-                    className={`px-3 py-1 rounded-full font-medium ${getStatusColor(
-                      contract.status
-                    )}`}
-                  >
-                    {getStatusLabel(contract.status)}
-                  </span>
+                  {/* Una sola etiqueta para el estado: la situación en palabras. El estado crudo del contrato queda solo si no vino la situación (decía «Pendiente» al lado de «Por empezar»). */}
+                  {!(contract as any).situacion && (
+                    <span
+                      className={`px-3 py-1 rounded-full font-medium ${getStatusColor(
+                        contract.status
+                      )}`}
+                    >
+                      {getStatusLabel(contract.status)}
+                    </span>
+                  )}
                   <SituacionDeLaOperacion situacion={(contract as any).situacion} conExplicacion />
                   <span
                     className={`px-3 py-1 rounded-full font-medium ${getPaymentStatusColor(

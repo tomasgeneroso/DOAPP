@@ -3,7 +3,7 @@ import { nombreSeguro } from "../../utils/archivoSeguro.js";
 import { protect, AuthRequest } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/permissions.js";
 import { Payment, RESOLVED_PAYMENT_STATUSES, needsVerification } from "../../models/sql/Payment.model.js";
-import { ESTADOS_SIN_PAGO, SQL_ES_UN_INTENTO_ANIDADO, emparejarIntentos } from "../../../shared/pagos/intentosDePago.js";
+import { ESTADOS_SIN_PAGO, SQL_ES_UN_INTENTO_ANIDADO, SQL_SIN_SENAL_DE_DINERO, emparejarIntentos } from "../../../shared/pagos/intentosDePago.js";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion.js";
 import { PaymentProof } from "../../models/sql/PaymentProof.model.js";
 import { desgloseDelPago, opcionesDeDevolucion } from "../../../shared/pagos/opcionesDeDevolucion.js";
@@ -1048,6 +1048,10 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
     // (pedido del dueño, 2026-11-13). Con una búsqueda o un filtro de otro estado se ven todos (el pago que los lleva podría quedar fuera del resultado).
     const ocultaIntentos = !(search && String(search).trim()) && (!status || ['all', 'unverified', 'pending'].includes(String(status)));
     if (ocultaIntentos) condiciones.push(literal(`NOT ${SQL_ES_UN_INTENTO_ANIDADO}`));
+    // En «Pendiente verificación», los intentos que nunca se pagaron no van en la lista: se devuelven aparte (`sinPagar`) y la pantalla los muestra plegados.
+    const apartaLosSinPagar = ocultaIntentos && (!status || ['unverified', 'pending'].includes(String(status)));
+    const condicionesSinPagar = [...condiciones, literal(SQL_SIN_SENAL_DE_DINERO)];
+    if (apartaLosSinPagar) condiciones.push(literal(`NOT ${SQL_SIN_SENAL_DE_DINERO}`));
     if (condiciones.length) where[Op.and] = condiciones;
 
     // Date range filter
@@ -1319,9 +1323,42 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
 
     const total = await Payment.count({ where });
 
+    // Los intentos que nunca se pagaron, con quién y de qué eran. Los intentos anteriores de cada uno quedan contados en el suyo.
+    let sinPagar: any[] = [];
+    if (apartaLosSinPagar) {
+      const filas: any[] = await Payment.findAll({
+        where: { ...where, [Op.and]: condicionesSinPagar },
+        attributes: ['id', 'status', 'payerId', 'paymentType', 'jobId', 'contractId', 'metadata', 'createdAt', 'amount', 'currency', 'description', 'paymentMethod'],
+        include: [{ model: User, as: 'payer', attributes: ['id', 'name', 'email'] }],
+        order: [['createdAt', 'DESC']],
+        limit: 200,
+      });
+      const anteriores: any[] = filas.length
+        ? await Payment.findAll({
+            where: { status: { [Op.in]: [...ESTADOS_SIN_PAGO] }, payerId: { [Op.in]: [...new Set(filas.map((p) => p.payerId))] } } as any,
+            attributes: ['id', 'status', 'payerId', 'paymentType', 'jobId', 'contractId', 'metadata', 'createdAt', 'amount', 'description'],
+            limit: 500,
+          })
+        : [];
+      const par = (p: any) => ({ id: String(p.id), status: p.status, payerId: p.payerId, paymentType: p.paymentType, jobId: p.jobId, metadataJobId: p.metadata?.jobId, contractId: p.contractId, descripcion: p.description, monto: p.amount, createdAt: p.createdAt });
+      const deCadaUno = emparejarIntentos(filas.map(par), anteriores.map(par));
+      sinPagar = filas.map((p) => ({
+        id: String(p.id),
+        createdAt: p.createdAt,
+        paymentType: p.paymentType,
+        paymentMethod: p.paymentMethod,
+        amount: p.amount,
+        currency: p.currency,
+        descripcion: p.description,
+        pagador: p.payer ? { id: p.payer.id, name: p.payer.name, email: p.payer.email } : null,
+        intentosAnteriores: deCadaUno.get(String(p.id))?.length ?? 0,
+      }));
+    }
+
     res.json({
       success: true,
       data: conComprobantes,
+      sinPagar,
       pagination: {
         total,
         limit: parseInt(limit as string),

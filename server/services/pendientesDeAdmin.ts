@@ -1,4 +1,6 @@
-import { Op, type WhereOptions } from 'sequelize';
+import { Op, literal, type WhereOptions } from 'sequelize';
+import { SQL_ES_UN_INTENTO_ANIDADO, SQL_SIN_SENAL_DE_DINERO } from '../../shared/pagos/intentosDePago.js';
+import { resumenPorTipoDePago } from '../../shared/pagos/tiposDePago.js';
 import { Payment, RESOLVED_PAYMENT_STATUSES } from '../models/sql/Payment.model.js';
 import { respaldadosPorLaPublicacion } from './pagosAlTrabajador.js';
 import { WithdrawalRequest } from '../models/sql/WithdrawalRequest.model.js';
@@ -9,6 +11,7 @@ import { Dispute } from '../models/sql/Dispute.model.js';
 import { Ticket } from '../models/sql/Ticket.model.js';
 import { User } from '../models/sql/User.model.js';
 import { listarConflictosDeDni } from './identidadAReviser.js';
+import { buscarIncoherencias, necesitaUnaPersona } from './coherenciaDeEstados.js';
 import { isBetaPhase } from './platformPhase.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { horasDesde, ordenarTareas, textoDeEspera, urgenciaDe, type CategoriaDePendiente, type TareaPendiente } from '../../shared/admin/pendientes.js';
@@ -35,6 +38,8 @@ interface Lectura {
   masViejaDesde: Date | null;
   /** Alguna de las pendientes la marcó como urgente quien la abrió. */
   prioridadAlta?: boolean;
+  /** De qué son las pendientes (va junto a la cantidad). */
+  desglose?: string;
 }
 
 interface Fuente {
@@ -116,16 +121,22 @@ function fuentes(ahora: Date): Fuente[] {
       categoria: 'dinero',
       titulo: 'Pagos de clientes por verificar',
       unidad: { uno: 'pago', varios: 'pagos' },
-      ruta: '/admin/financial-transactions',
+      // La pantalla «Pagos» abre en «Pendiente verificación»; Transacciones muestra todo y ahí no se entendía qué contaba este número.
+      ruta: '/admin/pending-payments',
       // La misma regla que la pestaña «Pendiente verificación» y el contador del panel financiero: si no, el número y la lista dirían cosas distintas.
-      leer: () => contar(Payment, { status: { [Op.notIn]: RESOLVED_PAYMENT_STATUSES } }),
+      // Los intentos que nunca se pagaron no son trabajo para nadie: no se cuentan (shared/pagos/intentosDePago.ts).
+      leer: async () => {
+        const donde = { status: { [Op.notIn]: RESOLVED_PAYMENT_STATUSES }, [Op.and]: [literal(`NOT ${SQL_ES_UN_INTENTO_ANIDADO}`), literal(`NOT ${SQL_SIN_SENAL_DE_DINERO}`)] } as any;
+        const [base, filas] = await Promise.all([contar(Payment, donde), Payment.findAll({ where: donde, attributes: ['paymentType'], raw: true, limit: 500 })]);
+        return { ...base, desglose: resumenPorTipoDePago((filas as any[]).map((f) => f.paymentType)) };
+      },
     },
     {
       clave: 'pagosAlTrabajador',
       categoria: 'dinero',
       titulo: 'Pagos a trabajadores por transferir',
       unidad: { uno: 'pago', varios: 'pagos' },
-      ruta: '/admin/pending-payments',
+      ruta: '/admin/pending-payments?tab=workers',
       // Los pagos con un pago propio «confirmado para pagar» MÁS los contratos terminados que respalda el pago de la publicación (services/pagosAlTrabajador.ts):
       // el mismo criterio que la lista de «Pagos a trabajadores», o el número y la lista dirían cosas distintas.
       leer: async () => {
@@ -157,6 +168,19 @@ function fuentes(ahora: Date): Fuente[] {
           { status: 'in_progress', endDate: { [Op.ne]: null, [Op.lt]: new Date(ahora.getTime() - HORAS_SIN_CERRAR_UN_TRABAJO * 3_600_000) } } as any,
           'endDate',
         ),
+    },
+    {
+      clave: 'estadosQueNoCoinciden',
+      categoria: 'publicaciones',
+      titulo: 'Trabajos con estados que no coinciden (alguien elegido sin contrato, o cerrados con un contrato abierto)',
+      unidad: { uno: 'trabajo', varios: 'trabajos' },
+      ruta: '/admin/jobs',
+      // Lo que se corrige solo no se muestra: lo arregla el barrido de cada 5 minutos (services/coherenciaDeEstados.ts).
+      leer: async () => {
+        const lista = (await buscarIncoherencias()).filter(necesitaUnaPersona);
+        const fechas = lista.map((t) => t.desde.getTime()).filter((t) => !Number.isNaN(t));
+        return { cantidad: lista.length, masViejaDesde: fechas.length ? new Date(Math.min(...fechas)) : null };
+      },
     },
     {
       clave: 'cancelaciones',
@@ -253,7 +277,7 @@ export async function pendientesDelAdmin(adminRole: string, ahora: Date = new Da
       clave: f.clave,
       categoria: f.categoria,
       titulo: f.titulo,
-      detalle: `${lectura.cantidad} ${lectura.cantidad === 1 ? f.unidad.uno : f.unidad.varios}${hace ? ` · la más vieja espera ${hace}` : ''}`,
+      detalle: `${lectura.cantidad} ${lectura.cantidad === 1 ? f.unidad.uno : f.unidad.varios}${lectura.desglose ? `: ${lectura.desglose}` : ''}${hace ? ` · la más vieja espera ${hace}` : ''}`,
       cantidad: lectura.cantidad,
       esperaHoras: espera === null ? null : Math.round(espera * 10) / 10,
       urgencia: urgenciaDe(f.clave, espera, lectura.prioridadAlta === true),

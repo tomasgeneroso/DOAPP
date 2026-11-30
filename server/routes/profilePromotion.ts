@@ -5,7 +5,7 @@ import { Advertisement } from '../models/sql/Advertisement.model.js';
 import { User } from '../models/sql/User.model.js';
 import currencyExchange from '../services/currencyExchange.js';
 import { preciosPorDia } from '../services/preciosDePromocion.js';
-import { soloLosQueSePuedenMostrar } from '../services/publicidadPagada.js';
+import { soloLosQueSePuedenMostrar, conSuEstado } from '../services/publicidadPagada.js';
 import { desglosePromocion, PERFILES_POR_DIA, PRECIO_BASE_POR_DIA_EUR, TOPE_POR_DIA_EUR } from '../../shared/pricing/promocionDePerfil.js';
 
 /** Los rubros del perfil para el precio: los que eligió, o ninguno si ofrece «cualquier rubro» (cuenta todos los trabajos). */
@@ -67,25 +67,78 @@ export function puedePromocionarse(rating: number, reviews: number): boolean {
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
-/** Los proximos dias disponibles, empezando por hoy. */
-function upcomingDays(): Array<{ start: string; end: string; label: string; weekday: string }> {
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
+/**
+ * Los proximos dias disponibles, empezando por hoy. Son días de ARGENTINA (de 00:00 a 23:59 de allá): el servidor corre en hora universal y
+ * antes cada «día» empezaba a las 21:00 de la noche anterior.
+ */
+export function upcomingDays(ahora: Date = new Date()): Array<{ start: string; end: string; label: string; weekday: string }> {
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
+  // Argentina no cambia la hora: siempre son tres horas menos que la universal.
+  const primero = new Date(`${hoy}T00:00:00-03:00`).getTime();
   const dias = [];
   for (let i = 0; i < MAX_DAYS_AHEAD; i++) {
-    const start = new Date(hoy);
-    start.setDate(start.getDate() + i);
-    const end = new Date(start);
-    end.setHours(23, 59, 59, 999);
+    const start = new Date(primero + i * 86_400_000);
+    const end = new Date(start.getTime() + 86_400_000 - 1);
+    // La clave del día (año-mes-día) es la misma en hora universal y en la argentina, porque el día empieza a las 03:00 universales.
+    const [, mes, dia] = start.toISOString().slice(0, 10).split('-').map(Number);
     dias.push({
       start: start.toISOString(),
       end: end.toISOString(),
-      label: `${start.getDate()}/${start.getMonth() + 1}`,
-      weekday: DIAS[start.getDay()],
+      label: `${dia}/${mes}`,
+      weekday: DIAS[new Date(`${start.toISOString().slice(0, 10)}T12:00:00Z`).getUTCDay()],
     });
   }
   return dias;
 }
+
+/** Lo que se ve de una persona en su tarjeta promocionada: solo datos que ya son públicos de su perfil. */
+const tarjetaDe = (u: any) => ({
+  id: String(u.id),
+  username: u.username || null,
+  name: u.name,
+  avatar: u.avatar || null,
+  rating: Math.round((Number(u.rating) || 0) * 10) / 10,
+  reviewsCount: Number(u.reviewsCount) || 0,
+  skills: u.profession ? [u.profession] : [],
+  location: u.address?.city || null,
+});
+
+/**
+ * @route   GET /api/profile-promotion/mi-tarjeta
+ * @desc    La tarjeta propia, para que quien pagó la vea en el muro (pedido del dueño, 2026-11-30). Mirarla NO cuenta como vista: las vistas
+ *          son las de otras personas y de ellas depende el precio de los días. `data: null` si no tiene días pagos por delante.
+ */
+router.get('/mi-tarjeta', protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const ahora = new Date();
+    const mias = await Advertisement.findAll({
+      where: { advertiserId: req.user!.id, adType: 'profile', paymentStatus: 'paid', endDate: { [Op.gte]: ahora } },
+      order: [['startDate', 'ASC']],
+      limit: 60,
+    });
+    // Un pago devuelto o en disputa no se muestra ni a quien lo pagó como si estuviera al aire.
+    const vigentes = (await conSuEstado(mias)).filter((x) => x.estado === 'publicado' || x.estado === 'programado');
+    const user = vigentes.length > 0 ? await User.findByPk(req.user!.id) : null;
+    if (!user) {
+      res.json({ success: true, data: null });
+      return;
+    }
+    const deHoy = vigentes.filter((x) => x.estado === 'publicado');
+    res.json({
+      success: true,
+      data: {
+        tarjeta: tarjetaDe(user),
+        seVeHoy: deHoy.length > 0,
+        proximoDia: deHoy.length > 0 ? null : new Date(vigentes[0].aviso.startDate).toISOString(),
+        diasPagados: vigentes.length,
+        vistasDeHoy: deHoy.reduce((s, x) => s + (Number(x.aviso.impressions) || 0), 0),
+        clicsDeHoy: deHoy.reduce((s, x) => s + (Number(x.aviso.clicks) || 0), 0),
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
 
 /**
  * @route   GET /api/profile-promotion/options
@@ -464,16 +517,7 @@ router.get('/activos', async (req, res: Response): Promise<void> => {
       const u: any = (a as any).advertiser;
       if (!u || vistos.has(String(u.id)) || String(u.id) === excluir) continue;
       vistos.add(String(u.id));
-      perfiles.push({
-        id: u.id,
-        username: u.username || null,
-        name: u.name,
-        avatar: u.avatar || null,
-        rating: Math.round((Number(u.rating) || 0) * 10) / 10,
-        reviewsCount: Number(u.reviewsCount) || 0,
-        skills: u.profession ? [u.profession] : [],
-        location: u.address?.city || null,
-      });
+      perfiles.push(tarjetaDe(u));
     }
     // Entran PERFILES_POR_DIA en el muro: se sortean entre los vigentes (todos tienen su turno) y se cuenta una IMPRESIÓN a cada uno de los mostrados. Esas impresiones son
     // las que mira el precio de los días (piso por impresiones) y las que ve cada persona en «Tus promociones».

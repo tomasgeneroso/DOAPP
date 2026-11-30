@@ -92,18 +92,18 @@ export function estadoDelPago(
   trabajo: TrabajoParaResumir,
   contratos: ContratoParaResumir[],
   pagos: PagoParaResumir[],
-): Rotulo & { detalle: string | null; pagoId: string | null } {
+): Rotulo & { detalle: string | null; deLaPublicacion: Rotulo | null; pagoId: string | null } {
   const publicacion = estadoDelPagoDePublicacion(trabajo, pagos);
   const v = vigentes(contratos);
   const terminadosSinPagar = v.filter((c) => c.status === 'completed' && c.paymentStatus !== 'completed');
   const terminadosPagados = v.filter((c) => c.status === 'completed' && c.paymentStatus === 'completed');
   if (terminadosSinPagar.length > 0) {
-    return { clave: 'falta_pagar_trabajador', rotulo: 'Falta pagar al trabajador', detalle: publicacion.rotulo, pagoId: publicacion.pagoId };
+    return { clave: 'falta_pagar_trabajador', rotulo: 'Falta pagar al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
   }
   if (terminadosPagados.length > 0 && terminadosPagados.length === v.length) {
-    return { clave: 'pagado_trabajador', rotulo: 'Pagado al trabajador', detalle: publicacion.rotulo, pagoId: publicacion.pagoId };
+    return { clave: 'pagado_trabajador', rotulo: 'Pagado al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
   }
-  return { ...publicacion, detalle: null };
+  return { ...publicacion, detalle: null, deLaPublicacion: null };
 }
 
 /**
