@@ -5,6 +5,7 @@ import { Helmet } from "react-helmet-async";
 import { useAuth } from "@/hooks/useAuth";
 import { Rocket, ShieldCheck, Loader2, AlertTriangle, KeyRound, Mail, CalendarClock, Percent } from "lucide-react";
 import { formatBetaEnd } from "@/hooks/usePlatformPhase";
+import { valorDelCampoLocal, instanteDeLoEscrito } from '../../../shared/fechas/horaLocal';
 
 interface PhaseInfo {
   phase: "beta" | "live";
@@ -28,14 +29,8 @@ interface Fiscal {
 /** Una fracción (0.0419) mostrada como porcentaje legible (4,19 %). */
 const comoPct = (n: number) => `${(n * 100).toLocaleString("es-AR", { maximumFractionDigits: 3 })} %`;
 
-/** Para <input type="datetime-local">, que quiere hora local sin zona. */
-const aLocalInput = (iso?: string | null) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
+/** Para <input type="datetime-local">: la hora argentina, sin zona. */
+const aLocalInput = (iso?: string | null) => valorDelCampoLocal(iso);
 
 /**
  * Owner control for the beta/live switch.
@@ -317,8 +312,8 @@ export default function PlatformPhase() {
                 post(
                   "phase-dates",
                   {
-                    betaEndsAt: formFechas.betaEndsAt ? new Date(formFechas.betaEndsAt).toISOString() : null,
-                    liveStartsAt: formFechas.liveStartsAt ? new Date(formFechas.liveStartsAt).toISOString() : null,
+                    betaEndsAt: formFechas.betaEndsAt ? instanteDeLoEscrito(formFechas.betaEndsAt) : null,
+                    liveStartsAt: formFechas.liveStartsAt ? instanteDeLoEscrito(formFechas.liveStartsAt) : null,
                     password,
                   },
                   "Fechas actualizadas",

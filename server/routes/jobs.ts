@@ -64,6 +64,7 @@ import { efectosDelCambio } from "../../shared/jobs/cambioDePresupuesto.js";
 import { ErrorDeDinero } from "../services/controlesDeDinero.js";
 import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.js";
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -1210,8 +1211,8 @@ router.post(
 
       // Check for overlapping jobs with same category type
       const newJobCategory = req.body.category;
-      const newJobStartDate = new Date(req.body.startDate);
-      const newJobEndDate = endDateFlexible ? null : new Date(req.body.endDate);
+      const newJobStartDate = fechaDelPedido(req.body.startDate);
+      const newJobEndDate = endDateFlexible ? null : fechaDelPedido(req.body.endDate, 'final');
 
       // Find user's existing active jobs (open, in_progress)
       const existingJobs = await Job.findAll({
@@ -1651,8 +1652,8 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
         });
         return;
       } else {
-        const newStartDate = new Date(startDate);
-        const newEndDate = new Date(endDate);
+        const newStartDate = fechaDelPedido(startDate);
+        const newEndDate = fechaDelPedido(endDate, 'final');
 
         // Validate new dates are in the future
         if (newStartDate <= now) {
@@ -1681,9 +1682,9 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
 
     // Check for overlapping jobs if dates or category changed
     const finalCategory = req.body.category || job.category;
-    const finalStartDate = req.body.startDate ? new Date(req.body.startDate) : new Date(job.startDate);
+    const finalStartDate = req.body.startDate ? fechaDelPedido(req.body.startDate) : new Date(job.startDate);
     const finalEndDateFlexible = newEndDateFlexible !== undefined ? newEndDateFlexible : jobEndDateFlexible;
-    const finalEndDate = finalEndDateFlexible ? null : (req.body.endDate ? new Date(req.body.endDate) : (job.endDate ? new Date(job.endDate) : null));
+    const finalEndDate = finalEndDateFlexible ? null : (req.body.endDate ? fechaDelPedido(req.body.endDate, 'final') : (job.endDate ? new Date(job.endDate) : null));
 
     // Only check overlap if dates or category have changed
     const datesChanged = req.body.startDate || req.body.endDate || newEndDateFlexible !== undefined;

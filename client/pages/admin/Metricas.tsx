@@ -5,6 +5,7 @@ import {
   DEFINICIONES, MINIMO_PARA_CONFIAR, SECCIONES, costoPorPersona,
   type ClaveDeIndice, type Indice, type MetricasDeProducto, type Unidad,
 } from '../../../shared/metricas/definiciones';
+import { diaParaMostrar } from '../../../shared/fechas/zonaArgentina';
 
 /**
  * Índices de producto para el dueño y marketing. Cada tarjeta dice de cuántos casos sale, cómo se calcula y cómo se lee; cuando todavía no se puede calcular
@@ -167,7 +168,7 @@ export default function Metricas() {
         <>
           <p className="rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-900/20 p-3 text-sm text-sky-900 dark:text-sky-200">
             {datos.usoDesde
-              ? <>El registro de uso (DAU, visitas, retención) cuenta desde el <strong>{new Date(`${datos.usoDesde}T12:00:00`).toLocaleDateString('es-AR')}</strong>. Lo demás sale de todo lo guardado.</>
+              ? <>El registro de uso (DAU, visitas, retención) cuenta desde el <strong>{diaParaMostrar(datos.usoDesde).toLocaleDateString('es-AR')}</strong>. Lo demás sale de todo lo guardado.</>
               : <>Todavía no hay registro de uso: DAU, visitas y retención empiezan a juntarse desde que las personas usen esta versión. Lo demás ya sale de lo guardado.</>}
           </p>
 

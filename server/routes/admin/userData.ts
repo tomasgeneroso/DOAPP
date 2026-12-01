@@ -4,6 +4,7 @@ import { Op } from 'sequelize';
 import { protect, authorize, AuthRequest } from '../../middleware/auth.js';
 import { User } from '../../models/sql/User.model.js';
 import { telefonoCuentaParaLaCredibilidad } from '../../services/verificacionDeTelefono.js';
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina.js';
 
 /**
  * Detailed user "registry" for admins: the full data profile of each user
@@ -161,7 +162,7 @@ router.get('/export.csv', async (req: AuthRequest, res: Response): Promise<void>
     });
     const csv = [header, ...lines].join('\n');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename=usuarios-${new Date().toISOString().split('T')[0]}.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename=usuarios-${diaArgentino()}.csv`);
     res.send('﻿' + csv); // BOM so Excel reads UTF-8
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Error del servidor' });

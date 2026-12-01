@@ -1,4 +1,5 @@
 import { Contract } from '../models/sql/Contract.model.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 /**
  * Control diario del contrato.
@@ -106,7 +107,7 @@ export function marcarDiasAlFinalizar(
   quien: 'client' | 'worker',
 ): boolean {
   const dias = diasDelContrato(contrato);
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = diaArgentino();
   const transcurridos = dias.filter((d) => d <= hoy);
   if (transcurridos.length === 0) return false;
 

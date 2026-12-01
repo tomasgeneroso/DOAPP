@@ -8,6 +8,7 @@ import { User } from '../../models/sql/User.model.js';
 import { body, validationResult } from 'express-validator';
 import { logAudit } from '../../utils/auditLog.js';
 import { valoresAnteriores } from '../../utils/limpiarCampos.js';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 router.use(protect, authorize('admin', 'super_admin', 'owner'));
@@ -117,7 +118,7 @@ router.post(
         reason,
         isActive: true,
         autoAdded: false,
-        expiresAt: expiresAt ? new Date(expiresAt) : undefined,
+        expiresAt: expiresAt ? fechaDelPedido(expiresAt, 'final') : undefined,
       });
 
       // Ban the user

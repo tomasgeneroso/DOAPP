@@ -9,6 +9,7 @@ import { areMembershipsAvailable } from "../services/platformPhase.js";
 import { beneficiosPro } from '../../shared/constants/beneficiosPro.js';
 import { POLITICAS } from "../../shared/constants/policies.js";
 import { body, validationResult } from "express-validator";
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 // Una sola membresía paga: PRO mensual, cotizada en EUROS y cobrada en ARS al
 // cambio del día. El importe en pesos cambia entre meses; el precio en euros no.
@@ -841,7 +842,7 @@ router.put("/fiscal", protect, async (req: AuthRequest, res: Response): Promise<
       return;
     }
     if (licenseExpiresAt !== undefined) {
-      const d = licenseExpiresAt ? new Date(licenseExpiresAt) : null;
+      const d = licenseExpiresAt ? fechaDelPedido(licenseExpiresAt, 'final') : null;
       user.licenseExpiresAt = d && !isNaN(d.getTime()) ? d : null;
     }
     if (monthlyBillingGoal !== undefined) {

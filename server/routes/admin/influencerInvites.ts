@@ -8,6 +8,7 @@ import {
   listarLotes,
   MAXIMO_DE_INVITACIONES_POR_LOTE,
 } from '../../services/invitacionesInfluencer.js';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -38,7 +39,7 @@ router.post('/', protect, ownerOnly, async (req: AuthRequest, res: Response): Pr
     const { nombre, usuario, cantidad, notas, venceEl } = req.body || {};
     let vence: Date | null = null;
     if (venceEl) {
-      vence = new Date(venceEl);
+      vence = fechaDelPedido(venceEl, 'final');
       if (Number.isNaN(vence.getTime()) || vence.getTime() <= Date.now()) {
         res.status(400).json({ success: false, message: 'La fecha límite para canjear tiene que ser futura' });
         return;

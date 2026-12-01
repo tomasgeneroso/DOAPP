@@ -18,6 +18,7 @@ import {
   AVISOS_SIN_PAGAR_MAXIMOS, EXPLICACION_PARA_QUIEN_ANUNCIA, FORMATOS_DE_AVISO, MESES_MAXIMOS, ROTULO_DEL_ESTADO,
   accionesDeQuienAnuncia, mesesDelAviso, type EstadoDelAviso, type FormatoDeAviso,
 } from '../../shared/publicidad/avisos.js';
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 const FORMATOS: string[] = [...FORMATOS_DE_AVISO];
@@ -36,8 +37,8 @@ const createAdValidation = [
   direccionSegura('imageUrl'),
   direccionSegura('targetUrl'),
   body('adType').isIn(FORMATOS).withMessage('Elegí un formato'),
-  body('startDate').isISO8601().withMessage('Elegí desde cuándo').toDate(),
-  body('endDate').isISO8601().withMessage('Elegí por cuánto tiempo').toDate(),
+  body('startDate').isISO8601().withMessage('Elegí desde cuándo').customSanitizer((v) => fechaDelPedido(v)),
+  body('endDate').isISO8601().withMessage('Elegí por cuánto tiempo').customSanitizer((v) => fechaDelPedido(v, 'final')),
   body('placement').optional().isIn(['jobs_list', 'search_results', 'dashboard', 'all']),
 ];
 

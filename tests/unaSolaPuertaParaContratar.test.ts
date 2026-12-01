@@ -23,7 +23,46 @@ const buscar = (lista: string[], patron: RegExp): string[] =>
       .map((linea) => `${f} :: ${linea.trim()}`),
   );
 
+/** La otra forma de escribir lo mismo: `job.update({ doerId })`, `Job.update({ selectedWorkers: … }, …)`, `job.set(…)`, `Job.create(…)`. */
+const escriturasEnObjeto = (codigo: string): string[] => {
+  const llamada = /(?:\bJob|\bjob\w*|\btrabajo\w*|\(\s*job\w*\s+as\s+any\s*\))\s*(?:as\s+any\s*)?[)!?]*\s*\.\s*(?:update|set|create|upsert)\s*\(/g;
+  const halladas: string[] = [];
+  for (const m of codigo.matchAll(llamada)) {
+    let i = (m.index ?? 0) + m[0].length;
+    while (/\s/.test(codigo[i])) i++;
+    let cuerpo: string;
+    if (codigo[i] === '{') {
+      let abiertas = 0;
+      let j = i;
+      for (; j < codigo.length; j++) {
+        if (codigo[j] === '{') abiertas++;
+        else if (codigo[j] === '}' && --abiertas === 0) break;
+      }
+      cuerpo = codigo.slice(i, j + 1);
+    } else cuerpo = codigo.slice(i, codigo.indexOf(')', i) + 1);
+    if (/\b(doerId|selectedWorkers)\b/.test(cuerpo)) halladas.push(cuerpo.replace(/\s+/g, ' '));
+  }
+  return halladas;
+};
+
 describe('una sola puerta para contratar', () => {
+  it('tampoco se anota a un elegido escribiendo un objeto (update, set, create)', () => {
+    const PERMITIDAS = [
+      // La reparación que reabre un trabajo: QUITA al elegido.
+      "server/services/reparacionDeEstados.ts :: { status: 'open', doerId: null, selectedWorkers: [], workerAllocations: [], allocatedTotal: 0, remainingBudget: Number(job.price) }",
+    ];
+    const halladas = servidor.flatMap((f) => escriturasEnObjeto(readFileSync(join(raiz, f), 'utf8')).map((c) => `${f} :: ${c}`));
+    expect(halladas.filter((x) => !PERMITIDAS.includes(x))).toEqual([]);
+    expect(PERMITIDAS.filter((x) => !halladas.includes(x))).toEqual([]);
+  });
+
+  it('la guarda de objetos detecta de verdad lo que dice (con ejemplos plantados)', () => {
+    for (const mala of ['await job.update({ doerId: quien });', 'await Job.update({\n  selectedWorkers: [quien],\n}, { where: { id } });', 'await (job as any).update({ doerId });', "job.set('doerId', quien);"]) {
+      expect(escriturasEnObjeto(mala)).toHaveLength(1);
+    }
+    expect(escriturasEnObjeto("await job.update({ status: 'open' }, { where: { doerId: quien } });")).toEqual([]);
+  });
+
   it('solo la puerta crea contratos', () => {
     expect(buscar(servidor, /\bContract\.(create|bulkCreate|build|upsert|findOrCreate)\(/)).toEqual([]);
   });

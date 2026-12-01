@@ -13,6 +13,7 @@ import {
   DIAS_POR_MES, FORMATOS_DE_AVISO, MESES_MAXIMOS, ROTULO_DEL_FORMATO, TEXTO_DE_LA_PAUSA,
   type EstadoDelAviso, type accionesDeQuienAnuncia,
 } from '../../shared/publicidad/avisos';
+import { diaArgentino, fechaDelPedido } from '../../shared/fechas/zonaArgentina';
 
 /**
  * Publicidad de anunciantes: precios, carga de un aviso, su situación y el pago. Qué botones tiene cada aviso lo decide el servidor con la regla de
@@ -47,7 +48,7 @@ interface Precio {
 
 const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 const fecha = (d: string) => new Date(d).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
-const hoy = () => new Date().toLocaleDateString('en-CA');
+const hoy = () => diaArgentino();
 const meses = (n: number) => `${n} ${n === 1 ? 'mes' : 'meses'}`;
 
 const TONOS: Record<EstadoDelAviso, string> = {
@@ -112,7 +113,7 @@ function FormularioDeAviso({ token, onCargado, onCancelar }: { token: string | n
     setError(null);
     try {
       // Si empieza hoy, desde este momento; si no, desde las 0 h del día elegido en el reloj de la persona.
-      const inicio = v.desde === hoy() ? new Date() : new Date(`${v.desde}T00:00:00`);
+      const inicio = v.desde === hoy() ? new Date() : fechaDelPedido(v.desde);
       const fin = new Date(inicio.getTime() + v.cantidad * DIAS_POR_MES * 24 * 60 * 60 * 1000);
       await pedirAlServidor('/api/advertisements', { metodo: 'POST', token, cuerpo: { title: v.title, description: v.description, imageUrl: v.imageUrl.trim(), targetUrl: v.targetUrl.trim(), adType: v.adType, startDate: inicio.toISOString(), endDate: fin.toISOString() } });
       toast.success('Tu aviso quedó en revisión');

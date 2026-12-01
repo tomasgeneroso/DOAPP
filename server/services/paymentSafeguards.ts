@@ -1,5 +1,7 @@
-import { Op } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import { PaymentAction } from '../models/sql/PaymentAction.model.js';
+import { TeamMoneyOutflow, type OrigenDelEgreso, type TipoDeEgreso } from '../models/sql/TeamMoneyOutflow.model.js';
+import { inicioDelDiaArgentino } from '../../shared/fechas/zonaArgentina.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 
 /**
@@ -35,11 +37,7 @@ export const MONTO_DOBLE_CONFIRMACION_ARS = 200_000;
 // Topes del dueño: shared/constants/topesDeDinero.ts (los usa también controlesDeDinero, que no puede importar este archivo: arrastra modelos).
 export { TOPE_DIARIO_RETIRO_USUARIO_ARS, DEVOLUCION_QUE_PIDE_DUENO_ARS } from '../../shared/constants/topesDeDinero.js';
 
-/** Las 00:00 de hoy en Argentina (UTC-3, sin horario de verano). El servidor corre en hora universal: «hoy» no se calcula con su reloj. */
-export function inicioDelDiaArgentino(ahora: Date = new Date()): Date {
-  const ar = new Date(ahora.getTime() - 3 * 3_600_000);
-  return new Date(Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate()) + 3 * 3_600_000);
-}
+export { inicioDelDiaArgentino };
 
 /** Lo que un usuario ya pidió retirar HOY (día argentino, UTC-3), sin contar lo rechazado o cancelado. */
 export async function retiradoHoyPorElUsuario(userId: string, ahora = new Date()): Promise<number> {
@@ -159,7 +157,7 @@ export interface EgresoDelDia {
   total: number;
 }
 
-export async function egresoDelDia(adminId: string, ahora: Date = new Date()): Promise<EgresoDelDia> {
+export async function egresoDelDia(adminId: string, ahora: Date = new Date(), transaction?: Transaction): Promise<EgresoDelDia> {
   // El día de Argentina: con el reloj del servidor el contador volvía a cero a las 21:00.
   const desde = inicioDelDiaArgentino(ahora);
 
@@ -171,6 +169,13 @@ export async function egresoDelDia(adminId: string, ahora: Date = new Date()): P
       createdAt: { [Op.gte]: desde },
     },
     attributes: ['amount', 'actionType'],
+    transaction,
+  });
+  // Lo que no pasa por el libro de acciones (que es por contrato): retiros, reembolsos de transferencias y cancelaciones aprobadas.
+  const otros = await TeamMoneyOutflow.findAll({
+    where: { adminId, releasedAt: null, createdAt: { [Op.gte]: desde } } as any,
+    attributes: ['amount', 'kind'],
+    transaction,
   });
 
   let pagos = 0;
@@ -178,6 +183,11 @@ export async function egresoDelDia(adminId: string, ahora: Date = new Date()): P
   for (const a of acciones) {
     const monto = Number(a.amount) || 0;
     if (a.actionType === 'PAYOUT') pagos += monto;
+    else devoluciones += monto;
+  }
+  for (const o of otros) {
+    const monto = Number(o.amount) || 0;
+    if (o.kind === 'pago') pagos += monto;
     else devoluciones += monto;
   }
 
@@ -201,20 +211,13 @@ export async function egresoDelDia(adminId: string, ahora: Date = new Date()): P
  */
 export const PROPORCION_MAXIMA_DEVOLUCIONES = 0.30;
 
-/**
- * Verifica el tope diario antes de dejar salir plata.
- *
- * Un intento por encima del tope se registra aunque se rechace: puede ser
- * alguien trabajando en un dia cargado, o puede ser el sintoma de que una
- * cuenta esta comprometida. La diferencia se ve en el patron, y el patron solo
- * existe si los rechazos quedan.
- */
-export async function verificarTopeDiario(
-  adminId: string,
-  rol: string,
-  monto: number,
-  tipo: 'pago' | 'devolucion' = 'pago',
-): Promise<ResultadoControl> {
+export interface ControlDeTope extends ResultadoControl {
+  /** Deja escrito el rechazo. Quien consulta DENTRO de una transacción lo llama después de cerrarla: si no, se iría con la marcha atrás. */
+  anotarRechazo?: () => Promise<void>;
+}
+
+/** Hace la cuenta del tope sin escribir nada. */
+async function calcularTope(adminId: string, rol: string, monto: number, tipo: TipoDeEgreso, transaction?: Transaction): Promise<ControlDeTope> {
   const topes = await topesVigentes();
   const tope = topes[rol];
 
@@ -227,7 +230,7 @@ export async function verificarTopeDiario(
 
   if (tope === Number.POSITIVE_INFINITY) return { permitido: true };
 
-  const usado = await egresoDelDia(adminId);
+  const usado = await egresoDelDia(adminId, new Date(), transaction);
   const disponible = Math.max(0, tope - usado.total);
 
   // El desglose viaja en todos los casos: quien mira el panel tiene que poder
@@ -243,8 +246,8 @@ export async function verificarTopeDiario(
     ),
   };
 
-  const rechazar = async (motivo: string, extra: Record<string, any>) => {
-    await logMoneyEvent({
+  const rechazar = (motivo: string, extra: Record<string, any>): ControlDeTope => {
+    const anotarRechazo = () => logMoneyEvent({
       action: 'DAILY_CAP_EXCEEDED',
       actor: `admin:${adminId}`,
       severity: 'high',
@@ -253,8 +256,8 @@ export async function verificarTopeDiario(
         `y se rechazó por tope diario del rol ${rol}.`,
       monto,
       metadata: { adminId, rol, tipo, ...detalleBase, ...extra },
-    });
-    return { permitido: false, motivo, detalle: detalleBase };
+    }).then(() => undefined);
+    return { permitido: false, motivo, detalle: detalleBase, anotarRechazo };
   };
 
   // El sub-tope de devoluciones se mira primero: es el más chico, así que si lo
@@ -282,6 +285,110 @@ export async function verificarTopeDiario(
   }
 
   return { permitido: true, detalle: detalleBase };
+}
+
+/**
+ * Verifica el tope diario antes de dejar salir plata.
+ *
+ * Un intento por encima del tope se registra aunque se rechace: puede ser
+ * alguien trabajando en un dia cargado, o puede ser el sintoma de que una
+ * cuenta esta comprometida. La diferencia se ve en el patron, y el patron solo
+ * existe si los rechazos quedan.
+ *
+ * Es la consulta SUELTA: sirve para contestar rápido con el motivo. Lo que de verdad frena es `exigirCupo`, dentro de la misma operación que
+ * mueve la plata; con la consulta suelta sola, dos pagos lanzados a la vez entran los dos.
+ */
+export async function verificarTopeDiario(
+  adminId: string,
+  rol: string,
+  monto: number,
+  tipo: TipoDeEgreso = 'pago',
+): Promise<ResultadoControl> {
+  const { anotarRechazo, ...resultado } = await calcularTope(adminId, rol, monto, tipo);
+  await anotarRechazo?.();
+  return resultado;
+}
+
+/* ───────────────────────── La puerta del tope ───────────────────────── */
+
+export interface PedidoDeCupo {
+  adminId: string;
+  monto: number;
+  tipo: TipoDeEgreso;
+}
+
+/** Una persona del equipo a la vez: hasta que termine la transacción, nadie más puede leer y sumar su cuenta del día. */
+async function tomarTurnoDelTope(adminId: string, transaction: Transaction): Promise<void> {
+  const { sequelize } = await import('../config/database.js');
+  await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:clave))', { replacements: { clave: `tope-diario:${adminId}` }, transaction });
+}
+
+/**
+ * ¿Le queda cupo? Se pregunta DENTRO de la transacción que anota el egreso. El rol se lee de la base y no lo pasa quien llama: ninguna puerta
+ * puede olvidarlo ni mandar otro.
+ */
+export async function exigirCupo(transaction: Transaction, p: PedidoDeCupo): Promise<ControlDeTope> {
+  await tomarTurnoDelTope(p.adminId, transaction);
+  const { User } = await import('../models/sql/User.model.js');
+  const quien: any = await User.findByPk(p.adminId, { attributes: ['id', 'adminRole', 'role'], transaction });
+  return calcularTope(p.adminId, String(quien?.adminRole || quien?.role || ''), p.monto, p.tipo, transaction);
+}
+
+export interface EgresoDelEquipo extends PedidoDeCupo {
+  origen: OrigenDelEgreso;
+  referencia: string;
+}
+
+export interface ReservaDeEgreso extends ControlDeTope {
+  /** La fila anotada por ESTE pedido. `null` si ya estaba anotada (entonces no le toca liberarla). */
+  egresoId: string | null;
+}
+
+const filaDe = (p: EgresoDelEquipo, transaction: Transaction) =>
+  TeamMoneyOutflow.findOne({ where: { source: p.origen, reference: p.referencia, adminId: p.adminId, releasedAt: null } as any, transaction });
+
+const crearFila = (p: EgresoDelEquipo, transaction: Transaction) =>
+  TeamMoneyOutflow.create({ adminId: p.adminId, kind: p.tipo, source: p.origen, reference: p.referencia, amount: p.monto } as any, { transaction });
+
+/**
+ * Mira el cupo y anota el egreso, todo en la transacción que mueve la plata: si esa operación se deshace, la anotación también. Si no hay cupo
+ * no escribe nada; quien llama corta ahí y después de la transacción deja el rechazo con `anotarRechazo`.
+ */
+export async function anotarEgresoDelEquipo(transaction: Transaction, p: EgresoDelEquipo): Promise<ReservaDeEgreso> {
+  const control = await exigirCupo(transaction, p);
+  if (!control.permitido) return { ...control, egresoId: null };
+  const fila: any = await crearFila(p, transaction);
+  return { ...control, egresoId: String(fila.id) };
+}
+
+/**
+ * Para las puertas que no mueven la plata en una sola transacción: se aparta el cupo ANTES. Si después no se hace, `liberarEgreso`; si se hizo,
+ * `asegurarEgresoAnotado`. La misma persona repitiendo la misma operación cuenta una vez.
+ */
+export async function reservarEgreso(p: EgresoDelEquipo): Promise<ReservaDeEgreso> {
+  const { sequelize } = await import('../config/database.js');
+  const reserva: ReservaDeEgreso = await sequelize.transaction(async (t) => {
+    await tomarTurnoDelTope(p.adminId, t);
+    if (await filaDe(p, t)) return { permitido: true, egresoId: null };
+    return anotarEgresoDelEquipo(t, p);
+  });
+  if (!reserva.permitido) await reserva.anotarRechazo?.();
+  return reserva;
+}
+
+/** La plata salió: tiene que quedar sumada, aunque un pedido repetido la haya liberado en el medio. No mira el tope. */
+export async function asegurarEgresoAnotado(p: EgresoDelEquipo): Promise<void> {
+  const { sequelize } = await import('../config/database.js');
+  await sequelize.transaction(async (t) => {
+    await tomarTurnoDelTope(p.adminId, t);
+    if (!(await filaDe(p, t))) await crearFila(p, t);
+  });
+}
+
+/** La operación no se hizo: el cupo vuelve. La fila queda, marcada. */
+export async function liberarEgreso(egresoId: string | null | undefined): Promise<void> {
+  if (!egresoId) return;
+  await TeamMoneyOutflow.update({ releasedAt: new Date() } as any, { where: { id: egresoId, releasedAt: null } as any });
 }
 
 /** Si el pago necesita contraseña y 2FA por su monto. */

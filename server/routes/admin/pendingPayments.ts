@@ -26,6 +26,7 @@ import { respaldadosPorLaPublicacion, PAGOS_CON_LA_PLATA_ADENTRO } from "../../s
 import { pagosSinVincularPorContrato } from "../../services/vinculoDePagos.js";
 import { resumenesDeTrabajos } from "../../services/panelDePublicaciones.js";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
+import { fechaDelPedido, diaArgentino } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -177,8 +178,8 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
         break;
       case 'custom':
         if (customStart && customEnd) {
-          startDate = new Date(customStart as string);
-          endDate = new Date(customEnd as string);
+          startDate = fechaDelPedido(customStart);
+          endDate = fechaDelPedido(customEnd);
           endDate.setHours(23, 59, 59, 999);
         }
         break;
@@ -576,14 +577,14 @@ router.get("/export/csv", protect, requireRole('admin', 'super_admin', 'owner'),
         contract.allocatedAmount || contract.price,
         contract.commission,
         contract.totalPrice,
-        contract.clientConfirmedAt?.toISOString().split('T')[0] || ''
+        (contract.clientConfirmedAt ? diaArgentino(contract.clientConfirmedAt) : '')
       ].join(',');
     });
 
     const csvContent = [csvHeaders, ...csvRows].join('\n');
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename=pagos-pendientes-${period}-${new Date().toISOString().split('T')[0]}.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename=pagos-pendientes-${period}-${diaArgentino()}.csv`);
     res.send('\uFEFF' + csvContent); // BOM for Excel UTF-8 support
   } catch (error: any) {
     console.error("Error exporting payments CSV:", error);
@@ -1087,8 +1088,9 @@ router.post("/:contractId/mark-paid", protect, requireRole('admin', 'super_admin
       async () => ({ ok: true, resourceId: proofOfPayment || undefined }),
     );
     if (!libro.ok) {
-      res.status(409).json({
+      res.status(libro.reason === 'CAP_EXCEEDED' ? 403 : 409).json({
         success: false,
+        topeDiario: libro.detalle,
         code: libro.reason,
         message: libro.message || 'No se pudo registrar el pago.',
       });

@@ -4,6 +4,7 @@ import { Camera, Check, CheckCheck, FileText, Loader2, Paperclip, Play, X } from
 import { api } from "@/lib/api";
 import { getImageUrl } from "@/utils/imageUrl";
 import Transicion from "../ui/Transicion";
+import { diaParaMostrar } from '../../../shared/fechas/zonaArgentina';
 
 /**
  * Control diario del contrato.
@@ -62,7 +63,7 @@ function esVideo(tipo: string) {
 
 function fechaCorta(ymd: string) {
   const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+  return diaParaMostrar(`${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
 }
 
 export default function DailyLogPanel({ contractId, rol, soloLectura = false }: Props) {

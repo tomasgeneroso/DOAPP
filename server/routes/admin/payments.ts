@@ -32,6 +32,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -341,10 +342,11 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
     );
 
     if (!resultado.ok) {
-      res.status(409).json({
+      res.status(resultado.reason === 'CAP_EXCEEDED' ? 403 : 409).json({
         success: false,
         message: resultado.message,
         motivo: resultado.reason,
+        topeDiario: resultado.detalle,
       });
       return;
     }
@@ -1058,11 +1060,11 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
     if (dateFrom || dateTo) {
       where.createdAt = {};
       if (dateFrom) {
-        where.createdAt[Op.gte] = new Date(dateFrom as string);
+        where.createdAt[Op.gte] = fechaDelPedido(dateFrom);
       }
       if (dateTo) {
         // Add 1 day to include the end date
-        const endDate = new Date(dateTo as string);
+        const endDate = fechaDelPedido(dateTo);
         endDate.setDate(endDate.getDate() + 1);
         where.createdAt[Op.lt] = endDate;
       }

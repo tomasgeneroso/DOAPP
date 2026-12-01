@@ -1,6 +1,7 @@
 import { auditarSaldos, type ResultadoAuditoria } from '../services/auditoriaSaldos.js';
 import { avisarProblemasDeDinero } from '../services/controlesDeDinero.js';
 import { logger } from '../services/logger.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 /**
  * Auditoría de saldos todas las noches.
@@ -45,7 +46,7 @@ export function startAuditoriaNocturna(): void {
   const UNA_HORA = 60 * 60 * 1000;
   const correrSiEsHora = () => {
     const ahora = new Date();
-    const dia = ahora.toISOString().slice(0, 10);
+    const dia = diaArgentino(ahora);
     if (ahora.getHours() !== HORA_DE_LA_AUDITORIA || ultimoDiaCorrido === dia) return;
     ultimoDiaCorrido = dia;
     correrAuditoriaNocturna().catch((e: any) => logger.error('auditoriaNocturna', `Falló la auditoría nocturna: ${e?.message}`));

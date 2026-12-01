@@ -1,3 +1,5 @@
+// PRIMERO: la hora de Argentina (los scripts entran por acá).
+import './horaArgentina.js';
 import 'reflect-metadata';
 import { config } from 'dotenv';
 import { Sequelize } from 'sequelize-typescript';
@@ -62,7 +64,9 @@ export const sequelize = new Sequelize({
   },
 
   // Timezone
-  timezone: '+00:00', // UTC
+  // La sesión de la base cuenta los días («::date», «date_trunc») en hora argentina. Lo guardado es el instante exacto (todas las columnas son
+  // «con zona»): cambiar esto no corre ningún dato.
+  timezone: 'America/Argentina/Buenos_Aires',
 
   // Retry configuration
   retry: {
@@ -202,6 +206,7 @@ async function registerModels() {
   const { ActionPassword } = await import('../models/sql/ActionPassword.model.js');
   const { BusinessPlan } = await import('../models/sql/BusinessPlan.model.js');
   const { PaymentAction } = await import('../models/sql/PaymentAction.model.js');
+  const { TeamMoneyOutflow } = await import('../models/sql/TeamMoneyOutflow.model.js');
   const { ActivityDay } = await import('../models/sql/ActivityDay.model.js');
   const { UsageCounter } = await import('../models/sql/UsageCounter.model.js');
   const { UserMoment } = await import('../models/sql/UserMoment.model.js');
@@ -262,6 +267,7 @@ async function registerModels() {
     ActionPassword,
     BusinessPlan,
     PaymentAction,
+    TeamMoneyOutflow,
     ActivityDay,
     UsageCounter,
     UserMoment,

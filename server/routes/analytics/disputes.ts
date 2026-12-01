@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { protect, authorize, AuthRequest } from '../../middleware/auth.js';
 import disputeAnalytics from '../../services/disputeAnalytics.js';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -16,8 +17,8 @@ router.get(
     try {
       const { startDate, endDate } = req.query;
 
-      const start = startDate ? new Date(startDate as string) : undefined;
-      const end = endDate ? new Date(endDate as string) : undefined;
+      const start = startDate ? fechaDelPedido(startDate) : undefined;
+      const end = endDate ? fechaDelPedido(endDate, 'final') : undefined;
 
       const metrics = await disputeAnalytics.getDisputeMetrics(start, end);
 

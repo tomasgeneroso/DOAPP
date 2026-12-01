@@ -1228,42 +1228,10 @@ router.post(
       const requester = request.requester as any;
       const otherParty = request.otherParty as any;
 
-      // Approve the request
-      await request.approve(req.user.id, resolutionNote || 'Solicitud aprobada', refundAmount);
-
-      // Cancel the contract
-      await contract.update({
-        status: 'cancelled',
-        cancellationReason: request.reason,
-        cancelledBy: request.requestedBy,
-      });
-
-      // Si el que pidió cancelar fue el trabajador, corre la escalera (T&C 9.4).
-      // Este era el único camino de cancelación con trabajador que no la
-      // aplicaba: la penalidad existía solo si avisaba por /worker-unavailable,
-      // y desaparecía si lo pedía por acá.
-      if (String(request.requestedBy) === String(contract.doerId)) {
-        try {
-          const { aplicarEscalera } = await import('../../services/cancellationLadder.js');
-          await aplicarEscalera(String(contract.doerId), String(contract.id));
-        } catch (e: any) {
-          console.error('[cancelación aprobada] no se pudo aplicar la escalera:', e.message);
-        }
-      }
-
       /**
-       * La plata. Antes esta ruta ponía paymentStatus = 'refunded' y mandaba un
-       * email que decía "Reembolso aprobado: $X" sin acreditar un peso a nadie.
-       *
-       * Ahora aplica la misma regla que la cancelación de una publicación
-       * (liquidarCancelacion, T&C 9.1–9.3): comisión retenida, y si el cliente
-       * canceló tarde, la mitad al trabajador. El costo de procesamiento no
-       * entra: lo pagó el cliente al pagar y no vuelve. Si el que pidió
-       * cancelar fue el trabajador, el cliente recupera el precio y el
-       * trabajador entra en la escalera (arriba).
-       *
-       * El admin puede apartarse de la regla mandando montos propios, pero solo
-       * con justificación, y queda asentado con severidad alta.
+       * TODO lo que puede frenar la aprobación se resuelve antes de cambiar nada. Antes el pedido se aprobaba y el contrato se cancelaba
+       * primero: un reparto a mano mal justificado contestaba «error» con las dos cosas ya hechas y sin repartir la plata, y el pedido ya no se
+       * podía volver a resolver.
        */
       const { liquidarCancelacion } = await import('../../../shared/pricing/processingCost.js');
       const { POLITICAS } = await import('../../../shared/constants/policies.js');
@@ -1272,9 +1240,6 @@ router.post(
       const { componentesDelPago } = await import('../../services/payoutAmount.js');
 
       const yaLiquidado = ['refunded', 'completed', 'cancelled_settled'].includes(String(contract.paymentStatus));
-      let liquidacion: { aCliente: number; aTrabajador: number; procesamientoNoVuelve: number; retieneApp: number; alRetirar: { comision: number }; regla: string } | null = null;
-      // Si lo que le toca al cliente quedó a favor PENDIENTE (el pago del contrato sigue en Mercado Pago): la fecha en que pasa a su saldo.
-      let clientePendienteHasta: string | null = null;
 
       /**
        * Si el que se bajo fue el TRABAJADOR y la publicacion puede volver a
@@ -1286,6 +1251,26 @@ router.post(
       const jobVuelveAbierto =
         pidioElTrabajador && !!request.previousJobStatus && ['open', 'pending_approval'].includes(request.previousJobStatus);
 
+      type Liquidacion = { aCliente: number; aTrabajador: number; procesamientoNoVuelve: number; retieneApp: number; alRetirar: { comision: number }; regla: string };
+      let liquidacion: Liquidacion | null = null;
+      let plan: { precio: number; regla: Liquidacion; seAparta: boolean; justificacion?: string; tardia: boolean; horasHastaInicio: number } | null = null;
+      // Si lo que le toca al cliente quedó a favor PENDIENTE (el pago del contrato sigue en Mercado Pago): la fecha en que pasa a su saldo.
+      let clientePendienteHasta: string | null = null;
+
+      /**
+       * La plata. Antes esta ruta ponía paymentStatus = 'refunded' y mandaba un
+       * email que decía "Reembolso aprobado: $X" sin acreditar un peso a nadie.
+       *
+       * Ahora aplica la misma regla que la cancelación de una publicación
+       * (liquidarCancelacion, T&C 9.1–9.3): comisión retenida, y si el cliente
+       * canceló tarde, la mitad al trabajador. El costo de procesamiento no
+       * entra: lo pagó el cliente al pagar y no vuelve. Si el que pidió
+       * cancelar fue el trabajador, el cliente recupera el precio y el
+       * trabajador entra en la escalera (más abajo).
+       *
+       * El admin puede apartarse de la regla mandando montos propios, pero solo
+       * con justificación, y queda asentado con severidad alta.
+       */
       if (!yaLiquidado && !jobVuelveAbierto && Number(contract.price) > 0) {
         const precio = Number(contract.allocatedAmount || contract.price) || 0;
         const pub = job?.publicationPaymentId ? await Payment.findByPk(job.publicationPaymentId).catch(() => null) : null;
@@ -1310,8 +1295,14 @@ router.post(
         const { montoCliente, montoTrabajador, justificacion } = req.body as {
           montoCliente?: number; montoTrabajador?: number; justificacion?: string;
         };
-        const seAparta = montoCliente !== undefined || montoTrabajador !== undefined;
+        const cargado = (v: unknown) => v !== undefined && v !== null && v !== '';
+        const seAparta = cargado(montoCliente) || cargado(montoTrabajador);
         if (seAparta) {
+          const montos = [montoCliente, montoTrabajador].map((v) => (cargado(v) ? Number(v) : 0));
+          if (montos.some((m) => !Number.isFinite(m) || m < 0)) {
+            res.status(400).json({ success: false, message: 'Los montos del reparto tienen que ser números de cero para arriba.', reglaSugerida: regla });
+            return;
+          }
           if (!justificacion || String(justificacion).trim().length < 15) {
             res.status(400).json({
               success: false,
@@ -1320,7 +1311,7 @@ router.post(
             });
             return;
           }
-          const totalPropuesto = Number(montoCliente || 0) + Number(montoTrabajador || 0);
+          const totalPropuesto = montos[0] + montos[1];
           const totalRegla = regla.aCliente + regla.aTrabajador;
           if (totalPropuesto > totalRegla + 0.01) {
             res.status(400).json({
@@ -1330,11 +1321,74 @@ router.post(
             });
             return;
           }
+          liquidacion = { ...regla, aCliente: montos[0], aTrabajador: montos[1], regla: `manual (${regla.regla})` };
+        } else {
+          liquidacion = regla;
         }
+        plan = { precio, regla, seAparta, justificacion, tardia, horasHastaInicio };
+      }
 
-        liquidacion = seAparta
-          ? { ...regla, aCliente: Number(montoCliente || 0), aTrabajador: Number(montoTrabajador || 0), regla: `manual (${regla.regla})` }
-          : regla;
+      /**
+       * La toma del pedido (una sola persona, una sola vez) y la anotación en el tope diario van juntas: si no hay cupo, el pedido queda
+       * pendiente como estaba. Antes dos aprobaciones a la vez repartían la plata dos veces.
+       */
+      const { sequelize } = await import('../../config/database.js');
+      const { anotarEgresoDelEquipo } = await import('../../services/paymentSafeguards.js');
+      class SinCupo extends Error {
+        constructor(public control: { motivo?: string; detalle?: Record<string, any>; anotarRechazo?: () => Promise<void> }) {
+          super('sin cupo');
+        }
+      }
+      try {
+        const tomado = await sequelize.transaction(async (t) => {
+          const [filas] = await ContractCancellationRequest.update({ status: 'approved' } as any, { where: { id: request.id, status: 'pending' } as any, transaction: t });
+          if (filas === 0) return false;
+          const partes = [
+            { tipo: 'devolucion' as const, monto: liquidacion?.aCliente ?? 0, parte: 'cliente' },
+            { tipo: 'pago' as const, monto: liquidacion?.aTrabajador ?? 0, parte: 'trabajador' },
+          ];
+          for (const p of partes.filter((x) => x.monto > 0)) {
+            const cupo = await anotarEgresoDelEquipo(t, { adminId: String(req.user.id), monto: p.monto, tipo: p.tipo, origen: 'cancelacion', referencia: `${request.id}:${p.parte}` });
+            if (!cupo.permitido) throw new SinCupo(cupo);
+          }
+          return true;
+        });
+        if (!tomado) {
+          res.status(409).json({ success: false, code: 'PEDIDO_YA_RESUELTO', message: 'Ese pedido ya lo resolvió otra persona. Actualizá la pantalla.' });
+          return;
+        }
+      } catch (e) {
+        if (!(e instanceof SinCupo)) throw e;
+        await e.control.anotarRechazo?.();
+        res.status(403).json({ success: false, code: 'CAP_EXCEEDED', message: e.control.motivo, topeDiario: e.control.detalle });
+        return;
+      }
+
+      // Approve the request
+      await request.approve(req.user.id, resolutionNote || 'Solicitud aprobada', refundAmount);
+
+      // Cancel the contract
+      await contract.update({
+        status: 'cancelled',
+        cancellationReason: request.reason,
+        cancelledBy: request.requestedBy,
+      });
+
+      // Si el que pidió cancelar fue el trabajador, corre la escalera (T&C 9.4).
+      // Este era el único camino de cancelación con trabajador que no la
+      // aplicaba: la penalidad existía solo si avisaba por /worker-unavailable,
+      // y desaparecía si lo pedía por acá.
+      if (String(request.requestedBy) === String(contract.doerId)) {
+        try {
+          const { aplicarEscalera } = await import('../../services/cancellationLadder.js');
+          await aplicarEscalera(String(contract.doerId), String(contract.id));
+        } catch (e: any) {
+          console.error('[cancelación aprobada] no se pudo aplicar la escalera:', e.message);
+        }
+      }
+
+      if (plan && liquidacion) {
+        const { precio, regla, seAparta, justificacion, tardia, horasHastaInicio } = plan;
 
         // acreditarSaldo bloquea la fila y escribe el asiento en la misma
         // transaccion. alRetirar viaja en la metadata para que el retiro sepa
@@ -1523,6 +1577,14 @@ router.post(
       const job = contract?.job as any;
       const requester = request.requester as any;
       const otherParty = request.otherParty as any;
+
+      // La toma del pedido es la misma que la de la aprobación: aprobar y rechazar a la vez no pueden ganar los dos (quedaba la plata repartida
+      // y el contrato activo).
+      const [tomado] = await ContractCancellationRequest.update({ status: 'rejected' } as any, { where: { id: request.id, status: 'pending' } as any });
+      if (tomado === 0) {
+        res.status(409).json({ success: false, code: 'PEDIDO_YA_RESUELTO', message: 'Ese pedido ya lo resolvió otra persona. Actualizá la pantalla.' });
+        return;
+      }
 
       // Reject the request
       await request.reject(req.user.id, resolutionNote);

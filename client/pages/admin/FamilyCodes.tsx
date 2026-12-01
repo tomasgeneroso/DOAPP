@@ -19,6 +19,7 @@ import {
   UserCheck,
   Gift
 } from 'lucide-react';
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 interface FamilyCode {
   id: string;
@@ -242,7 +243,7 @@ export default function FamilyCodes() {
       firstName: code.firstName,
       lastName: code.lastName,
       notes: code.notes || '',
-      expiresAt: code.expiresAt ? new Date(code.expiresAt).toISOString().split('T')[0] : '',
+      expiresAt: code.expiresAt ? diaArgentino(code.expiresAt) : '',
     });
     setShowEditModal(true);
   };
@@ -580,7 +581,7 @@ export default function FamilyCodes() {
                   type="date"
                   value={formData.expiresAt}
                   onChange={(e) => setFormData({ ...formData, expiresAt: e.target.value })}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={diaArgentino()}
                   className="w-full px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
                 <p className="text-xs text-slate-500 mt-1">{t('admin.familyCodes.leaveEmptyNoExpiry', 'Leave empty for no expiration date')}</p>
@@ -658,7 +659,7 @@ export default function FamilyCodes() {
                 </label>
                 <input
                   type="date"
-                  min={new Date().toISOString().split('T')[0]}
+                  min={diaArgentino()}
                   value={formData.expiresAt}
                   onChange={(e) => setFormData({ ...formData, expiresAt: e.target.value })}
                   className="w-full px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"

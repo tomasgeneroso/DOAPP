@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Copy, FileText, Loader2, Upload, X } from "lucide-react";
 import { useDatosBancarios } from "@/hooks/useDatosBancarios";
 import { TAMANO_MAXIMO_DEL_COMPROBANTE, TIPOS_DE_COMPROBANTE, type DatosDeTransferencia, type ErroresDeTransferencia } from "../../../shared/pagos/transferencia";
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 interface Props {
   /** Lo que hay que transferir, en pesos. */
@@ -65,8 +66,8 @@ export default function TransferenciaBancaria({ monto, yaPague, onYaPague, datos
   const entrada = useRef<HTMLInputElement>(null);
   // Los límites del selector de fecha se toman una vez al montar (llamar a Date.now() al dibujar cambia el resultado entre dibujos).
   const [{ hoy, hace30 }] = useState(() => ({
-    hoy: new Date().toISOString().slice(0, 10),
-    hace30: new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10),
+    hoy: diaArgentino(),
+    hace30: diaArgentino(Date.now() - 30 * 86_400_000),
   }));
 
   const vista = useMemo(() => (archivo && archivo.type.startsWith("image/") ? URL.createObjectURL(archivo) : null), [archivo]);

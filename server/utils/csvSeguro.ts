@@ -1,3 +1,4 @@
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 /**
  * Una celda de CSV segura (auditoría de seguridad, 2026-11-24).
  *
@@ -11,7 +12,7 @@ export function celdaCsv(valor: unknown): string {
   let texto: string;
   if (valor === null || valor === undefined) return '';
   if (typeof valor === 'boolean') texto = valor ? 'Sí' : 'No';
-  else if (valor instanceof Date) texto = valor.toISOString().split('T')[0];
+  else if (valor instanceof Date) texto = diaArgentino(valor);
   else texto = String(valor);
   if (/^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
   if (/[",\r\n]/.test(texto) || texto.startsWith("'")) return `"${texto.replace(/"/g, '""')}"`;

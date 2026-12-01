@@ -27,6 +27,8 @@ export interface ResolucionParams {
    * contrato como "cancelado" sin que ninguna plata se moviera.
    */
   devolucionManual?: boolean;
+  /** Es la ejecución de un acuerdo que las dos partes aceptaron: ver `FinancialActionRequest.acordadoPorLasPartes`. */
+  acordadoPorLasPartes?: boolean;
 }
 
 /** Un reclamo viejo no guardó cómo estaba el contrato: se deduce de lo que quedó escrito en él. */
@@ -232,6 +234,7 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
             amount: devuelto,
             currency: String(payment.currency || 'ARS'),
             executedById: p.resueltoPor ?? null,
+            acordadoPorLasPartes: p.acordadoPorLasPartes === true,
             requestPayload: { disputeId: dispute.id, tipo: p.tipo, actor: p.actor },
           },
           async () => {
@@ -255,7 +258,7 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
         );
 
         if (!r.ok) {
-          return { ok: false, motivo: r.message || 'no se pudo procesar la devolucion' };
+          return { ok: false, motivo: r.message || 'no se pudo procesar la devolucion', ...(r.reason === 'CAP_EXCEEDED' ? { codigo: 'CAP_EXCEEDED' } : {}) };
         }
 
         const acumulado = Math.round((yaDevuelto + devuelto) * 100) / 100;

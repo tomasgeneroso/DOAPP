@@ -24,6 +24,7 @@ import {
 import { PRESUPUESTO_DE_ARRANQUE_USD } from '../../../shared/pricing/gastos.js';
 import { fechasDeFase } from '../../services/platformPhase.js';
 import type { AuthRequest } from '../../types/index.js';
+import { mesArgentino } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -155,7 +156,7 @@ const defaultPlan = () => ({
       activosPct: ACTIVOS_PCT_POR_DEFECTO,
       // La proyección corre 120 meses y la pantalla muestra 1, 3, 5 o 10 años.
       horizonteMeses: 120,
-      mesInicio: new Date().toISOString().slice(0, 7),
+      mesInicio: mesArgentino(),
     },
     revenue: {
       // EUR 22 ≈ ARS 40.000, el ticket medio esperado de un trabajo de oficio.

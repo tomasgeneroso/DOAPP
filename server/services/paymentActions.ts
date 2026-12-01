@@ -44,6 +44,11 @@ export interface FinancialActionRequest {
   paymentId?: string;
   externalReference?: string;
   executedById?: string | null;
+  /**
+   * El monto y el destino ya los aceptaron las dos partes de un reclamo (eso solo lo marca una acción de una de ellas): quien lo ejecuta no
+   * decide nada. Suma en su cuenta del día pero no se frena por su tope (soporte, que tiene tope cero, ejecuta acuerdos).
+   */
+  acordadoPorLasPartes?: boolean;
   requestPayload?: any;
   /**
    * Clave estable de la operacion. Un reintento de la MISMA operacion debe
@@ -62,8 +67,12 @@ export interface FinancialActionResult {
     | 'ALREADY_SETTLED'
     | 'IN_FLIGHT'
     | 'STATE_NOT_ALLOWED'
-    | 'PROVIDER_FAILED';
+    | 'PROVIDER_FAILED'
+    /** No entra en el tope diario de quien lo ejecuta: no se reservó nada ni se llamó a nadie. */
+    | 'CAP_EXCEEDED';
   message?: string;
+  /** Con CAP_EXCEEDED: la cuenta del día, para mostrarla. */
+  detalle?: Record<string, any>;
 }
 
 /** Derivada del contrato y el tipo: estable entre reintentos sin coordinacion. */
@@ -82,7 +91,7 @@ async function reserve(
   tx: Transaction,
 ): Promise<
   | { action: PaymentAction; alreadyInFlight?: boolean }
-  | { reason: FinancialActionResult['reason']; message: string }
+  | { reason: FinancialActionResult['reason']; message: string; detalle?: Record<string, any>; anotarRechazo?: () => Promise<void> }
 > {
   const contract = await Contract.findByPk(req.contractId, {
     transaction: tx,
@@ -210,6 +219,17 @@ async function reserve(
         };
   }
 
+  /**
+   * El tope diario de quien ejecuta, acá adentro y con el turno tomado: es la única forma de que dos movimientos lanzados a la vez no lo pasen
+   * entre los dos. Vale para toda puerta que use el libro. Lo que ejecuta el sistema solo (sin persona) no tiene tope. Va después de las
+   * demás reglas y de la repetición: reintentar la misma operación no vuelve a pedir cupo.
+   */
+  if (req.executedById && !req.acordadoPorLasPartes) {
+    const { exigirCupo } = await import('./paymentSafeguards.js');
+    const cupo = await exigirCupo(tx, { adminId: req.executedById, monto: req.amount, tipo: req.actionType === 'PAYOUT' ? 'pago' : 'devolucion' });
+    if (!cupo.permitido) return { reason: 'CAP_EXCEEDED', message: cupo.motivo || 'Supera el tope diario.', detalle: cupo.detalle, anotarRechazo: cupo.anotarRechazo };
+  }
+
   const action = await PaymentAction.create(
     {
       contractId: req.contractId,
@@ -247,7 +267,9 @@ export async function executeFinancialAction(
   try {
     const reserved = await sequelize.transaction(async (tx) => reserve(req, tx));
     if ('reason' in reserved) {
-      return { ok: false, reason: reserved.reason, message: reserved.message };
+      // Con la transacción ya cerrada: el rechazo por tope queda escrito.
+      await reserved.anotarRechazo?.();
+      return { ok: false, reason: reserved.reason, message: reserved.message, detalle: reserved.detalle };
     }
     action = reserved.action;
 

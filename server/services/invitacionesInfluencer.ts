@@ -5,6 +5,7 @@ import { InfluencerInvite } from '../models/sql/InfluencerInvite.model.js';
 import { User } from '../models/sql/User.model.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { logEvento } from '../utils/auditLog.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 /**
  * Invitaciones de creadores de contenido (influencers). T&C 7.11.
@@ -201,7 +202,7 @@ export async function canjearInvitacion(usuarioId: string, entrada: unknown): Pr
       actor: `user:${user.id}`,
       category: 'user',
       severity: 'low',
-      description: `${user.email} canjeó la invitación de ${inv!.influencerName}: sin comisión hasta ${hasta.toISOString().slice(0, 10)}`,
+      description: `${user.email} canjeó la invitación de ${inv!.influencerName}: sin comisión hasta ${diaArgentino(hasta)}`,
       performedBy: String(user.id),
       targetModel: 'InfluencerInvite',
       targetId: String(inv!.id),

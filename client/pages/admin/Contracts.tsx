@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { FileText, Search, Filter, Eye, Ban, CheckCircle, XCircle, Plus, ArrowUpDown, ArrowUp, ArrowDown, Wifi, WifiOff, Bell, AlertTriangle, X, Calendar, Clock, Edit, Receipt, ExternalLink } from "lucide-react";
+import { FileText, Search, Filter, Eye, Ban, CheckCircle, XCircle, ArrowUpDown, ArrowUp, ArrowDown, Wifi, WifiOff, Bell, AlertTriangle, X, Calendar, Clock, Edit, Receipt, ExternalLink } from "lucide-react";
 import { getImageUrl } from "../../utils/imageUrl";
 import IdBadge from "../../components/admin/IdBadge";
 import { statusDescription, contractStatusDescriptions, contractPaymentDescriptions } from "../../utils/statusDescriptions";
@@ -9,6 +9,7 @@ import { useSocket, useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useAuth } from "../../hooks/useAuth";
 import { TONOS, tonoDe, COLOR_DE_PAGO } from "./PanelGeneralDePublicaciones";
 import { elPagoRepiteElEstadoFinal } from '../../../shared/admin/resumenDePublicacion';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina';
 
 interface ContractChange {
   field: string;
@@ -497,8 +498,8 @@ export default function AdminContracts() {
 
     // Filtro por fecha
     const contractDate = new Date(contract.createdAt);
-    const matchesDateFrom = !dateFrom || contractDate >= new Date(dateFrom);
-    const matchesDateTo = !dateTo || contractDate <= new Date(dateTo + 'T23:59:59');
+    const matchesDateFrom = !dateFrom || contractDate >= fechaDelPedido(dateFrom);
+    const matchesDateTo = !dateTo || contractDate <= fechaDelPedido(dateTo, 'final');
 
     return matchesSearch && matchesDateFrom && matchesDateTo;
   });
@@ -551,13 +552,6 @@ export default function AdminContracts() {
             >
               <XCircle className="h-5 w-5" />
               Pedidos de cancelación
-            </Link>
-            <Link
-              to="/admin/contracts/create"
-              className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition shadow-md hover:shadow-lg"
-            >
-              <Plus className="h-5 w-5" />
-              {t('admin.contracts.createContract', 'Create Contract')}
             </Link>
           </div>
         </div>

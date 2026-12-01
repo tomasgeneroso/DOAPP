@@ -108,7 +108,6 @@ const AdminAnalyticsUserActivity = lazy(() => import("./pages/admin/AnalyticsUse
 const AdminAnalyticsUserActivityDetail = lazy(() => import("./pages/admin/AnalyticsUserActivityDetail"));
 const AdminSettings = lazy(() => import("./pages/admin/Settings"));
 const AdminContracts = lazy(() => import("./pages/admin/Contracts"));
-const AdminCreateContract = lazy(() => import("./pages/admin/CreateContract"));
 const AdminTickets = lazy(() => import("./pages/admin/Tickets"));
 const AdminTicketDetail = lazy(() => import("./pages/admin/TicketDetail"));
 const AdminCreateTicket = lazy(() => import("./pages/admin/CreateTicket"));
@@ -757,7 +756,8 @@ export default function App() {
               <Route path="analytics/user/:userId" element={<AdminAnalyticsUserActivityDetail />} />
               <Route path="settings" element={<AdminSettings />} />
               <Route path="contracts" element={<AdminContracts />} />
-              <Route path="contracts/create" element={<AdminCreateContract />} />
+              {/* La pantalla para crear un contrato a mano nunca funcionó: un contrato nace al aceptar una postulación. */}
+              <Route path="contracts/create" element={<Navigate to="/admin/contracts" replace />} />
               <Route path="contracts/cancelaciones" element={<AdminCancelacionesDeContrato />} />
               <Route path="disputes" element={<AdminDisputeManager />} />
               <Route path="disputes/create" element={<AdminCreateDispute />} />

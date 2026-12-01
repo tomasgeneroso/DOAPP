@@ -46,6 +46,7 @@ import {
   Area,
   AreaChart
 } from "recharts";
+import { diaArgentino, mesArgentino } from '../../../shared/fechas/zonaArgentina';
 
 /** Un intento de pago que no se completó: se tocó «Pagar» y no se pagó. Solo rastro, sin dinero (anidado al pago que sí se hizo). */
 interface IntentoDePago {
@@ -315,7 +316,7 @@ export default function FinancialTransactions() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `movimientos-financieros-${new Date().toISOString().split('T')[0]}.xlsx`;
+      link.download = `movimientos-financieros-${diaArgentino()}.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {
@@ -486,7 +487,7 @@ export default function FinancialTransactions() {
 
   const generateMonthlyTransactions = () => {
     const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const currentMonth = new Date().getMonth();
+    const currentMonth = Number(mesArgentino().slice(5)) - 1;
     const data = [];
     for (let i = 5; i >= 0; i--) {
       const monthIndex = (currentMonth - i + 12) % 12;

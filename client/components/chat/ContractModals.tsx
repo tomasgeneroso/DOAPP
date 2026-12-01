@@ -19,6 +19,7 @@ import {
   File,
   Trash2
 } from 'lucide-react';
+import { fechaDelPedido, diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 // Tipos de modales para diferentes flujos
 export type ContractModalType =
@@ -239,8 +240,8 @@ export function ContractModal({
 
         // Validate dates are in the future and end > start
         if (directStartDate && directEndDate) {
-          const startDateTime = new Date(`${directStartDate}T${directStartTime}`);
-          const endDateTime = new Date(`${directEndDate}T${directEndTime}`);
+          const startDateTime = fechaDelPedido(`${directStartDate}T${directStartTime}`);
+          const endDateTime = fechaDelPedido(`${directEndDate}T${directEndTime}`);
           const now = new Date();
 
           if (startDateTime < now) {
@@ -931,7 +932,7 @@ export function ContractModal({
                       setDirectStartDate(e.target.value);
                       if (formErrors.startDate) setFormErrors(prev => ({ ...prev, startDate: '' }));
                     }}
-                    min={new Date().toISOString().split('T')[0]}
+                    min={diaArgentino()}
                     className={`flex-1 px-3 py-3 bg-white dark:bg-slate-700 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-slate-900 dark:text-white ${
                       formErrors.startDate ? 'border-red-500' : 'border-slate-300 dark:border-slate-600'
                     }`}
@@ -964,7 +965,7 @@ export function ContractModal({
                       setDirectEndDate(e.target.value);
                       if (formErrors.endDate) setFormErrors(prev => ({ ...prev, endDate: '' }));
                     }}
-                    min={directStartDate || new Date().toISOString().split('T')[0]}
+                    min={directStartDate || diaArgentino()}
                     className={`flex-1 px-3 py-3 bg-white dark:bg-slate-700 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-slate-900 dark:text-white ${
                       formErrors.endDate ? 'border-red-500' : 'border-slate-300 dark:border-slate-600'
                     }`}

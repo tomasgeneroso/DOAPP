@@ -23,6 +23,7 @@ import { otroParticipante } from '../../services/cotizaciones';
 import { getJobs } from '../../services/jobs';
 import { Message, User as UserType, Conversation } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -204,13 +205,9 @@ export default function ChatScreen() {
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    if (date.toDateString() === today.toDateString()) {
+    if (diaArgentino(date) === diaArgentino()) {
       return 'Hoy';
-    } else if (date.toDateString() === yesterday.toDateString()) {
+    } else if (diaArgentino(date) === diaArgentino(Date.now() - 86_400_000)) {
       return 'Ayer';
     }
     return date.toLocaleDateString('es-AR', {
@@ -221,8 +218,8 @@ export default function ChatScreen() {
 
   const shouldShowDate = (currentIndex: number) => {
     if (currentIndex === messages.length - 1) return true;
-    const current = new Date(messages[currentIndex].createdAt).toDateString();
-    const next = new Date(messages[currentIndex + 1].createdAt).toDateString();
+    const current = diaArgentino(messages[currentIndex].createdAt);
+    const next = diaArgentino(messages[currentIndex + 1].createdAt);
     return current !== next;
   };
 

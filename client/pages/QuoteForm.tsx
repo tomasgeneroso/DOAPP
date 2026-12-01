@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { Plus, Trash2, FileText, Send, ArrowLeft, Briefcase, X, Search, Layers } from 'lucide-react';
 import type { Quote, QuoteItem } from '../types/index';
 import Transicion from "../components/ui/Transicion";
+import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 // ─── Quote templates by trade ────────────────────────────────────────────────
 interface QuoteTemplate {
@@ -191,7 +192,7 @@ export default function QuoteForm() {
         setOtherTaxes(q.otherTaxes || []);
         setNotes(q.notes || '');
         setPaymentTerms(q.paymentTerms || '');
-        setValidUntil(q.validUntil ? q.validUntil.substring(0, 10) : '');
+        setValidUntil(q.validUntil ? diaArgentino(q.validUntil) : '');
         setRecipientId(q.recipientId);
         setJobId(q.jobId || '');
         setConversationId(q.conversationId || '');

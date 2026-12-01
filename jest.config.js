@@ -14,6 +14,8 @@ const base = {
 };
 
 export default {
+  // Las pruebas cuentan el tiempo como la app, en la máquina que sea.
+  globalSetup: '<rootDir>/tests/zonaDeLasPruebas.cjs',
   projects: [
     {
       ...base,

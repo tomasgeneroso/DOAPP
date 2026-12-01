@@ -35,6 +35,7 @@ import { bloqueoDelPresupuesto } from "../../shared/jobs/cambioDePresupuesto";
 import DireccionDeDestino from '../components/jobs/DireccionDeDestino';
 import type { Destino } from '../../shared/jobs/destinoYPies';
 import { sinEnviarConEnter } from '../utils/senalarCampo';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 interface FormFieldProps {
   label: string;
@@ -277,7 +278,7 @@ export default function EditJobScreen() {
 
       if (endDateFlexible || existingJob.endDateFlexible) {
         // For flexible jobs, check if start dates are on the same day
-        datesOverlap = newStart.toDateString() === existingStart.toDateString();
+        datesOverlap = diaArgentino(newStart) === diaArgentino(existingStart);
       } else if (newEnd && existingEnd) {
         // Both have fixed dates - check proper overlap
         datesOverlap = newStart <= existingEnd && newEnd >= existingStart;

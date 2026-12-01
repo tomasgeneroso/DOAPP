@@ -11,6 +11,7 @@ import { body, validationResult } from "express-validator";
 import { Op } from 'sequelize';
 import { getIO } from "../services/socket.js";
 import { conEstadoActual } from "../services/tarjetasDelChat.js";
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -595,7 +596,7 @@ router.get("/conversations/:id/messages", protect, async (req: AuthRequest, res:
     };
 
     if (before) {
-      where.createdAt = { [Op.lt]: new Date(before as string) };
+      where.createdAt = { [Op.lt]: fechaDelPedido(before) };
     }
 
     const messages = await ChatMessage.findAll({

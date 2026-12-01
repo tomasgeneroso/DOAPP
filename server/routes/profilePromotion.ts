@@ -4,7 +4,8 @@ import { protect, AuthRequest } from '../middleware/auth.js';
 import { Advertisement } from '../models/sql/Advertisement.model.js';
 import { User } from '../models/sql/User.model.js';
 import currencyExchange from '../services/currencyExchange.js';
-import { preciosPorDia } from '../services/preciosDePromocion.js';
+import { preciosPorDia, claveDelDiaPromocionado } from '../services/preciosDePromocion.js';
+import { diaParaMostrar } from '../../shared/fechas/zonaArgentina.js';
 import { soloLosQueSePuedenMostrar, conSuEstado } from '../services/publicidadPagada.js';
 import { desglosePromocion, PERFILES_POR_DIA, PRECIO_BASE_POR_DIA_EUR, TOPE_POR_DIA_EUR } from '../../shared/pricing/promocionDePerfil.js';
 
@@ -80,12 +81,12 @@ export function upcomingDays(ahora: Date = new Date()): Array<{ start: string; e
     const start = new Date(primero + i * 86_400_000);
     const end = new Date(start.getTime() + 86_400_000 - 1);
     // La clave del día (año-mes-día) es la misma en hora universal y en la argentina, porque el día empieza a las 03:00 universales.
-    const [, mes, dia] = start.toISOString().slice(0, 10).split('-').map(Number);
+    const [, mes, dia] = claveDelDiaPromocionado(start).split('-').map(Number);
     dias.push({
       start: start.toISOString(),
       end: end.toISOString(),
       label: `${dia}/${mes}`,
-      weekday: DIAS[new Date(`${start.toISOString().slice(0, 10)}T12:00:00Z`).getUTCDay()],
+      weekday: DIAS[diaParaMostrar(claveDelDiaPromocionado(start)).getDay()],
     });
   }
   return dias;
@@ -176,7 +177,7 @@ router.get('/options', protect, async (req: AuthRequest, res: Response): Promise
     });
 
     const ocupadas = new Set(
-      yaCompradas.map((a) => new Date(a.startDate).toISOString().slice(0, 10)),
+      yaCompradas.map((a) => claveDelDiaPromocionado(a.startDate)),
     );
 
     res.json({
@@ -198,7 +199,7 @@ router.get('/options', protect, async (req: AuthRequest, res: Response): Promise
           ? null
           : `Tu puntuación es ${rating.toFixed(1)} y hace falta ${MIN_RATING} o más para promocionarte. Los clientes que te calificaron son quienes deciden si te conviene más visibilidad.`,
         dias: calendario.map((w) => {
-          const clave = new Date(w.start).toISOString().slice(0, 10);
+          const clave = claveDelDiaPromocionado(w.start);
           const p = precioDeDia.get(clave);
           return {
             ...w,
@@ -292,7 +293,7 @@ router.post('/', protect, async (req: AuthRequest, res: Response): Promise<void>
 
     // Los dias validos los define el servidor, no el cliente: asi no se pueden
     // reservar dias pasados ni fuera del rango mandando otra fecha.
-    const validas = new Map(upcomingDays().map((w) => [w.start.slice(0, 10), w]));
+    const validas = new Map(upcomingDays().map((w) => [claveDelDiaPromocionado(w.start), w]));
     const elegidas = dias
       .map((s) => validas.get(String(s).slice(0, 10)))
       .filter(Boolean) as Array<{ start: string; end: string }>;
@@ -332,7 +333,7 @@ router.post('/', protect, async (req: AuthRequest, res: Response): Promise<void>
 
     const creadas = await Promise.all(
       elegidas.map((w) => {
-        const precioDia = precioPorFecha.get(new Date(w.start).toISOString().slice(0, 10)) ?? Math.round(PRECIO_BASE_POR_DIA_EUR * eurArs);
+        const precioDia = precioPorFecha.get(claveDelDiaPromocionado(w.start)) ?? Math.round(PRECIO_BASE_POR_DIA_EUR * eurArs);
         return Advertisement.create({
           advertiserId: user.id,
           adType: 'profile',
@@ -382,7 +383,7 @@ router.post('/cotizar', protect, async (req: AuthRequest, res: Response): Promis
       res.status(404).json({ success: false, message: 'Usuario no encontrado' });
       return;
     }
-    const validas = new Map(upcomingDays().map((w) => [w.start.slice(0, 10), w]));
+    const validas = new Map(upcomingDays().map((w) => [claveDelDiaPromocionado(w.start), w]));
     const elegidas = dias.map((s) => validas.get(String(s).slice(0, 10))).filter(Boolean) as Array<{ start: string; end: string }>;
     if (elegidas.length !== dias.length) {
       res.status(400).json({ success: false, message: 'Alguno de los días no es válido' });
@@ -443,7 +444,7 @@ router.post('/pay', protect, async (req: AuthRequest, res: Response): Promise<vo
     // Los lugares del día no pueden haberse llenado mientras tanto.
     const { reservasPorDia } = await import('../services/preciosDePromocion.js');
     const ocupados = await reservasPorDia(new Date(Math.min(...dias.map((d) => new Date(d.startDate).getTime())) - 24 * 3600 * 1000), new Date(Math.max(...dias.map((d) => new Date(d.startDate).getTime())) + 24 * 3600 * 1000), String(user.id));
-    if (dias.some((d) => (ocupados.get(new Date(d.startDate).toISOString().slice(0, 10)) ?? 0) >= PERFILES_POR_DIA)) {
+    if (dias.some((d) => (ocupados.get(claveDelDiaPromocionado(d.startDate)) ?? 0) >= PERFILES_POR_DIA)) {
       res.status(409).json({ success: false, message: 'Alguno de esos días ya tiene los perfiles promocionados completos. Elegí otro día.' });
       return;
     }

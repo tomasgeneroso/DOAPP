@@ -1,11 +1,12 @@
 import { AlertTriangle, ListTodo, Plus, X } from "lucide-react";
 import { LARGO_MAXIMO_DE_TITULO, MAXIMO_DE_TAREAS, type TareaDeCreacion } from "../../../shared/jobs/tareasDeCreacion";
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 /**
  * Las tareas de un trabajo con «entrega por tareas»: los PASOS a seguir para terminarlo, cada uno con su día (opcional).
  * Son una ayuda para guiarse; no son los requisitos de finalización, que se toman como determinantes si hay un reclamo.
  */
-const dia = (d: Date | null) => (d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : undefined);
+const dia = (d: Date | null) => (d ? diaArgentino(d) : undefined);
 
 export default function TareasDelTrabajo({
   tareas,

@@ -1,3 +1,5 @@
+// PRIMERO: la hora de Argentina, antes de que cualquier otro módulo cuente con el reloj.
+import "./config/horaArgentina.js";
 import express, { Express } from "express";
 import { createServer } from "http";
 import { createServer as createHttpsServer } from "https";

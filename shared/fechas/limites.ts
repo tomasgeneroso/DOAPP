@@ -6,11 +6,11 @@
  * «Hoy» es el día de Argentina (no el de UTC: de noche, el día de UTC ya es el siguiente).
  */
 
-const ZONA = 'America/Argentina/Buenos_Aires';
+import { diaArgentino } from './zonaArgentina.js';
 
 /** El día de hoy en Argentina, AAAA-MM-DD. */
 export function hoyEnArgentina(ahora: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
+  return diaArgentino(ahora);
 }
 
 const esFechaValida = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(new Date(v.slice(0, 10)).getTime());

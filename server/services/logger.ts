@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 /**
  * Sistema de Logging Centralizado
@@ -28,7 +29,7 @@ interface LogEntry {
 
 class Logger {
   private getLogFilePath(category: string): string {
-    const date = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+    const date = diaArgentino(); // AAAA-MM-DD
     return path.join(LOG_DIR, `${category}_${date}.log`);
   }
 

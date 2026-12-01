@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Op } from 'sequelize';
 import { Payment } from '../models/sql/Payment.model.js';
 import { Job } from '../models/sql/Job.model.js';
@@ -166,6 +167,7 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
 
   const { sequelize } = await import('../config/database.js');
   let hecho!: { pago: any; monto: number; completo: boolean; restante: number };
+  let anotarRechazo: (() => Promise<void>) | undefined;
 
   const error = await sequelize.transaction(async (t): Promise<ResultadoDelReembolso | null> => {
     // El pago queda bloqueado hasta el final: un segundo reembolso del mismo pago espera, lee el restante ya descontado y se frena solo.
@@ -180,6 +182,15 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
     if (!Number.isFinite(monto) || monto <= 0) return falla(400, 'REEMBOLSO_MONTO', 'El monto a devolver tiene que ser mayor que cero.');
     if (monto > restante + 0.005) return falla(400, 'REEMBOLSO_MONTO', `No se puede devolver más de lo que queda del pago (${pesos(restante)}).`);
     const completo = monto + 0.005 >= restante;
+
+    // El tope diario de quien devuelve, en la misma operación (si esta se deshace, la anotación también). Cada devolución parcial es una operación
+    // distinta; que no salga dos veces lo cuida el pago bloqueado.
+    const { anotarEgresoDelEquipo } = await import('./paymentSafeguards.js');
+    const cupo = await anotarEgresoDelEquipo(t, { adminId: a.quien, monto, tipo: 'devolucion', origen: 'reembolso_transferencia', referencia: `${pago.id}:${randomUUID()}` });
+    if (!cupo.permitido) {
+      anotarRechazo = cupo.anotarRechazo;
+      return falla(403, 'CAP_EXCEEDED', cupo.motivo || 'Supera tu tope diario.');
+    }
 
     if (a.destino === 'saldo') {
       // sin-espera: el pago fue por transferencia bancaria: la plata ya está en la cuenta de DOAPP, así que el saldo está disponible en el momento.
@@ -200,7 +211,10 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
     hecho = { pago, monto, completo, restante: r2(restante - monto) };
     return null;
   });
-  if (error) return error;
+  if (error) {
+    await anotarRechazo?.();
+    return error;
+  }
 
   const { pago, monto, completo, restante } = hecho;
   await logMoneyEvent({

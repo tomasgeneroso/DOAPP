@@ -5,6 +5,7 @@ import { User } from '../../models/sql/User.model.js';
 import { protect, requireAdminRole } from '../../middleware/auth.js';
 import { logAudit } from '../../utils/auditLog.js';
 import type { AuthRequest } from '../../types/index.js';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -117,7 +118,7 @@ router.post('/', protect, ownerOnly, async (req: AuthRequest, res: Response): Pr
       lastName: lastName.trim(),
       code,
       notes: notes?.trim() || null,
-      expiresAt: expiresAt ? new Date(expiresAt) : null,
+      expiresAt: expiresAt ? fechaDelPedido(expiresAt, 'final') : null,
       createdById: req.user.id,
       isActive: true,
     });
@@ -157,7 +158,7 @@ router.post('/bulk', protect, ownerOnly, async (req: AuthRequest, res: Response)
       res.status(400).json({ success: false, message: 'Escribí los nombres, separados por comas.' });
       return;
     }
-    const vence = expiresAt ? new Date(expiresAt) : null;
+    const vence = expiresAt ? fechaDelPedido(expiresAt, 'final') : null;
     if (vence && Number.isNaN(vence.getTime())) {
       res.status(400).json({ success: false, message: 'La fecha de vencimiento no es válida.' });
       return;
@@ -214,7 +215,7 @@ router.put('/:id', protect, ownerOnly, async (req: AuthRequest, res: Response): 
       firstName: firstName?.trim() || familyCode.firstName,
       lastName: lastName?.trim() || familyCode.lastName,
       notes: notes !== undefined ? notes?.trim() || null : familyCode.notes,
-      expiresAt: expiresAt !== undefined ? (expiresAt ? new Date(expiresAt) : null) : familyCode.expiresAt,
+      expiresAt: expiresAt !== undefined ? (expiresAt ? fechaDelPedido(expiresAt, 'final') : null) : familyCode.expiresAt,
       isActive: isActive !== undefined ? isActive : familyCode.isActive,
     });
 

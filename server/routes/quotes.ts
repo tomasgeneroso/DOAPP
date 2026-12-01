@@ -22,6 +22,7 @@ import { splitFees } from '../../shared/pricing/processingCost.js';
 import { motivoDeItemsInvalidos, totalCobrable, escalarAlTotal, totalesDeItems } from '../../shared/cotizaciones/items.js';
 import * as socketService from '../services/socket.js';
 import type { AuthRequest } from '../types/index.js';
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 router.use(protect);
@@ -274,7 +275,7 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
       total,
       notes: notes || null,
       paymentTerms: paymentTerms || null,
-      validUntil: validUntil ? new Date(validUntil) : null,
+      validUntil: validUntil ? fechaDelPedido(validUntil, 'final') : null,
       status,
       senderInfo: {
         name: sender?.name || req.user.name,
@@ -432,7 +433,7 @@ router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       total,
       notes: notes !== undefined ? notes : quote.notes,
       paymentTerms: paymentTerms !== undefined ? paymentTerms : quote.paymentTerms,
-      validUntil: validUntil ? new Date(validUntil) : quote.validUntil,
+      validUntil: validUntil ? fechaDelPedido(validUntil, 'final') : quote.validUntil,
       status: 'sent',
       rejectionReason: null,
       revisionCount: wasRejected ? quote.revisionCount + 1 : quote.revisionCount,

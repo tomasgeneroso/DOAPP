@@ -7,6 +7,7 @@ import { AuditLog } from '../models/sql/AuditLog.model.js';
 import { User } from '../models/sql/User.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { leerMetadata } from '../utils/auditLog.js';
+import { mesArgentino, fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 /**
  * El historial de un usuario, para mirarlo antes de decidir sobre él.
@@ -67,16 +68,19 @@ export interface HistorialUsuario {
   eventos: EventoDelHistorial[];
 }
 
-const mesDe = (d: Date | string) => new Date(d).toISOString().slice(0, 7);
+const mesDe = (d: Date | string) => mesArgentino(d);
+/** El mes que está `atras` meses antes del actual (calendario argentino), como «AAAA-MM». */
+const mesAtras = (atras: number): string => {
+  const [anio, mes] = mesArgentino().split('-').map(Number);
+  return new Date(Date.UTC(anio, mes - 1 - atras, 15)).toISOString().substring(0, 7);
+};
 const num = (v: any) => Math.round((Number(v) || 0) * 100) / 100;
 
 /** Los últimos `meses` meses en orden, incluido el actual, aunque estén vacíos. */
 function esqueleto(meses: number): Map<string, MesDelHistorial> {
   const out = new Map<string, MesDelHistorial>();
-  const hoy = new Date();
   for (let i = meses - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - i, 1));
-    const mes = d.toISOString().slice(0, 7);
+    const mes = mesAtras(i);
     out.set(mes, { mes, contratos: 0, disputas: 0, cancelaciones: 0, contracargos: 0 });
   }
   return out;
@@ -86,7 +90,7 @@ export async function historialDeUsuario(userId: string, meses = 12): Promise<Hi
   const user = await User.findByPk(userId, { attributes: ['id', 'name', 'email', 'createdAt', 'balanceArs'] });
   if (!user) return null;
 
-  const desde = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - (meses - 1), 1));
+  const desde = fechaDelPedido(`${mesAtras(meses - 1)}-01`);
   const porMes = esqueleto(meses);
   const eventos: EventoDelHistorial[] = [];
 

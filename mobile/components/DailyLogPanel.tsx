@@ -14,6 +14,7 @@ import { Camera, Check, CheckCheck, FileText, Paperclip, Play } from 'lucide-rea
 import { useTheme } from '../context/ThemeContext';
 import { get, post, upload, getImageUrl } from '../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { diaParaMostrar } from '../../shared/fechas/zonaArgentina';
 
 /**
  * Control diario del contrato.
@@ -61,7 +62,7 @@ const MAX_ARCHIVOS = 5;
 
 function fechaCorta(ymd: string) {
   const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('es-AR', {
+  return diaParaMostrar(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`).toLocaleDateString('es-AR', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

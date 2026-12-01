@@ -7,6 +7,7 @@ import { leerMetadata } from "../../utils/auditLog.js";
 import { Op, literal } from "sequelize";
 import { relacionadosParaElRegistro, type RelacionadosDelRegistro } from "../../services/busquedaEnRegistroDeAcciones.js";
 import { parecePedazoDeId } from "../../services/vinculosDeId.js";
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -37,9 +38,9 @@ router.get("/", protect, requirePermission("audit:read"), async (req: AuthReques
     if (adminId) where.performedBy = adminId;
     if (dateFrom || dateTo) {
       where.createdAt = {};
-      if (dateFrom) where.createdAt[Op.gte] = new Date(dateFrom);
+      if (dateFrom) where.createdAt[Op.gte] = fechaDelPedido(dateFrom);
       if (dateTo) {
-        const end = new Date(dateTo);
+        const end = fechaDelPedido(dateTo);
         end.setDate(end.getDate() + 1);
         where.createdAt[Op.lt] = end;
       }

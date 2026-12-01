@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { ESTADOS_CON_CAMBIOS } from "@/components/contracts/SolicitudesDeCambioCard";
+import { instanteDeLoEscrito } from '../../shared/fechas/horaLocal';
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -66,8 +67,8 @@ export default function ContractRequestChange() {
     if (tipo === "modify") {
       if (!inicio && !fin && !nota.trim()) return setError("Indicá qué querés cambiar: la fecha de inicio, la de fin o una nota.");
       body.newTerms = {
-        ...(inicio ? { startDate: new Date(inicio).toISOString() } : {}),
-        ...(fin ? { endDate: new Date(fin).toISOString() } : {}),
+        ...(inicio ? { startDate: instanteDeLoEscrito(inicio) } : {}),
+        ...(fin ? { endDate: instanteDeLoEscrito(fin) } : {}),
         ...(nota.trim() ? { description: nota.trim() } : {}),
       };
     }

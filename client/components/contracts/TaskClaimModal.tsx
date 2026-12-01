@@ -6,6 +6,7 @@ import Button from '../ui/Button';
 import Textarea from '../ui/Textarea';
 import { X, CheckSquare, Square, Calendar, AlertTriangle } from 'lucide-react';
 import Transicion from "../ui/Transicion";
+import { diaArgentino, fechaDelPedido, inicioDelDiaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 interface TaskClaimModalProps {
   contract: Contract;
@@ -63,9 +64,7 @@ export default function TaskClaimModal({
 
   // Set default date to tomorrow
   useEffect(() => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    setNewEndDate(tomorrow.toISOString().split('T')[0]);
+    setNewEndDate(diaArgentino(Date.now() + 86_400_000));
   }, [isOpen]);
 
   const handleToggleTask = (taskId: string) => {
@@ -98,9 +97,8 @@ export default function TaskClaimModal({
       return;
     }
 
-    const selectedDate = new Date(newEndDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const selectedDate = fechaDelPedido(newEndDate, 'final');
+    const today = inicioDelDiaArgentino();
 
     if (selectedDate <= today) {
       setError(t('contracts.dateMustBeFuture', 'The new date must be after today'));
@@ -276,7 +274,7 @@ export default function TaskClaimModal({
               type="date"
               value={newEndDate}
               onChange={(e) => setNewEndDate(e.target.value)}
-              min={new Date(Date.now() + 86400000).toISOString().split('T')[0]}
+              min={diaArgentino(Date.now() + 86_400_000)}
               className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
               required
             />

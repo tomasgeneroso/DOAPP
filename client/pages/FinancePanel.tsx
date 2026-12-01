@@ -13,6 +13,7 @@ import {
   Star, Award, ShieldCheck, BadgeCheck, Download, Target,
 } from "lucide-react";
 import { AvisoDeHerramienta, BienvenidaAlCentro, GuiaDeLaPestana } from "../components/profesional/GuiaDelCentro";
+import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 interface Analytics {
   year: number;
@@ -383,7 +384,7 @@ function ProfessionalTab({ data, onSaved }: { data: Analytics; onSaved: (d: Part
   const prof = data.profesional;
   const [profession, setProfession] = useState(prof.profession || "");
   const [licenseNumber, setLicenseNumber] = useState(prof.licenseNumber || "");
-  const [licenseExpiresAt, setLicenseExpiresAt] = useState(prof.licenseExpiresAt ? prof.licenseExpiresAt.slice(0, 10) : "");
+  const [licenseExpiresAt, setLicenseExpiresAt] = useState(prof.licenseExpiresAt ? diaArgentino(prof.licenseExpiresAt) : "");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 

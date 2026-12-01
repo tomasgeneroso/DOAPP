@@ -254,6 +254,42 @@ describe('webhooks de MercadoPago', () => {
       expect(await estadoDe(id)).toBe('pending'); // sólo el vínculo: no se publica ni se activa nada
     });
 
+    /** Una publicación esperando el pago, como la deja create-order: el pago anotado en el trabajo y todavía sin número de Mercado Pago. */
+    const publicacionSinConfirmar = async () => {
+      const cliente: any = await crearUsuario({ role: 'client' });
+      usuariosCreados.push(cliente.id);
+      const trabajo: any = await crearTrabajo(cliente.id, { status: 'draft' });
+      trabajosCreados.push(trabajo.id);
+      const { id, idMp } = await crearPago({ mercadopagoPaymentId: null });
+      await Job.update({ publicationPaymentId: id } as any, { where: { id: trabajo.id } as any });
+      return { id, idMp, jobId: trabajo.id as string };
+    };
+    const vinculoDe = async (id: string) => ((await Payment.findByPk(id)) as any).mercadopagoPaymentId as string | null;
+
+    it.each([
+      ['como lo manda DOAPP', (jobId: string) => ({ jobId, userId: 'x', paymentType: 'job_publication' })],
+      ['como si Mercado Pago lo devolviera con guion bajo', (jobId: string) => ({ job_id: jobId, user_id: 'x', payment_type: 'job_publication' })],
+    ])('el pago de una PUBLICACIÓN se encuentra por el trabajo, %s: sin esto, quien cierra la pestaña deja un cobro que parece un intento sin pagar', async (_caso, metadata) => {
+      const { id, idMp, jobId } = await publicacionSinConfirmar();
+      mockObtenerPago.mockResolvedValue(aprobado({ metadata: metadata(jobId) }));
+
+      expect((await avisar(idMp)).status).toBe(200);
+
+      expect(await esperar(async () => (await vinculoDe(id)) === idMp)).toBe(true);
+      expect(await estadoDe(id)).toBe('pending');
+    });
+
+    it('por el trabajo solo se une un cobro por el MISMO monto: uno de otro intento con otro precio no se pega al pago actual', async () => {
+      const { id, idMp, jobId } = await publicacionSinConfirmar();
+      mockObtenerPago.mockResolvedValue(aprobado({ transaction_amount: 3200, metadata: { job_id: jobId } }));
+
+      expect((await avisar(idMp)).status).toBe(200);
+      await esperar(async () => mockObtenerPago.mock.calls.length > 0);
+      await pausa(400);
+
+      expect(await vinculoDe(id)).toBeNull();
+    });
+
     it('encendido: las publicaciones, membresías y aumentos los sigue confirmando capture-order: el webhook sólo guarda el vínculo', async () => {
       process.env.MP_WEBHOOK_PROCESA_PAGOS = 'true';
       for (const tipo of ['job_publication', 'membership', 'budget_increase']) {

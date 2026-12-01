@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { JOB_CATEGORIES } from '../../../shared/constants/categories';
+import { relojArgentino, instanteDelReloj, textoDelCalendario } from '../../../shared/fechas/zonaArgentina';
 
 interface CalendarJob {
   id: string;
@@ -103,8 +104,9 @@ function generateIcsEvents(jobs: Array<{ id: string; title: string; startDate: s
 const ICS_DAY_NAMES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const DAY_LABELS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
+// En el reloj del calendario argentino: para exportar se pasa a instante con instanteDelReloj.
 function getNextDayOfWeek(dayOfWeek: number): Date {
-  const today = new Date();
+  const today = relojArgentino(new Date());
   today.setHours(0, 0, 0, 0);
   const diff = (dayOfWeek - today.getDay() + 7) % 7 || 7;
   const next = new Date(today);
@@ -126,8 +128,8 @@ function generateAvailabilityIcsEvents(slots: AvailabilitySlot[]): string[] {
       'BEGIN:VEVENT',
       `UID:availability-${slot.day}-${slot.start}-${slot.end}-${i}@doapp.com`,
       `DTSTAMP:${now}`,
-      `DTSTART:${formatDateForGoogleCal(dtStart.toISOString())}`,
-      `DTEND:${formatDateForGoogleCal(dtEnd.toISOString())}`,
+      `DTSTART:${formatDateForGoogleCal(instanteDelReloj(dtStart).toISOString())}`,
+      `DTEND:${formatDateForGoogleCal(instanteDelReloj(dtEnd).toISOString())}`,
       `RRULE:FREQ=WEEKLY;BYDAY=${ICS_DAY_NAMES[slot.day]}`,
       `SUMMARY:Disponible (${DAY_LABELS[slot.day]} ${slot.start}-${slot.end})`,
       'DESCRIPTION:Horario de disponibilidad - DOAPP',
@@ -146,8 +148,8 @@ function buildAvailabilityGoogleCalendarUrl(slot: AvailabilitySlot): string {
   dtStart.setHours(startH, startM, 0, 0);
   const dtEnd = new Date(refDate);
   dtEnd.setHours(endH, endM, 0, 0);
-  const start = formatDateForGoogleCal(dtStart.toISOString());
-  const end = formatDateForGoogleCal(dtEnd.toISOString());
+  const start = formatDateForGoogleCal(instanteDelReloj(dtStart).toISOString());
+  const end = formatDateForGoogleCal(instanteDelReloj(dtEnd).toISOString());
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: `Disponible (${DAY_LABELS[slot.day]} ${slot.start}-${slot.end})`,
@@ -220,7 +222,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [], onAddAvailability, onRemoveAvailability }: JobsCalendarProps) {
   const { t } = useTranslation();
   const displayTitle = title || t('calendar.jobCalendar', 'Job Calendar');
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => relojArgentino(new Date()));
   // Replaces native alert()
   const [notice, setNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('month');
@@ -312,7 +314,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
       }
       // Time range filter
       if (timeRange !== 'all' && job.startDate) {
-        const hour = new Date(job.startDate).getHours();
+        const hour = relojArgentino(job.startDate).getHours();
         if (timeRange === 'morning' && (hour < 6 || hour >= 12)) return false;
         if (timeRange === 'afternoon' && (hour < 12 || hour >= 18)) return false;
         if (timeRange === 'evening' && (hour < 18 || hour >= 24)) return false;
@@ -324,8 +326,8 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
   // Get jobs for a specific date
   const getJobsForDate = (date: Date) => {
     return filteredJobs.filter(job => {
-      const jobStart = new Date(job.startDate);
-      const jobEnd = job.endDate ? new Date(job.endDate) : jobStart;
+      const jobStart = relojArgentino(job.startDate);
+      const jobEnd = job.endDate ? relojArgentino(job.endDate) : jobStart;
 
       const dateStart = new Date(date);
       dateStart.setHours(0, 0, 0, 0);
@@ -352,7 +354,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
   };
 
   const goToToday = () => {
-    setCurrentDate(new Date());
+    setCurrentDate(relojArgentino(new Date()));
   };
 
   // Get calendar days for month view
@@ -396,7 +398,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
 
   // Format date for display
   const formatDate = (date: Date) => {
-    return date.toLocaleDateString('es-AR', {
+    return textoDelCalendario(date, {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
@@ -405,14 +407,14 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
   };
 
   const formatMonthYear = (date: Date) => {
-    return date.toLocaleDateString('es-AR', {
+    return textoDelCalendario(date, {
       year: 'numeric',
       month: 'long'
     });
   };
 
   const isToday = (date: Date) => {
-    const today = new Date();
+    const today = relojArgentino(new Date());
     return date.toDateString() === today.toDateString();
   };
 
@@ -549,7 +551,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
                 }`}
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  {day.toLocaleDateString('es-AR', { weekday: 'short' })}
+                  {textoDelCalendario(day, { weekday: 'short' })}
                 </div>
                 <div className={`text-lg font-semibold ${
                   isToday(day) ? 'text-sky-600 dark:text-sky-400' : 'text-slate-900 dark:text-white'
@@ -609,8 +611,8 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
 
                   {/* Jobs overlay - absolutely positioned to span duration */}
                   {dayJobs.map(job => {
-                    const start = new Date(job.startDate);
-                    const end = job.endDate ? new Date(job.endDate) : new Date(start.getTime() + 3600000);
+                    const start = relojArgentino(job.startDate);
+                    const end = job.endDate ? relojArgentino(job.endDate) : new Date(start.getTime() + 3600000);
 
                     const dayStart = new Date(day);
                     dayStart.setHours(0, 0, 0, 0);
@@ -633,7 +635,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
                         onClick={() => setSelectedJob(job)}
                         className={`absolute left-0.5 right-0.5 ${getCategoryColor(job.category)} text-white rounded px-1 py-0.5 text-[10px] hover:opacity-90 transition-opacity overflow-hidden z-[1] leading-tight cursor-pointer`}
                         style={{ top: topPx, height: heightPx }}
-                        title={`${job.title} - ${effectiveStart.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}${job.endDate ? ` a ${effectiveEnd.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
+                        title={`${job.title} - ${textoDelCalendario(effectiveStart, { hour: '2-digit', minute: '2-digit' })}${job.endDate ? ` a ${textoDelCalendario(effectiveEnd, { hour: '2-digit', minute: '2-digit' })}` : ''}`}
                       >
                         <div className="truncate font-medium">{categoryInfo?.icon} {job.title}</div>
                       </button>
@@ -725,8 +727,8 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
                       <div className="flex items-center gap-1 text-xs opacity-90">
                         <Clock className="h-3 w-3" />
                         <span>
-                          {effectiveStart.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                          {job.endDate && ` - ${effectiveEnd.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`}
+                          {textoDelCalendario(effectiveStart, { hour: '2-digit', minute: '2-digit' })}
+                          {job.endDate && ` - ${textoDelCalendario(effectiveEnd, { hour: '2-digit', minute: '2-digit' })}`}
                         </span>
                       </div>
                     )}

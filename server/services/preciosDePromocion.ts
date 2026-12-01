@@ -43,6 +43,13 @@ async function trabajosDeLosRubros(rubros: string[]): Promise<number> {
   return n;
 }
 
+/**
+ * La clave («2026-11-30») de un día promocionado, a partir de su INICIO. Cada día empieza a las 00:00 de Argentina (03:00 universales; las filas viejas, a las
+ * 00:00 universales): en los dos casos la fecha universal del inicio es el día argentino que se compró. Es la única excepción a «el día no se saca recortando la
+ * hora universal», y vale solo para inicios de día.
+ */
+export const claveDelDiaPromocionado = (inicio: Date | string): string => new Date(inicio).toISOString().slice(0, 10);
+
 /** Cuántos perfiles ya promocionados (pagos) hay en cada día, indexado por «AAAA-MM-DD». */
 export async function reservasPorDia(desde: Date, hasta: Date, excluirUsuarioId?: string): Promise<Map<string, number>> {
   const filas: any[] = await Advertisement.findAll({
@@ -52,7 +59,7 @@ export async function reservasPorDia(desde: Date, hasta: Date, excluirUsuarioId?
     raw: true,
   });
   const m = new Map<string, number>();
-  for (const f of filas) m.set(new Date(f.startDate).toISOString().slice(0, 10), Number(f.n) || 0);
+  for (const f of filas) m.set(claveDelDiaPromocionado(f.startDate), Number(f.n) || 0);
   return m;
 }
 
@@ -69,7 +76,7 @@ export async function preciosPorDia(perfil: PerfilParaPrecio, dias: Date[], excl
   const ordenados = [...dias].sort((a, b) => a.getTime() - b.getTime());
   const reservas = await reservasPorDia(new Date(ordenados[0].getTime() - 24 * 3600 * 1000), new Date(ordenados[ordenados.length - 1].getTime() + 24 * 3600 * 1000), excluirUsuarioId);
   return dias.map((d) => {
-    const fecha = d.toISOString().slice(0, 10);
+    const fecha = claveDelDiaPromocionado(d);
     const reservasDelDia = reservas.get(fecha) ?? 0;
     const senales: SenalesDePrecio = { ...g, trabajosDelRubro30d: trabajos, reservasDelDia, rating: perfil.rating, reviews: perfil.reviews };
     return { ...precioDelDiaEur(senales), fecha, reservasDelDia, agotado: reservasDelDia >= PERFILES_POR_DIA };

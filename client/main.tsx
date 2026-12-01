@@ -1,3 +1,5 @@
+// PRIMERO: las fechas se muestran en hora argentina.
+import './utils/horaArgentina';
 import { instalarFotosRotas } from './utils/imagenesRotas';
 import { limpiarTokenViejo } from './utils/sesion';
 import { instalarRedDeErrores } from './utils/redDeErrores';

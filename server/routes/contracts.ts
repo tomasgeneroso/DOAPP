@@ -35,6 +35,7 @@ import { completarTrabajoSiTerminaron } from "../services/trabajoTerminado.js";
 import { avisarContratoAlChatDelEquipo, sincronizarChatDelEquipo } from "../services/chatDelEquipo.js";
 import { reportarProblema, ErrorDeProblema, resumenDelProblemaDelContrato, contratosConProblemaAbierto, alConfirmarQuienContrato } from "../services/problemasDelTrabajo.js";
 import { aceptacionDelContrato } from "../services/aceptacion.js";
+import { fechaDelPedido, diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -387,7 +388,7 @@ router.post("/:id/daily-log", protect, async (req: AuthRequest, res: Response): 
      * futuro. Como evidencia eso no vale nada, y peor: le quita credibilidad al
      * resto de las marcas, que es justamente para lo que sirven.
      */
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = diaArgentino();
     const objetivo = todos ? dias.filter((d) => d <= hoy) : fechasPedidas;
 
     const fueraDeRango = objetivo.find((d) => !dias.includes(d));
@@ -486,7 +487,7 @@ router.post(
       // Sólo días del contrato, y sólo transcurridos: adjuntar una foto a un
       // día que no llegó sería afirmar avance sobre trabajo que no pasó.
       const dias = diasDelContrato(contrato);
-      const hoy = new Date().toISOString().slice(0, 10);
+      const hoy = diaArgentino();
       if (!dias.includes(date) || date > hoy) {
         res.status(400).json({
           success: false,
@@ -1246,8 +1247,8 @@ router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Pr
 
     if (!otherPartyConfirmed) {
       // Primera parte proponiendo horas
-      const startTime = proposedStartTime ? new Date(proposedStartTime) : contract.startDate;
-      const endTime = proposedEndTime ? new Date(proposedEndTime) : contract.endDate;
+      const startTime = proposedStartTime ? fechaDelPedido(proposedStartTime) : contract.startDate;
+      const endTime = proposedEndTime ? fechaDelPedido(proposedEndTime) : contract.endDate;
 
       if (endTime <= startTime) {
         res.status(400).json({ success: false, message: "La hora de fin debe ser posterior a la hora de inicio" });
@@ -3035,7 +3036,7 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
     contract.hasPendingTaskClaim = true;
     contract.taskClaimRequestedAt = new Date();
     contract.taskClaimRequestedBy = req.user.id;
-    contract.taskClaimNewEndDate = new Date(newEndDate);
+    contract.taskClaimNewEndDate = fechaDelPedido(newEndDate, 'final');
     contract.taskClaimReason = reason || 'Tareas no completadas';
     contract.claimedTaskIds = taskIds;
     contract.taskClaimResponse = 'pending';
@@ -3066,7 +3067,7 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
           clientName: contract.client?.name,
           taskCount: tasks.length,
           taskNames: tasks.map(t => t.title).join(', '),
-          newEndDate: new Date(newEndDate).toLocaleDateString('es-AR'),
+          newEndDate: fechaDelPedido(newEndDate, 'final').toLocaleDateString('es-AR'),
           reason: reason || 'No especificado',
           // FRONTEND_URL no existe en ningún archivo de entorno, así que el
           // respaldo era el valor real: este correo mandaba al trabajador a

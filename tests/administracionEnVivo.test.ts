@@ -20,7 +20,6 @@ const SIN_TIEMPO_REAL: Record<string, string> = {
   'BusinessPlan.tsx': 'una calculadora de proyección: trabaja con lo que escribe la persona',
   'UnitEconomics.tsx': 'una calculadora de economía unitaria',
   'ContentAgent.tsx': 'generación de contenido bajo demanda',
-  'CreateContract.tsx': 'un formulario',
   'CreateDispute.tsx': 'un formulario',
   'DatosDeCobroPanel.tsx': 'un formulario de ajustes (la cuenta y el Binance de cobro): se edita con contraseña y lo escrito no debe pisarse por un aviso en vivo',
   'CreateTicket.tsx': 'un formulario',

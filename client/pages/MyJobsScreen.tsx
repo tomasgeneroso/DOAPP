@@ -39,6 +39,7 @@ import ConfirmModal from "../components/ui/ConfirmModal";
 import Pestanas from "../components/ui/Pestanas";
 import { ofreceServicios } from "../../shared/cuenta/capacidades";
 import { OfertaDeCompartir, TrabajosRealizados, useTrabajosCompartidos, type TrabajoRealizado } from "../components/jobs/TrabajosCompartidos";
+import { relojArgentino, instanteDelReloj } from '../../shared/fechas/zonaArgentina';
 
 interface Job {
   id: string;
@@ -99,8 +100,9 @@ const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const ICS_DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
+// En el reloj del calendario argentino: quien exporte esto a Google Calendar lo pasa a instante con instanteDelReloj.
 function getNextDayOfWeek(dayOfWeek: number): Date {
-  const today = new Date();
+  const today = relojArgentino(new Date());
   today.setHours(0, 0, 0, 0);
   const diff = (dayOfWeek - today.getDay() + 7) % 7 || 7;
   const next = new Date(today);
@@ -119,7 +121,7 @@ function buildAvailabilityGoogleCalUrl(slot: AvailabilitySlot): string | null {
   dtStart.setHours(startH, startM, 0, 0);
   const dtEnd = new Date(refDate);
   dtEnd.setHours(endH, endM, 0, 0);
-  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const fmt = (d: Date) => instanteDelReloj(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: `Disponible (${DAY_NAMES_FULL[slot.day]} ${slot.start}-${slot.end})`,

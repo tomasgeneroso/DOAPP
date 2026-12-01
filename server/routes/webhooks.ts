@@ -573,11 +573,16 @@ async function handlePaymentWebhook(data: any, ip: string) {
     if (!foundPayment && typeof metadata?.payment_id === 'string' && ES_UUID.test(metadata.payment_id)) {
       foundPayment = await Payment.findByPk(metadata.payment_id);
     }
-    if (!foundPayment && typeof metadata?.job_id === 'string' && ES_UUID.test(metadata.job_id)) {
+    // El pago de una publicación (y su aumento) se crea con `jobId`; acá se buscaba solo `job_id`, así que si la persona cerraba la pestaña antes
+    // de volver, el aviso no encontraba el pago: quedaba sin número de Mercado Pago y parecía un intento que nunca se pagó. Se aceptan las dos
+    // formas. Por este camino solo se une un cobro por el MISMO monto: el trabajo apunta a su último pago, y otro intento con otro precio no es ese.
+    const idDelTrabajo = metadata?.job_id ?? metadata?.jobId;
+    if (!foundPayment && typeof idDelTrabajo === 'string' && ES_UUID.test(idDelTrabajo)) {
       const { Job } = await import('../models/sql/Job.model.js');
-      const job = await Job.findByPk(metadata.job_id);
+      const job = await Job.findByPk(idDelTrabajo);
       if (job && job.publicationPaymentId) {
-        foundPayment = await Payment.findByPk(job.publicationPaymentId);
+        const delTrabajo = await Payment.findByPk(job.publicationPaymentId);
+        if (delTrabajo && Math.abs(Number(delTrabajo.amount) - Number(transaction_amount)) < 0.005) foundPayment = delTrabajo;
       }
     }
 

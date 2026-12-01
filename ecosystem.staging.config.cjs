@@ -16,6 +16,7 @@ module.exports = {
     watch: false,
     max_memory_restart: '1G',
     env: {
+      TZ: 'America/Argentina/Buenos_Aires',
       NODE_ENV: 'production',
       PORT: 3002,
       // Activa la guarda que impide arrancar contra la base de producción (server/config/guardaDeStaging.ts)

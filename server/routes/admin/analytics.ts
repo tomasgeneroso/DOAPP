@@ -13,6 +13,7 @@ import { logAudit } from "../../utils/auditLog.js";
 import type { AuthRequest } from "../../types/index.js";
 import { Op, fn, col, literal } from 'sequelize';
 import { logger } from "../../services/logger.js";
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -42,8 +43,8 @@ router.get("/overview", async (req: AuthRequest, res: Response): Promise<void> =
     const where: any = {};
     if (startDate || endDate) {
       where.createdAt = {};
-      if (startDate) where.createdAt[Op.gte] = new Date(startDate as string);
-      if (endDate) where.createdAt[Op.lte] = new Date(endDate as string);
+      if (startDate) where.createdAt[Op.gte] = fechaDelPedido(startDate);
+      if (endDate) where.createdAt[Op.lte] = fechaDelPedido(endDate, 'final');
     }
 
     const [
@@ -659,8 +660,8 @@ router.get(
       const where: any = {};
       if (startDate || endDate) {
         where.createdAt = {};
-        if (startDate) where.createdAt[Op.gte] = new Date(startDate as string);
-        if (endDate) where.createdAt[Op.lte] = new Date(endDate as string);
+        if (startDate) where.createdAt[Op.gte] = fechaDelPedido(startDate);
+        if (endDate) where.createdAt[Op.lte] = fechaDelPedido(endDate, 'final');
       }
 
       let data: any[] = [];

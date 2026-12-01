@@ -11,6 +11,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { get, put } from '../../../services/api';
 import { getCategories } from '../../../services/jobs';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
+import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
 
 export default function EditJobScreen() {
   const router = useRouter();
@@ -32,6 +33,8 @@ export default function EditJobScreen() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [endDateFlexible, setEndDateFlexible] = useState(false);
+  // Los días como estaban: una fecha que no se tocó no se manda (mandar solo el día pisaba la hora del trabajo).
+  const [diasCargados, setDiasCargados] = useState({ inicio: '', fin: '' });
 
   const categories = getCategories();
 
@@ -55,8 +58,9 @@ export default function EditJobScreen() {
         setCategory(j.category || '');
         setLocation(j.location || '');
         setNeighborhood(j.neighborhood || '');
-        setStartDate(j.startDate ? j.startDate.slice(0, 10) : '');
-        setEndDate(j.endDate ? j.endDate.slice(0, 10) : '');
+        setStartDate(j.startDate ? diaArgentino(j.startDate) : '');
+        setDiasCargados({ inicio: j.startDate ? diaArgentino(j.startDate) : '', fin: j.endDate ? diaArgentino(j.endDate) : '' });
+        setEndDate(j.endDate ? diaArgentino(j.endDate) : '');
         setEndDateFlexible(j.endDateFlexible || false);
         setJobStatus(j.status || '');
       } else {
@@ -81,8 +85,8 @@ export default function EditJobScreen() {
         title, description, price: Number(price), category,
         location, neighborhood, endDateFlexible,
       };
-      if (startDate) body.startDate = startDate;
-      if (!endDateFlexible && endDate) body.endDate = endDate;
+      if (startDate && startDate !== diasCargados.inicio) body.startDate = startDate;
+      if (!endDateFlexible && endDate && endDate !== diasCargados.fin) body.endDate = endDate;
 
       const res = await put<any>(`/jobs/${id}`, body);
       if (res.success) {

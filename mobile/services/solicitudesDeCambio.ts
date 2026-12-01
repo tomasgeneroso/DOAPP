@@ -1,4 +1,5 @@
 import { get, post, put } from './api';
+import { diaParaMostrar, diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 /**
  * Solicitudes de cambio o cancelación de un contrato (la otra parte las responde).
@@ -107,13 +108,14 @@ export interface BorradorDeSolicitud {
   nota: string;
 }
 
-/** «AAAA-MM-DD» → mediodía de ese día en la hora del teléfono (null si no es una fecha de verdad: 2026-02-31 no existe). */
+/** «AAAA-MM-DD» → mediodía de ese día en Argentina (null si no es una fecha de verdad: 2026-02-31 no existe). */
 export function fechaDelDia(texto: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto.trim());
   if (!m) return null;
   const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const f = new Date(anio, mes - 1, dia, 12, 0, 0);
-  return f.getFullYear() === anio && f.getMonth() === mes - 1 && f.getDate() === dia ? f : null;
+  const buscado = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  const f = diaParaMostrar(buscado);
+  return !Number.isNaN(f.getTime()) && diaArgentino(f) === buscado ? f : null;
 }
 
 export type CuerpoDeSolicitud = { contractId: string; type: 'modify' | 'cancel'; reason: string; newTerms?: { startDate?: string; endDate?: string; description?: string } };

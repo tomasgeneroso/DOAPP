@@ -15,6 +15,8 @@ export interface DatosDelTrabajo {
   codigoPostal: string;
   /** Cuántos días desde hoy empieza el trabajo. */
   diasHastaElInicio: number;
+  /** Horas de inicio y de fin a elegir («22:00»). Sin esto quedan las que propone el calendario. */
+  horas?: [string, string];
 }
 
 let serie = 0;
@@ -36,7 +38,7 @@ export function trabajoDePrueba(over: Partial<DatosDelTrabajo> = {}): DatosDelTr
 }
 
 /** Elige en el calendario (el de «Fechas del trabajo») un día de inicio y uno de fin, contando desde hoy. */
-async function elegirFechas(page: Page, diasHastaElInicio: number): Promise<void> {
+async function elegirFechas(page: Page, diasHastaElInicio: number, horas?: [string, string]): Promise<void> {
   await page.getByPlaceholder('Elegí cuándo empieza y cuándo termina').click();
   const inicio = new Date(Date.now() + diasHastaElInicio * 86_400_000);
   const fin = new Date(inicio.getTime() + 86_400_000);
@@ -48,7 +50,11 @@ async function elegirFechas(page: Page, diasHastaElInicio: number): Promise<void
   };
   await elegir(inicio);
   await elegir(fin);
-  // El calendario pide además las horas de inicio y de fin: se dejan las que propone.
+  // El calendario pide además las horas de inicio y de fin: se dejan las que propone, salvo que la prueba pida otras.
+  if (horas) {
+    await page.getByLabel('Hora de inicio').selectOption(horas[0]);
+    await page.getByLabel('Hora de fin').selectOption(horas[1]);
+  }
   await page.keyboard.press('Escape');
 }
 
@@ -65,7 +71,7 @@ export async function llenarYPublicar(page: Page, t: DatosDelTrabajo): Promise<v
   await page.getByPlaceholder('ej. 1234').fill(t.numero);
   await page.getByPlaceholder('Ej: Palermo, Villa Crespo').fill(t.barrio);
   await page.getByPlaceholder('Ej: C1425 o 1425').fill(t.codigoPostal);
-  await elegirFechas(page, t.diasHastaElInicio);
+  await elegirFechas(page, t.diasHastaElInicio, t.horas);
   await page.getByRole('button', { name: 'Publicar trabajo' }).click();
   // Si todavía no cargó sus datos bancarios, la web se lo ofrece antes de seguir: una persona toca «Continuar sin agregar».
   const sinDatos = page.getByRole('button', { name: 'Continuar sin agregar' });

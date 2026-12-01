@@ -14,6 +14,7 @@ import type { AuthRequest } from "../../types/index.js";
 import { premiumPrimero, esPremium, ATRIBUTOS_DE_MEMBRESIA } from "../../services/prioridadDeSoporte.js";
 import { alCerrarseElTicket, resumenDelProblemaDelTicket } from "../../services/problemasDelTrabajo.js";
 import { avisarMensajeDeTicket } from "../../services/avisosDeMensajes.js";
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -76,8 +77,8 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
     }
 
     const range: any = {};
-    if (typeof dateFrom === 'string' && dateFrom) range[Op.gte] = new Date(dateFrom);
-    if (typeof dateTo === 'string' && dateTo) range[Op.lte] = new Date(dateTo + 'T23:59:59');
+    if (typeof dateFrom === 'string' && dateFrom) range[Op.gte] = fechaDelPedido(dateFrom);
+    if (typeof dateTo === 'string' && dateTo) range[Op.lte] = fechaDelPedido(dateTo, 'final');
     if (Object.getOwnPropertySymbols(range).length) query.createdAt = range;
 
     const skip = (parseInt(page as string) - 1) * parseInt(limit as string);

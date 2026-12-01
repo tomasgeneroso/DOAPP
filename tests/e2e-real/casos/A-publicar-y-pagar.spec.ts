@@ -81,7 +81,8 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await expect(fila).toContainText('Pendiente Aprobación');
     await fila.getByRole('button', { name: 'Aprobar' }).click();
     await expect(fila).toContainText('Abierto');
-    expect(avisos).toEqual(['¿Estás seguro de aprobar esta publicación?', 'Publicación aprobada exitosamente']);
+    // La tabla se actualiza en vivo y puede cambiar un instante antes de que llegue la respuesta que abre el segundo cartel: se lo espera.
+    await expect.poll(() => avisos).toEqual(['¿Estás seguro de aprobar esta publicación?', 'Publicación aprobada exitosamente']);
 
     // Ahora el trabajo está Abierto, y cualquiera lo ve en el muro.
     expect(await estadoDelTrabajo(trabajo.jobId)).toBe('open');
@@ -296,11 +297,16 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await page.getByRole('button', { name: 'Completar pago' }).click();
 
     // Mercado Pago aprueba y la persona cierra la pestaña: el navegador nunca llega a volver a DOAPP.
-    await page.route(/localhost:4273\/payment\//, (r) => r.abort());
+    // La vuelta es una redirección y el navegador de prueba no puede cortarla: la pantalla de regreso a veces alcanzaba a confirmar antes de
+    // cerrarse y la prueba pasaba sin probar nada. Se corta el pedido que confirma: lo único que puede guardar el cobro es el aviso automático.
+    let confirmacionesCortadas = 0;
+    await page.route(/\/api\/payments\/capture-order/, (r) => { confirmacionesCortadas += 1; return r.abort(); });
     await pagarConTarjeta(page, TARJETA_REAL);
     await expect.poll(async () => (await pagosEnMercadoPagoDe(trabajo.datos.titulo)).length).toBe(1);
     const cobro = (await pagosEnMercadoPagoDe(trabajo.datos.titulo))[0];
     expect(cobro.status).toBe('approved');
+    // La pantalla de regreso llegó a intentar confirmar y se la cortó (así se sabe que la prueba corta de verdad).
+    await expect.poll(() => confirmacionesCortadas, { timeout: 20_000 }).toBeGreaterThan(0);
     await page.close();
 
     // Después entra otra vez como Cliente: el número de pago de Mercado Pago ya está guardado (llegó por el aviso automático).

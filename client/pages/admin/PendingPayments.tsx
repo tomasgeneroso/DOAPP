@@ -50,6 +50,7 @@ import {
   X,
   Briefcase,
 } from "lucide-react";
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 interface WorkerPaymentInfo {
   workerId: string;
@@ -666,7 +667,7 @@ export default function PendingPayments() {
       : proof.transferAmount != null ? String(proof.transferAmount)
       : ""
     );
-    setApproveDate(proof.uploadedAt ? new Date(proof.uploadedAt).toISOString().slice(0, 10) : "");
+    setApproveDate(proof.uploadedAt ? diaArgentino(proof.uploadedAt) : "");
     setApproveSenderBank(proof.senderBankName || "");
     setApproveNotes("");
   };
@@ -1337,7 +1338,7 @@ export default function PendingPayments() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `pagos-pendientes-${period}-${new Date().toISOString().split('T')[0]}.xlsx`;
+      link.download = `pagos-pendientes-${period}-${diaArgentino()}.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {

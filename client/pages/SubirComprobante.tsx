@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet-async';
 import { AlertCircle, CheckCircle, Loader2, MessageSquareWarning, Upload } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { validarDatosDeTransferencia } from '../../shared/pagos/transferencia';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 /**
  * «Subir el comprobante de un pago» (reporte del dueño, 2026-11-19): quien pagó por transferencia o por Binance puede subir —o volver a subir— su comprobante cuando quiera, desde
@@ -153,7 +154,7 @@ export default function SubirComprobante() {
                   <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Nombre de quien transfirió *</span><input className={campo} value={f.nombre} onChange={cambiar('nombre')} maxLength={160} autoComplete="off" /></label>
                   <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">DNI o CUIL/CUIT *</span><input className={campo} value={f.documento} onChange={cambiar('documento')} inputMode="numeric" maxLength={14} autoComplete="off" /></label>
                   <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Banco o billetera *</span><input className={campo} value={f.banco} onChange={cambiar('banco')} maxLength={80} autoComplete="off" /></label>
-                  <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Fecha de la transferencia *</span><input type="date" className={campo} value={f.fecha} max={new Date().toISOString().slice(0, 10)} onChange={cambiar('fecha')} /></label>
+                  <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Fecha de la transferencia *</span><input type="date" className={campo} value={f.fecha} max={diaArgentino()} onChange={cambiar('fecha')} /></label>
                 </div>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">

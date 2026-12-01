@@ -1,9 +1,10 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { DIAS_QUE_SE_GUARDA_EL_USO, MINUTOS_PARA_VISITA_NUEVA, SEGUNDOS_MAXIMOS_SUMADOS } from '../../shared/metricas/definiciones.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 /** El día en hora argentina (UTC−3, sin horario de verano). */
-export const diaArgentino = (fecha: Date): string => new Date(fecha.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+export { diaArgentino };
 
 export const PLATAFORMAS = ['web', 'android', 'ios'] as const;
 export type Plataforma = (typeof PLATAFORMAS)[number];

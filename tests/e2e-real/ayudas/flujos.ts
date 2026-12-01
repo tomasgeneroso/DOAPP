@@ -120,5 +120,7 @@ export async function aprobarPublicacion(pagina: Page, titulo: string): Promise<
   await expect(fila).toContainText('Pendiente Aprobación');
   await fila.getByRole('button', { name: 'Aprobar' }).click();
   await expect(fila).toContainText('Abierto');
+  // El segundo cartel puede llegar después de que la tabla ya cambió (se actualiza en vivo).
+  await expect.poll(() => avisos.length).toBe(2);
   return avisos;
 }

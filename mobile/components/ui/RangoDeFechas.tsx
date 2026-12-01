@@ -3,10 +3,12 @@ import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
 import { Calendar, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react-native';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { semanasDelMes, textoDeFecha } from '../../services/calendario';
+import { relojArgentino, instanteDelReloj } from '../../../shared/fechas/zonaArgentina';
 
 /**
  * Inicio y fin del trabajo en UN solo calendario (como los pasajes): se toca el primer día y después el último, y los días del medio
  * quedan marcados. Las horas se eligen debajo. Con `finOpcional` («todavía no sé cuándo termina») alcanza con el día de inicio.
+ * Los días y las horas son los de Argentina, esté donde esté el teléfono: por dentro trabaja con el «reloj argentino» y entrega el instante exacto.
  */
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DIAS = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
@@ -31,7 +33,7 @@ interface Props {
 
 export default function RangoDeFechas({ inicio, fin, onChange, finOpcional = false, error, themeColors, placeholder = 'Elegí cuándo empieza y cuándo termina' }: Props) {
   const [abierto, setAbierto] = useState(false);
-  const hoy = useMemo(() => sinHora(new Date()), []);
+  const hoy = useMemo(() => sinHora(relojArgentino(new Date())), []);
   const [mostrado, setMostrado] = useState({ anio: hoy.getFullYear(), mes: hoy.getMonth() });
   const [diaInicio, setDiaInicio] = useState<Date | null>(null);
   const [diaFin, setDiaFin] = useState<Date | null>(null);
@@ -41,11 +43,13 @@ export default function RangoDeFechas({ inicio, fin, onChange, finOpcional = fal
   // Al abrir se parte de lo que ya estaba elegido.
   useEffect(() => {
     if (!abierto) return;
-    setDiaInicio(inicio ? sinHora(inicio) : null);
-    setDiaFin(fin ? sinHora(fin) : null);
-    setMinInicio(minutosDe(inicio, 9 * 60));
-    setMinFin(minutosDe(fin, 18 * 60));
-    const base = inicio ?? hoy;
+    const i = inicio ? relojArgentino(inicio) : null;
+    const f = fin ? relojArgentino(fin) : null;
+    setDiaInicio(i ? sinHora(i) : null);
+    setDiaFin(f ? sinHora(f) : null);
+    setMinInicio(minutosDe(i, 9 * 60));
+    setMinFin(minutosDe(f, 18 * 60));
+    const base = i ?? hoy;
     setMostrado({ anio: base.getFullYear(), mes: base.getMonth() });
   }, [abierto]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -85,12 +89,13 @@ export default function RangoDeFechas({ inicio, fin, onChange, finOpcional = fal
   const listo = !!diaInicio && (finOpcional || !!diaFin);
   const confirmar = () => {
     if (!diaInicio) return;
-    onChange(conHora(diaInicio, minInicio), finOpcional || !diaFin ? null : conHora(diaFin, finEfectivo));
+    onChange(instanteDelReloj(conHora(diaInicio, minInicio)), finOpcional || !diaFin ? null : instanteDelReloj(conHora(diaFin, finEfectivo)));
     setAbierto(false);
   };
 
   const dias = diaInicio && diaFin ? Math.round((diaFin.getTime() - diaInicio.getTime()) / 86_400_000) + 1 : null;
-  const texto = inicio ? `${textoDeFecha(inicio)}${finOpcional || !fin ? '' : `  →  ${textoDeFecha(fin)}`}` : '';
+  const enElReloj = (d: Date) => textoDeFecha(relojArgentino(d));
+  const texto = inicio ? `${enElReloj(inicio)}${finOpcional || !fin ? '' : `  →  ${enElReloj(fin)}`}` : '';
 
   const celda = (d: Date | null, i: number) => {
     if (!d) return <View key={`h${i}`} style={styles.celda} />;

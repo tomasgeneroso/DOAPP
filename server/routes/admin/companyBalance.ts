@@ -11,6 +11,7 @@ import { Promoter } from "../../models/sql/Promoter.model.js";
 import { PaymentProof } from "../../models/sql/PaymentProof.model.js";
 import { Job } from "../../models/sql/Job.model.js";
 import { Op, literal } from 'sequelize';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
 
@@ -200,8 +201,8 @@ router.get(
 
       if (startDate || endDate) {
         where.updatedAt = {};
-        if (startDate) where.updatedAt[Op.gte] = new Date(startDate as string);
-        if (endDate) where.updatedAt[Op.lte] = new Date(endDate as string);
+        if (startDate) where.updatedAt[Op.gte] = fechaDelPedido(startDate);
+        if (endDate) where.updatedAt[Op.lte] = fechaDelPedido(endDate, 'final');
       }
 
       const contracts = await Contract.findAll({
@@ -281,8 +282,8 @@ router.get(
       if (status && status !== 'all') where.status = status;
       if (startDate || endDate) {
         where.createdAt = {};
-        if (startDate) where.createdAt[Op.gte] = new Date(startDate as string);
-        if (endDate) where.createdAt[Op.lte] = new Date(endDate as string);
+        if (startDate) where.createdAt[Op.gte] = fechaDelPedido(startDate);
+        if (endDate) where.createdAt[Op.lte] = fechaDelPedido(endDate, 'final');
       }
 
       // Seed accounts were being dropped in JS after the page was fetched,
@@ -328,8 +329,8 @@ router.get(
         if (status && status !== 'all') wWhere.status = status;
         if (startDate || endDate) {
           wWhere.requestedAt = {};
-          if (startDate) wWhere.requestedAt[Op.gte] = new Date(startDate as string);
-          if (endDate) wWhere.requestedAt[Op.lte] = new Date(endDate as string);
+          if (startDate) wWhere.requestedAt[Op.gte] = fechaDelPedido(startDate);
+          if (endDate) wWhere.requestedAt[Op.lte] = fechaDelPedido(endDate, 'final');
         }
         const { count, rows } = await WithdrawalRequest.findAndCountAll({
           where: wWhere,

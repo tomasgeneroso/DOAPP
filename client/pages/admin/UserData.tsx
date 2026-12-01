@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { adminApi } from "@/lib/adminApi";
 import { useAuth } from "@/hooks/useAuth";
 import { Search, Download, Loader2, Database, Check, X } from "lucide-react";
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 interface UserRecord {
   id: string;
@@ -83,7 +84,7 @@ export default function UserData() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `usuarios-${new Date().toISOString().split("T")[0]}.csv`;
+      a.download = `usuarios-${diaArgentino()}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();

@@ -49,6 +49,7 @@ import { OCASIONES, type TrabajoDeOcasion } from "../../shared/momentos/momentos
 import InfoIcono from '../components/ui/InfoIcono';
 import DireccionDeDestino from '../components/jobs/DireccionDeDestino';
 import type { Destino } from '../../shared/jobs/destinoYPies';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 
 interface FormFieldProps {
   label: string;
@@ -255,7 +256,7 @@ export default function CreateContractScreen() {
       let datesOverlap = false;
 
       if (endDateFlexible || existingJob.endDateFlexible) {
-        datesOverlap = newStart.toDateString() === existingStart.toDateString();
+        datesOverlap = diaArgentino(newStart) === diaArgentino(existingStart);
       } else if (newEnd && existingEnd) {
         datesOverlap = newStart <= existingEnd && newEnd >= existingStart;
       }

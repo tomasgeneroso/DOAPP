@@ -5,6 +5,7 @@ import { Contract } from "../models/sql/Contract.model.js";
 import { Notification } from "../models/sql/Notification.model.js";
 import { body, validationResult } from "express-validator";
 import { Op } from 'sequelize';
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -57,7 +58,7 @@ router.post(
       }
 
       // Check if meeting time is in the future
-      const meetingTime = new Date(scheduledMeetingTime);
+      const meetingTime = fechaDelPedido(scheduledMeetingTime);
       if (meetingTime <= new Date()) {
         res.status(400).json({
           success: false,

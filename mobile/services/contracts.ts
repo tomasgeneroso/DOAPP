@@ -74,16 +74,6 @@ export async function getAllContractsByJob(jobId: string): Promise<ApiResponse<{
 }
 
 /**
- * Crear contrato desde propuesta aprobada
- */
-export async function createContract(data: {
-  proposalId: string;
-  allocatedAmount?: number;
-}): Promise<ApiResponse<{ contract: Contract }>> {
-  return post<{ contract: Contract }>('/contracts', data);
-}
-
-/**
  * Confirmar contrato (bidireccional)
  */
 export async function confirmContract(id: string, data?: {

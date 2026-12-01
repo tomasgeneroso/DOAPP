@@ -19,6 +19,7 @@ import {
   Calendar,
 } from "lucide-react";
 import Transicion from "../ui/Transicion";
+import { valorDelCampoLocal, instanteDeLoEscrito } from '../../../shared/fechas/horaLocal';
 
 interface JobTask {
   id: string;
@@ -141,7 +142,7 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
         body: JSON.stringify({
           title: taskTitle.trim(),
           description: taskDescription.trim() || undefined,
-          dueDate: !singleDelivery && taskDueDate ? taskDueDate : undefined,
+          dueDate: !singleDelivery && taskDueDate ? instanteDeLoEscrito(taskDueDate) : undefined,
         }),
       });
 
@@ -240,7 +241,7 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
     setEditingTask(task);
     setTaskTitle(task.title);
     setTaskDescription(task.description || "");
-    setTaskDueDate(task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 16) : "");
+    setTaskDueDate(valorDelCampoLocal(task.dueDate));
     setShowAddForm(true);
   };
 
@@ -535,7 +536,7 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
                         type="datetime-local"
                         value={taskDueDate}
                         onChange={(e) => setTaskDueDate(e.target.value)}
-                        max={jobEndDate ? new Date(jobEndDate).toISOString().slice(0, 16) : undefined}
+                        max={jobEndDate ? valorDelCampoLocal(jobEndDate) : undefined}
                         className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 text-sm focus:border-sky-500 focus:ring-1 focus:ring-sky-500 dark:text-white"
                       />
                       <p className="mt-1 text-xs text-slate-400">

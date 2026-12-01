@@ -11,6 +11,7 @@ import { Payment } from '../../models/sql/Payment.model.js';
 import { WithdrawalRequest } from '../../models/sql/WithdrawalRequest.model.js';
 import { Review } from '../../models/sql/Review.model.js';
 import { Ticket } from '../../models/sql/Ticket.model.js';
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina.js';
 
 /**
  * Registries ("padrones") for jobs, contracts and disputes: detailed tables +
@@ -66,7 +67,7 @@ function filtrarPorFecha(rows: any[], query: any): any[] {
   return rows.filter((r) => {
     const t = r?.createdAt ? new Date(r.createdAt) : null;
     if (!t || Number.isNaN(t.getTime())) return false;
-    const d = t.toISOString().slice(0, 10);
+    const d = diaArgentino(t);
     return (!desde || d >= desde) && (!hasta || d <= hasta);
   });
 }
@@ -106,7 +107,7 @@ function sendCsv(res: Response, filename: string, columns: Array<{ label: string
   const header = columns.map((c) => c.label).join(',');
   const lines = rows.map((r) => r.join(','));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename=${filename}-${new Date().toISOString().split('T')[0]}.csv`);
+  res.setHeader('Content-Disposition', `attachment; filename=${filename}-${diaArgentino()}.csv`);
   res.send('﻿' + [header, ...lines].join('\n'));
 }
 

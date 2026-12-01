@@ -4,6 +4,7 @@ import { CheckCircle2, Circle, AlertTriangle, CalendarDays } from 'lucide-react-
 import { get } from '../services/api';
 import { abrirArchivo, encabezadoDeSesion } from '../services/archivos';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { diaParaMostrar } from '../../shared/fechas/zonaArgentina';
 
 interface Detalle {
   id: string;
@@ -91,7 +92,7 @@ export default function PruebasPorDetalle({ disputeId, textColor, mutedColor, ca
           {data.porDia.map((dia) => (
             <View key={dia.fecha} style={[styles.detalle, { borderColor }]}>
               <View style={[styles.fila, { justifyContent: 'space-between' }]}>
-                <Text style={[styles.detalleTitulo, { color: textColor }]}>{new Date(dia.fecha + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })}</Text>
+                <Text style={[styles.detalleTitulo, { color: textColor }]}>{diaParaMostrar(dia.fecha).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })}</Text>
                 <Text style={[styles.meta, { color: dia.estado === 'confirmado' ? colors.success[700] : dia.estado === 'pendiente' ? colors.warning[600] : colors.slate[400] }]}>
                   {dia.estado === 'confirmado' ? 'confirmado por el cliente' : dia.estado === 'pendiente' ? 'solo el trabajador' : 'sin marcar'}
                 </Text>

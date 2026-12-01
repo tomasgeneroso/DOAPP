@@ -1,3 +1,4 @@
+import { diaArgentino, diaParaMostrar } from '../fechas/zonaArgentina.js';
 /**
  * Los datos que declara quien pagó por transferencia al subir el comprobante («Ya pagué»).
  *
@@ -58,12 +59,11 @@ export function validarDatosDeTransferencia(
   if (banco.length < 2) e.banco = 'Ingresá el banco o la billetera desde la que transferiste.';
   else if (banco.length > 80) e.banco = 'El nombre del banco es demasiado largo.';
 
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? new Date(`${fecha}T12:00:00`) : null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? diaParaMostrar(fecha) : null;
   if (!d || Number.isNaN(d.getTime())) e.fecha = 'Ingresá la fecha en que hiciste la transferencia.';
   else {
-    const hoy = new Date(ahora);
-    hoy.setHours(23, 59, 59, 999);
-    if (d.getTime() > hoy.getTime()) e.fecha = 'La fecha no puede ser futura.';
+    // «Futura» respecto del día de Argentina, no del reloj de quien carga el comprobante.
+    if (fecha > diaArgentino(ahora)) e.fecha = 'La fecha no puede ser futura.';
     else if (ahora.getTime() - d.getTime() > DIAS_MAXIMOS_DE_ANTIGUEDAD * 86_400_000) e.fecha = `La transferencia tiene más de ${DIAS_MAXIMOS_DE_ANTIGUEDAD} días: escribinos a soporte.`;
   }
 

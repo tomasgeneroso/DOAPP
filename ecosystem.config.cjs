@@ -14,10 +14,12 @@ module.exports = {
     watch: false,
     max_memory_restart: '1G',
     env: {
+      TZ: 'America/Argentina/Buenos_Aires',
       NODE_ENV: 'production',
       PORT: 3001
     },
     env_production: {
+      TZ: 'America/Argentina/Buenos_Aires',
       NODE_ENV: 'production',
       PORT: 3001
     },

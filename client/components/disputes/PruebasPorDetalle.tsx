@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { CheckCircle2, Circle, AlertTriangle, CalendarDays, Image as ImageIcon } from "lucide-react";
 import { getImageUrl } from "../../utils/imageUrl";
+import { diaParaMostrar } from '../../../shared/fechas/zonaArgentina';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || "/api";
 
@@ -108,7 +109,7 @@ export default function PruebasPorDetalle({ disputeId, token }: { disputeId: str
               <li key={dia.fecha} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="font-medium text-slate-800 dark:text-slate-100">
-                    {new Date(dia.fecha + "T12:00:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" })}
+                    {diaParaMostrar(dia.fecha).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" })}
                   </span>
                   <span className={`text-xs ${dia.estado === "confirmado" ? "text-emerald-700" : dia.estado === "pendiente" ? "text-amber-700" : "text-slate-400"}`}>
                     {dia.estado === "confirmado" ? "confirmado por el cliente" : dia.estado === "pendiente" ? "marcado solo por el trabajador" : "sin marcar"}

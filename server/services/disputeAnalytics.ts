@@ -1,5 +1,6 @@
 import { Dispute } from "../models/sql/Dispute.model.js";
 import { Op } from 'sequelize';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 interface DisputeMetrics {
   totalDisputes: number;
@@ -215,13 +216,13 @@ function generateTrendData(
   for (let i = 0; i < days; i++) {
     const date = new Date();
     date.setDate(date.getDate() - i);
-    const dateKey = date.toISOString().split('T')[0];
+    const dateKey = diaArgentino(date);
     trendMap.set(dateKey, { created: 0, resolved: 0 });
   }
 
   // Count created disputes
   disputes.forEach((dispute) => {
-    const createdDate = new Date(dispute.createdAt).toISOString().split('T')[0];
+    const createdDate = diaArgentino(dispute.createdAt);
     if (trendMap.has(createdDate)) {
       const data = trendMap.get(createdDate)!;
       data.created++;
@@ -229,7 +230,7 @@ function generateTrendData(
 
     // Count resolved disputes
     if (dispute.resolvedAt) {
-      const resolvedDate = new Date(dispute.resolvedAt).toISOString().split('T')[0];
+      const resolvedDate = diaArgentino(dispute.resolvedAt);
       if (trendMap.has(resolvedDate)) {
         const data = trendMap.get(resolvedDate)!;
         data.resolved++;

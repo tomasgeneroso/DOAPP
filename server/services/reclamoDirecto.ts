@@ -228,6 +228,8 @@ export async function ejecutarAcuerdo(
     resolucion: `Acuerdo entre las partes, ejecutado por el equipo de DOAPP: ${TIPOS_DE_ACUERDO[p.tipo].titulo.toLowerCase()}${p.monto ? ` (${$(p.monto)})` : ''}. ${p.nota || ''}`.trim(),
     actor: `admin:${adminId}`,
     resueltoPor: adminId,
+    // El monto lo aceptaron las dos partes: suma en la cuenta del día de quien lo ejecuta, sin frenarse por su tope.
+    acordadoPorLasPartes: true,
     // Un pago que no pasó por MercadoPago no tiene devolución automática: el admin confirma que la hizo por fuera.
     devolucionManual: opciones.devolucionManual === true,
   });

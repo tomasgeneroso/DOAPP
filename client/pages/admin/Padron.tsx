@@ -4,6 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "react-router-dom";
 import { Search, Download, Loader2, Database, ArrowUp, ArrowDown, ArrowUpDown, X } from "lucide-react";
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 export interface PadronColumn {
   key: string;
@@ -166,7 +167,7 @@ export default function Padron({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${entity}-${new Date().toISOString().split("T")[0]}.csv`;
+      a.download = `${entity}-${diaArgentino()}.csv`;
       document.body.appendChild(a); a.click(); a.remove();
       URL.revokeObjectURL(url);
     } finally { setExporting(false); }

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import searchService from "../services/search";
 import { buscarPorEtiqueta } from "../services/etiquetas.js";
+import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
@@ -53,8 +54,8 @@ router.get("/jobs", async (req: Request, res: Response): Promise<void> => {
     if (materialsProvided !== undefined) {
       filters.materialsProvided = materialsProvided === "true";
     }
-    if (startDateFrom) filters.startDateFrom = new Date(startDateFrom as string);
-    if (startDateTo) filters.startDateTo = new Date(startDateTo as string);
+    if (startDateFrom) filters.startDateFrom = fechaDelPedido(startDateFrom);
+    if (startDateTo) filters.startDateTo = fechaDelPedido(startDateTo, 'final');
     if (sortBy) filters.sortBy = sortBy as string;
     if (sortOrder) filters.sortOrder = sortOrder as "asc" | "desc";
     if (page) filters.page = parseInt(page as string);

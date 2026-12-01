@@ -3,6 +3,7 @@ import ReactDatePicker, { registerLocale } from "react-datepicker";
 import { es } from "date-fns/locale/es";
 import "react-datepicker/dist/react-datepicker.css";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { relojArgentino, instanteDelReloj, textoDelCalendario, ZONA_ARGENTINA } from "../../../shared/fechas/zonaArgentina";
 
 registerLocale("es", es);
 
@@ -11,6 +12,9 @@ registerLocale("es", es);
  * se eligen debajo. Con el fin «todavía no lo sé» (`finOpcional`) solo se elige el inicio.
  *
  * Lleva dos campos ocultos (`nameInicio` y `nameFin`) con la fecha y hora en ISO para los formularios que leen con FormData.
+ *
+ * Los días y las horas que se eligen son los de ARGENTINA, esté donde esté quien publica: por dentro el calendario trabaja con el «reloj argentino» y
+ * hacia afuera entrega el instante exacto.
  */
 const HORAS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
@@ -25,7 +29,7 @@ const conHora = (dia: Date, hhmm: string) => {
 const mismoDia = (a: Date | null, b: Date | null) => !!a && !!b && a.toDateString() === b.toDateString();
 
 const formato = (d: Date | null) =>
-  d ? d.toLocaleString("es-AR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(".", "") : "";
+  d ? d.toLocaleString("es-AR", { timeZone: ZONA_ARGENTINA, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(".", "") : "";
 
 export default function RangoDeFechas({
   inicio,
@@ -49,8 +53,12 @@ export default function RangoDeFechas({
   placeholder?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [horaInicio, setHoraInicio] = useState(hhmmDe(inicio, "09:00"));
-  const [horaFin, setHoraFin] = useState(hhmmDe(fin, "18:00"));
+  // «Hoy» es el día de Argentina: la librería lo toma del reloj del aparato (desde Europa, de noche, ya marca mañana).
+  const hoyEnArgentina = useMemo(() => relojArgentino(new Date()), []);
+  const inicioReloj = inicio ? relojArgentino(inicio) : null;
+  const finReloj = fin ? relojArgentino(fin) : null;
+  const [horaInicio, setHoraInicio] = useState(hhmmDe(inicioReloj, "09:00"));
+  const [horaFin, setHoraFin] = useState(hhmmDe(finReloj, "18:00"));
   const envoltorio = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -79,7 +87,7 @@ export default function RangoDeFechas({
       }
       f = conHora(diaFin, hfFinal);
     }
-    onChange(i, f);
+    onChange(i ? instanteDelReloj(i) : null, f ? instanteDelReloj(f) : null);
   };
 
   const alElegirDias = (rango: Date | [Date | null, Date | null] | null) => {
@@ -95,11 +103,11 @@ export default function RangoDeFechas({
 
   const cambiarHoraInicio = (hhmm: string) => {
     setHoraInicio(hhmm);
-    if (inicio) emitir(inicio, fin, hhmm, horaFin);
+    if (inicioReloj) emitir(inicioReloj, finReloj, hhmm, horaFin);
   };
   const cambiarHoraFin = (hhmm: string) => {
     setHoraFin(hhmm);
-    if (inicio && fin) emitir(inicio, fin, horaInicio, hhmm);
+    if (inicioReloj && finReloj) emitir(inicioReloj, finReloj, horaInicio, hhmm);
   };
 
   const limpiar = () => onChange(null, null);
@@ -110,7 +118,8 @@ export default function RangoDeFechas({
     return `${formato(inicio)}  →  ${formato(fin)}`;
   }, [inicio, fin, finOpcional]);
 
-  const dias = Math.max(1, Math.round(((fin ? new Date(fin).setHours(0, 0, 0, 0) : 0) - (inicio ? new Date(inicio).setHours(0, 0, 0, 0) : 0)) / 86_400_000) + 1);
+  const aLasCero = (d: Date | null) => (d ? new Date(d).setHours(0, 0, 0, 0) : 0);
+  const dias = Math.max(1, Math.round((aLasCero(finReloj) - aLasCero(inicioReloj)) / 86_400_000) + 1);
 
   return (
     <div ref={envoltorio} className="relative">
@@ -147,17 +156,19 @@ export default function RangoDeFechas({
             inline
             locale="es"
             {...(finOpcional
-              ? { selected: inicio, onChange: (d: Date | null) => alElegirDias(d) }
-              : { selectsRange: true as const, startDate: inicio, endDate: fin, onChange: (r: [Date | null, Date | null]) => alElegirDias(r) })}
-            minDate={minDate}
+              ? { selected: inicioReloj, onChange: (d: Date | null) => alElegirDias(d) }
+              : { selectsRange: true as const, startDate: inicioReloj, endDate: finReloj, onChange: (r: [Date | null, Date | null]) => alElegirDias(r) })}
+            minDate={minDate ? relojArgentino(minDate) : undefined}
             monthsShown={2}
+            openToDate={inicioReloj ? undefined : hoyEnArgentina}
+            dayClassName={(d: Date) => (mismoDia(d, hoyEnArgentina) ? "es-hoy-en-argentina" : "")}
             calendarClassName="custom-datepicker-calendar rango-calendario"
             renderCustomHeader={({ monthDate, customHeaderCount, decreaseMonth, increaseMonth }) => (
               <div className="flex items-center justify-between px-3 py-2">
                 <button type="button" onClick={decreaseMonth} className={`p-1.5 rounded-lg bg-white/20 hover:bg-white/35 transition-colors ${customHeaderCount === 0 ? "" : "invisible"}`} aria-label="Mes anterior">
                   <ChevronLeft className="h-4 w-4 text-white" />
                 </button>
-                <span className="text-white font-semibold text-base capitalize">{monthDate.toLocaleString("es", { month: "long", year: "numeric" })}</span>
+                <span className="text-white font-semibold text-base capitalize">{textoDelCalendario(monthDate, { month: "long", year: "numeric" }, "es")}</span>
                 <button type="button" onClick={increaseMonth} className={`p-1.5 rounded-lg bg-white/20 hover:bg-white/35 transition-colors ${customHeaderCount === 1 ? "" : "invisible"}`} aria-label="Mes siguiente">
                   <ChevronRight className="h-4 w-4 text-white" />
                 </button>

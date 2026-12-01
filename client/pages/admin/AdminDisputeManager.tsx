@@ -9,6 +9,7 @@ import { Wifi, WifiOff, Bell } from 'lucide-react';
 import DisputeSlaBadge from '@/components/admin/DisputeSlaBadge';
 import { POLITICAS } from '../../../shared/constants/policies';
 import { edadDeDisputa } from '../../../shared/disputes/sla';
+import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -368,8 +369,8 @@ const AdminDisputeManager: React.FC = () => {
         dispute.initiatedBy.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         dispute.against.name.toLowerCase().includes(searchQuery.toLowerCase());
       const disputeDate = new Date(dispute.createdAt);
-      const matchesDateFrom = !dateFrom || disputeDate >= new Date(dateFrom);
-      const matchesDateTo = !dateTo || disputeDate <= new Date(dateTo + 'T23:59:59');
+      const matchesDateFrom = !dateFrom || disputeDate >= fechaDelPedido(dateFrom);
+      const matchesDateTo = !dateTo || disputeDate <= fechaDelPedido(dateTo, 'final');
       return matchesSearch && matchesDateFrom && matchesDateTo;
     });
   };

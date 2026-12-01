@@ -1,3 +1,5 @@
+// PRIMERO: las fechas se muestran en hora argentina.
+import '../utils/horaArgentina';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { Stack, usePathname, useRouter } from 'expo-router';

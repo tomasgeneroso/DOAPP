@@ -306,6 +306,15 @@ router.post("/:id/processing", protect, requireRole('admin', 'super_admin', 'own
     if (frenarSiEsperaElEnfriamiento(withdrawal, res)) return;
     if (await frenarSiEsperaAlDueno(withdrawal, req, res)) return;
 
+    // «En proceso» es el momento de transferir desde el banco, y esa transferencia se hace fuera de la app: si no entra en el tope diario hay
+    // que saberlo AHORA y no al querer anotarla con la plata ya enviada. No suma todavía: suma al completar.
+    const { verificarTopeDiario } = await import('../../services/paymentSafeguards.js');
+    const alcanza = await verificarTopeDiario(String(adminId), String((req.user as any).adminRole || req.user.role || ''), Number(withdrawal.amount) || 0);
+    if (!alcanza.permitido) {
+      res.status(403).json({ success: false, message: `Todavía no transfieras. ${alcanza.motivo}`, topeDiario: alcanza.detalle });
+      return;
+    }
+
     if (!(await reclamarEstado(String(withdrawal.id), ['approved'], { status: 'processing', processedBy: adminId }))) {
       res.status(409).json(YA_PROCESADO);
       return;
@@ -378,7 +387,9 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
      * llame a la API.
      */
     const {
-      verificarTopeDiario,
+      reservarEgreso,
+      asegurarEgresoAnotado,
+      liberarEgreso,
       requiereDobleConfirmacion,
       MONTO_DOBLE_CONFIRMACION_ARS,
     } = await import('../../services/paymentSafeguards.js');
@@ -396,16 +407,6 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
           `Los egresos de $${MONTO_DOBLE_CONFIRMACION_ARS.toLocaleString('es-AR')} o más piden ` +
           'confirmar tu contraseña y tu código de 2FA antes de ejecutarse.',
         monto,
-      });
-      return;
-    }
-
-    const tope = await verificarTopeDiario(adminId, rol, monto);
-    if (!tope.permitido) {
-      res.status(403).json({
-        success: false,
-        message: tope.motivo,
-        topeDiario: tope.detalle,
       });
       return;
     }
@@ -452,6 +453,19 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
      * modelo no tiene— así que Sequelize lo descartaba y el asiento quedaba
      * huérfano o fallaba, con el saldo ya descontado.
      */
+    // El tope diario: el cupo se aparta ANTES de tocar el saldo, así dos retiros completados a la vez no pasan los dos.
+    const egreso = { adminId: String(adminId), monto, tipo: 'pago' as const, origen: 'retiro' as const, referencia: String(withdrawal.id) };
+    const tope = await reservarEgreso(egreso);
+    if (!tope.permitido) {
+      res.status(403).json({ success: false, message: tope.motivo, topeDiario: tope.detalle });
+      return;
+    }
+    // Si el retiro no quedó completado, el cupo vuelve. Si quedó completado por mí (el mismo botón apretado dos veces), no.
+    const devolverElCupo = async () => {
+      const final: any = await WithdrawalRequest.findByPk(withdrawal.id, { attributes: ['id', 'status', 'processedBy'] });
+      if (!(final?.status === 'completed' && String(final.processedBy) === String(adminId))) await liberarEgreso(tope.egresoId);
+    };
+
     const { debitarSaldo } = await import('../../services/quotePayment.js');
     await debitarSaldo(
       String(user.id),
@@ -468,7 +482,10 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
           proofOfTransfer,
         },
       },
-    );
+    ).catch(async (e) => {
+      await devolverElCupo();
+      throw e;
+    });
 
     await user.reload();
     const newBalance = parseFloat(user.balanceArs as any) || 0;
@@ -486,9 +503,11 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
       ...(proofOfTransfer && { proofOfTransfer }),
       ...(adminNotes && { adminNotes }),
     }))) {
+      await devolverElCupo();
       res.status(409).json(YA_PROCESADO);
       return;
     }
+    await asegurarEgresoAnotado(egreso);
     await withdrawal.reload();
 
     // Además del audit log de admin, queda el asiento de dinero con las

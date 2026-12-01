@@ -29,6 +29,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constant
 import { estadoDePublicacion } from '../../shared/jobs/estadoDePublicacion';
 import SituacionDeLaOperacion from '../components/SituacionDeLaOperacion';
 import { useEventoEnVivo, useRecargaJuntada } from '../hooks/useSocket';
+import { relojArgentino, textoDelCalendario } from '../../shared/fechas/zonaArgentina';
 
 const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -49,7 +50,7 @@ export default function MyJobsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('published');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
-  const [calendarDate, setCalendarDate] = useState(new Date());
+  const [calendarDate, setCalendarDate] = useState(() => relojArgentino(new Date()));
   const [selectedCalendarDay, setSelectedCalendarDay] = useState<Date | null>(null);
 
   // Drag-to-select availability on timetable
@@ -261,8 +262,8 @@ export default function MyJobsScreen() {
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     allJobs.forEach(job => {
       if (!job.startDate) return;
-      const start = new Date(job.startDate);
-      const end = job.endDate && !job.endDateFlexible ? new Date(job.endDate) : start;
+      const start = relojArgentino(job.startDate);
+      const end = job.endDate && !job.endDateFlexible ? relojArgentino(job.endDate) : start;
       for (let d = 1; d <= daysInMonth; d++) {
         const day = new Date(year, month, d);
         if (day >= new Date(start.getFullYear(), start.getMonth(), start.getDate()) &&
@@ -278,8 +279,8 @@ export default function MyJobsScreen() {
     if (!selectedCalendarDay) return [];
     return allJobs.filter(job => {
       if (!job.startDate) return false;
-      const start = new Date(job.startDate);
-      const end = job.endDate && !job.endDateFlexible ? new Date(job.endDate) : start;
+      const start = relojArgentino(job.startDate);
+      const end = job.endDate && !job.endDateFlexible ? relojArgentino(job.endDate) : start;
       const sel = selectedCalendarDay;
       return sel >= new Date(start.getFullYear(), start.getMonth(), start.getDate()) &&
              sel <= new Date(end.getFullYear(), end.getMonth(), end.getDate());
@@ -507,7 +508,7 @@ export default function MyJobsScreen() {
           {/* Calendar grid */}
           <View style={[styles.calGrid, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
             {calendarGrid.map((day, i) => {
-              const today = new Date();
+              const today = relojArgentino(new Date());
               const isToday = day !== null && today.getFullYear() === calendarDate.getFullYear() &&
                 today.getMonth() === calendarDate.getMonth() && today.getDate() === day;
               const isSelected = day !== null && selectedCalendarDay !== null &&
@@ -575,7 +576,7 @@ export default function MyJobsScreen() {
             const monthJobs = allJobs
               .filter(job => {
                 if (!job.startDate) return false;
-                const start = new Date(job.startDate);
+                const start = relojArgentino(job.startDate);
                 return start >= monthStart && start <= monthEnd;
               })
               .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
@@ -586,7 +587,7 @@ export default function MyJobsScreen() {
                   Trabajos del mes ({monthJobs.length})
                 </Text>
                 {monthJobs.map(job => {
-                  const start = new Date(job.startDate);
+                  const start = relojArgentino(job.startDate);
                   return (
                     <TouchableOpacity
                       key={job.id}
@@ -595,14 +596,14 @@ export default function MyJobsScreen() {
                     >
                       <View style={[styles.upcomingJobDate, { backgroundColor: themeColors.primary[50] }]}>
                         <Text style={[styles.upcomingJobDay, { color: themeColors.primary[600] }]}>{start.getDate()}</Text>
-                        <Text style={[styles.upcomingJobMonth, { color: themeColors.primary[500] }]}>{start.toLocaleDateString('es-AR', { month: 'short' })}</Text>
+                        <Text style={[styles.upcomingJobMonth, { color: themeColors.primary[500] }]}>{textoDelCalendario(start, { month: 'short' })}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.upcomingJobTitle, { color: themeColors.text.primary }]} numberOfLines={1}>{job.title}</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
                           <Clock size={12} color={themeColors.text.muted} />
                           <Text style={{ fontSize: 12, color: themeColors.text.secondary }}>
-                            {start.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                            {textoDelCalendario(start, { hour: '2-digit', minute: '2-digit' })}
                             {job.endDate && ` - ${new Date(job.endDate).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`}
                           </Text>
                         </View>
@@ -619,7 +620,7 @@ export default function MyJobsScreen() {
           {selectedCalendarDay && (
             <View style={styles.calDayJobs}>
               <Text style={[styles.calDayTitle, { color: themeColors.text.primary }]}>
-                {selectedCalendarDay.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                {textoDelCalendario(selectedCalendarDay, { weekday: 'long', day: 'numeric', month: 'long' })}
               </Text>
               <View
                 style={[styles.timetable, { borderColor: themeColors.border, backgroundColor: themeColors.card }]}
@@ -639,7 +640,7 @@ export default function MyJobsScreen() {
                   });
                   const jobsHere = jobsForSelectedDay.filter(job => {
                     if (!job.startDate) return false;
-                    return new Date(job.startDate).getHours() === hour;
+                    return relojArgentino(job.startDate).getHours() === hour;
                   });
                   const isLast = idx === TIMETABLE_HOURS.length - 1;
                   const inDrag = dragRange != null &&
