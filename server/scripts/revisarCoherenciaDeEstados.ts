@@ -12,6 +12,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initDatabase } from '../config/database.js';
 import { esPermisoDenegado, explicarPermisoDenegado } from '../services/permisosDeLaBase.js';
+import { idCompletoDePublicacion } from '../services/vinculosDeId.js';
 import { listarIncoherencias, corregirLoSeguro, repararTrabajo, type Accion } from '../services/reparacionDeEstados.js';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
@@ -29,7 +30,7 @@ initDatabase()
       if ((await listarIncoherencias()) > 0) await corregirLoSeguro(aplicar);
       return;
     }
-    await repararTrabajo({ jobId: publicacion, accion: accion as Accion | undefined, persona: arg('persona'), aplicar });
+    await repararTrabajo({ jobId: await idCompletoDePublicacion(publicacion), accion: accion as Accion | undefined, persona: arg('persona'), aplicar });
   })
   .catch(async (e) => {
     console.error('Error:', esPermisoDenegado(e) ? await explicarPermisoDenegado(e) : e?.message || e);

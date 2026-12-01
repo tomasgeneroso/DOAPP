@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initDatabase } from '../config/database.js';
 import { esPermisoDenegado, explicarPermisoDenegado } from '../services/permisosDeLaBase.js';
+import { idCompletoDePublicacion } from '../services/vinculosDeId.js';
 import { revertirBajaDePresupuesto } from '../services/reversionDeBaja.js';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
@@ -19,9 +20,10 @@ dotenv.config({ path: path.join(carpeta, '../../.env') });
 const arg = (nombre: string) => process.argv.find((a) => a.startsWith(`--${nombre}=`))?.slice(nombre.length + 3);
 
 initDatabase()
-  .then(() => {
-    const publicacion = arg('publicacion');
-    if (!publicacion) throw new Error('Falta --publicacion=<id>');
+  .then(async () => {
+    const pedida = arg('publicacion');
+    if (!pedida) throw new Error('Falta --publicacion=<id>');
+    const publicacion = await idCompletoDePublicacion(pedida);
     return revertirBajaDePresupuesto({ publicacion, aplicar: process.argv.includes('--aplicar'), forzar: process.argv.includes('--forzar') });
   })
   .catch(async (e) => {

@@ -16,6 +16,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initDatabase } from '../config/database.js';
 import { esPermisoDenegado, explicarPermisoDenegado } from '../services/permisosDeLaBase.js';
+import { idCompletoDePublicacion } from '../services/vinculosDeId.js';
 import { ajustarSaldoDeUsuario } from '../services/ajusteDeSaldo.js';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
@@ -24,12 +25,12 @@ dotenv.config({ path: path.join(carpeta, '../../.env') });
 const arg = (nombre: string) => process.argv.find((a) => a.startsWith(`--${nombre}=`))?.slice(nombre.length + 3);
 
 initDatabase()
-  .then(() =>
+  .then(async () =>
     ajustarSaldoDeUsuario({
       email: arg('email') ?? '',
       monto: Number(arg('monto')),
       motivo: arg('motivo') ?? '',
-      publicacion: arg('publicacion'),
+      publicacion: arg('publicacion') ? await idCompletoDePublicacion(arg('publicacion')!) : undefined,
       aplicar: process.argv.includes('--aplicar'),
     }),
   )

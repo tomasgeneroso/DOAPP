@@ -7,6 +7,7 @@ import { Notification } from '../models/sql/Notification.model.js';
 import { RefundRequest } from '../models/sql/RefundRequest.model.js';
 import { acreditarDevolucion } from './quotePayment.js';
 import { acreditadoAlSaldoPorElPago } from './controlesDeDinero.js';
+import { contratosDeUnPago } from './vinculoDePagos.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 
 /**
@@ -67,7 +68,11 @@ export async function bloqueoDelReembolso(pago: any): Promise<Bloqueo | null> {
     return { code: 'REEMBOLSO_YA_DEVUELTO', message: 'Este pago ya se devolvió por completo.' };
   }
 
-  // Lo que respalda algo en marcha no se devuelve sin cancelarlo antes.
+  return bloqueoPorAlgoEnMarcha(pago);
+}
+
+/** Lo que respalda algo en marcha no se devuelve sin cancelarlo antes. Vale para transferencias y para la pasarela. */
+export async function bloqueoPorAlgoEnMarcha(pago: any): Promise<Bloqueo | null> {
   if (pago.contractId) {
     const contrato: any = await Contract.findByPk(pago.contractId, { attributes: ['id', 'status'] });
     if (contrato && !['cancelled', 'rejected'].includes(String(contrato.status))) {
@@ -90,6 +95,46 @@ export async function bloqueoDelReembolso(pago: any): Promise<Bloqueo | null> {
     }
   }
   return null;
+}
+
+/**
+ * El botón «Devolver» (la plata vuelve por Mercado Pago): a qué queda atada la devolución, o por qué no se puede. La usan la ruta y la ventana,
+ * que lo dice antes de que se suba el comprobante.
+ *  - Un pago con contrato propio: ese contrato.
+ *  - Un pago sin contrato propio (el de una publicación): solo si no hay nadie elegido y no sostiene una publicación activa (quedaría abierta sin
+ *    plata). Si hubo UN contrato, cancelado, queda atada a ese; si nunca hubo, a la publicación y al pago (`contratoId: null`).
+ *  - De cada contrato o pago sale UNA sola devolución desde la app.
+ */
+export async function comoSeDevuelvePorMercadoPago(pago: any): Promise<{ bloqueo: Bloqueo | null; contratoId: string | null }> {
+  let contratoId: string | null = pago.contractId ? String(pago.contractId) : null;
+  if (!contratoId) {
+    if (!TIPOS_REEMBOLSABLES.includes(String(pago.paymentType))) {
+      return { bloqueo: { code: 'REEMBOLSO_TIPO_DE_PAGO', message: `Un pago de tipo «${pago.paymentType}» no se devuelve por acá.` }, contratoId };
+    }
+    const enMarcha = await bloqueoPorAlgoEnMarcha(pago);
+    if (enMarcha) return { bloqueo: enMarcha, contratoId };
+    const contratos = await contratosDeUnPago(pago);
+    if (contratos.length === 1) contratoId = contratos[0].contratoId;
+  }
+
+  const { PaymentAction } = await import('../models/sql/PaymentAction.model.js');
+  const { UNA_SOLA_DEVOLUCION } = await import('./paymentActions.js');
+  const previa: any = await PaymentAction.findOne({
+    where: { ...(contratoId ? { contractId: contratoId } : { contractId: null, paymentId: pago.id }), status: { [Op.ne]: 'FAILED' } } as any,
+    order: [['createdAt', 'ASC']],
+  });
+  if (previa) {
+    if (previa.actionType === 'PAYOUT') {
+      return { bloqueo: { code: 'CONTRATO_YA_PAGADO', message: 'A este contrato ya se le pagó (o se le está pagando) al trabajador: no se puede además devolver.' }, contratoId };
+    }
+    if (previa.status !== 'SUCCEEDED') {
+      return { bloqueo: { code: 'DEVOLUCION_SIN_RESPUESTA', message: `Hay una devolución de ${pesos(Number(previa.amount))} sin respuesta todavía. Mirá en Mercado Pago si salió antes de intentar otra cosa.` }, contratoId };
+    }
+    // La que salió y no llegó a anotarse en este pago se puede completar: es la misma y no se le vuelve a pedir a Mercado Pago.
+    const sinAnotar = String(previa.paymentId) === String(pago.id) && (Number(pago.refundedAmount) || 0) + 0.005 < Number(previa.amount);
+    if (!sinAnotar) return { bloqueo: { code: 'YA_HAY_UNA_DEVOLUCION', message: UNA_SOLA_DEVOLUCION(Number(previa.amount)) }, contratoId };
+  }
+  return { bloqueo: null, contratoId };
 }
 
 export interface EstadoDeReembolsoParaElCliente {

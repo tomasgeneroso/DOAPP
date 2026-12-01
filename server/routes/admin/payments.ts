@@ -23,6 +23,7 @@ import { resumenesDeTrabajos } from "../../services/panelDePublicaciones.js";
 import { contratosDeUnPago, vincularPagoAlContrato } from "../../services/vinculoDePagos.js";
 import {
   bloqueoDelReembolso,
+  comoSeDevuelvePorMercadoPago,
   controlesDelEquipoParaReembolsar,
   reembolsarPagoPorTransferencia,
   restanteReembolsable,
@@ -261,6 +262,13 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       return;
     }
 
+    // A qué queda atada (su contrato, o la publicación y el pago si nunca hubo nadie elegido), o por qué no se puede. La misma regla que ve la ventana.
+    const como = await comoSeDevuelvePorMercadoPago(payment);
+    if (como.bloqueo) {
+      res.status(409).json({ success: false, code: como.bloqueo.code, message: como.bloqueo.message });
+      return;
+    }
+
     // Los mismos controles que cualquier otra salida de dinero. Una devolución
     // mueve plata hacia afuera igual que un pago: si no contara para el tope,
     // el tope sería trivial de esquivar.
@@ -312,7 +320,7 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
 
     const resultado = await executeFinancialAction(
       {
-        contractId: String(payment.contractId || payment.id),
+        contractId: como.contratoId,
         paymentId: String(payment.id),
         provider: 'mercadopago',
         actionType: tipoAccion,
@@ -401,11 +409,17 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       porNombre: (req.user as any)?.name ?? null,
     };
 
+    // La misma operación se anota UNA vez (dos pedidos juntos pueden llegar los dos hasta acá con una sola llamada a Mercado Pago).
+    let yaAnotada = false;
     await sequelize.transaction(async (t) => {
       const bloqueado: any = await Payment.findByPk(payment.id, {
         lock: t.LOCK.UPDATE,
         transaction: t,
       });
+      if ((Array.isArray(bloqueado.metadata?.devoluciones) ? bloqueado.metadata.devoluciones : []).some((d: any) => String(d.id) === entradaDeDevolucion.id)) {
+        yaAnotada = true;
+        return;
+      }
       const acumulado = Math.round(((Number(bloqueado.refundedAmount) || 0) + importe) * 100) / 100;
       bloqueado.refundedAmount = acumulado;
       bloqueado.refundedAt = new Date();
@@ -434,6 +448,10 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       if (seDevolvioTodo || esFinal) bloqueado.status = 'refunded';
       await bloqueado.save({ transaction: t });
     });
+    if (yaAnotada) {
+      res.status(409).json({ success: false, code: 'DEVOLUCION_YA_HECHA', message: 'Esta devolución ya estaba hecha y anotada: no se hizo de nuevo.' });
+      return;
+    }
 
     const { logMoneyEvent } = await import("../../utils/auditLog.js");
     await logMoneyEvent({
@@ -529,11 +547,17 @@ router.get("/:paymentId/refund-info", protect, requireRole('admin', 'super_admin
     const queda = Math.round((total - devueltoPorMercadoPago - acreditadoAlSaldo) * 100) / 100;
     const desglose = desgloseDelPago(pago);
     const porCancelacion = await devolucionPorCancelacion(String(pago.id));
+    const como = pago.mercadopagoPaymentId && pago.status !== 'refunded' ? await comoSeDevuelvePorMercadoPago(pago) : null;
     res.json({
       success: true,
       data: {
-        // La cancelación ya devolvió este pago: la pantalla explica por qué no se puede devolver más y apaga las opciones.
-        bloqueo: porCancelacion.cantidad > 0 ? { codigo: 'YA_DEVUELTO_POR_CANCELACION', motivo: MENSAJE_YA_DEVUELTO_POR_CANCELACION(porCancelacion.monto) } : null,
+        // Por qué no se puede devolver: la pantalla lo explica y apaga las opciones antes de que se suba el comprobante.
+        bloqueo:
+          porCancelacion.cantidad > 0
+            ? { codigo: 'YA_DEVUELTO_POR_CANCELACION', motivo: MENSAJE_YA_DEVUELTO_POR_CANCELACION(porCancelacion.monto) }
+            : como?.bloqueo
+              ? { codigo: como.bloqueo.code, motivo: como.bloqueo.message }
+              : null,
         pagoId: String(pago.id),
         mercadopago: Boolean(pago.mercadopagoPaymentId),
         estado: pago.status,

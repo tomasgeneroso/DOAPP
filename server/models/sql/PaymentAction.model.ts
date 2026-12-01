@@ -40,6 +40,8 @@ export const TERMINAL_ACTION_TYPES: PaymentActionType[] = [
   timestamps: true,
   underscored: true,
   indexes: [
+    // Como en producción (migración 20260827120000). Con `@Index` en el atributo, la base de pruebas no lo creaba y las pruebas no veían los choques.
+    { name: 'payment_actions_clave_unica', unique: true, fields: ['idempotency_key'] },
     {
       // La regla del negocio vive acá, no en TypeScript.
       //
@@ -61,6 +63,8 @@ export const TERMINAL_ACTION_TYPES: PaymentActionType[] = [
         status: { [Op.ne]: 'FAILED' },
       },
     },
+    // La devolución de un pago que no tiene contrato (nunca hubo nadie elegido): una sola viva por pago.
+    { name: 'payment_actions_una_por_pago_sin_contrato', unique: true, fields: ['payment_id'], where: { contract_id: null, status: { [Op.ne]: 'FAILED' } } },
   ],
 })
 export class PaymentAction extends Model {
@@ -69,11 +73,12 @@ export class PaymentAction extends Model {
   @Column(DataType.UUID)
   declare id: string;
 
+  /** `null` solo en la devolución de un pago que nunca tuvo contrato: entonces la ata `paymentId`. */
   @ForeignKey(() => Contract)
-  @AllowNull(false)
+  @AllowNull(true)
   @Index
   @Column(DataType.UUID)
-  contractId!: string;
+  contractId?: string | null;
 
   @BelongsTo(() => Contract)
   contract!: Contract;
@@ -108,9 +113,8 @@ export class PaymentAction extends Model {
   @Column(DataType.STRING(120))
   externalReference?: string;
 
-  /** Estable por operacion: el reintento de un timeout reusa esta misma clave. */
+  /** Estable por operacion: el reintento de un timeout reusa esta misma clave. Su índice único está en `indexes`, con el nombre de la columna. */
   @AllowNull(false)
-  @Index({ unique: true })
   @Column(DataType.STRING(160))
   idempotencyKey!: string;
 

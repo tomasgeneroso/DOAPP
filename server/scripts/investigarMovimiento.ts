@@ -13,6 +13,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initDatabase } from '../config/database.js';
 import { esPermisoDenegado, explicarPermisoDenegado } from '../services/permisosDeLaBase.js';
+import { idCompletoDePublicacion } from '../services/vinculosDeId.js';
 import { User } from '../models/sql/User.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
@@ -77,7 +78,7 @@ async function mostrarMovimiento(m: any) {
 async function main() {
   await initDatabase();
   const movimiento = arg('movimiento');
-  const publicacion = arg('publicacion');
+  const publicacion = arg('publicacion') ? await idCompletoDePublicacion(arg('publicacion')!) : undefined;
   const email = arg('email');
   if (movimiento) {
     const m = await BalanceTransaction.findByPk(movimiento);

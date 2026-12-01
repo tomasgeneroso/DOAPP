@@ -35,6 +35,9 @@ test('publicar desde Europa: lo que se elige es hora argentina, y así se guarda
   await expect(page.getByText(/^10:00\s*p\.\s*m\.$/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/^11:00\s*p\.\s*m\.$/)).toBeVisible();
   await expect(page.getByText(`${dia}/${mes}/${anio}`, { exact: true })).toBeVisible();
+  // «Miembro desde» lleva el mes y el año de la cuenta, en hora argentina (salía sin fecha).
+  const desdeCuando = new Date().toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: AR });
+  await expect(page.getByText(`Miembro desde ${desdeCuando}`)).toBeVisible();
   await expect(page.getByText(/^0?2:00(\s*a\.\s*m\.)?$/)).toHaveCount(0);
   await page.waitForTimeout(700);
   await page.screenshot({ path: info.outputPath('1-trabajo-desde-berlin.png'), fullPage: true });

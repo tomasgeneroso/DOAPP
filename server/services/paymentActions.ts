@@ -36,7 +36,8 @@ import {
  */
 
 export interface FinancialActionRequest {
-  contractId: string;
+  /** El contrato al que queda atado. `null` solo para devolver un pago que nunca tuvo contrato (entonces `paymentId` es obligatorio). */
+  contractId: string | null;
   actionType: PaymentActionType;
   provider: string;
   amount: number;
@@ -73,12 +74,20 @@ export interface FinancialActionResult {
   message?: string;
   /** Con CAP_EXCEEDED: la cuenta del día, para mostrarla. */
   detalle?: Record<string, any>;
+  /** `ok` sin haber llamado a nadie: esta misma operación ya se había hecho. Quien la anota en otro lado tiene que mirar que no esté anotada. */
+  repetida?: boolean;
 }
 
-/** Derivada del contrato y el tipo: estable entre reintentos sin coordinacion. */
-export function defaultIdempotencyKey(contractId: string, actionType: PaymentActionType): string {
-  return `${actionType.toLowerCase()}:${contractId}`;
+/** Derivada del contrato (o del pago, si no hay contrato) y el tipo: estable entre reintentos sin coordinacion. */
+export function defaultIdempotencyKey(contractId: string | null, actionType: PaymentActionType, paymentId?: string | null): string {
+  return `${actionType.toLowerCase()}:${contractId ?? `pago:${paymentId}`}`;
 }
+
+const esDevolucion = (tipo: PaymentActionType) => tipo !== 'PAYOUT';
+
+/** Lo que se contesta cuando se pide otra devolución sobre lo mismo. */
+export const UNA_SOLA_DEVOLUCION = (monto: number) =>
+  `Desde la app sale una sola devolución por cada contrato o pago, y ya hubo una de $${monto.toLocaleString('es-AR')}. Si falta devolver algo, hacelo desde el panel de Mercado Pago: DOAPP lo va a marcar como diferencia en la conciliación.`;
 
 /**
  * Reserva la accion. Devuelve la fila creada, o el motivo por el que no se
@@ -93,13 +102,21 @@ async function reserve(
   | { action: PaymentAction; alreadyInFlight?: boolean }
   | { reason: FinancialActionResult['reason']; message: string; detalle?: Record<string, any>; anotarRechazo?: () => Promise<void> }
 > {
-  const contract = await Contract.findByPk(req.contractId, {
-    transaction: tx,
-    lock: tx.LOCK.UPDATE,
-  });
-
-  if (!contract) {
-    return { reason: 'CONTRACT_NOT_FOUND', message: 'El contrato no existe' };
+  // El candado va sobre lo que ata la operación: el contrato, o el pago si nunca hubo contrato.
+  let contract: Contract | null = null;
+  if (req.contractId) {
+    contract = await Contract.findByPk(req.contractId, { transaction: tx, lock: tx.LOCK.UPDATE });
+    if (!contract) {
+      return { reason: 'CONTRACT_NOT_FOUND', message: 'El contrato no existe' };
+    }
+  } else {
+    if (!req.paymentId || !esDevolucion(req.actionType)) {
+      return { reason: 'STATE_NOT_ALLOWED', message: 'Sin contrato solo se puede devolver un pago.' };
+    }
+    const { Payment } = await import('../models/sql/Payment.model.js');
+    if (!(await Payment.findByPk(req.paymentId, { transaction: tx, lock: tx.LOCK.UPDATE, attributes: ['id'] }))) {
+      return { reason: 'CONTRACT_NOT_FOUND', message: 'El pago no existe' };
+    }
   }
 
   /**
@@ -125,16 +142,16 @@ async function reserve(
    * el fraude se confirma, devolver es lo que corresponde.
    */
   const retencionFraudeActiva =
-    !!(contract as any).fraudHoldAt && !(contract as any).fraudHoldClearedAt;
+    !!(contract as any)?.fraudHoldAt && !(contract as any)?.fraudHoldClearedAt;
 
-  if (retencionFraudeActiva && req.actionType === 'PAYOUT') {
+  if (contract && retencionFraudeActiva && req.actionType === 'PAYOUT') {
     const { logMoneyEvent } = await import('../utils/auditLog.js');
     await logMoneyEvent({
       action: 'PAYOUT_BLOCKED_FRAUD_HOLD',
       actor: req.executedById ? `admin:${req.executedById}` : 'system',
       severity: 'high',
       description: 'Se intentó liberar el pago de un contrato con retención por alerta de fraude.',
-      contractId: req.contractId,
+      contractId: contract.id,
       monto: req.amount,
       moneda: req.currency || 'ARS',
       cuentas: { clienteId: contract.clientId, trabajadorId: contract.doerId },
@@ -149,7 +166,7 @@ async function reserve(
     };
   }
 
-  if (String(contract.status) === 'disputed' && req.actionType === 'PAYOUT') {
+  if (contract && String(contract.status) === 'disputed' && req.actionType === 'PAYOUT') {
     // Queda asentado. Un intento de pagar sobre un contrato en disputa importa
     // aunque se haya frenado: puede ser la liberacion automatica haciendo su
     // trabajo, o alguien empujando un pago que no corresponde. La diferencia
@@ -160,7 +177,7 @@ async function reserve(
       actor: req.executedById ? `admin:${req.executedById}` : 'system',
       severity: 'high',
       description: 'Se intentó liberar el pago de un contrato en disputa. Se rechazó.',
-      contractId: req.contractId,
+      contractId: contract.id,
       paymentId: req.paymentId ?? undefined,
       monto: req.amount,
       moneda: req.currency || 'ARS',
@@ -179,11 +196,12 @@ async function reserve(
     };
   }
 
-  // Lo que ya haya pasado con la plata de este contrato, bajo el lock.
+  // Lo que ya haya pasado con la plata de este contrato (o de este pago sin contrato), bajo el lock.
   const existing = await PaymentAction.findAll({
-    where: { contractId: req.contractId },
+    where: (req.contractId ? { contractId: req.contractId } : { contractId: null, paymentId: req.paymentId }) as any,
     transaction: tx,
   });
+  const key = req.idempotencyKey || defaultIdempotencyKey(req.contractId, req.actionType, req.paymentId);
 
   const live = existing.filter(
     (a) => TERMINAL_ACTION_TYPES.includes(a.actionType) && a.status !== 'FAILED',
@@ -203,15 +221,21 @@ async function reserve(
     // Retomar una operacion que quedo colgada (el proceso murio entre el
     // COMMIT y la respuesta) es trabajo de una reconciliacion que le pregunte
     // al proveedor que paso, no de un reintento a ciegas.
-    const key = req.idempotencyKey || defaultIdempotencyKey(req.contractId, req.actionType);
-    if (prev.idempotencyKey === key) {
+    // «La misma» es misma clave, mismo monto y mismo pago. Con la clave sola, una SEGUNDA devolución (otro monto u otro pago) se tomaba por
+    // repetición: contestaba que salió bien sin llamar a nadie, y quien llamaba la anotaba como devuelta.
+    const esLaMisma =
+      prev.idempotencyKey === key && Math.abs(Number(prev.amount) - Number(req.amount)) < 0.005 && String(prev.paymentId ?? '') === String(req.paymentId ?? '');
+    if (esLaMisma) {
       return { action: prev, alreadyInFlight: prev.status !== 'SUCCEEDED' };
     }
 
     return prev.status === 'SUCCEEDED'
       ? {
           reason: 'ALREADY_SETTLED',
-          message: `Este contrato ya se cerro con ${prev.actionType}. No se puede además hacer ${req.actionType}.`,
+          message:
+            esDevolucion(prev.actionType) && esDevolucion(req.actionType)
+              ? UNA_SOLA_DEVOLUCION(Number(prev.amount))
+              : `Este contrato ya se cerro con ${prev.actionType}. No se puede además hacer ${req.actionType}.`,
         }
       : {
           reason: 'IN_FLIGHT',
@@ -230,6 +254,11 @@ async function reserve(
     if (!cupo.permitido) return { reason: 'CAP_EXCEEDED', message: cupo.motivo || 'Supera el tope diario.', detalle: cupo.detalle, anotarRechazo: cupo.anotarRechazo };
   }
 
+  // La clave es única en la base: un intento que FALLÓ la dejaba ocupada y la misma operación no se podía volver a intentar nunca. El intento
+  // fallido queda guardado, con su clave marcada.
+  const fallidos = await PaymentAction.findAll({ where: { idempotencyKey: key, status: 'FAILED' }, transaction: tx });
+  for (const f of fallidos) await f.update({ idempotencyKey: `${key}:fallo:${f.id}`.slice(0, 160) }, { transaction: tx });
+
   const action = await PaymentAction.create(
     {
       contractId: req.contractId,
@@ -240,8 +269,7 @@ async function reserve(
       amount: req.amount,
       currency: req.currency || 'ARS',
       externalReference: req.externalReference ?? null,
-      idempotencyKey:
-        req.idempotencyKey || defaultIdempotencyKey(req.contractId, req.actionType),
+      idempotencyKey: key,
       requestPayload: req.requestPayload || {},
       executedById: req.executedById ?? null,
     },
@@ -297,7 +325,7 @@ export async function executeFinancialAction(
 
   // Ya resuelta en un intento anterior: no se vuelve a llamar al proveedor.
   if (action.status === 'SUCCEEDED') {
-    return { ok: true, action };
+    return { ok: true, action, repetida: true };
   }
 
   await action.update({ status: 'SENT' });

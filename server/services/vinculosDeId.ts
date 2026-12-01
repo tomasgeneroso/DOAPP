@@ -36,6 +36,26 @@ export interface ResultadoDeBuscar {
   motivos: Map<string, MotivoDeCoincidencia[]>;
 }
 
+const ID_COMPLETO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * El id completo de una publicación a partir de lo que muestra el panel: el completo o sus primeros caracteres (con o sin «#»). Lo usan los
+ * scripts del servidor: con el id corto la base contestaba «invalid input syntax for type uuid». Incluye las eliminadas (papelera).
+ */
+export async function idCompletoDePublicacion(texto: string): Promise<string> {
+  const limpio = String(texto || '').trim().replace(/^#/, '').toLowerCase();
+  if (ID_COMPLETO.test(limpio)) return limpio;
+  if (!/^[0-9a-f-]{6,}$/.test(limpio)) {
+    throw new Error(`«${texto}» no es el id de una publicación: pegá el completo o al menos sus primeros 8 caracteres.`);
+  }
+  const filas: any[] = await conSistema(() =>
+    Job.findAll({ where: donde(cast(col('Job.id'), 'text'), { [Op.like]: `${limpio}%` }) as any, attributes: ['id', 'status'], limit: 5, paranoid: false }),
+  );
+  if (filas.length === 1) return String(filas[0].id);
+  if (!filas.length) throw new Error(`No hay ninguna publicación cuyo id empiece con «${limpio}».`);
+  throw new Error(`Hay más de una publicación que empieza con «${limpio}»: ${filas.map((f) => `${f.id} (${f.status})`).join(', ')}. Pegá el id completo.`);
+}
+
 /** ¿Parece un pedazo de id (hexadecimal y guiones, 4 o más)? */
 export const parecePedazoDeId = (t: string): boolean => /^[0-9a-f-]{4,36}$/i.test(t);
 

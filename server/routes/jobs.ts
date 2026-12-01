@@ -916,7 +916,8 @@ router.get("/:id",
           model: User,
           // Sin phone ni email: ruta publica. Para hablar esta el chat.
           as: 'client',
-          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount', ...ATRIBUTOS_DE_PUNTUACION]
+          // createdAt: «Miembro desde» (el perfil público ya lo muestra).
+          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount', 'createdAt', ...ATRIBUTOS_DE_PUNTUACION]
         },
         {
           model: User,

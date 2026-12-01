@@ -3168,10 +3168,12 @@ export default function JobDetail() {
               )}
 
               <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                <div className="flex items-center gap-2">
-                  <User className="h-4 w-4" />
-                  <span>{t("profile.memberSince", "Member since 2023")}</span>
-                </div>
+                {(job.client as any)?.createdAt && (
+                  <div className="flex items-center gap-2">
+                    <User className="h-4 w-4" />
+                    <span>{t("profile.memberSince", "Miembro desde")} {new Date((job.client as any).createdAt).toLocaleDateString("es-AR", { month: "long", year: "numeric" })}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <DollarSign className="h-4 w-4" />
                   <span>

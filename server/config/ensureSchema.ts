@@ -465,6 +465,17 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
       WHERE action_type IN ('PAYOUT', 'REFUND_TOTAL', 'REFUND_PARTIAL')
         AND status <> 'FAILED'`,
   },
+  // La devolución de un pago que nunca tuvo contrato (migración 20261201110000).
+  {
+    label: 'payment_actions.contract_id nullable',
+    sql: `ALTER TABLE payment_actions ALTER COLUMN contract_id DROP NOT NULL`,
+  },
+  {
+    label: 'payment_actions.una_por_pago_sin_contrato',
+    sql: `CREATE UNIQUE INDEX IF NOT EXISTS payment_actions_una_por_pago_sin_contrato
+      ON payment_actions (payment_id)
+      WHERE contract_id IS NULL AND status <> 'FAILED'`,
+  },
   // Un aviso de perfil no trae imagen ni link propios: la tarjeta se arma con
   // los datos del usuario. Sin esto, promocionarse falla con un NOT NULL.
   {
