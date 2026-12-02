@@ -438,6 +438,12 @@ export default function CreatePortfolioPost() {
             <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
               {t('portfolio.imagesHint', 'Add screenshots, photos of the work done, or any relevant images (max. 10)')}
             </p>
+            {/* Las del pedido original no se suben de nuevo: ya son parte del trabajo y se muestran aparte (si las dos partes lo autorizaron al contratar). */}
+            {jobId && (
+              <p className="text-sm text-slate-600 dark:text-slate-400 mb-4" data-testid="aviso-fotos-del-pedido">
+                Las fotos del pedido (lo que había que arreglar) se muestran aparte, con su propio título, si las dos partes lo autorizaron al contratar. Acá subí las del trabajo terminado.
+              </p>
+            )}
 
             {/* Image Previews */}
             {imagePreviews.length > 0 && (

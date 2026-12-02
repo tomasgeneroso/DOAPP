@@ -38,6 +38,8 @@ import tasksRoutes from "./tasks.js";
 import { checkAndProcessUserExpiredJobs } from "../jobs/autoCancelExpiredJobs.js";
 import { calculateCommission } from "../services/commissionService.js";
 import { publicacionDevuelta } from "../services/creditoDePublicacion.js";
+import { situacionDeLaLista } from "../services/listaDeTareas.js";
+import { requisitosNuevos, MOTIVO_REQUISITOS_FIJADOS_AL_CONTRATAR } from "../../shared/jobs/listaDeTareas.js";
 import { intentarDevolverPresupuesto } from "../services/presupuestoDelTrabajo.js";
 import { canJobsOverlap, getCategoryById } from "../constants/categories.js";
 import { escapeIcsText, formatIcsDate, generateCalendarToken, idDelDuenoDelCalendario } from "../utils/calendarIcs.js";
@@ -1513,6 +1515,18 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     const updateData: any = {};
     for (const campo of CAMPOS_EDITABLES_DEL_TRABAJO) {
       if (req.body[campo] !== undefined) updateData[campo] = req.body[campo];
+    }
+
+    // Los requisitos de finalización pesan en un reclamo: con contrato quedan fijos, igual que la lista de tareas (pedido del dueño, 2026-12-02). Quitar uno se
+    // deja (lo pierde quien publicó); sumar o reescribir uno no.
+    if (updateData.completionRequirements !== undefined) {
+      const nuevos = requisitosNuevos((job as any).completionRequirements, updateData.completionRequirements);
+      const situacion = nuevos.length > 0 ? await situacionDeLaLista(job) : null;
+      // Un trabajo cancelado sin contrato se puede reprogramar (ahí no hay nada acordado); uno en curso o terminado no.
+      if (situacion && (situacion.hayContrato || ['in_progress', 'completed'].includes(situacion.estadoDelTrabajo))) {
+        res.status(409).json({ success: false, code: 'REQUISITOS_CERRADOS', message: MOTIVO_REQUISITOS_FIJADOS_AL_CONTRATAR });
+        return;
+      }
     }
 
     if (updateData.partialStartAllowed !== undefined) {

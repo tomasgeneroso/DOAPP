@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { Loader2, Megaphone, Users } from 'lucide-react';
+import { Loader2, Megaphone, TrendingUp, Users } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useCambiosDeAdministracion } from '../../hooks/useSocket';
 import useDialog from '../../hooks/useDialog';
@@ -10,6 +10,7 @@ import Transicion from '../../components/ui/Transicion';
 import { BarraDePestanas, PanelDePestana, usePestana, type Pestana } from '../../components/admin/Pestanas';
 import { pedirAlServidor } from '../../components/admin/pedirAlServidor';
 import Promotores, { type AvisoParaPromotor } from '../../components/admin/Promotores';
+import RendimientoDePromociones from '../../components/admin/RendimientoDePromociones';
 import { ROTULO_DEL_FORMATO, type EstadoDelAviso, type accionesDelEquipo } from '../../../shared/publicidad/avisos';
 import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
@@ -45,7 +46,12 @@ export default function Publicidad() {
   const { confirm, dialog } = useDialog();
   // El equipo de marketing aprueba avisos; los promotores (que llevan pagos) quedan para dueño y administración.
   const vePromotores = ['owner', 'super_admin', 'admin'].includes(String(user?.adminRole));
-  const pestanas: Pestana[] = [{ id: 'avisos', rotulo: 'Avisos', icono: Megaphone }, ...(vePromotores ? [{ id: 'promotores', rotulo: 'Promotores', icono: Users }] : [])];
+  const pestanas: Pestana[] = [
+    { id: 'avisos', rotulo: 'Avisos', icono: Megaphone },
+    // Cómo les va a las promociones de perfil (vistas, clics, rebote, mensajes): lo ve todo el equipo que mira publicidad.
+    { id: 'promociones', rotulo: 'Promociones de perfil', icono: TrendingUp },
+    ...(vePromotores ? [{ id: 'promotores', rotulo: 'Promotores', icono: Users }] : []),
+  ];
   const [vista, cambiarVista] = usePestana(pestanas);
   const [avisos, setAvisos] = useState<Aviso[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,12 +111,14 @@ export default function Publicidad() {
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Publicidad</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Primero se aprueba y después se paga: al aprobar, quien anuncia recibe el aviso para pagarlo. Los publicados se ven entre los trabajos del inicio, para quienes entraron con su cuenta.</p>
       </div>
-      {vePromotores && <BarraDePestanas pestanas={pestanas} actual={vista} onCambiar={cambiarVista} etiqueta="Publicidad" />}
+      <BarraDePestanas pestanas={pestanas} actual={vista} onCambiar={cambiarVista} etiqueta="Publicidad" />
       <Transicion mostrar={!!error}><div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div></Transicion>
 
       <PanelDePestana id={vista}>
         {vista === 'promotores' ? (
           <Promotores token={token} avisos={avisos || []} />
+        ) : vista === 'promociones' ? (
+          <RendimientoDePromociones token={token} />
         ) : avisos === null ? (
           !error && <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-sky-500" aria-label="Cargando" />
         ) : avisos.length === 0 ? (

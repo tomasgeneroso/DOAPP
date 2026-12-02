@@ -496,6 +496,23 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
     label: 'contracts.daily_log',
     sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS daily_log JSONB NOT NULL DEFAULT '[]'::jsonb`,
   },
+  // Rendimiento de las promociones de perfil: visitas que vinieron de la tarjeta, rebotes, segundos y mensajes (contadores por día, sin personas).
+  {
+    label: 'advertisements.visits',
+    sql: `ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS visits INTEGER NOT NULL DEFAULT 0`,
+  },
+  {
+    label: 'advertisements.bounces',
+    sql: `ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS bounces INTEGER NOT NULL DEFAULT 0`,
+  },
+  {
+    label: 'advertisements.visit_seconds',
+    sql: `ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS visit_seconds INTEGER NOT NULL DEFAULT 0`,
+  },
+  {
+    label: 'advertisements.contacts',
+    sql: `ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS contacts INTEGER NOT NULL DEFAULT 0`,
+  },
 ];
 
 /**

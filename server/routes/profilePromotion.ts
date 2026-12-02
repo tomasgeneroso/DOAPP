@@ -1,6 +1,8 @@
 import express, { Response } from 'express';
 import { Op } from 'sequelize';
-import { protect, AuthRequest } from '../middleware/auth.js';
+import { protect, optionalAuth, AuthRequest } from '../middleware/auth.js';
+import { anotarClicEnLaTarjeta, anotarVisitaDeLaTarjeta } from '../services/visitaDePromocion.js';
+import { resumenDeMisPromociones } from '../services/rendimientoDePromociones.js';
 import { Advertisement } from '../models/sql/Advertisement.model.js';
 import { User } from '../models/sql/User.model.js';
 import currencyExchange from '../services/currencyExchange.js';
@@ -264,7 +266,14 @@ router.get('/mine', protect, async (req: AuthRequest, res: Response): Promise<vo
         // Sin impresiones el porcentaje es una division por cero disfrazada
         // de dato: se informa null y la pantalla muestra un guion.
         ctr: p.impressions > 0 ? Math.round((p.clicks / p.impressions) * 1000) / 10 : null,
+        // Qué pasó después del clic (contadores del día; las cuentas y los porcentajes salen de shared/promocion/rendimiento.ts).
+        visits: p.visits,
+        bounces: p.bounces,
+        visitSeconds: p.visitSeconds,
+        contacts: p.contacts,
       })),
+      // El total de sus días ya empezados, contra el promedio de las demás promociones, y qué dicen los números.
+      resumen: await resumenDeMisPromociones(String(req.user!.id)),
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -554,21 +563,31 @@ router.get('/activos', async (req, res: Response): Promise<void> => {
 
 /**
  * @route   POST /api/profile-promotion/clic
- * @desc    Cuenta un clic en la tarjeta de un perfil promocionado (es informativo: se muestra en «Tus promociones»; no se cobra por clic).
+ * @desc    Cuenta un clic en la tarjeta de un perfil promocionado (es informativo: se muestra en «Tus promociones»; no se cobra por clic). Mirar o tocar la propia tarjeta no suma.
+ *          Devuelve `visita`: el token con el que la pantalla informa cómo terminó la visita (POST /visita). null si no había nada al aire.
  */
-router.post('/clic', async (req, res: Response): Promise<void> => {
+router.post('/clic', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = typeof req.body?.perfilId === 'string' ? req.body.perfilId : '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       res.status(400).json({ success: false });
       return;
     }
-    const ahora = new Date();
-    await Advertisement.increment('clicks', {
-      by: 1,
-      where: { adType: 'profile', paymentStatus: 'paid', status: 'active', advertiserId: id, startDate: { [Op.lte]: ahora }, endDate: { [Op.gte]: ahora } } as any,
-    });
-    res.json({ success: true });
+    res.json({ success: true, visita: await anotarClicEnLaTarjeta(id, req.user?.id) });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/profile-promotion/visita
+ * @desc    Cómo terminó una visita que vino de la tarjeta: los segundos que se quedó y si escribió a la persona. Sin personas: solo suma a los contadores del día de promoción.
+ *          Pide el token que devolvió el clic y lo acepta una sola vez.
+ */
+router.post('/visita', async (req, res: Response): Promise<void> => {
+  try {
+    const r = await anotarVisitaDeLaTarjeta(req.body?.visita, req.body?.segundos, req.body?.contacto);
+    res.status(r === 'invalida' ? 400 : 200).json({ success: r !== 'invalida' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

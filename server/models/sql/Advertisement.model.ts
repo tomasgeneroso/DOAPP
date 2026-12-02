@@ -245,6 +245,24 @@ export class Advertisement extends Model {
   })
   clicks!: number;
 
+  // Rendimiento de las promociones de perfil (2026-12-02): de los clics, las visitas que se midieron, cuántas se fueron enseguida (rebote), los segundos que se
+  // quedaron y cuántas terminaron en un mensaje. Son contadores por día de promoción, SIN personas (Política de Privacidad, punto 1.5).
+  @Default(0)
+  @Column({ type: DataType.INTEGER, validate: { min: 0 } })
+  visits!: number;
+
+  @Default(0)
+  @Column({ type: DataType.INTEGER, validate: { min: 0 } })
+  bounces!: number;
+
+  @Default(0)
+  @Column({ type: DataType.INTEGER, validate: { min: 0 } })
+  visitSeconds!: number;
+
+  @Default(0)
+  @Column({ type: DataType.INTEGER, validate: { min: 0 } })
+  contacts!: number;
+
   @Default(0.0)
   @Column({
     type: DataType.DECIMAL(5, 2),

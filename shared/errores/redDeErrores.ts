@@ -13,6 +13,7 @@ const DE_FONDO = [
   /\/salud\/falla/,
   /\/auth\/refresh/,
   /\/(advertisements|ads)\/[^/]+\/(impression|click)/,
+  /\/profile-promotion\/(clic|visita)/,
   /\/typing/,
   /\/(fcm|push)(\/|$)/,
   /\/notifications\/(subscribe|unsubscribe|token)/,

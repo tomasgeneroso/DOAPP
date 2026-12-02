@@ -3,6 +3,7 @@ import { Megaphone, Star, MapPin, Loader2, Check, AlertCircle, TrendingUp } from
 import AvatarConInicial from '../ui/AvatarConInicial';
 import CalendarioDeDias from './CalendarioDeDias';
 import { getImageUrl } from '../../utils/imageUrl';
+import { rendimientoDe, type Lectura, type Rendimiento } from '../../../shared/promocion/rendimiento';
 
 /**
  * Promocioná tu perfil.
@@ -36,6 +37,63 @@ interface Promo {
   id: string; startDate: string; endDate: string; status: string;
   paymentStatus: string; totalPrice: number; impressions: number;
   clicks: number; ctr: number | null;
+  /** Qué pasó después del clic (contadores del día, sin personas). */
+  visits?: number; bounces?: number; visitSeconds?: number; contacts?: number;
+}
+/** El total de los días ya empezados, contra el promedio de las demás promociones, y qué dicen los números (lo calcula el servidor con shared/promocion/rendimiento.ts). */
+interface Resumen { total: Rendimiento; referencia: Rendimiento | null; lectura: Lectura[]; diasContados: number }
+
+const porcentaje = (n: number | null) => (n === null ? '—' : `${String(n).replace('.', ',')}%`);
+
+/** Un número del resumen: si no se pudo calcular, se dice qué falta (nunca un cero inventado). */
+function Dato({ titulo, valor, detalle, falta, testid }: { titulo: string; valor: string; detalle?: string; falta?: string; testid: string }) {
+  return (
+    <div className="rounded-lg bg-slate-50 p-2.5 dark:bg-slate-700/40" data-testid={testid} title={falta}>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">{titulo}</p>
+      <p className="text-lg font-semibold text-slate-900 dark:text-white">{valor}</p>
+      {(detalle || falta) && <p className="text-[11px] text-slate-500 dark:text-slate-400">{valor === '—' ? falta : detalle}</p>}
+    </div>
+  );
+}
+
+const COLOR_DE_LA_LECTURA: Record<Lectura['tono'], string> = {
+  bien: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-100',
+  atencion: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100',
+  neutro: 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+};
+
+/** «Cómo te va»: los números de todos tus días de promoción ya empezados y qué dicen, con qué probar para mejorar. */
+function ComoTeVa({ resumen }: { resumen: Resumen }) {
+  const r = resumen.total;
+  const ref = resumen.referencia;
+  return (
+    <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-testid="rendimiento-de-mis-promociones">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
+        <TrendingUp className="h-4 w-4" aria-hidden="true" /> Cómo te va
+        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {resumen.diasContados} {resumen.diasContados === 1 ? 'día' : 'días'} ya empezados</span>
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Dato testid="dato-vistas" titulo="Veces que se mostró" valor={String(r.vistas)} detalle="en el inicio" />
+        <Dato testid="dato-clics" titulo="Veces que la tocaron" valor={String(r.clics)} detalle={r.ctr !== null ? `${porcentaje(r.ctr)} de las vistas${ref?.ctr != null ? ` · promedio ${porcentaje(ref.ctr)}` : ''}` : undefined} />
+        <Dato testid="dato-visitas" titulo="Entraron a tu perfil" valor={String(r.visitas)} detalle="visitas medidas" />
+        <Dato testid="dato-tiempo" titulo="Tiempo que se quedan" valor={r.segundosPromedio === null ? '—' : `${r.segundosPromedio} s`} detalle="en promedio" falta={r.falta.segundosPromedio} />
+        <Dato testid="dato-rebote" titulo="Se van enseguida" valor={porcentaje(r.tasaDeRebote)} detalle={`${r.rebotes} de ${r.visitas}, en menos de 10 s`} falta={r.falta.tasaDeRebote} />
+        <Dato testid="dato-contactos" titulo="Te escribieron" valor={String(r.contactos)} detalle={r.tasaDeContacto !== null ? `${porcentaje(r.tasaDeContacto)} de las visitas` : undefined} />
+        <Dato testid="dato-costo-por-clic" titulo="Costo por clic" valor={r.costoPorClic === null ? '—' : ars(r.costoPorClic)} detalle="con IVA" falta={r.falta.costoPorClic} />
+        <Dato testid="dato-costo-por-mensaje" titulo="Costo por mensaje" valor={r.costoPorContacto === null ? '—' : ars(r.costoPorContacto)} detalle="con IVA" falta={r.falta.costoPorContacto} />
+      </div>
+      {resumen.lectura.length > 0 && (
+        <ul className="space-y-1.5" data-testid="lectura-de-mis-promociones" aria-label="Qué dicen los números">
+          {resumen.lectura.map((l, i) => (
+            <li key={i} className={`rounded-lg border px-3 py-2 text-xs ${COLOR_DE_LA_LECTURA[l.tono]}`}>{l.texto}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+        Todo se mide sin saber quién es cada persona. «Se van enseguida» cuenta a quien entra a tu perfil y sale en menos de 10 segundos sin escribirte. Mirar o tocar tu propia tarjeta no suma.
+      </p>
+    </div>
+  );
 }
 
 const ars = (n: number) => 'ARS $' + Math.round(n).toLocaleString('es-AR');
@@ -115,6 +173,7 @@ function PorQueEstePrecio({ opts }: { opts: Options }) {
 export default function ProfilePromotion() {
   const [opts, setOpts] = useState<Options | null>(null);
   const [mine, setMine] = useState<Promo[]>([]);
+  const [resumen, setResumen] = useState<Resumen | null>(null);
   const [elegidas, setElegidas] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -133,6 +192,7 @@ export default function ProfilePromotion() {
       // Solo si la respuesta trae lo que la pantalla necesita: un dato incompleto no puede tirar abajo Configuración.
       if (o.success && o.data && Array.isArray(o.data.dias) && o.data.preview) setOpts(o.data);
       if (m.success && Array.isArray(m.data)) setMine(m.data);
+      if (m.success && m.resumen?.total) setResumen(m.resumen as Resumen);
     } finally {
       setLoading(false);
     }
@@ -347,30 +407,41 @@ export default function ProfilePromotion() {
 
       {mine.length > 0 && (
         <div>
+          {resumen && resumen.diasContados > 0 && <ComoTeVa resumen={resumen} />}
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1.5">
             <TrendingUp className="h-3.5 w-3.5" /> Tus promociones
           </p>
           <div className="space-y-2">
-            {mine.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm"
-              >
-                <div>
-                  <p className="text-slate-900 dark:text-white">
-                    {new Date(p.startDate).toLocaleDateString('es-AR')} —{' '}
-                    {new Date(p.endDate).toLocaleDateString('es-AR')}
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {p.paymentStatus === 'paid' ? p.status : 'falta pagar'} · {ars(p.totalPrice)}
-                  </p>
+            {mine.map((p) => {
+              // Lo que pasó ese día después del clic (solo si se midió alguna visita).
+              const d = rendimientoDe({ impressions: p.impressions, clicks: p.clicks, visits: p.visits, bounces: p.bounces, visitSeconds: p.visitSeconds, contacts: p.contacts });
+              return (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm"
+                  data-testid="dia-de-promocion"
+                >
+                  <div>
+                    <p className="text-slate-900 dark:text-white">
+                      {new Date(p.startDate).toLocaleDateString('es-AR')} —{' '}
+                      {new Date(p.endDate).toLocaleDateString('es-AR')}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {p.paymentStatus === 'paid' ? p.status : 'falta pagar'} · {ars(p.totalPrice)}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs text-slate-500 dark:text-slate-400">
+                    <p>{p.impressions} vistas</p>
+                    <p>{p.clicks} clics {p.ctr !== null ? `(${p.ctr}%)` : ''}</p>
+                    {d.visitas > 0 && (
+                      <p data-testid="detalle-del-dia">
+                        {d.visitas} {d.visitas === 1 ? 'visita' : 'visitas'} · {porcentaje(d.tasaDeRebote)} se fue enseguida · {d.segundosPromedio} s · {d.contactos} {d.contactos === 1 ? 'mensaje' : 'mensajes'}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                <div className="text-right text-xs text-slate-500 dark:text-slate-400">
-                  <p>{p.impressions} vistas</p>
-                  <p>{p.clicks} clics {p.ctr !== null ? `(${p.ctr}%)` : ''}</p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

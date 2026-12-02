@@ -8,6 +8,8 @@ import { protect } from "../middleware/auth.js";
 import type { AuthRequest } from "../types/index.js";
 import { socketService } from "../index.js";
 import { Op } from 'sequelize';
+import { situacionDeLaLista } from "../services/listaDeTareas.js";
+import { motivoParaNoAgregarTareas } from "../../shared/jobs/listaDeTareas.js";
 
 const router = express.Router({ mergeParams: true }); // mergeParams to get :jobId from parent router
 
@@ -111,6 +113,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
 
     const tasks = await getTasksWithStatus(jobId);
     const progress = JobTask.getProgressPercentage(tasks);
+    // La pantalla ofrece «Agregar tarea» solo si el servidor lo permite AHORA (con contrato la lista queda fija).
+    const motivoParaNoAgregar = motivoParaNoAgregarTareas(await situacionDeLaLista(job));
 
     res.json({
       success: true,
@@ -120,6 +124,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
       completedTasks: tasks.filter(t => t.status === 'completed').length,
       isOwner,
       isWorker,
+      puedeAgregar: motivoParaNoAgregar === null,
+      motivoParaNoAgregar,
     });
   } catch (error: any) {
     res.status(500).json({
@@ -165,6 +171,13 @@ router.post(
           success: false,
           message: "Solo el dueño del trabajo puede crear tareas"
         });
+        return;
+      }
+
+      // Lo que no estaba en la lista antes del contrato no se puede agregar después (pedido del dueño, 2026-12-02).
+      const motivoParaNoAgregar = motivoParaNoAgregarTareas(await situacionDeLaLista(job));
+      if (motivoParaNoAgregar) {
+        res.status(409).json({ success: false, code: 'LISTA_DE_TAREAS_CERRADA', message: motivoParaNoAgregar });
         return;
       }
 

@@ -398,8 +398,8 @@
       "other": "Other"
     },
     "tags": "Tags (comma-separated)",
-    "workImages": "Work images",
-    "imagesHint": "Add screenshots, photos of the completed work, or any relevant image (max. 10)",
+    "workImages": "Photos of the finished work",
+    "imagesHint": "Show how the work turned out: photos of the completed work or any relevant image (max. 10)",
     "uploadImages": "Upload images",
     "imageFormats": "JPG, PNG, WebP - Max 5MB each",
     "reputationTitle": "Reputation and review",
@@ -2852,6 +2852,7 @@
     "estimatedDelivery": "Estimated delivery",
     "completedOn": "Completed on",
     "emptyOwner": "No tasks defined. Optionally, you can add tasks to organize the work.",
+    "emptyOwnerClosed": "This job was hired without a task list.",
     "emptyWorker": "No tasks defined for this job.",
     "editTask": "Edit task",
     "newTask": "New task",

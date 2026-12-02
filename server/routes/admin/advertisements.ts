@@ -3,6 +3,7 @@ import { body, param, query, validationResult } from 'express-validator';
 import { Advertisement } from '../../models/sql/Advertisement.model.js';
 import advertisementService, { olvidarAvisosEnCache } from '../../services/advertisementService.js';
 import { aprobarAviso, conSuEstado, rechazarAviso } from '../../services/publicidadPagada.js';
+import { panelDelEquipo } from '../../services/rendimientoDePromociones.js';
 import { ROTULO_DEL_ESTADO, accionesDelEquipo, type EstadoDelAviso } from '../../../shared/publicidad/avisos.js';
 import { Op } from 'sequelize';
 import { protect, authorize } from '../../middleware/auth.js';
@@ -101,6 +102,19 @@ router.get('/', async (req: AuthRequest, res: Response) => {
  * GET /api/admin/advertisements/pending
  * Get pending advertisements for approval
  */
+/**
+ * @route   GET /api/admin/advertisements/perfiles/rendimiento?dias=30
+ * @desc    Rendimiento de las promociones de perfil para el equipo (pedido del dueño, 2026-12-02): vistas, clics, rebote, tiempo, mensajes y costo, en total, por día y por
+ *          persona, y qué dicen los números sobre el producto. Qué mide cada número: shared/promocion/rendimiento.ts.
+ */
+router.get('/perfiles/rendimiento', async (req: AuthRequest, res: Response) => {
+  try {
+    res.json({ success: true, data: await panelDelEquipo(Number(req.query.dias) || 30) });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.get('/pending', async (req: AuthRequest, res: Response) => {
   try {
     const advertisements = await Advertisement.findAll({

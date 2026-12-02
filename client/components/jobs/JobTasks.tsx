@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import useDialog from '@/hooks/useDialog';
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../hooks/useAuth";
@@ -51,9 +51,11 @@ interface JobTasksProps {
   singleDelivery?: boolean; // If false, allow per-task due dates
   jobEndDate?: string; // End date of the job (for validation)
   clientConfirmed?: boolean; // If true, tasks cannot be added/edited
+  /** El contrato del trabajo: si cambia (se contrata o se cancela) se vuelve a preguntar si todavía se pueden agregar tareas. */
+  contratoId?: string | null;
 }
 
-export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDelivery = true, jobEndDate, clientConfirmed = false }: JobTasksProps) {
+export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDelivery = true, jobEndDate, clientConfirmed = false, contratoId = null }: JobTasksProps) {
   const { t } = useTranslation();
   const { confirm: confirmDialog, dialog } = useDialog();
   const { token } = useAuth();
@@ -63,6 +65,9 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
+  // Lo contesta el servidor (lo que no estaba en la lista antes del contrato no se puede agregar después): la pantalla no lo decide sola.
+  const [puedeAgregar, setPuedeAgregar] = useState(true);
+  const [motivoSinAgregar, setMotivoSinAgregar] = useState<string | null>(null);
 
   // Add/Edit task form
   const [showAddForm, setShowAddForm] = useState(false);
@@ -92,6 +97,8 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
       if (data.success) {
         setTasks(data.tasks || []);
         setProgress(data.progress || 0);
+        setPuedeAgregar(data.puedeAgregar !== false);
+        setMotivoSinAgregar(data.motivoParaNoAgregar ?? null);
       } else {
         setError(data.message);
       }
@@ -102,9 +109,17 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
     }
   }, [jobId, token]);
 
+  // La primera vez con el círculo de carga; cuando cambia el contrato, en silencio (la lista sigue a la vista).
+  const yaCargo = useRef(false);
   useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    void fetchTasks(yaCargo.current);
+    yaCargo.current = true;
+  }, [fetchTasks, contratoId]);
+
+  // Si se contrató mientras se armaba una tarea nueva, el formulario se cierra: ya no se puede agregar (editar una existente sí).
+  useEffect(() => {
+    if (!puedeAgregar && showAddForm && !editingTask) setShowAddForm(false);
+  }, [puedeAgregar, showAddForm, editingTask]);
 
   // Listen for task updates via socket
   const handleJobUpdate = useCallback((data: any) => {
@@ -496,7 +511,9 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
               <CheckCircle2 className="h-12 w-12 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
               <p className="text-slate-500 dark:text-slate-400">
                 {isOwner
-                  ? t('tasks.emptyOwner', 'No tasks defined. Optionally, you can add tasks to organize the work.')
+                  ? puedeAgregar
+                    ? t('tasks.emptyOwner', 'No tasks defined. Optionally, you can add tasks to organize the work.')
+                    : t('tasks.emptyOwnerClosed', 'Este trabajo se contrató sin lista de tareas.')
                   : t('tasks.emptyWorker', 'No tasks defined for this job.')}
               </p>
             </div>
@@ -561,7 +578,7 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
                     </button>
                   </div>
                 </div>
-              ) : (
+              ) : puedeAgregar ? (
                 <button
                   onClick={() => setShowAddForm(true)}
                   className="flex items-center justify-center gap-2 w-full rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 py-3 text-sm font-medium text-slate-500 dark:text-slate-400 hover:border-sky-500 hover:text-sky-600 dark:hover:border-sky-500 dark:hover:text-sky-400 transition-colors"
@@ -569,6 +586,11 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
                   <Plus className="h-4 w-4" />
                   {t('tasks.addTask', 'Add task (optional)')}
                 </button>
+              ) : (
+                // La lista quedó fija al contratar: se dice por qué (el motivo lo manda el servidor), en vez de esconder el botón sin explicación.
+                <p data-testid="lista-de-tareas-cerrada" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+                  {motivoSinAgregar}
+                </p>
               )}
             </div>
           )}

@@ -3112,6 +3112,7 @@ export default function JobDetail() {
                     contractData?.clientConfirmed ||
                     (allContractsData?.allClientConfirmed ?? false)
                   }
+                  contratoId={[contractData?.id, ...(allContractsData?.contracts ?? []).map((c) => c.id)].filter(Boolean).join(",") || null}
                 />
               )}
 

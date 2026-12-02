@@ -30,6 +30,7 @@ export const PRIVACY_KEYS: string[] = [
   "s1_5li1",
   "s1_5li2",
   "s1_5li3",
+  "s1_5li4",
   "s2Title",
   "s2p",
   "s2li1",

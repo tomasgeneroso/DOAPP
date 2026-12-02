@@ -25,16 +25,18 @@ const ESTADO_DEL_TRABAJO: Record<string, string> = {
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { year: "numeric", month: "short", day: "numeric" });
 
 /**
- * «Etiquetado» en MI perfil (pedido del dueño, 2026-12-02): las publicaciones en las que me etiquetaron y los trabajos a los que están unidas. Solo lo ve la persona etiquetada: acá
- * no hay nada que se muestre a otras personas.
+ * «Etiquetado» en el perfil (pedido del dueño, 2026-12-02; el mismo día pidió que sea PÚBLICO): las publicaciones en las que etiquetaron a la persona y los trabajos a los que están
+ * unidas. Lo ve cualquiera. Quien apagó «que me etiqueten» en Configuración no se muestra (el servidor devuelve la lista vacía).
  */
-export default function EtiquetadoEnElPerfil({ token }: { token?: string | null }) {
+export default function EtiquetadoEnElPerfil({ userId, nombre, esPropio, token }: { userId: string; nombre?: string; esPropio: boolean; token?: string | null }) {
   const [publicaciones, setPublicaciones] = useState<PublicacionEtiquetada[] | null>(null);
   const [fallo, setFallo] = useState(false);
 
   useEffect(() => {
     let vivo = true;
-    fetch("/api/posts/etiquetado", { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+    setPublicaciones(null);
+    setFallo(false);
+    fetch(`/api/posts/etiquetado/${encodeURIComponent(userId)}`, { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : undefined })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!vivo) return;
@@ -47,7 +49,7 @@ export default function EtiquetadoEnElPerfil({ token }: { token?: string | null 
     return () => {
       vivo = false;
     };
-  }, [token]);
+  }, [userId, token]);
 
   // Los trabajos, sin repetir, con la primera publicación que los nombra.
   const trabajos = (publicaciones ?? []).reduce<Array<{ id: string; title: string; status: string; enLaPublicacion: string }>>((lista, p) => {
@@ -56,12 +58,12 @@ export default function EtiquetadoEnElPerfil({ token }: { token?: string | null 
   }, []);
 
   return (
-    <div className="space-y-6" data-testid="etiquetado-en-mi-perfil">
+    <div className="space-y-6" data-testid="etiquetado-en-el-perfil">
       <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden">
         <div className="p-6 border-b border-slate-200 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Publicaciones en las que te etiquetaron</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">{esPropio ? "Publicaciones en las que te etiquetaron" : `Publicaciones donde aparece ${nombre || "esta persona"}`}</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {publicaciones === null ? " " : `${publicaciones.length} ${publicaciones.length === 1 ? "publicación" : "publicaciones"}`} · Solo lo ves vos.
+            {publicaciones === null ? " " : `${publicaciones.length} ${publicaciones.length === 1 ? "publicación" : "publicaciones"}`}
           </p>
         </div>
         <div className="p-6">
@@ -70,15 +72,21 @@ export default function EtiquetadoEnElPerfil({ token }: { token?: string | null 
               <Loader2 className="h-8 w-8 animate-spin text-sky-500 mx-auto" aria-label="Cargando" />
             </div>
           ) : fallo ? (
-            <p className="text-center text-sm text-slate-600 dark:text-slate-400 py-8" role="alert">No pudimos cargar lo que te etiquetaron. Probá de nuevo en un momento.</p>
+            <p className="text-center text-sm text-slate-600 dark:text-slate-400 py-8" role="alert">No pudimos cargar las etiquetas. Probá de nuevo en un momento.</p>
           ) : publicaciones && publicaciones.length === 0 ? (
             <div className="text-center py-10" data-testid="etiquetado-vacio">
               <FileText className="w-14 h-14 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
-              <p className="font-semibold text-slate-900 dark:text-white">Todavía no te etiquetaron en nada</p>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                Cuando alguien te etiquete en una publicación de un trabajo en el que participaste, la vas a ver acá. Si no querés que te etiqueten, podés cambiarlo en{" "}
-                <Link to="/settings" className="font-medium text-sky-600 hover:underline dark:text-sky-400">Configuración</Link>.
-              </p>
+              {esPropio ? (
+                <>
+                  <p className="font-semibold text-slate-900 dark:text-white">Todavía no te etiquetaron en nada</p>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                    Cuando alguien te etiquete en una publicación de un trabajo en el que participaste, la vas a ver acá y la van a ver quienes visiten tu perfil. Si no querés que te etiqueten, podés cambiarlo en{" "}
+                    <Link to="/settings" className="font-medium text-sky-600 hover:underline dark:text-sky-400">Configuración</Link>.
+                  </p>
+                </>
+              ) : (
+                <p className="font-semibold text-slate-900 dark:text-white">Todavía no hay publicaciones donde aparezca {nombre || "esta persona"}</p>
+              )}
             </div>
           ) : (
             <ul className="space-y-3">

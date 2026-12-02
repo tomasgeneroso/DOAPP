@@ -6,7 +6,9 @@ import { isValidUUID } from "../utils/sanitizer.js";
 import { uploadPostGallery, verifyMagicBytes } from "../middleware/upload.js";
 import { sanitizeHTML, sanitizePlainText } from "../utils/sanitizer.js";
 import type { AuthRequest } from "../middleware/auth.js";
-import { leerIds, resolverEtiquetas, presentarEtiquetados, avisarEtiquetas, candidatosDeEtiqueta, trabajosParaEtiquetar, opinionesDeMiTrabajo, puntuacionesElegidas, trabajosYaCompartidos } from "../services/etiquetasDePublicaciones.js";
+import { leerIds, resolverEtiquetas, presentarEtiquetados, avisarEtiquetas, candidatosDeEtiqueta, trabajosParaEtiquetar, opinionesDeMiTrabajo, puntuacionesElegidas, trabajosYaCompartidos, puedeSerEtiquetado } from "../services/etiquetasDePublicaciones.js";
+import { presentarTrabajos } from "../services/trabajoDeLaPublicacion.js";
+import { User } from "../models/sql/User.model.js";
 import { Contract } from "../models/sql/Contract.model.js";
 import { Job } from "../models/sql/Job.model.js";
 import { Op, literal } from "sequelize";
@@ -78,7 +80,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       success: true,
-      posts: await presentarEtiquetados(transformedPosts),
+      posts: await presentarTrabajos(await presentarEtiquetados(transformedPosts)),
       pagination: {
         page,
         limit,
@@ -106,39 +108,42 @@ router.get("/mis-compartidos", protect, async (req: AuthRequest, res: Response):
   }
 });
 
-// @route   GET /api/posts/etiquetado
-// @desc    Las publicaciones en las que me etiquetaron y el trabajo al que está unida cada una (pestaña «Etiquetado» de mi perfil)
-// @access  Private: cada persona ve solo lo suyo
-router.get("/etiquetado", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+// @route   GET /api/posts/etiquetado/:userId
+// @desc    Las publicaciones en las que etiquetaron a una persona y el trabajo al que está unida cada una (pestaña «Etiquetado» de su perfil)
+// @access  Public (pedido del dueño, 2026-12-02: «Etiquetado es público»). Salen solo las publicadas; quien apagó «que me etiqueten» en Configuración no
+//          se muestra en ninguna (igual que en las publicaciones, donde deja de aparecer).
+router.get("/etiquetado/:userId", optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { sequelize } = await import("../config/database.js");
-    const yo = String(req.user.id);
+    const quien = String(req.params.userId);
+    if (!isValidUUID(quien)) {
+      res.json({ success: true, posts: [] });
+      return;
+    }
+    const persona: any = await conSistema(() => User.findByPk(quien, { attributes: ["id", "notificationPreferences"] }));
+    if (!persona || !puedeSerEtiquetado(persona.notificationPreferences)) {
+      res.json({ success: true, posts: [] });
+      return;
+    }
     const publicaciones = await Post.findAll({
-      where: { isPublished: true, [Op.and]: [literal(`"Post"."tagged_users" @> ${sequelize.escape(JSON.stringify([yo]))}::jsonb`)] } as any,
+      where: { isPublished: true, [Op.and]: [literal(`"Post"."tagged_users" @> ${sequelize.escape(JSON.stringify([quien]))}::jsonb`)] } as any,
       order: [["createdAt", "DESC"]],
       limit: 50,
       include: [{ association: "authorUser", attributes: ["id", "name", "avatar"] }],
     });
     // El trabajo de cada una: publicación → contrato → trabajo (uno en la papelera no se muestra).
-    const contratoIds = [...new Set(publicaciones.map((p: any) => p.linkedContract).filter(Boolean).map(String))];
-    const contratos: any[] = contratoIds.length ? await conSistema(() => Contract.findAll({ where: { id: contratoIds } as any, attributes: ["id", "jobId"] })) : [];
-    const trabajoIds = [...new Set(contratos.map((c) => String(c.jobId)).filter(Boolean))];
-    const trabajos: any[] = trabajoIds.length ? await conSistema(() => Job.findAll({ where: { id: trabajoIds } as any, attributes: ["id", "title", "status"] })) : [];
-    const trabajoPorContrato = new Map(contratos.map((c) => [String(c.id), trabajos.find((j) => String(j.id) === String(c.jobId))]));
+    const conTrabajo = await presentarTrabajos(publicaciones.map((p: any) => ({ p, author: String(p.author), linkedContract: p.linkedContract })));
     res.json({
       success: true,
-      posts: publicaciones.map((p: any) => {
-        const t = p.linkedContract ? trabajoPorContrato.get(String(p.linkedContract)) : undefined;
-        return {
-          id: String(p.id),
-          title: p.title || "",
-          description: String(p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200),
-          image: p.gallery?.[0]?.url || null,
-          createdAt: p.createdAt,
-          author: p.authorUser ? { id: String(p.authorUser.id), name: p.authorUser.name, avatar: p.authorUser.avatar || null } : null,
-          trabajo: t ? { id: String(t.id), title: t.title, status: t.status } : null,
-        };
-      }),
+      posts: conTrabajo.map(({ p, trabajoRealizado: t }: any) => ({
+        id: String(p.id),
+        title: p.title || "",
+        description: String(p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200),
+        image: p.gallery?.[0]?.url || null,
+        createdAt: p.createdAt,
+        author: p.authorUser ? { id: String(p.authorUser.id), name: p.authorUser.name, avatar: p.authorUser.avatar || null } : null,
+        trabajo: t ? { id: t.id, title: t.title, status: t.status } : null,
+      })),
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || "No pudimos cargar lo que te etiquetaron" });
@@ -196,7 +201,7 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res: Response): Promis
 
     res.json({
       success: true,
-      post: (await presentarEtiquetados([transformedPost]))[0],
+      post: (await presentarTrabajos(await presentarEtiquetados([transformedPost])))[0],
     });
   } catch (error: any) {
     res.status(500).json({

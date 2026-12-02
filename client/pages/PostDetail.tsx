@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import useDialog from '@/hooks/useDialog';
 import useImageViewer from '@/hooks/useImageViewer';
+import TrabajoDeLaPublicacion, { type TrabajoRealizado } from '@/components/user/TrabajoDeLaPublicacion';
 import { useTranslation } from "react-i18next";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -51,6 +52,8 @@ interface Post {
   linkedContract?: string | { id?: string } | null;
   /** A quién se etiquetó (solo quien trabajó en el trabajo y lo permite). */
   etiquetados?: Array<{ id: string; name: string; avatar?: string | null }>;
+  /** El trabajo de una publicación de un trabajo compartido: para abrirlo y para ver sus fotos del pedido aparte de las del trabajo terminado. */
+  trabajoRealizado?: TrabajoRealizado | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -274,6 +277,12 @@ export default function PostDetail() {
             {/* Gallery */}
             {post.gallery && post.gallery.length > 0 && (
               <div className="relative bg-slate-900">
+                {/* En la publicación de un trabajo, estas son las fotos del TRABAJO TERMINADO; las del pedido se ven aparte, debajo de la descripción */}
+                {post.trabajoRealizado && (
+                  <span className="absolute left-4 top-4 z-10 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-sm" data-testid="titulo-fotos-del-trabajo-terminado">
+                    Fotos del trabajo terminado
+                  </span>
+                )}
                 {post.gallery[currentImageIndex]?.type === 'video' ? (
                   <video
                     src={getImageUrl(post.gallery[currentImageIndex].url)}
@@ -459,6 +468,13 @@ export default function PostDetail() {
                 className="prose prose-slate dark:prose-invert max-w-none mb-6"
                 dangerouslySetInnerHTML={{ __html: post.description }}
               />
+
+              {/* El trabajo: se puede abrir, y sus fotos del pedido (lo que había que arreglar) se ven aparte de las del trabajo terminado */}
+              {post.trabajoRealizado && (
+                <div className="mb-6">
+                  <TrabajoDeLaPublicacion trabajo={post.trabajoRealizado} conPadding={false} />
+                </div>
+              )}
 
               {/* Actions */}
               <div className="flex items-center gap-4 pt-6 border-t border-slate-200 dark:border-slate-700">

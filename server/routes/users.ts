@@ -1,6 +1,7 @@
 import express, { Request, Response } from "express";
 import { getEffectiveTier } from '../services/platformPhase.js';
 import { telefonoCuentaParaLaCredibilidad } from '../services/verificacionDeTelefono.js';
+import { horarioParaElPerfilPublico } from '../../shared/perfil/horarioDisponible.js';
 import { Op, fn, col, literal } from "sequelize";
 import { User } from "../models/sql/User.model.js";
 import { Contract } from "../models/sql/Contract.model.js";
@@ -276,6 +277,8 @@ router.get("/u/:username", async (req: Request, res: Response): Promise<void> =>
         city: user.address?.city || null,
         createdAt: user.createdAt,
         cancellationMarkUntil: marcaVigente((user as any).cancellationMarkUntil),
+        // El horario disponible, solo si la persona lo hizo público (y sin los motivos de sus excepciones).
+        ...horarioParaElPerfilPublico(user as any),
         profession: user.profession,
         licenseNumber: user.licenseNumber,
         licenseCategory: user.licenseCategory,
@@ -342,8 +345,8 @@ router.get("/:id/profile", dataMinimizationMiddleware, async (req: Request, res:
         skills: (user as any).skills || [],
         phone: user.phone,
         createdAt: user.createdAt,
-        availabilitySchedule: user.isAvailabilityPublic ? user.availabilitySchedule : undefined,
-        isAvailabilityPublic: user.isAvailabilityPublic,
+        // Antes mandaba el horario entero, con los motivos de las excepciones: solo salen los tramos.
+        ...horarioParaElPerfilPublico(user as any),
         profession: user.profession,
         licenseNumber: user.licenseNumber,
         licenseCategory: user.licenseCategory,
@@ -738,6 +741,8 @@ router.get("/:id", async (req: Request, res: Response): Promise<void> => {
         // Marca de cancelaciones (T&C 9.4): solo mientras esta vigente. Es
         // publica a proposito: es lo que hace que la escalera funcione.
         cancellationMarkUntil: marcaVigente((user as any).cancellationMarkUntil),
+        // El horario disponible, solo si la persona lo hizo público (y sin los motivos de sus excepciones).
+        ...horarioParaElPerfilPublico(user as any),
       },
     });
   } catch (error: any) {

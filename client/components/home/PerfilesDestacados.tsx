@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { PromotedCard } from '../profile/ProfilePromotion';
 import Transicion from '../ui/Transicion';
+import { iniciarVisitaDePromocion } from '../../utils/visitaDePromocion';
 
 /**
  * Los perfiles que pagaron días de promoción, en el muro de trabajos («Promocionar perfil», Configuración). Antes la promoción se reservaba pero no se mostraba en ningún lado:
@@ -109,9 +110,11 @@ export default function PerfilesDestacados({ excluirId }: { excluirId?: string }
               <Link
                 key={p.id}
                 to={`/profile/${p.username || p.id}`}
+                // Se llega desde la tarjeta promocionada: el perfil mide cuánto se queda la persona y si escribe (sin guardar quién es).
+                state={{ desdePromocion: true }}
                 onClick={() => {
-                  // un clic más para sus estadísticas (no frena la navegación)
-                  void fetch('/api/profile-promotion/clic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ perfilId: p.id }), keepalive: true }).catch(() => undefined);
+                  // un clic más para sus estadísticas, y empieza la visita (no frena la navegación)
+                  iniciarVisitaDePromocion(p.id);
                 }}
                 className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
                 <Tarjeta p={p} />

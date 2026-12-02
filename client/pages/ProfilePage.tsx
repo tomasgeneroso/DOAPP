@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
+import useVisitaDePromocion from '../hooks/useVisitaDePromocion';
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 import { User } from '../types';
@@ -19,10 +20,11 @@ import { usePendingTasks } from '../hooks/usePendingTasks';
 import VerifiedBadge from '../components/VerifiedBadge';
 import { CancellationMark } from '../components/CancellationLadder';
 import { mostrarRating, periodoDelRating } from '../../shared/rating/display';
-import PostCard from '../components/user/PostCard';
+import TrabajoDeLaPublicacion from '../components/user/TrabajoDeLaPublicacion';
 import CreatePost from '../components/user/CreatePost';
 import TrabajosPublicados from '../components/profile/TrabajosPublicados';
 import EtiquetadoEnElPerfil from '../components/profile/EtiquetadoEnElPerfil';
+import HorarioDisponible from '../components/profile/HorarioDisponible';
 import Pestanas from '../components/ui/Pestanas';
 import { ofreceServicios } from '../../shared/cuenta/capacidades';
 import PostComments from '../components/user/PostComments';
@@ -155,6 +157,10 @@ export default function ProfilePage() {
     const profileUserId = user.id;
     return currentUserId === profileUserId;
   };
+
+  // Si se llegó tocando la tarjeta promocionada de esta persona, se mide cuánto se queda quien mira y si le escribe (solo contadores del día, sin guardar quién es).
+  const llegoDesdeLaTarjeta = !!(useLocation().state as { desdePromocion?: boolean } | null)?.desdePromocion;
+  const visitaDePromocion = useVisitaDePromocion(llegoDesdeLaTarjeta && !isOwnProfile(), user?.id ? String(user.id) : null);
 
   useEffect(() => {
     fetchUserProfile();
@@ -487,6 +493,8 @@ export default function ProfilePage() {
     // Use the loaded profile's actual ID, not the URL param (which can be a username)
     const participantId = user?.id;
     if (!participantId || !token) return;
+    // Quien llegó desde la tarjeta promocionada y escribe: esa visita terminó en una consulta.
+    visitaDePromocion.anotarContacto();
 
     try {
       const response = await fetch('/api/chat/conversations/find-or-create', {
@@ -758,6 +766,8 @@ export default function ProfilePage() {
                           )}
                         </div>
                       )}
+                      {/* El horario disponible, si la persona lo hizo público (el servidor no lo manda si es privado) */}
+                      {(user as any).isAvailabilityPublic && <HorarioDisponible tramos={(user as any).availabilitySchedule?.slots} nombre={user.name} />}
                     </div>
 
                     {/* Action Buttons */}
@@ -1144,12 +1154,12 @@ export default function ProfilePage() {
                 opciones={[
                   { id: 'jobs' as const, texto: t('profile.jobsTab', 'Trabajos'), icono: <Briefcase className="w-4 h-4" /> },
                   { id: 'posts' as const, texto: t('profile.publicationsTab', 'Publicaciones'), icono: <FileText className="w-4 h-4" /> },
-                  // Lo que me etiquetaron lo ve solo quien fue etiquetado: la pestaña existe únicamente en el perfil propio.
-                  ...(isOwnProfile() ? [{ id: 'etiquetado' as const, texto: 'Etiquetado', icono: <Tag className="w-4 h-4" /> }] : []),
+                  // Etiquetado es público (pedido del dueño, 2026-12-02): lo ve cualquiera en cualquier perfil.
+                  { id: 'etiquetado' as const, texto: 'Etiquetado', icono: <Tag className="w-4 h-4" /> },
                 ]}
               />
 
-              {mainTab === 'etiquetado' && isOwnProfile() && <EtiquetadoEnElPerfil token={token} />}
+              {mainTab === 'etiquetado' && user?.id && <EtiquetadoEnElPerfil userId={String(user.id)} nombre={user.name} esPropio={isOwnProfile()} token={token} />}
 
               {/* Trabajos: los que hizo como profesional y los que publicó como cliente */}
               {mainTab === 'jobs' && (
@@ -1535,6 +1545,8 @@ export default function ProfilePage() {
                             </div>
                           </div>
                         </Link>
+                        {/* El trabajo de la publicación se abre desde acá (fuera del enlace de la tarjeta: un enlace no va dentro de otro); sus fotos del pedido, en la publicación */}
+                        <TrabajoDeLaPublicacion trabajo={(post as any).trabajoRealizado} soloEnlace conPadding={false} />
                         </div>
                       ))}
                     </div>
