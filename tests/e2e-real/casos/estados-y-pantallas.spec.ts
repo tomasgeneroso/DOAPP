@@ -163,9 +163,12 @@ test('un trabajo sin contrato se dice a las dos partes, y el panel lo marca; sin
 test('promocionar el perfil: la tarjeta antes de pagar, los botones al volver y la tarjeta en el muro', async ({ page }, info) => {
   const persona = Persona.nueva(page, 'promociona');
   await persona.darseDeAlta();
+  // Sus rubros de especialización: la tarjeta los muestra.
+  await consulta("UPDATE users SET profession = 'Plomero matriculado', work_categories = ARRAY['plomeria','electricidad'], work_any_category = false WHERE lower(email) = lower($1)", [persona.correo]);
 
   await page.goto('/settings?tab=promotion');
   await expect(page.getByTestId('vista-previa-de-la-tarjeta')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('vista-previa-de-la-tarjeta')).toContainText('Plomería');
   // El día de HOY en Argentina, que es el primero que se puede elegir.
   const [, mes, dia] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number);
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -189,7 +192,15 @@ test('promocionar el perfil: la tarjeta antes de pagar, los botones al volver y 
   await expect(mia).toBeVisible({ timeout: 20_000 });
   await expect(mia).toContainText('así la ven hoy los demás');
   await expect(mia).toContainText('Promocionado');
+  await expect(mia).toContainText('Plomero matriculado');
+  await expect(mia).toContainText('Plomería');
+  await expect(mia).toContainText('Electricidad');
   await capturar(page, info.outputPath('11-mi-tarjeta-en-el-muro.png'));
+  // La tarjeta lleva a mi perfil, y tocarla no suma clics.
+  await mia.getByTestId('mi-tarjeta-lleva-al-perfil').click();
+  await expect(page).toHaveURL(/\/profile\/[^/]+$/);
+  await page.goBack();
+  await expect(mia).toBeVisible({ timeout: 20_000 });
   // Mirarla no suma vistas.
   const [{ vistas }] = await consulta<{ vistas: string }>(`SELECT COALESCE(sum(a.impressions), 0)::text AS vistas FROM advertisements a JOIN users u ON u.id = a.advertiser_id WHERE lower(u.email) = lower($1)`, [persona.correo]);
   expect(vistas).toBe('0');

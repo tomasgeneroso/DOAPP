@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import { Ban, Mail, Send, AlertCircle } from "lucide-react";
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 const SUPPORT_EMAIL = "support@doapparg.com";
 
@@ -124,7 +125,7 @@ export default function BannedUserScreen() {
                 {t('banned.reviewDescription', 'If you believe this suspension is an error or wish to appeal this decision, please complete the following form. Our support team will review your case.')}
               </p>
 
-              <form onSubmit={handleSubmitAppeal} className="space-y-4">
+              <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmitAppeal} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     {t('banned.describeYourSituation', 'Describe your situation')}

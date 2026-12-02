@@ -22,7 +22,8 @@ import { logMoneyEvent } from "../../utils/auditLog.js";
 import { PAGO_TRABAJADOR_RETENCION_DIAS } from "../../../shared/constants/policies.js";
 import { pagableDesde } from "../../services/liberacionDeSaldo.js";
 import { bloqueoPorAprobacionPropia } from "../../services/aprobacionDePagos.js";
-import { respaldadosPorLaPublicacion, PAGOS_CON_LA_PLATA_ADENTRO } from "../../services/pagosAlTrabajador.js";
+import { respaldadosPorLaPublicacion, PAGOS_CON_LA_PLATA_ADENTRO, pedirDatosDeCobro, ultimoPedidoDeDatos } from "../../services/pagosAlTrabajador.js";
+import { tieneDondeCobrar } from "../../../shared/pagos/destinoDeRetiro.js";
 import { pagosSinVincularPorContrato } from "../../services/vinculoDePagos.js";
 import { resumenesDeTrabajos } from "../../services/panelDePublicaciones.js";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
@@ -309,7 +310,7 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
         totalCommission += commission;
 
         // Check if worker has banking info (CBU/CVU) to receive payments
-        const hasBankingInfo = !!(doer?.bankingInfo?.cbu || doer?.bankingInfo?.alias);
+        const hasBankingInfo = tieneDondeCobrar(doer?.bankingInfo);
 
         workers.push({
           workerId: doer?.id || '',
@@ -867,8 +868,11 @@ router.get("/:contractId", protect, requireRole('admin', 'super_admin', 'owner')
           accountType: doer.bankingInfo.accountType || null,
           cbu: doer.bankingInfo.cbu || null,
           alias: doer.bankingInfo.alias || null,
+          lemonTag: doer.bankingInfo.lemonTag || null,
         } : null,
-        hasBankingInfo: !!(doer.bankingInfo?.cbu || doer.bankingInfo?.alias),
+        hasBankingInfo: tieneDondeCobrar(doer.bankingInfo),
+        // Cuándo se le pidió que cargue sus datos (para no pedírselo dos veces el mismo día).
+        pedidoDeDatos: await ultimoPedidoDeDatos(String(contract.id), String(doer.id)).then((d) => (d ? { enviadoEl: d.toISOString() } : null)),
       } : null,
       payment: payment ? {
         id: payment.id,
@@ -898,6 +902,34 @@ router.get("/:contractId", protect, requireRole('admin', 'super_admin', 'owner')
  * Mark payment as processed (manual bank transfer)
  * POST /api/admin/pending-payments/:contractId/mark-paid
  */
+/**
+ * Pedirle a quien trabajó que cargue dónde cobrar. POST /api/admin/pending-payments/:contractId/request-banking-info  { nota? }
+ * Le llega el aviso en DOAPP y por correo; uno por día y por contrato. No mueve plata.
+ */
+router.post("/:contractId/request-banking-info", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { contractId } = req.params;
+    if (!isValidUUID(contractId)) {
+      res.status(400).json({ success: false, message: "ID de contrato inválido" });
+      return;
+    }
+    const r = await pedirDatosDeCobro({ contratoId: contractId, nota: req.body?.nota });
+    if (r.ok === false) {
+      res.status(r.status).json({ success: false, code: r.code, message: r.message, ...(r.enviadoEl ? { enviadoEl: r.enviadoEl.toISOString() } : {}) });
+      return;
+    }
+    void logAudit({
+      req, action: 'worker_payout.request_banking_info', category: 'payment', severity: 'low',
+      description: `Le pidió a quien trabajó que cargue sus datos bancarios (contrato ${contractId})`,
+      targetModel: 'Contract', targetId: contractId,
+    });
+    res.json({ success: true, message: 'Le avisamos por DOAPP y por correo que cargue sus datos bancarios.', data: { enviadoEl: r.enviadoEl.toISOString() } });
+  } catch (error: any) {
+    console.error('Error pidiendo los datos bancarios:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error del servidor' });
+  }
+});
+
 router.post("/:contractId/mark-paid", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { contractId } = req.params;

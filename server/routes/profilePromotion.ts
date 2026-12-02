@@ -6,6 +6,7 @@ import { User } from '../models/sql/User.model.js';
 import currencyExchange from '../services/currencyExchange.js';
 import { preciosPorDia, claveDelDiaPromocionado } from '../services/preciosDePromocion.js';
 import { diaParaMostrar } from '../../shared/fechas/zonaArgentina.js';
+import { etiquetaDeRubro } from '../../shared/perfiles/zonaDeTrabajo.js';
 import { soloLosQueSePuedenMostrar, conSuEstado } from '../services/publicidadPagada.js';
 import { desglosePromocion, PERFILES_POR_DIA, PRECIO_BASE_POR_DIA_EUR, TOPE_POR_DIA_EUR } from '../../shared/pricing/promocionDePerfil.js';
 
@@ -92,6 +93,18 @@ export function upcomingDays(ahora: Date = new Date()): Array<{ start: string; e
   return dias;
 }
 
+/** Lo que muestra la tarjeta como especialidad: la profesión y los rubros que ofrece (o «Cualquier rubro»), sin repetir. Es lo mismo que ya muestra su perfil. */
+const especialidadesDe = (u: any): string[] => {
+  const rubros = u.workAnyCategory ? ['Cualquier rubro'] : (Array.isArray(u.workCategories) ? u.workCategories : []).map((id: string) => etiquetaDeRubro(String(id)));
+  const vistos = new Set<string>();
+  return [...(u.profession ? [String(u.profession)] : []), ...rubros].filter((x) => {
+    const clave = x.trim().toLowerCase();
+    if (!clave || vistos.has(clave)) return false;
+    vistos.add(clave);
+    return true;
+  });
+};
+
 /** Lo que se ve de una persona en su tarjeta promocionada: solo datos que ya son públicos de su perfil. */
 const tarjetaDe = (u: any) => ({
   id: String(u.id),
@@ -100,7 +113,7 @@ const tarjetaDe = (u: any) => ({
   avatar: u.avatar || null,
   rating: Math.round((Number(u.rating) || 0) * 10) / 10,
   reviewsCount: Number(u.reviewsCount) || 0,
-  skills: u.profession ? [u.profession] : [],
+  skills: especialidadesDe(u),
   location: u.address?.city || null,
 });
 
@@ -215,7 +228,7 @@ router.get('/options', protect, async (req: AuthRequest, res: Response): Promise
           avatar: (user as any).avatar || null,
           rating: Math.round(rating * 10) / 10,
           reviewsCount: reviews,
-          skills: (user as any).profession ? [(user as any).profession] : [],
+          skills: especialidadesDe(user),
           location: (user as any).address?.city || null,
         },
       },
@@ -507,7 +520,7 @@ router.get('/activos', async (req, res: Response): Promise<void> => {
         startDate: { [Op.lte]: ahora },
         endDate: { [Op.gte]: ahora },
       },
-      include: [{ association: 'advertiser', attributes: ['id', 'name', 'username', 'avatar', 'rating', 'reviewsCount', 'profession', 'address'] }],
+      include: [{ association: 'advertiser', attributes: ['id', 'name', 'username', 'avatar', 'rating', 'reviewsCount', 'profession', 'address', 'workCategories', 'workAnyCategory'] }],
       limit: 30,
     });
     // Con la plata adentro AHORA: una promoción cuyo pago se devolvió o está en disputa no se muestra.

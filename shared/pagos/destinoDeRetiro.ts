@@ -115,6 +115,16 @@ export function leerDestinoDelPerfil(
   return r.ok ? r.destino : null;
 }
 
+/**
+ * ¿Tiene dónde cobrar? Alcanza con UNO: un CBU, un alias o (en Lemon) un $lemontag. «Pagos a trabajadores» miraba solo el CBU y a quien cobra con su alias o su
+ * $lemontag lo trataba como si no hubiera cargado nada.
+ */
+export function tieneDondeCobrar(guardado: unknown): boolean {
+  if (!guardado || typeof guardado !== 'object') return false;
+  const g = guardado as Record<string, unknown>;
+  return [g.cbu, g.alias, g.lemonTag].some((v) => typeof v === 'string' && v.trim() !== '');
+}
+
 /** Los últimos cuatro dígitos: alcanzan para reconocer la cuenta sin dejar el número entero a la vista. */
 export const enmascararCbu = (cbu: unknown): string => {
   const limpio = String(cbu ?? '').replace(/\D/g, '');

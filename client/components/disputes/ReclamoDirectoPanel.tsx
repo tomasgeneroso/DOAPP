@@ -4,6 +4,7 @@ import { Clock, Handshake, ShieldAlert, Undo2, Check, X, Loader2 } from "lucide-
 import { estadoDelReclamo, TIPOS_DE_ACUERDO } from "../../../shared/disputes/reclamo";
 import { POLITICAS } from "../../../shared/constants/policies";
 import Transicion from "../ui/Transicion";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -250,7 +251,7 @@ export default function ReclamoDirectoPanel({
 
       {/* Formulario de propuesta */}
       {abrirPropuesta && (
-        <form
+        <form onKeyDown={sinEnviarConEnter}
           className="mt-3 space-y-3 rounded-md border border-current/20 bg-white/80 p-3 dark:bg-black/30"
           onSubmit={(e) => {
             e.preventDefault();

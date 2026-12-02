@@ -83,9 +83,15 @@ export default function PerfilesDestacados({ excluirId }: { excluirId?: string }
             <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
               {mia.seVeHoy ? 'Tu promoción: así la ven hoy los demás' : `Tu promoción empieza el ${diaLargo(mia.proximoDia as string)}. Así se va a ver`}
             </h3>
-            <div className="sm:max-w-sm">
+            {/* La tarjeta lleva a tu perfil (como la ven los demás). Mirarla o tocarla vos no suma vistas ni clics. */}
+            <Link
+              to={`/profile/${mia.tarjeta.username || mia.tarjeta.id}`}
+              aria-label="Ver mi perfil"
+              data-testid="mi-tarjeta-lleva-al-perfil"
+              className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:max-w-sm"
+            >
               <Tarjeta p={mia.tarjeta} />
-            </div>
+            </Link>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {mia.seVeHoy ? `Hoy: ${mia.vistasDeHoy} ${mia.vistasDeHoy === 1 ? 'vista' : 'vistas'} y ${mia.clicsDeHoy} ${mia.clicsDeHoy === 1 ? 'clic' : 'clics'}. Mirarla vos no suma vistas. ` : ''}
               <Link to="/settings?tab=promotion" className="font-semibold text-sky-700 underline dark:text-sky-300">

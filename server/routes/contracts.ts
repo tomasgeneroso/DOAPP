@@ -2950,14 +2950,6 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
     const { id } = req.params;
     const { taskIds, newEndDate, reason } = req.body;
 
-    if (!taskIds || !Array.isArray(taskIds) || taskIds.length === 0) {
-      res.status(400).json({
-        success: false,
-        message: "Debe seleccionar al menos una tarea no completada"
-      });
-      return;
-    }
-
     if (!newEndDate) {
       res.status(400).json({
         success: false,
@@ -3006,16 +2998,27 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
       return;
     }
 
-    // Verify the tasks exist and belong to this job
+    /**
+     * Qué se reclama. Con lista de tareas: las que se elijan (también las que quien trabajó marcó como hechas: la marca no prueba que lo estén). SIN lista de
+     * tareas (un trabajo creado sin pasos): no hay qué elegir, y lo que se reclama es lo que se cuenta en el motivo.
+     */
     const { JobTask } = await import('../models/sql/JobTask.model.js');
-    const tasks = await JobTask.findAll({
-      where: {
-        id: taskIds,
-        jobId: contract.jobId
-      }
-    });
+    const hayLista = (await JobTask.count({ where: { jobId: contract.jobId } })) > 0;
+    const idsPedidos: string[] = Array.isArray(taskIds) ? taskIds.map(String) : [];
+    const motivo = typeof reason === 'string' ? reason.trim() : '';
+    if (hayLista && idsPedidos.length === 0) {
+      res.status(400).json({ success: false, message: "Debe seleccionar al menos una tarea no completada" });
+      return;
+    }
+    if (!hayLista && motivo.length < 10) {
+      res.status(400).json({ success: false, message: "Este trabajo no tiene una lista de tareas: contá qué quedó sin hacer (con unas palabras alcanza)." });
+      return;
+    }
 
-    if (tasks.length !== taskIds.length) {
+    // Verify the tasks exist and belong to this job
+    const tasks = idsPedidos.length > 0 ? await JobTask.findAll({ where: { id: idsPedidos, jobId: contract.jobId } }) : [];
+
+    if (tasks.length !== idsPedidos.length) {
       res.status(400).json({
         success: false,
         message: "Una o más tareas no existen o no pertenecen a este trabajo"
@@ -3037,8 +3040,8 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
     contract.taskClaimRequestedAt = new Date();
     contract.taskClaimRequestedBy = req.user.id;
     contract.taskClaimNewEndDate = fechaDelPedido(newEndDate, 'final');
-    contract.taskClaimReason = reason || 'Tareas no completadas';
-    contract.claimedTaskIds = taskIds;
+    contract.taskClaimReason = motivo || 'Tareas no completadas';
+    contract.claimedTaskIds = idsPedidos;
     contract.taskClaimResponse = 'pending';
     await contract.save();
 
@@ -3048,7 +3051,9 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
       type: 'warning',
       category: 'contract',
       title: 'Reclamo de tareas pendientes',
-      message: `El cliente ha reclamado ${tasks.length} tarea(s) como no completada(s). Tienes 48 horas para responder.`,
+      message: hayLista
+        ? `El cliente ha reclamado ${tasks.length} tarea(s) como no completada(s). Tienes 48 horas para responder.`
+        : `El cliente dice que quedó trabajo sin hacer: «${motivo}». Tienes 48 horas para responder.`,
       relatedModel: 'Contract',
       relatedId: contract.id,
       actionUrl: `/contracts/${contract.id}`,
@@ -3066,7 +3071,7 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
           workerName: contract.doer.name,
           clientName: contract.client?.name,
           taskCount: tasks.length,
-          taskNames: tasks.map(t => t.title).join(', '),
+          taskNames: hayLista ? tasks.map(t => t.title).join(', ') : motivo,
           newEndDate: fechaDelPedido(newEndDate, 'final').toLocaleDateString('es-AR'),
           reason: reason || 'No especificado',
           // FRONTEND_URL no existe en ningún archivo de entorno, así que el
@@ -3161,9 +3166,7 @@ router.post("/:id/respond-task-claim", protect, async (req: AuthRequest, res: Re
       contract.status = 'in_progress';
 
       // Clear claim data
-      const claimedTasks = await JobTask.findAll({
-        where: { id: contract.claimedTaskIds }
-      });
+      const claimedTasks = contract.claimedTaskIds?.length ? await JobTask.findAll({ where: { id: contract.claimedTaskIds } }) : [];
 
       // Mark tasks as still needing completion (not claimed anymore)
       for (const task of claimedTasks) {
@@ -3210,13 +3213,16 @@ router.post("/:id/respond-task-claim", protect, async (req: AuthRequest, res: Re
       const { Dispute } = await import('../models/sql/Dispute.model.js');
       const { Payment } = await import('../models/sql/Payment.model.js');
       const pago = await Payment.findOne({ where: { contractId: contract.id } });
+      // Lo reclamado, con palabras: el nombre de las tareas, o lo que se contó que faltaba si el trabajo no tiene lista.
+      const reclamadas = contract.claimedTaskIds?.length ? await JobTask.findAll({ where: { id: contract.claimedTaskIds } }) : [];
+      const loReclamado = reclamadas.length > 0 ? reclamadas.map((t: any) => t.title).join(', ') : '(sin lista de tareas: lo que quedó sin hacer está en el motivo)';
       const dispute = await Dispute.create({
         contractId: contract.id,
         paymentId: pago?.id || null,
         initiatedBy: req.user.id, // Worker is the initiator since they're denying
         against: contract.clientId,
         reason: `Reclamo de tareas denegado: ${rejectionReason}`.slice(0, 200),
-        detailedDescription: `La persona cliente reclamó tareas como no completadas y quien trabajó no está de acuerdo.\n\nTareas reclamadas: ${(contract.claimedTaskIds || []).join(', ')}\n\nMotivo del reclamo: ${contract.taskClaimReason || 'sin detalle'}\n\nMotivo del rechazo: ${rejectionReason}`.slice(0, 2000),
+        detailedDescription: `La persona cliente reclamó tareas como no completadas y quien trabajó no está de acuerdo.\n\nTareas reclamadas: ${loReclamado}\n\nMotivo del reclamo: ${contract.taskClaimReason || 'sin detalle'}\n\nMotivo del rechazo: ${rejectionReason}`.slice(0, 2000),
         category: 'incomplete_work',
         status: 'open',
         priority: 'medium',

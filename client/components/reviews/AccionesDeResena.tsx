@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Flag, MessageSquare } from 'lucide-react';
 import Transicion from '../ui/Transicion';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 /** Debajo de cada reseña del perfil: la persona reseñada puede responder, y quien no la escribió puede denunciarla. */
 export default function AccionesDeResena({
@@ -64,7 +65,7 @@ export default function AccionesDeResena({
       </div>
       <Transicion mostrar={!!abierto}>
         {abierto && (
-          <form onSubmit={enviar} className="mt-2 space-y-2">
+          <form onKeyDown={sinEnviarConEnter} onSubmit={enviar} className="mt-2 space-y-2">
             <label className="block">
               <span className="mb-1 block text-sm text-slate-600 dark:text-slate-300">{abierto === 'responder' ? 'Tu respuesta se ve en tu perfil, debajo de la reseña.' : 'Contá qué está mal. Lo lee el equipo de DOAPP.'}</span>
               <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} maxLength={500} className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-white" />

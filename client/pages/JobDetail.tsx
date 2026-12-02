@@ -4901,31 +4901,17 @@ export default function JobDetail() {
                             )}
                             {c.doerName}
                           </span>
-                          <Link
-                            to={`/contracts/${c.id}`}
-                            className="text-xs text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-medium"
-                          >
-                            Ver contrato →
-                          </Link>
                         </div>
                       ))}
                     </div>
                   ) : (
                     contractData && (
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm text-amber-700 dark:text-amber-300">
-                          {t(
-                            "jobs.youConfirmedWaitingWorker",
-                            "You confirmed that the work was done. We are waiting for the worker to also confirm to proceed with payments.",
-                          )}
-                        </p>
-                        <Link
-                          to={`/contracts/${contractData.id}`}
-                          className="text-sm text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-medium whitespace-nowrap ml-3"
-                        >
-                          Ver contrato →
-                        </Link>
-                      </div>
+                      <p className="text-sm text-amber-700 dark:text-amber-300">
+                        {t(
+                          "jobs.youConfirmedWaitingWorker",
+                          "You confirmed that the work was done. We are waiting for the worker to also confirm to proceed with payments.",
+                        )}
+                      </p>
                     )
                   )}
                 </div>

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { adminApi } from "@/lib/adminApi";
 import { contractStatusDescriptions } from "@/utils/statusDescriptions";
 import { ArrowLeft, Send, Search, Upload, X } from "lucide-react";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface User {
   id: string;
@@ -172,7 +173,7 @@ export default function AdminCreateDispute() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
         {/* User Selector */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">

@@ -2,6 +2,7 @@ import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useCallback, useEffect, useState } from "react";
 import { Copy, Gift, Loader2, Plus, Ban, Check } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 /**
  * Invitaciones de creadores de contenido (sólo el owner). Cada creador recibe un lote (5 por defecto): cinco enlaces de un
@@ -142,7 +143,7 @@ export default function InfluencerInvites() {
         {politica?.diasSinComision ?? 365} días desde el canje (Términos 7.11). No incluye el costo de procesamiento ni los impuestos.
       </p>
 
-      <form onSubmit={crear} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 mb-6 grid gap-3 sm:grid-cols-2">
+      <form onKeyDown={sinEnviarConEnter} onSubmit={crear} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4 mb-6 grid gap-3 sm:grid-cols-2">
         <label className="text-sm text-gray-700 dark:text-gray-300">
           Nombre del creador *
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} required

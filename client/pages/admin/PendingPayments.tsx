@@ -171,7 +171,12 @@ interface PaymentDetails {
       accountType?: string;
       cbu?: string;
       alias?: string;
+      lemonTag?: string;
     };
+    /** Tiene dónde cobrar: un CBU, un alias o (Lemon) un $lemontag. */
+    hasBankingInfo?: boolean;
+    /** Cuándo se le pidió que cargue sus datos. */
+    pedidoDeDatos?: { enviadoEl: string } | null;
   };
   payment?: {
     id: string;
@@ -249,6 +254,10 @@ export default function PendingPayments() {
   const [selectedPayment, setSelectedPayment] = useState<PaymentDetails | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  // Pedirle a quien trabajó que cargue dónde cobrar.
+  const [notaDelPedido, setNotaDelPedido] = useState('');
+  const [pidiendoDatos, setPidiendoDatos] = useState(false);
+  const [resultadoDelPedido, setResultadoDelPedido] = useState<{ ok: boolean; texto: string } | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
@@ -1157,6 +1166,31 @@ export default function PendingPayments() {
     setPaymentProof(null);
     setAdminNotes("");
     await handleViewPayment(contractId);
+  };
+
+  const pedirDatosBancarios = async (contractId: string) => {
+    setPidiendoDatos(true);
+    setResultadoDelPedido(null);
+    try {
+      const r = await fetch(`/api/admin/pending-payments/${contractId}/request-banking-info`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nota: notaDelPedido.trim() || undefined }),
+      });
+      const d = await r.json();
+      const enviadoEl: string | undefined = d?.data?.enviadoEl ?? d?.enviadoEl;
+      if (enviadoEl) setSelectedPayment((prev) => (prev ? { ...prev, worker: { ...prev.worker, pedidoDeDatos: { enviadoEl } } } : prev));
+      if (r.ok && d.success) {
+        setNotaDelPedido('');
+        setResultadoDelPedido({ ok: true, texto: d.message || 'Le avisamos que cargue sus datos bancarios.' });
+      } else {
+        setResultadoDelPedido({ ok: false, texto: d.message || 'No se pudo enviar el pedido.' });
+      }
+    } catch {
+      setResultadoDelPedido({ ok: false, texto: 'No se pudo enviar el pedido: revisá la conexión y probá de nuevo.' });
+    } finally {
+      setPidiendoDatos(false);
+    }
   };
 
   const handleMarkAsPaid = async (contractId: string, skipConfirm = false) => {
@@ -3272,7 +3306,7 @@ export default function PendingPayments() {
                   {/* Submit Button */}
                   <button
                     onClick={() => handleMarkAsPaid(selectedPayment.contract.id, true)}
-                    disabled={markingPaidId === selectedPayment.contract.id || !selectedPayment.worker.bankingInfo?.cbu || (!paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0))}
+                    disabled={markingPaidId === selectedPayment.contract.id || !selectedPayment.worker.hasBankingInfo || (!paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0))}
                     className="w-full flex items-center justify-center gap-2 px-4 py-4 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 disabled:from-gray-400 disabled:to-gray-500 text-white rounded-lg font-medium transition shadow-lg shadow-green-500/25"
                   >
                     {markingPaidId === selectedPayment.contract.id ? (
@@ -3283,12 +3317,50 @@ export default function PendingPayments() {
                     Confirmar Liquidación - ${calculateFinalAmount().toLocaleString('es-AR')} ARS
                   </button>
 
-                  {!selectedPayment.worker.bankingInfo?.cbu && (
-                    <p className="text-center text-sm text-red-500">
-                      No se puede procesar el pago sin datos bancarios
-                    </p>
+                  {!selectedPayment.worker.hasBankingInfo && (
+                    <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-900/20" data-testid="sin-datos-bancarios">
+                      <p className="text-center text-sm font-medium text-red-600 dark:text-red-300">No se puede procesar el pago sin datos bancarios</p>
+                      <p className="text-center text-xs text-red-700 dark:text-red-200" data-testid="cuando-se-pidieron">
+                        {selectedPayment.worker.pedidoDeDatos
+                          ? `Se le pidió el ${new Date(selectedPayment.worker.pedidoDeDatos.enviadoEl).toLocaleString('es-AR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
+                          : 'Todavía no se le pidió que los cargue.'}
+                      </p>
+                      {(() => {
+                        const yaSePidioHoy = !!selectedPayment.worker.pedidoDeDatos && Date.now() - new Date(selectedPayment.worker.pedidoDeDatos.enviadoEl).getTime() < 24 * 3_600_000;
+                        return (
+                          <>
+                            <textarea
+                              value={notaDelPedido}
+                              onChange={(e) => setNotaDelPedido(e.target.value)}
+                              maxLength={300}
+                              rows={2}
+                              disabled={yaSePidioHoy}
+                              placeholder="Mensaje para esta persona (opcional)"
+                              aria-label="Mensaje opcional para quien trabajó"
+                              className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 disabled:opacity-60 dark:border-red-800 dark:bg-gray-700 dark:text-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void pedirDatosBancarios(selectedPayment.contract.id)}
+                              disabled={pidiendoDatos || yaSePidioHoy}
+                              className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
+                              data-testid="pedir-datos-bancarios"
+                            >
+                              {pidiendoDatos && <Loader2 className="h-4 w-4 animate-spin" />}
+                              Pedirle que cargue sus datos
+                            </button>
+                            {yaSePidioHoy && <p className="text-center text-xs text-red-700 dark:text-red-200">Ya se le pidió hoy: se puede volver a pedir pasadas 24 horas.</p>}
+                          </>
+                        );
+                      })()}
+                      {resultadoDelPedido && (
+                        <p role="status" data-testid="resultado-del-pedido-de-datos" className={`text-center text-xs ${resultadoDelPedido.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-200'}`}>
+                          {resultadoDelPedido.texto}
+                        </p>
+                      )}
+                    </div>
                   )}
-                  {selectedPayment.worker.bankingInfo?.cbu && !paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0) && (
+                  {selectedPayment.worker.hasBankingInfo && !paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0) && (
                     <p className="text-center text-sm text-amber-600 dark:text-amber-400">
                       Sube el comprobante de transferencia para habilitar el botón
                     </p>

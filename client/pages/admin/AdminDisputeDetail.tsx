@@ -11,6 +11,7 @@ import { useAuth } from '../../hooks/useAuth';
 import DisputeSlaBadge from '@/components/admin/DisputeSlaBadge';
 import PruebasPorDetalle from '@/components/disputes/PruebasPorDetalle';
 import { POLITICAS } from '../../../shared/constants/policies';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -676,7 +677,7 @@ const AdminDisputeDetail: React.FC = () => {
               </div>
 
               {!isResolved && (
-                <form onSubmit={handleAddNote} className="relative">
+                <form onKeyDown={sinEnviarConEnter} onSubmit={handleAddNote} className="relative">
                   <div className="flex gap-2 items-end">
                     <div className="flex-1 relative">
                       <input
@@ -816,7 +817,7 @@ const AdminDisputeDetail: React.FC = () => {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full p-6">
               <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-4">{t('admin.disputes.resolveDisputeTitle', 'Resolve Dispute')}</h3>
 
-              <form onSubmit={handleResolve} className="space-y-4">
+              <form onKeyDown={sinEnviarConEnter} onSubmit={handleResolve} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     {t('admin.disputes.resolutionType', 'Resolution Type')}

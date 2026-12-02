@@ -26,9 +26,11 @@ import { Job } from '../../server/models/sql/Job.model.js';
 import { User } from '../../server/models/sql/User.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
-const hoy = () => new Date().toISOString().slice(0, 10);
-const ayer = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+// El día de Argentina, que es el que cuenta el sistema (con la hora universal, de 21:00 a medianoche «hoy» sería mañana).
+const hoy = () => diaArgentino();
+const ayer = () => diaArgentino(Date.now() - 86_400_000);
 const PDF = Buffer.from('%PDF-1.4 comprobante de prueba');
 
 describe('pago por transferencia: comprobante y datos de quien transfirió', () => {

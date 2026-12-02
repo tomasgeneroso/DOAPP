@@ -5,6 +5,7 @@ import useDialog from '../../hooks/useDialog';
 import { useToast } from '../ui/Toast';
 import Transicion from '../ui/Transicion';
 import { pedirAlServidor } from './pedirAlServidor';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 /** Los promotores (empresas con un aviso y un plan de pago). Se dan de alta a partir de un aviso que ya existe: la cuenta es la de quien lo cargó. */
 export interface AvisoParaPromotor {
@@ -129,7 +130,7 @@ export default function Promotores({ token, avisos }: { token: string | null; av
       <button type="button" aria-expanded={alta} onClick={() => setAlta(!alta)} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">{alta ? 'Cerrar el alta' : 'Dar de alta un promotor'}</button>
       <Transicion mostrar={alta}>
         {alta && (
-          <form onSubmit={crear} className="space-y-3 rounded-lg bg-white p-4 shadow dark:bg-slate-800">
+          <form onKeyDown={sinEnviarConEnter} onSubmit={crear} className="space-y-3 rounded-lg bg-white p-4 shadow dark:bg-slate-800">
             {avisos.length === 0 && <p className="text-sm text-amber-700 dark:text-amber-300">Un promotor se da de alta sobre un aviso, y todavía no hay ninguno.</p>}
             <div className="grid gap-3 sm:grid-cols-2">
               {opciones('aviso', 'Aviso', { '': 'Elegí un aviso', ...Object.fromEntries(avisos.map((a) => [a.id, a.title])) })}

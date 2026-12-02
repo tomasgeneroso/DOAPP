@@ -17,6 +17,7 @@ import { Job } from '../../server/models/sql/Job.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 describe('cotización a un trabajo de dos lugares', () => {
   let app: Express;
@@ -74,7 +75,7 @@ describe('«válida hasta» de una cotización', () => {
       expect(vieja.status).toBe(400);
       expect(vieja.body.code).toBe('FECHA_ANTERIOR_A_HOY');
       expect(vieja.body.message).toContain('anterior a hoy');
-      const manana = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+      const manana = diaArgentino(Date.now() + 2 * 86_400_000);
       expect((await request(app).post('/api/quotes').set(con(trabajador)).send(cuerpo(manana))).status).toBe(201);
     } finally {
       await User.destroy({ where: { id: [cliente.id, trabajador.id] }, force: true }).catch(() => {});

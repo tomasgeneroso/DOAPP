@@ -20,6 +20,7 @@ import {
   Gift
 } from 'lucide-react';
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface FamilyCode {
   id: string;
@@ -548,7 +549,7 @@ export default function FamilyCodes() {
             <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">
               {t('admin.familyCodes.createFamilyCode', 'Create Family Code')}
             </h2>
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onKeyDown={sinEnviarConEnter} onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {t('admin.familyCodes.firstName', 'First Name')} *
@@ -628,7 +629,7 @@ export default function FamilyCodes() {
             <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">
               {t('admin.familyCodes.editFamilyCode', 'Edit Family Code')}
             </h2>
-            <form onSubmit={handleUpdate} className="space-y-4">
+            <form onKeyDown={sinEnviarConEnter} onSubmit={handleUpdate} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
                   {t('admin.familyCodes.firstName', 'First Name')} *

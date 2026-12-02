@@ -64,11 +64,16 @@ export function PromotedCard({ p }: { p: Options['preview'] }) {
           )}
           {p.skills?.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
-              {p.skills.slice(0, 3).map((s) => (
+              {p.skills.slice(0, 4).map((s) => (
                 <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
                   {s}
                 </span>
               ))}
+              {p.skills.length > 4 && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400" title={p.skills.slice(4).join(', ')}>
+                  +{p.skills.length - 4}
+                </span>
+              )}
             </div>
           )}
         </div>

@@ -13,6 +13,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
+import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 describe('padrones vinculados y filtrables', () => {
   let app: Express;
@@ -56,7 +57,7 @@ describe('padrones vinculados y filtrables', () => {
   });
 
   it('se filtra por fecha de alta: un rango en el futuro no trae nada, uno que incluye hoy sí', async () => {
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = diaArgentino();
     const futuro = await request(app).get('/api/admin/padrones/contracts?desde=2099-01-01&limit=200').set(con(admin));
     expect(futuro.body.pagination.total).toBe(0);
     const ahora = await request(app).get(`/api/admin/padrones/contracts?desde=${hoy}&hasta=${hoy}&limit=200`).set(con(admin));
@@ -69,7 +70,7 @@ describe('padrones vinculados y filtrables', () => {
     const vacio = await request(app).get('/api/admin/padrones/contracts/export.csv?desde=2099-01-01').set(con(admin));
     expect(vacio.status).toBe(200);
     expect(vacio.text.trim().split('\n')).toHaveLength(1); // solo el encabezado
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = diaArgentino();
     const lleno = await request(app).get(`/api/admin/padrones/contracts/export.csv?desde=${hoy}&hasta=${hoy}`).set(con(admin));
     expect(lleno.text.trim().split('\n').length).toBeGreaterThan(1);
   });

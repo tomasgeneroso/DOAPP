@@ -7,6 +7,7 @@ import { Heart, Trash2, Send } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import Button from "../ui/Button";
 import Transicion from "../ui/Transicion";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface Author {
   id: string;
@@ -186,7 +187,7 @@ export default function PostComments({ postId }: PostCommentsProps) {
     <div className="border-t border-slate-200 dark:border-slate-700">
       {/* Add Comment Form */}
       {user && (
-        <form onSubmit={handleSubmitComment} className="p-4 border-b border-slate-200 dark:border-slate-700">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmitComment} className="p-4 border-b border-slate-200 dark:border-slate-700">
           <Transicion mostrar={!!error}>
           {error && (
             <div className="mb-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 text-sm">

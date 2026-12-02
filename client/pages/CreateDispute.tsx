@@ -8,6 +8,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { api } from '@/lib/api';
 import { POLITICAS } from '../../shared/constants/policies';
 import Transicion from "../components/ui/Transicion";
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -201,7 +202,7 @@ const CreateDispute: React.FC = () => {
           )}
           </Transicion>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
             {/* Contract Selector */}
             {!contractIdFromUrl && (
               <div>

@@ -7,6 +7,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { ArrowLeft, AlertCircle, Paperclip, X, ExternalLink, Briefcase, CheckCircle, LogIn, Mail } from 'lucide-react';
 import Transicion from "../components/ui/Transicion";
 import { asuntoDelReporte, categoriaDelReporte, mensajeInicialDelReporte, type SobreQue, type TipoDeReporte } from "../../shared/tickets/reportes";
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -370,7 +371,7 @@ const CreateTicket: React.FC = () => {
 
         {/* Form */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
 
             {/* Guest email field */}
             {isGuest && (

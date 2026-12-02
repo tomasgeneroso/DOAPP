@@ -142,6 +142,29 @@ describe('promoción del perfil: reservar, pagar y activar', () => {
     await User.destroy({ where: { id: nadie.id }, force: true });
   });
 
+  it('la tarjeta muestra los RUBROS de especialización (y la profesión), en el muro, en «mi tarjeta» y en la vista previa', async () => {
+    const perfil: any = await crearUsuario({ role: 'doer', name: 'Persona Con Rubros', profession: 'Gasista matriculado', workCategories: ['plomeria', 'climatizacion'], workAnyCategory: false });
+    const cualquiera: any = await crearUsuario({ role: 'doer', name: 'Persona De Todo', workCategories: [], workAnyCategory: true });
+    try {
+      const reservar = async (u: any) => {
+        const hoy = (await request(app).get('/api/profile-promotion/options').set(con(u))).body.data;
+        expect(hoy.preview.skills).toEqual(u === perfil ? ['Gasista matriculado', 'Plomería', 'Climatización'] : ['Cualquier rubro']);
+        const r = await request(app).post('/api/profile-promotion').set(con(u)).send({ dias: [hoy.dias[0].start] });
+        await Advertisement.update({ paymentStatus: 'paid', status: 'active', isApproved: true } as any, { where: { id: r.body.data.ids } as any });
+      };
+      await reservar(perfil);
+      await reservar(cualquiera);
+
+      expect((await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(perfil))).body.data.tarjeta.skills).toEqual(['Gasista matriculado', 'Plomería', 'Climatización']);
+      const muro = (await request(app).get(`/api/profile-promotion/activos?excluir=${otra.id}`)).body.data;
+      expect(muro.find((p: any) => p.id === perfil.id).skills).toEqual(['Gasista matriculado', 'Plomería', 'Climatización']);
+      expect(muro.find((p: any) => p.id === cualquiera.id).skills).toEqual(['Cualquier rubro']);
+    } finally {
+      await Advertisement.destroy({ where: { advertiserId: [perfil.id, cualquiera.id] } as any });
+      await User.destroy({ where: { id: [perfil.id, cualquiera.id] } as any, force: true });
+    }
+  });
+
   it('los días son de Argentina: a las 22:30 de allá todavía es el mismo día', async () => {
     const { upcomingDays } = await import('../../server/routes/profilePromotion.js');
     const [primero, segundo] = upcomingDays(new Date('2026-11-30T01:30:00Z')); // 29/11 22:30 en Argentina

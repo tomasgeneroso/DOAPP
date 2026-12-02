@@ -23,6 +23,7 @@ import { puedePromocionarse } from '../server/routes/profilePromotion.js';
 import { estadoDeSilencio, DIAS_PARA_RESPONDER } from '../server/jobs/disputeSilence.js';
 import { VENTANA_DIAS, MARCA_VISIBLE_DIAS, SUSPENSION_3RA_DIAS, SUSPENSION_4TA_DIAS, diasDeSuspension } from '../server/services/cancellationLadder.js';
 import { montoParaElTrabajador, componentesDelPago } from '../server/services/payoutAmount.js';
+import { diaArgentino } from '../shared/fechas/zonaArgentina.js';
 
 /**
  * Estos controles solo sirven si fallan cerrados: ante la duda, no dejan pasar
@@ -217,9 +218,10 @@ describe('marcas diarias del contrato', () => {
     return c;
   };
 
-  const ayer = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
-  const anteayer = () => { const d = new Date(); d.setDate(d.getDate() - 2); return d.toISOString().slice(0, 10); };
-  const manana = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); };
+  // Días de Argentina: el control diario cuenta «hoy» en hora argentina.
+  const ayer = () => diaArgentino(Date.now() - 86_400_000);
+  const anteayer = () => diaArgentino(Date.now() - 2 * 86_400_000);
+  const manana = () => diaArgentino(Date.now() + 86_400_000);
 
   it('completa los dias transcurridos al confirmar el final', () => {
     const c = contrato(anteayer(), ayer());

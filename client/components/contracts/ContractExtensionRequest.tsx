@@ -6,6 +6,7 @@ import Input from '../ui/Input';
 import Textarea from '../ui/Textarea';
 import Button from '../ui/Button';
 import Transicion from "../ui/Transicion";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface ContractExtensionRequestProps {
   contract: Contract;
@@ -101,7 +102,7 @@ export default function ContractExtensionRequest({
       )}
       </Transicion>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             {t('contracts.extensionDays', 'Extension days')} *

@@ -11,6 +11,7 @@ import { BarraDePestanas, PanelDePestana, usePestana, type Pestana } from '../..
 import { pedirAlServidor } from '../../components/admin/pedirAlServidor';
 import Promotores, { type AvisoParaPromotor } from '../../components/admin/Promotores';
 import { ROTULO_DEL_FORMATO, type EstadoDelAviso, type accionesDelEquipo } from '../../../shared/publicidad/avisos';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 /**
  * Avisos publicitarios (aprobar, rechazar o sacar de la web, ordenar, eliminar) y promotores. Primero se aprueba y después se paga. Qué botones tiene cada aviso lo
@@ -152,7 +153,7 @@ export default function Publicidad() {
                   )}
                   <Transicion mostrar={rechazando === a.id}>
                     {rechazando === a.id && (
-                      <form onSubmit={(e) => rechazar(e, a)} className="flex flex-col gap-2 sm:flex-row">
+                      <form onKeyDown={sinEnviarConEnter} onSubmit={(e) => rechazar(e, a)} className="flex flex-col gap-2 sm:flex-row">
                         <input aria-label="Motivo del rechazo" placeholder="Motivo del rechazo" value={motivo} onChange={(e) => setMotivo(e.target.value)} className="flex-1 rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-700 dark:text-white" />
                         <button type="submit" disabled={ocupado || !motivo.trim()} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">Confirmar rechazo</button>
                       </form>

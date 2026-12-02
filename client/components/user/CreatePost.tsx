@@ -8,6 +8,7 @@ import Button from "../ui/Button";
 import Transicion from "../ui/Transicion";
 import { useEditorDeFotos } from "../../hooks/useEditorDeFotos";
 import InfoIcono from '../ui/InfoIcono';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface CreatePostProps {
   initialType?: 'post' | 'article';
@@ -208,7 +209,7 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
       )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="p-6 space-y-6">
           <Transicion mostrar={!!error}>
           {error && (
             <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300">

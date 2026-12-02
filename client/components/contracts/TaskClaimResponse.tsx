@@ -45,8 +45,9 @@ export default function TaskClaimResponse({
         });
         const data = await response.json();
 
-        if (data.success && data.claimedTasks) {
-          setClaimedTasks(data.claimedTasks);
+        const reclamadas = data.taskClaim?.claimedTasks ?? data.claimedTasks;
+        if (data.success && Array.isArray(reclamadas)) {
+          setClaimedTasks(reclamadas);
         }
       } catch (err) {
         console.error('Error loading claimed tasks:', err);
@@ -172,7 +173,7 @@ export default function TaskClaimResponse({
           <div className="flex items-center gap-2 mb-3">
             <ListChecks className="h-5 w-5 text-amber-600 dark:text-amber-400" />
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-              {t('contracts.claimedTasks', 'Claimed tasks')} ({contract.claimedTaskIds?.length || 0}):
+              {contract.claimedTaskIds?.length ? `${t('contracts.claimedTasks', 'Tareas reclamadas')} (${contract.claimedTaskIds.length}):` : t('contracts.claimedNoList', 'Lo que se reclama:')}
             </span>
           </div>
 
@@ -203,7 +204,7 @@ export default function TaskClaimResponse({
                 ))
               ) : (
                 <p className="text-gray-500 dark:text-gray-400 text-center py-4">
-                  {t('contracts.couldNotLoadClaimedTasks', 'Could not load claimed tasks')}
+                  {contract.claimedTaskIds?.length ? t('contracts.couldNotLoadClaimedTasks', 'No se pudieron cargar las tareas reclamadas') : 'El trabajo no tiene una lista de tareas: lo que se reclama es lo que cuenta el motivo de arriba.'}
                 </p>
               )}
             </div>

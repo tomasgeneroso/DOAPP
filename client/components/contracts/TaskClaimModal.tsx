@@ -7,6 +7,7 @@ import Textarea from '../ui/Textarea';
 import { X, CheckSquare, Square, Calendar, AlertTriangle } from 'lucide-react';
 import Transicion from "../ui/Transicion";
 import { diaArgentino, fechaDelPedido, inicioDelDiaArgentino } from '../../../shared/fechas/zonaArgentina';
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface TaskClaimModalProps {
   contract: Contract;
@@ -31,12 +32,25 @@ export default function TaskClaimModal({
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Load tasks for this contract's job
+  // Si la carga de las tareas falló: se dice y se puede reintentar (antes quedaba la lista vacía y la ventana afirmaba «todas completadas»).
+  const [noCargo, setNoCargo] = useState(false);
+  const [intento, setIntento] = useState(0);
+
+  // Cada vez que se abre, se empieza de cero: lo tildado antes no queda elegido sin que se vea.
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedTasks([]);
+      setError(null);
+    }
+  }, [isOpen]);
+
+  // Load ALL the tasks for this contract's job (también las que quien trabajó marcó como hechas: la marca no prueba que lo estén)
   useEffect(() => {
     const loadTasks = async () => {
       if (!isOpen || !contract?.job) return;
 
       setLoadingTasks(true);
+      setNoCargo(false);
       try {
         const jobId = typeof contract.job === 'object' ? contract.job.id : contract.job;
         const token = localStorage.getItem('token');
@@ -46,21 +60,31 @@ export default function TaskClaimModal({
         const data = await response.json();
 
         if (data.success) {
-          // Filter only incomplete tasks (not completed)
-          const incompleteTasks = data.tasks.filter(
-            (task: JobTask) => task.status !== 'completed'
-          );
-          setTasks(incompleteTasks);
+          setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        } else {
+          setNoCargo(true);
         }
       } catch (err) {
         console.error('Error loading tasks:', err);
+        setNoCargo(true);
       } finally {
         setLoadingTasks(false);
       }
     };
 
     loadTasks();
-  }, [isOpen, contract?.job]);
+  }, [isOpen, contract?.job, intento]);
+
+  // Un trabajo creado sin lista de tareas: no hay qué elegir; se reclama contando qué quedó sin hacer.
+  const sinLista = !loadingTasks && !noCargo && tasks.length === 0;
+  // Por qué todavía no se puede enviar (se dice abajo: un botón apagado sin explicación es lo que hacía parecer que no se podía reclamar).
+  const falta = loadingTasks
+    ? null
+    : noCargo
+      ? 'No se pudieron cargar las tareas del trabajo'
+      : sinLista
+        ? reason.trim().length < 10 ? 'Contá qué quedó sin hacer' : null
+        : selectedTasks.length === 0 ? 'Elegí al menos una tarea' : null;
 
   // Set default date to tomorrow
   useEffect(() => {
@@ -87,8 +111,16 @@ export default function TaskClaimModal({
     e.preventDefault();
     setError(null);
 
-    if (selectedTasks.length === 0) {
-      setError(t('contracts.selectAtLeastOneTask', 'You must select at least one task'));
+    if (noCargo) {
+      setError('No se pudieron cargar las tareas del trabajo. Probá de nuevo.');
+      return;
+    }
+    if (sinLista && reason.trim().length < 10) {
+      setError('Contá qué quedó sin hacer (con unas palabras alcanza).');
+      return;
+    }
+    if (!sinLista && selectedTasks.length === 0) {
+      setError(t('contracts.selectAtLeastOneTask', 'Elegí al menos una tarea'));
       return;
     }
 
@@ -161,7 +193,7 @@ export default function TaskClaimModal({
         </div>
 
         {/* Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="p-6 space-y-6">
           {/* Info Box */}
           <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
             <div className="flex gap-3">
@@ -189,7 +221,7 @@ export default function TaskClaimModal({
           <div>
             <div className="flex items-center justify-between mb-3">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                {t('contracts.uncompletedTasks', 'Uncompleted Tasks')} *
+                {sinLista ? '¿Qué quedó sin hacer?' : t('contracts.uncompletedTasks', 'Elegí las tareas que no se completaron')} *
               </label>
               {tasks.length > 0 && (
                 <button
@@ -206,11 +238,15 @@ export default function TaskClaimModal({
               <div className="flex justify-center py-8">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-sky-600"></div>
               </div>
-            ) : tasks.length === 0 ? (
-              <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-                <p>{t('contracts.noPendingTasks', 'No pending tasks to claim.')}</p>
-                <p className="text-sm mt-1">{t('contracts.allTasksCompleted', 'All tasks were completed.')}</p>
+            ) : noCargo ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200" role="alert" data-testid="tareas-no-cargaron">
+                <p>No se pudieron cargar las tareas del trabajo.</p>
+                <button type="button" onClick={() => setIntento((n) => n + 1)} className="mt-2 font-semibold underline">Volver a intentar</button>
               </div>
+            ) : sinLista ? (
+              <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600 dark:bg-gray-700/50 dark:text-gray-300" data-testid="trabajo-sin-lista-de-tareas">
+                Este trabajo no tiene una lista de tareas. Contá abajo qué quedó sin hacer y la fecha en que debería entregarse.
+              </p>
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-3">
                 {tasks.map((task) => {
@@ -243,12 +279,17 @@ export default function TaskClaimModal({
                         )}
                         <div className="flex items-center gap-2 mt-2">
                           <span className={`text-xs px-2 py-0.5 rounded-full ${
-                            task.status === 'pending'
-                              ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
-                              : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
+                            task.status === 'completed'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300'
+                              : task.status === 'pending'
+                                ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                                : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
                           }`}>
-                            {task.status === 'pending' ? t('common.status.pending', 'Pending') : t('common.status.inProgress', 'In progress')}
+                            {task.status === 'completed'
+                              ? `Marcada como hecha${(task as any).completedBy?.name ? ` por ${(task as any).completedBy.name}` : ''}`
+                              : task.status === 'pending' ? t('common.status.pending', 'Pending') : t('common.status.inProgress', 'In progress')}
                           </span>
+                          {task.status === 'completed' && <span className="text-xs text-gray-500 dark:text-gray-400">Si no está terminada, podés reclamarla igual.</span>}
                         </div>
                       </div>
                     </div>
@@ -286,12 +327,12 @@ export default function TaskClaimModal({
           {/* Reason */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              {t('contracts.claimReasonOptional', 'Claim reason (optional)')}
+              {sinLista ? 'Qué quedó sin hacer *' : t('contracts.claimReasonOptional', 'Motivo del reclamo (opcional)')}
             </label>
             <Textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={t('contracts.claimReasonPlaceholder', 'Explain why you believe these tasks were not completed...')}
+              placeholder={sinLista ? 'Ej: falta pintar el living y el pasillo' : t('contracts.claimReasonPlaceholder', 'Explicá por qué creés que estas tareas no se completaron...')}
               rows={3}
             />
           </div>
@@ -309,11 +350,12 @@ export default function TaskClaimModal({
             <Button
               type="submit"
               variant="primary"
-              disabled={loading || selectedTasks.length === 0 || loadingTasks}
+              disabled={loading || loadingTasks || !!falta}
             >
-              {loading ? t('common.sending', 'Sending...') : t('contracts.submitClaim', 'Submit Claim')}
+              {loading ? t('common.sending', 'Enviando...') : t('contracts.submitClaim', 'Enviar reclamo')}
             </Button>
           </div>
+          {falta && <p className="text-right text-xs text-gray-500 dark:text-gray-400" data-testid="falta-para-reclamar">{falta} para poder enviar el reclamo.</p>}
         </form>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle, Loader2, MessageSquareWarning, Upload } from 
 import { useAuth } from '../hooks/useAuth';
 import { validarDatosDeTransferencia } from '../../shared/pagos/transferencia';
 import { diaArgentino } from '../../shared/fechas/zonaArgentina';
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 /**
  * «Subir el comprobante de un pago» (reporte del dueño, 2026-11-19): quien pagó por transferencia o por Binance puede subir —o volver a subir— su comprobante cuando quiera, desde
@@ -143,7 +144,7 @@ export default function SubirComprobante() {
               Este pago está en «{resumen.status}» y por ahora no admite un comprobante nuevo. {resumen.proofSubmitted ? 'Ya subiste uno: el equipo lo está revisando.' : ''} <Link to="/payments" className="font-semibold text-sky-600 underline">Ver mis pagos</Link>
             </p>
           ) : (
-            <form onSubmit={enviar} className="space-y-4" noValidate>
+            <form onKeyDown={sinEnviarConEnter} onSubmit={enviar} className="space-y-4" noValidate>
               {resumen.proofSubmitted && <p className="text-sm text-slate-600 dark:text-slate-400">Ya subiste un comprobante. Si subís otro, reemplaza al anterior.</p>}
               <label className="block text-sm"><span className="mb-1 block font-medium text-slate-700 dark:text-slate-300">Archivo del comprobante (imagen o PDF) *</span>
                 <input type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} className={campo} required />

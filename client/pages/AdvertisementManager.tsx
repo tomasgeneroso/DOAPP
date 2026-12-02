@@ -14,6 +14,7 @@ import {
   type EstadoDelAviso, type accionesDeQuienAnuncia,
 } from '../../shared/publicidad/avisos';
 import { diaArgentino, fechaDelPedido } from '../../shared/fechas/zonaArgentina';
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 /**
  * Publicidad de anunciantes: precios, carga de un aviso, su situación y el pago. Qué botones tiene cada aviso lo decide el servidor con la regla de
@@ -126,7 +127,7 @@ function FormularioDeAviso({ token, onCargado, onCancelar }: { token: string | n
   };
 
   return (
-    <form onSubmit={enviar} data-testid="formulario-de-aviso" className={`${TARJETA} space-y-4`}>
+    <form onKeyDown={sinEnviarConEnter} onSubmit={enviar} data-testid="formulario-de-aviso" className={`${TARJETA} space-y-4`}>
       <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Tu aviso</h2>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Formato
@@ -230,7 +231,7 @@ function TarjetaDeAviso({ a, token, onCambio }: { a: MiAviso; token: string | nu
         </div>
       </Transicion>
       <Transicion mostrar={panel === 'editar' && a.acciones.editar}>
-        <form onSubmit={guardar} className="space-y-2">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={guardar} className="space-y-2">
           <input aria-label="Título" value={edicion.title} maxLength={100} onChange={(e) => setEdicion({ ...edicion, title: e.target.value })} className={CAMPO} />
           <textarea aria-label="Texto" value={edicion.description} maxLength={500} rows={3} onChange={(e) => setEdicion({ ...edicion, description: e.target.value })} className={CAMPO} />
           <input aria-label="Dirección de la imagen" type="url" value={edicion.imageUrl} onChange={(e) => setEdicion({ ...edicion, imageUrl: e.target.value })} className={CAMPO} />

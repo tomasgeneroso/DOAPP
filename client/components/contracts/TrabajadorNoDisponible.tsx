@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { UserX, Loader2, RotateCcw, Wallet, TrendingDown } from "lucide-react";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) || "/api";
 
@@ -73,7 +74,7 @@ export default function TrabajadorNoDisponible({ contractId, rol, precio, aviso,
           <UserX className="h-4 w-4" aria-hidden="true" /> No puedo hacer este trabajo
         </button>
         {abierto && (
-          <form
+          <form onKeyDown={sinEnviarConEnter}
             className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800"
             onSubmit={(e) => {
               e.preventDefault();

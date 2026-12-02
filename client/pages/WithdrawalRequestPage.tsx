@@ -28,6 +28,7 @@ import CobrosPendientes from "../components/CobrosPendientes";
 import { useToast } from "../components/ui/Toast";
 import { esLemon } from "../../shared/pagos/destinoDeRetiro";
 import { diasQueFaltan, RECORDATORIO_DE_LIBERACION } from "../../shared/pagos/cobroEnEspera";
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 export default function WithdrawalRequestPage() {
   const { t } = useTranslation();
@@ -505,7 +506,7 @@ export default function WithdrawalRequestPage() {
                 </p>
               </div>
             ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-4">
               {/* Amount — all-or-nothing: the entire available balance is withdrawn */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

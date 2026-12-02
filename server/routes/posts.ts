@@ -8,6 +8,8 @@ import { sanitizeHTML, sanitizePlainText } from "../utils/sanitizer.js";
 import type { AuthRequest } from "../middleware/auth.js";
 import { leerIds, resolverEtiquetas, presentarEtiquetados, avisarEtiquetas, candidatosDeEtiqueta, trabajosParaEtiquetar, opinionesDeMiTrabajo, puntuacionesElegidas, trabajosYaCompartidos } from "../services/etiquetasDePublicaciones.js";
 import { Contract } from "../models/sql/Contract.model.js";
+import { Job } from "../models/sql/Job.model.js";
+import { Op, literal } from "sequelize";
 import { conSistema } from "../db/contextoRls.js";
 import { borrarCopiasDeFotos, bloquearPorElEquipo } from "../services/antesYDespues.js";
 import { logAudit } from "../utils/auditLog.js";
@@ -101,6 +103,45 @@ router.get("/mis-compartidos", protect, async (req: AuthRequest, res: Response):
     res.json({ success: true, compartidos: await trabajosYaCompartidos(String(req.user.id), pedidos) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || "No pudimos revisar lo que ya compartiste" });
+  }
+});
+
+// @route   GET /api/posts/etiquetado
+// @desc    Las publicaciones en las que me etiquetaron y el trabajo al que está unida cada una (pestaña «Etiquetado» de mi perfil)
+// @access  Private: cada persona ve solo lo suyo
+router.get("/etiquetado", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { sequelize } = await import("../config/database.js");
+    const yo = String(req.user.id);
+    const publicaciones = await Post.findAll({
+      where: { isPublished: true, [Op.and]: [literal(`"Post"."tagged_users" @> ${sequelize.escape(JSON.stringify([yo]))}::jsonb`)] } as any,
+      order: [["createdAt", "DESC"]],
+      limit: 50,
+      include: [{ association: "authorUser", attributes: ["id", "name", "avatar"] }],
+    });
+    // El trabajo de cada una: publicación → contrato → trabajo (uno en la papelera no se muestra).
+    const contratoIds = [...new Set(publicaciones.map((p: any) => p.linkedContract).filter(Boolean).map(String))];
+    const contratos: any[] = contratoIds.length ? await conSistema(() => Contract.findAll({ where: { id: contratoIds } as any, attributes: ["id", "jobId"] })) : [];
+    const trabajoIds = [...new Set(contratos.map((c) => String(c.jobId)).filter(Boolean))];
+    const trabajos: any[] = trabajoIds.length ? await conSistema(() => Job.findAll({ where: { id: trabajoIds } as any, attributes: ["id", "title", "status"] })) : [];
+    const trabajoPorContrato = new Map(contratos.map((c) => [String(c.id), trabajos.find((j) => String(j.id) === String(c.jobId))]));
+    res.json({
+      success: true,
+      posts: publicaciones.map((p: any) => {
+        const t = p.linkedContract ? trabajoPorContrato.get(String(p.linkedContract)) : undefined;
+        return {
+          id: String(p.id),
+          title: p.title || "",
+          description: String(p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200),
+          image: p.gallery?.[0]?.url || null,
+          createdAt: p.createdAt,
+          author: p.authorUser ? { id: String(p.authorUser.id), name: p.authorUser.name, avatar: p.authorUser.avatar || null } : null,
+          trabajo: t ? { id: String(t.id), title: t.title, status: t.status } : null,
+        };
+      }),
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "No pudimos cargar lo que te etiquetaron" });
   }
 });
 

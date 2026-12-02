@@ -7,6 +7,7 @@ import { Instagram, Facebook, Linkedin } from 'lucide-react';
 import IconoX from '../components/ui/IconoX';
 import Transicion from "../components/ui/Transicion";
 import { REDES_SOCIALES, ORDEN_DE_REDES } from "../../shared/constants/redesSociales";
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 const ContactPage: React.FC = () => {
   const navigate = useNavigate();
@@ -180,7 +181,7 @@ const ContactPage: React.FC = () => {
 
         {/* Form */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 sm:p-8">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
             {/* Name */}
             <div>
               <label

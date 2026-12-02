@@ -75,6 +75,16 @@ describe('guardas de la hora argentina', () => {
     expect(PERMITIDAS.filter((l) => !halladas.includes(l))).toEqual([]);
   });
 
+  it('las pruebas tampoco calculan «hoy» con la hora universal (entre las 21:00 y la medianoche argentinas ya es mañana y fallan solas)', () => {
+    // Son los mismos recortes de arriba; esta guarda mira las pruebas, que también los usaban para «hoy», «ayer» y «mañana».
+    const patron = new RegExp('toISOString\\(\\)\\.(slice\\((0|11), ?(7|10|16)\\)|split\\([\'"]T[\'"]\\)|substring\\(0, ?(7|10|16)\\))');
+    const propias = new Set(['tests/horaArgentina.test.ts']);
+    const halladas = archivos('tests')
+      .filter((f) => !propias.has(f) && !f.startsWith('tests/fechas/'))
+      .flatMap((f) => leer(f).split(/\r?\n/).filter((l) => patron.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => `${f} :: ${l.trim().slice(0, 140)}`));
+    expect(halladas).toEqual([]);
+  });
+
   it('tampoco recortando el texto de una fecha que llega del servidor', () => {
     const halladas = lineasQue(codigo, /(At|Date|date|Until|until|hasta|desde|fecha|Fecha)\??\.(slice\(0, ?10\)|substring\(0, ?10\)|split\(['"]T['"]\)\[0\])/);
     expect(halladas).toEqual([]);

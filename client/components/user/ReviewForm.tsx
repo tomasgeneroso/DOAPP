@@ -10,6 +10,7 @@ import {
   getRatingLabels,
 } from './reviewDimensions';
 import Transicion from "../ui/Transicion";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface ReviewFormProps {
   contractId: string;
@@ -83,7 +84,7 @@ export default function ReviewForm({ contractId, reviewedName, onSuccess, onCanc
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-5">
         {/* Overall rating */}
         <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
           <div className="flex items-center justify-between mb-2">

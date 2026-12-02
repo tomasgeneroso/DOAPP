@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { ESTADOS_CON_CAMBIOS } from "@/components/contracts/SolicitudesDeCambioCard";
 import { instanteDeLoEscrito } from '../../shared/fechas/horaLocal';
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -126,7 +127,7 @@ export default function ContractRequestChange() {
     );
   } else {
     cuerpo = (
-      <form onSubmit={enviar} className="space-y-4">
+      <form onKeyDown={sinEnviarConEnter} onSubmit={enviar} className="space-y-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Pedir un cambio al contrato</h1>
           {!!contrato.job?.title && <p className="text-sm text-slate-500 dark:text-slate-400">{contrato.job.title}</p>}

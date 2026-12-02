@@ -3,6 +3,7 @@ import { test, expect, tokenDeSesion } from '../ayudas/base';
 import { administradorEn, clienteQueLlegaAlPago, estadoDelTrabajo, pagosDelTrabajo, publicarYLlegarAlPago } from '../ayudas/flujos';
 import { comprobante, completarYaPague, cuentaDeDoapp, elegirTransferencia, type DatosDeLaOperacion } from '../ayudas/transferencia';
 import { consulta } from '../ayudas/base-de-datos';
+import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 
 /**
  * Parte B de la lista de pruebas manuales: publicar pagando por transferencia bancaria. El pago no es automático: el cliente sube un comprobante y un
@@ -210,7 +211,7 @@ test.describe('B · publicar pagando por transferencia bancaria', () => {
     // Y por la API, dos aprobaciones al mismo tiempo sobre el mismo pago: ninguna rompe (nada de 500) y no se duplica nada.
     const [pago] = await pagosDelTrabajo(trabajo.datos.titulo);
     const token = await tokenDeSesion(admin);
-    const cuerpo = { bankReference: operacion.numero, transferAmount: String(pago.amount), transferDate: new Date().toISOString().slice(0, 10), notes: 'otra vez', proofUrl: '/uploads/payment-proofs/x.png' };
+    const cuerpo = { bankReference: operacion.numero, transferAmount: String(pago.amount), transferDate: diaArgentino(), notes: 'otra vez', proofUrl: '/uploads/payment-proofs/x.png' };
     const respuestas = await Promise.all([1, 2].map(() => admin.request.post(`/api/admin/payments/${pago.id}/approve`, { headers: { Authorization: `Bearer ${token}` }, data: cuerpo })));
     // Ya está aprobado: el servidor contesta que no se vuelve a aprobar (409), no un error.
     for (const r of respuestas) expect(r.status()).toBe(409);

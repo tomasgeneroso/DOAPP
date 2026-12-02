@@ -22,6 +22,7 @@ import { mostrarRating, periodoDelRating } from '../../shared/rating/display';
 import PostCard from '../components/user/PostCard';
 import CreatePost from '../components/user/CreatePost';
 import TrabajosPublicados from '../components/profile/TrabajosPublicados';
+import EtiquetadoEnElPerfil from '../components/profile/EtiquetadoEnElPerfil';
 import Pestanas from '../components/ui/Pestanas';
 import { ofreceServicios } from '../../shared/cuenta/capacidades';
 import PostComments from '../components/user/PostComments';
@@ -45,6 +46,7 @@ import {
   Phone,
   Plus,
   FileText,
+  Tag,
   Grid,
   MessageCircle,
   Flag,
@@ -105,7 +107,7 @@ export default function ProfilePage() {
   const [createPostType, setCreatePostType] = useState<'post' | 'article'>('post');
   const [selectedPostForComments, setSelectedPostForComments] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'posts' | 'articles'>('posts');
-  const [mainTab, setMainTab] = useState<'jobs' | 'posts'>('jobs');
+  const [mainTab, setMainTab] = useState<'jobs' | 'posts' | 'etiquetado'>('jobs');
   // Dentro de «Trabajos»: los que hizo como profesional o los que publicó como cliente.
   const [jobsView, setJobsView] = useState<'trabajados' | 'publicados'>('trabajados');
   const [completedJobs, setCompletedJobs] = useState<any[]>([]);
@@ -1142,8 +1144,12 @@ export default function ProfilePage() {
                 opciones={[
                   { id: 'jobs' as const, texto: t('profile.jobsTab', 'Trabajos'), icono: <Briefcase className="w-4 h-4" /> },
                   { id: 'posts' as const, texto: t('profile.publicationsTab', 'Publicaciones'), icono: <FileText className="w-4 h-4" /> },
+                  // Lo que me etiquetaron lo ve solo quien fue etiquetado: la pestaña existe únicamente en el perfil propio.
+                  ...(isOwnProfile() ? [{ id: 'etiquetado' as const, texto: 'Etiquetado', icono: <Tag className="w-4 h-4" /> }] : []),
                 ]}
               />
+
+              {mainTab === 'etiquetado' && isOwnProfile() && <EtiquetadoEnElPerfil token={token} />}
 
               {/* Trabajos: los que hizo como profesional y los que publicó como cliente */}
               {mainTab === 'jobs' && (

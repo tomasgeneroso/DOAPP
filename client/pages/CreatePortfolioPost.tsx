@@ -18,6 +18,7 @@ import { useEditorDeFotos } from "../hooks/useEditorDeFotos";
 import AvatarConInicial from "../components/ui/AvatarConInicial";
 import { getImageUrl } from "../utils/imageUrl";
 import InfoIcono from '@/components/ui/InfoIcono';
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 interface JobData {
   id: string;
@@ -324,7 +325,7 @@ export default function CreatePortfolioPost() {
         </Transicion>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
           <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6">
             <h2 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
               {t('portfolio.workInfo', 'Work Information')}

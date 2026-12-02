@@ -5,6 +5,7 @@ import Button from "../ui/Button";
 import Transicion from "../ui/Transicion";
 import { Link } from "react-router-dom";
 import { armarReporte, rutaParaReportar } from "../../../shared/tickets/reportes";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 interface ReportProfileModalProps {
   userId: string;
@@ -119,7 +120,7 @@ export default function ReportProfileModal({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="p-6 space-y-4">
           <Transicion mostrar={!!error}>
           {error && (
             <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 text-sm">

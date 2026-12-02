@@ -10,6 +10,7 @@ import { Plus, Trash2, FileText, Send, ArrowLeft, Briefcase, X, Search, Layers }
 import type { Quote, QuoteItem } from '../types/index';
 import Transicion from "../components/ui/Transicion";
 import { diaArgentino } from '../../shared/fechas/zonaArgentina';
+import { sinEnviarConEnter } from "../utils/senalarCampo";
 
 // ─── Quote templates by trade ────────────────────────────────────────────────
 interface QuoteTemplate {
@@ -405,7 +406,7 @@ export default function QuoteForm() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onKeyDown={sinEnviarConEnter} onSubmit={handleSubmit} className="space-y-6">
           {/* Sender / Recipient info */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-5">

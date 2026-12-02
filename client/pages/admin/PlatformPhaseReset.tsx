@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { sinEnviarConEnter } from "../../utils/senalarCampo";
 
 const MINIMO = 8; // el mismo mínimo que exige el servidor (completeActionPasswordReset)
 
@@ -69,7 +70,7 @@ export default function PlatformPhaseReset() {
               </Link>
             </div>
           ) : (
-            <form onSubmit={enviar} className="space-y-4">
+            <form onKeyDown={sinEnviarConEnter} onSubmit={enviar} className="space-y-4">
               <div className="flex items-center gap-2">
                 <KeyRound className="h-6 w-6 text-sky-600" />
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white">Nueva contraseña de cambio de fase</h1>
