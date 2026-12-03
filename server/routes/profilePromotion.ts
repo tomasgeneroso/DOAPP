@@ -1,6 +1,6 @@
 import express, { Response } from 'express';
 import { Op } from 'sequelize';
-import { protect, optionalAuth, AuthRequest } from '../middleware/auth.js';
+import { protect, AuthRequest } from '../middleware/auth.js';
 import { anotarClicEnLaTarjeta, anotarVisitaDeLaTarjeta } from '../services/visitaDePromocion.js';
 import { resumenDeMisPromociones } from '../services/rendimientoDePromociones.js';
 import { Advertisement } from '../models/sql/Advertisement.model.js';
@@ -563,17 +563,18 @@ router.get('/activos', async (req, res: Response): Promise<void> => {
 
 /**
  * @route   POST /api/profile-promotion/clic
- * @desc    Cuenta un clic en la tarjeta de un perfil promocionado (es informativo: se muestra en «Tus promociones»; no se cobra por clic). Mirar o tocar la propia tarjeta no suma.
+ * @desc    Cuenta un clic en la tarjeta de un perfil promocionado (es informativo: se muestra en «Tus promociones»; no se cobra por clic). Cuenta también el clic en la propia tarjeta
+ *          (decisión del dueño, 2026-12-03); mirarla no suma vistas.
  *          Devuelve `visita`: el token con el que la pantalla informa cómo terminó la visita (POST /visita). null si no había nada al aire.
  */
-router.post('/clic', optionalAuth, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/clic', async (req, res: Response): Promise<void> => {
   try {
     const id = typeof req.body?.perfilId === 'string' ? req.body.perfilId : '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       res.status(400).json({ success: false });
       return;
     }
-    res.json({ success: true, visita: await anotarClicEnLaTarjeta(id, req.user?.id) });
+    res.json({ success: true, visita: await anotarClicEnLaTarjeta(id) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

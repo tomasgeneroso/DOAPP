@@ -207,6 +207,7 @@ async function registerModels() {
   const { BusinessPlan } = await import('../models/sql/BusinessPlan.model.js');
   const { PaymentAction } = await import('../models/sql/PaymentAction.model.js');
   const { TeamMoneyOutflow } = await import('../models/sql/TeamMoneyOutflow.model.js');
+  const { JobTaskChange } = await import('../models/sql/JobTaskChange.model.js');
   const { ActivityDay } = await import('../models/sql/ActivityDay.model.js');
   const { UsageCounter } = await import('../models/sql/UsageCounter.model.js');
   const { UserMoment } = await import('../models/sql/UserMoment.model.js');
@@ -268,6 +269,7 @@ async function registerModels() {
     BusinessPlan,
     PaymentAction,
     TeamMoneyOutflow,
+    JobTaskChange,
     ActivityDay,
     UsageCounter,
     UserMoment,

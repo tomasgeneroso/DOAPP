@@ -84,9 +84,11 @@ export default function PerfilesDestacados({ excluirId }: { excluirId?: string }
             <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
               {mia.seVeHoy ? 'Tu promoción: así la ven hoy los demás' : `Tu promoción empieza el ${diaLargo(mia.proximoDia as string)}. Así se va a ver`}
             </h3>
-            {/* La tarjeta lleva a tu perfil (como la ven los demás). Mirarla o tocarla vos no suma vistas ni clics. */}
+            {/* La tarjeta lleva a tu perfil (como la ven los demás). Tocarla suma un clic y mide la visita igual que la de cualquiera (decisión del dueño, 2026-12-03); mirarla no suma vistas. */}
             <Link
               to={`/profile/${mia.tarjeta.username || mia.tarjeta.id}`}
+              state={{ desdePromocion: true }}
+              onClick={() => iniciarVisitaDePromocion(mia.tarjeta.id)}
               aria-label="Ver mi perfil"
               data-testid="mi-tarjeta-lleva-al-perfil"
               className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:max-w-sm"

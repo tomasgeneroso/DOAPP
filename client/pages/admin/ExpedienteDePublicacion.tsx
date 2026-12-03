@@ -2,7 +2,7 @@ import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, Briefcase, CheckCircle2, CircleDashed, Clock, FileText, History, Info, Loader2, Users, Wallet,
+  AlertTriangle, ArrowLeft, Briefcase, CheckCircle2, CircleDashed, Clock, FileText, History, Info, ListChecks, Loader2, Users, Wallet,
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { BarraDePestanas, PanelDePestana, usePestana, type Pestana } from "../../components/admin/Pestanas";
@@ -10,6 +10,8 @@ import { Tarjeta, Tabla, Vacio } from "../../components/admin/PiezasDeFicha";
 import { $, dia, diaYHora, estado, enlace } from "../../components/admin/formatosDeFicha";
 import Transicion from "../../components/ui/Transicion";
 import { COMO_SE_ELIGIO, type ComoSeEligio } from "../../../shared/admin/historiaDePublicacion";
+import { HistorialDeCambios } from "../../components/jobs/CambiosDeTareas";
+import type { CambioDeTarea } from "../../../shared/jobs/cambiosDeTareas";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -21,7 +23,7 @@ interface Movimiento {
   id: string; fecha: string; tipo: string; monto: number; estado: string; descripcion: string; usuario: Persona | null; origen: string | null;
   hechoPor: { tipo: string | null; persona: Persona | null } | null; saldoAntes: number; saldoDespues: number; pagoId: string | null; sinPago: boolean;
 }
-interface Evento { fecha: string; tipo: "publicacion" | "pago" | "saldo" | "contrato" | "postulacion" | "auditoria"; titulo: string; detalle?: string; quien?: string | null; monto?: number | null }
+interface Evento { fecha: string; tipo: "publicacion" | "pago" | "saldo" | "contrato" | "postulacion" | "auditoria" | "tareas"; titulo: string; detalle?: string; quien?: string | null; monto?: number | null }
 interface Expediente {
   publicacion: {
     id: string; titulo: string; estado: string; precio: number; precioOriginal: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
@@ -44,6 +46,8 @@ interface Expediente {
   }>;
   postulaciones: { total: number; porEstado: Record<string, number>; lista: Array<{ id: string; persona: Persona | null; estado: string; creadaEl: string | null; elegidaEl: string | null; elegidaPor: string | null; horaAproximada?: boolean }> };
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
+  /** Los cambios de las tareas (pedidos, respuestas y cambios directos), en orden cronológico. */
+  cambiosDeTareas: CambioDeTarea[];
   linea: Evento[];
   alertas: Alerta[];
   avisos: string[];
@@ -60,10 +64,10 @@ const ESTILO_DE_ALERTA: Record<Alerta["nivel"], { caja: string; icono: ReactNode
 };
 
 const COLOR_DE_EVENTO: Record<Evento["tipo"], string> = {
-  publicacion: "bg-sky-500", pago: "bg-emerald-500", saldo: "bg-violet-500", contrato: "bg-amber-500", postulacion: "bg-slate-400", auditoria: "bg-slate-500",
+  publicacion: "bg-sky-500", pago: "bg-emerald-500", saldo: "bg-violet-500", contrato: "bg-amber-500", postulacion: "bg-slate-400", auditoria: "bg-slate-500", tareas: "bg-teal-500",
 };
 const ROTULO_DE_EVENTO: Record<Evento["tipo"], string> = {
-  publicacion: "Publicación", pago: "Pago", saldo: "Saldo", contrato: "Contrato", postulacion: "Postulación", auditoria: "Auditoría",
+  publicacion: "Publicación", pago: "Pago", saldo: "Saldo", contrato: "Contrato", postulacion: "Postulación", auditoria: "Auditoría", tareas: "Tareas",
 };
 
 function PersonaEnlace({ p, vacio = "—" }: { p: Persona | null | undefined; vacio?: string }) {
@@ -259,6 +263,7 @@ function Pagina({ jobId }: { jobId: string }) {
     { id: "dinero", rotulo: "Dinero", icono: Wallet, insignia: e ? e.movimientos.length + (e.pago ? 1 : 0) + e.pagosDeContratos.length : undefined },
     { id: "contratos", rotulo: "Contratos", icono: FileText, insignia: e?.contratos.length },
     { id: "postulaciones", rotulo: "Postulaciones", icono: Users, insignia: e?.postulaciones.total },
+    { id: "tareas", rotulo: "Tareas", icono: ListChecks, insignia: e?.cambiosDeTareas?.length },
     { id: "auditoria", rotulo: "Auditoría", icono: Clock, insignia: e?.auditoria.length },
   ];
   const [actual, cambiar] = usePestana(pestanas, "resumen");
@@ -466,6 +471,16 @@ function Pagina({ jobId }: { jobId: string }) {
                   x.elegidaEl ? `${diaYHora(x.elegidaEl)}${x.horaAproximada ? " (hora aproximada)" : ""} · ${COMO_SE_ELIGIO[(x.elegidaPor as ComoSeEligio) || "sin_dato"]}` : x.estado === "approved" ? "Sí, sin hora guardada" : "—",
                 ])}
               />
+            )}
+          </Tarjeta>
+        )}
+
+        {actual === "tareas" && (
+          <Tarjeta titulo="Cambios en las tareas">
+            {(e.cambiosDeTareas ?? []).length === 0 ? (
+              <Vacio texto="Nadie cambió ni quitó tareas de este trabajo." />
+            ) : (
+              <HistorialDeCambios cambios={e.cambiosDeTareas} abiertoAlInicio testid="historial-de-cambios-de-tareas-ficha" />
             )}
           </Tarjeta>
         )}

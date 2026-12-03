@@ -108,7 +108,8 @@ export function rendimientoDe(c: Partial<ContadoresDePromocion>): Rendimiento {
     rebotes,
     contactos,
     segundos,
-    ctr: vistas > 0 ? porcentaje(clics, vistas) : null,
+    // Los clics en la propia tarjeta suman, pero mirarla no suma vistas: sin el tope el porcentaje podría pasar de 100.
+    ctr: vistas > 0 ? porcentaje(Math.min(clics, vistas), vistas) : null,
     tasaDeRebote: visitas > 0 ? porcentaje(Math.min(rebotes, visitas), visitas) : null,
     segundosPromedio: visitas > 0 ? Math.round(segundos / visitas) : null,
     tasaDeContacto: visitas > 0 ? porcentaje(Math.min(contactos, visitas), visitas) : null,

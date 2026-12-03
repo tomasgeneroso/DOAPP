@@ -4,8 +4,7 @@ import express, { Express } from 'express';
 
 /**
  * La publicación de un trabajo compartido (pedido del dueño, 2026-12-02): desde ella se puede abrir el trabajo realizado, y las fotos del PEDIDO (lo que había que arreglar,
- * las puso quien publicó el trabajo) se ven aparte de las del TRABAJO TERMINADO (las que sumó quien compartió). Las del pedido salen solo si el contrato tiene el
- * consentimiento de las dos partes (cláusula 6.8).
+ * las puso quien publicó el trabajo) se ven aparte de las del TRABAJO TERMINADO (las que sumó quien compartió). Las del pedido salen siempre (decisión del dueño, 2026-12-03).
  */
 jest.mock('../../server/services/email.js', () => ({ __esModule: true, default: new Proxy({}, { get: () => async () => true }) }));
 jest.mock('../../server/index.js', () => {
@@ -65,10 +64,11 @@ describe('el trabajo dentro de la publicación', () => {
     expect(del.trabajoRealizado.fotosDelPedido).toHaveLength(2);
   });
 
-  it('sin el consentimiento de las dos partes (contrato anterior a la cláusula 6.8) se enlaza el trabajo pero no se muestran sus fotos', async () => {
+  it('las fotos del pedido SIEMPRE salen: aceptar el contrato es aceptar que se publiquen (también en un contrato anterior a la cláusula 6.8)', async () => {
     const { post, job } = await escenario({ photoConsentAt: null });
     const p = await detalle(post.id);
-    expect(p.trabajoRealizado).toMatchObject({ id: job.id, fotosDelPedido: [] });
+    expect(p.trabajoRealizado).toMatchObject({ id: job.id });
+    expect(p.trabajoRealizado.fotosDelPedido.map((f: any) => f.url)).toEqual([FOTO, OTRA]);
   });
 
   it('quien contrató y comparte el trabajo figura como «cliente» (la etiqueta no dice «trabajo realizado»)', async () => {

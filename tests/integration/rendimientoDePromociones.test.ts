@@ -58,12 +58,20 @@ describe('el clic en la tarjeta', () => {
     expect((await leer(ad.id)).clicks).toBe(1);
   });
 
-  it('el clic de la propia persona no suma ni entrega token (mirar o tocar la propia tarjeta no cuenta)', async () => {
+  it('el clic de la propia persona SÍ suma y entrega token (decisión del dueño, 2026-12-03); mirar su tarjeta no suma vistas', async () => {
     const p: any = await crearUsuario({ role: 'doer' });
     const ad = await dia(p);
     const r = await clic(p.id, p);
-    expect([r.status, r.body.visita]).toEqual([200, null]);
-    expect((await leer(ad.id)).clicks).toBe(0);
+    expect([r.status, typeof r.body.visita]).toEqual([200, 'string']);
+    expect((await leer(ad.id)).clicks).toBe(1);
+    // Su visita se mide igual que la de cualquiera.
+    await visita(r.body.visita, 25, false);
+    const a = await leer(ad.id);
+    expect([a.visits, a.visitSeconds, a.bounces, a.impressions]).toEqual([1, 25, 0, 0]);
+    // Con clics y sin vistas no hay porcentaje (nunca un número inventado).
+    const resumen = (await request(app).get('/api/profile-promotion/mine').set(con(p))).body.resumen;
+    expect(resumen.total.clics).toBe(1);
+    expect(resumen.total.ctr).toBeNull();
   });
 
   it('sin una promoción al aire (sin pagar, vencida o futura) no suma ni entrega token', async () => {

@@ -17,6 +17,7 @@ import { Contract } from '../models/sql/Contract.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Proposal } from '../models/sql/Proposal.model.js';
 import { JobTask } from '../models/sql/JobTask.model.js';
+import { JobTaskChange } from '../models/sql/JobTaskChange.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
 import { ContactMessage } from '../models/sql/ContactMessage.model.js';
 import { Review } from '../models/sql/Review.model.js';
@@ -114,6 +115,16 @@ const TAREAS: Fuente = {
       delAdministrador('job', t.jobId),
     ];
   },
+};
+
+/**
+ * Los pedidos de cambio de las tareas (pedido del dueño, 2026-12-03): cuando alguien pide, acepta o rechaza, quien contrató, quienes trabajan y el equipo ven la lista y la cronología al
+ * instante. Avisa lo mismo que un cambio de tarea (la pantalla de tareas ya sabe volver a pedir la lista).
+ */
+const CAMBIOS_DE_TAREAS: Fuente = {
+  modelo: JobTaskChange as never,
+  columnas: ['id', 'jobId', 'status'],
+  avisos: TAREAS.avisos,
 };
 
 /**
@@ -335,6 +346,7 @@ export function instalarAvisosPorCambios(): void {
     CONTRATOS,
     TRABAJOS,
     TAREAS,
+    CAMBIOS_DE_TAREAS,
     PROPUESTAS,
     COTIZACIONES,
     PAGOS,

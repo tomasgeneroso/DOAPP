@@ -3,6 +3,7 @@ import { test, expect } from '../ayudas/base';
 import { consulta } from '../ayudas/base-de-datos';
 import { administradorEn } from '../ayudas/flujos';
 import { Persona } from '../ayudas/personas';
+import { contratarAMano, trabajoAbierto } from '../ayudas/trabajos-de-prueba';
 
 /**
  * Pedidos del dueño del 2026-12-02, en un navegador real y con las dos partes: la pestaña «Etiquetado» del perfil (pública), el cartel de «Esperando confirmación del trabajador» sin «Ver contrato»,
@@ -206,26 +207,6 @@ test('publicar un trabajo compartido: Enter en un campo no publica; el botón s�
   await expect.poll(() => intentosDePublicar.length, { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
-/** Un trabajo ABIERTO y sin nadie elegido, con las fechas por delante. */
-async function trabajoAbierto(a: { titulo: string; clienteId: string }) {
-  const [{ id }] = await consulta<{ id: string }>(
-    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, max_workers, publication_paid, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Resumen de prueba', 'Descripción de un trabajo de prueba.', 20000, 'Reparaciones', 'Corrientes', now() + interval '7 days', now() + interval '14 days', $2, 'open', ARRAY[]::uuid[], 1, true, now(), now()) RETURNING id`,
-    [a.titulo, a.clienteId],
-  );
-  return id;
-}
-
-/** Se contrata: nace el contrato y queda elegida la persona (lo que hace la única puerta de contratar, a mano en la base). */
-async function contratarAMano(a: { jobId: string; clienteId: string; trabajadorId: string }) {
-  await consulta(
-    `INSERT INTO contracts (id, job_id, client_id, doer_id, type, price, total_price, start_date, end_date, status, payment_status, escrow_status, terms_accepted, terms_accepted_by_client, terms_accepted_by_doer, client_confirmed, doer_confirmed, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, $2, $3, 'trabajo', 20000, 20000, now() + interval '7 days', now() + interval '14 days', 'accepted', 'held', 'held_escrow', true, true, true, false, false, now(), now())`,
-    [a.jobId, a.clienteId, a.trabajadorId],
-  );
-  await consulta('UPDATE jobs SET doer_id = $2, selected_workers = ARRAY[$2::uuid] WHERE id = $1', [a.jobId, a.trabajadorId]);
-}
-
 test('la lista de tareas queda fija al contratar: antes se agrega, después se dice por qué no', async ({ page, otraPersona }, info) => {
   test.setTimeout(240_000);
   const duena = Persona.nueva(page, 'listafija');
@@ -323,11 +304,11 @@ test('el trabajo compartido se abre desde la publicación, y las fotos del pedid
   await enlaceDelPerfil.click();
   await expect(visita.page).toHaveURL(new RegExp(`/jobs/${conFotos.jobId}`));
 
-  // ── Sin el consentimiento (contrato anterior a la cláusula 6.8): el enlace sí, las fotos del pedido no ──
-  const sinFotos = await compartir(`[PRUEBA] Grifo ${sello}`, false);
-  await visita.page.goto(`/posts/${sinFotos.postId}`);
+  // ── Contrato anterior a la cláusula 6.8 (sin la marca de consentimiento): las fotos del pedido salen igual, porque aceptar el contrato es aceptar que se publiquen ──
+  const anterior = await compartir(`[PRUEBA] Grifo ${sello}`, false);
+  await visita.page.goto(`/posts/${anterior.postId}`);
   await expect(visita.page.getByTestId('ver-el-trabajo-realizado')).toBeVisible({ timeout: 20_000 });
-  await expect(visita.page.getByTestId('fotos-del-pedido')).toHaveCount(0);
+  await expect(visita.page.getByTestId('fotos-del-pedido').getByRole('img')).toHaveCount(2);
   await expect(visita.page.getByTestId('titulo-fotos-del-trabajo-terminado')).toBeVisible();
 });
 
@@ -412,25 +393,32 @@ test('promoción de perfil: se mide qué pasa después del clic, y lo ven quien 
   expect([c.clicks, c.visits, c.bounces, c.contacts]).toEqual(['3', '3', '1', '1']);
   expect(Number(c.visit_seconds)).toBeGreaterThanOrEqual(11);
 
-  // ── Mirar o tocar la propia tarjeta no suma ──
+  // ── Tocar la propia tarjeta SÍ suma un clic y mide la visita (decisión del dueño, 2026-12-03); mirarla no suma vistas ──
   await page.goto('/');
   const mia = page.getByTestId('mi-promocion-en-el-muro');
   await expect(mia).toBeVisible({ timeout: 30_000 });
+  const vistasAntes = (await consulta<{ v: string }>('SELECT impressions::text AS v FROM advertisements WHERE advertiser_id = $1', [id]))[0].v;
   await mia.getByTestId('mi-tarjeta-lleva-al-perfil').click();
   await expect(page).toHaveURL(/\/profile\//);
-  await page.waitForTimeout(1500);
+  await expect(page.getByRole('tab', { name: 'Publicaciones' })).toBeVisible({ timeout: 20_000 });
+  const suVisita = page.waitForResponse((r) => r.url().includes('/api/profile-promotion/visita') && r.request().method() === 'POST', { timeout: 20_000 });
   await page.goBack();
-  expect((await contadores()).clicks).toBe('3');
+  expect((await suVisita).status()).toBe(200);
+  await expect.poll(async () => (await contadores()).visits, { timeout: 15_000 }).toBe('4');
+  expect((await contadores()).clicks).toBe('4');
+  // Mirar su tarjeta (volver al inicio la mostró de nuevo) no sumó vistas por ser suya.
+  expect((await consulta<{ v: string }>('SELECT impressions::text AS v FROM advertisements WHERE advertiser_id = $1', [id]))[0].v).toBe(vistasAntes);
 
   // ── Quien pagó ve cómo le va ──
   await page.goto('/settings?tab=promotion');
   const resumen = page.getByTestId('rendimiento-de-mis-promociones');
   await expect(resumen).toBeVisible({ timeout: 30_000 });
-  await expect(resumen.getByTestId('dato-visitas')).toContainText('3');
+  await expect(resumen.getByTestId('dato-visitas')).toContainText('4');
   await expect(resumen.getByTestId('dato-contactos')).toContainText('1');
-  await expect(resumen.getByTestId('dato-rebote')).toContainText('33,3%');
+  // Dos de las cuatro visitas se fueron enseguida: la de quien entró y salió, y la propia (que salió rápido).
+  await expect(resumen.getByTestId('dato-rebote')).toContainText('50%');
   await expect(resumen.getByTestId('lectura-de-mis-promociones')).toContainText('pocas vistas todavía');
-  await expect(page.getByTestId('detalle-del-dia').first()).toContainText('3 visitas');
+  await expect(page.getByTestId('detalle-del-dia').first()).toContainText('4 visitas');
   await capturar(page, info.outputPath('15-como-te-va-la-promocion.png'));
 
   // ── El equipo ve el total, por día y por persona, y qué dicen los números ──

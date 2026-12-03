@@ -7,8 +7,8 @@ import { esDireccionDeArchivoPropia } from '../utils/direccionDeArchivo.js';
  * El trabajo al que pertenece la publicación de un trabajo compartido (pedido del dueño, 2026-12-02): desde la publicación se puede abrir el trabajo, y las fotos del
  * PEDIDO (lo que había que arreglar, las que puso quien publicó el trabajo) se ven aparte de las del TRABAJO TERMINADO (las que sumó quien compartió: `gallery`).
  *
- * Las fotos del pedido salen solo si el contrato tiene el consentimiento de las dos partes para publicarlas (cláusula 6.8 de los Términos, `contracts.photo_consent_at`):
- * los contratos anteriores o cargados a mano no lo tienen y ahí la publicación muestra el enlace al trabajo, no sus fotos. Un trabajo en la papelera no se enlaza.
+ * Las fotos del pedido SIEMPRE salen (decisión del dueño, 2026-12-03): aceptar el contrato es aceptar que las fotos del trabajo se publiquen (cláusula 6.8 de los Términos), y el
+ * detalle del trabajo ya es público con esas mismas fotos. Un trabajo en la papelera no se enlaza.
  */
 export interface FotoDelPedido {
   url: string;
@@ -32,7 +32,7 @@ const idDelAutor = (autor: unknown): string => (autor && typeof autor === 'objec
 export async function presentarTrabajos<T extends { linkedContract?: unknown; author?: unknown }>(publicaciones: T[]): Promise<Array<T & { trabajoRealizado: TrabajoDeLaPublicacion | null }>> {
   const contratoIds = Array.from(new Set(publicaciones.map((p) => p.linkedContract).filter(Boolean).map(String)));
   const contratos: any[] = contratoIds.length
-    ? await conSistema(() => Contract.findAll({ where: { id: contratoIds } as any, attributes: ['id', 'jobId', 'clientId', 'doerId', 'photoConsentAt'] }))
+    ? await conSistema(() => Contract.findAll({ where: { id: contratoIds } as any, attributes: ['id', 'jobId', 'clientId', 'doerId'] }))
     : [];
   const trabajoIds = Array.from(new Set(contratos.map((c) => String(c.jobId)).filter(Boolean)));
   const trabajos: any[] = trabajoIds.length
@@ -46,12 +46,10 @@ export async function presentarTrabajos<T extends { linkedContract?: unknown; au
     const trabajo = contrato ? trabajoPorId.get(String(contrato.jobId)) : undefined;
     if (!contrato || !trabajo) return { ...p, trabajoRealizado: null };
     const pies: Record<string, string> = trabajo.imageCaptions && typeof trabajo.imageCaptions === 'object' ? trabajo.imageCaptions : {};
-    const fotos: FotoDelPedido[] = contrato.photoConsentAt
-      ? (Array.isArray(trabajo.images) ? trabajo.images : [])
-          .filter((url: unknown): url is string => typeof url === 'string' && esDireccionDeArchivoPropia(url))
-          .slice(0, MAXIMO_DE_FOTOS_DEL_PEDIDO)
-          .map((url: string) => (pies[url] ? { url, caption: String(pies[url]) } : { url }))
-      : [];
+    const fotos: FotoDelPedido[] = (Array.isArray(trabajo.images) ? trabajo.images : [])
+      .filter((url: unknown): url is string => typeof url === 'string' && esDireccionDeArchivoPropia(url))
+      .slice(0, MAXIMO_DE_FOTOS_DEL_PEDIDO)
+      .map((url: string) => (pies[url] ? { url, caption: String(pies[url]) } : { url }));
     return {
       ...p,
       trabajoRealizado: {

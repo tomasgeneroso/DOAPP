@@ -37,6 +37,7 @@ export { Role } from './Role.model.js';
 export { BusinessPlan } from './BusinessPlan.model.js';
 export { PaymentAction } from './PaymentAction.model.js';
 export { TeamMoneyOutflow } from './TeamMoneyOutflow.model.js';
+export { JobTaskChange } from './JobTaskChange.model.js';
 
 // ============================================
 // CONTRACT MANAGEMENT

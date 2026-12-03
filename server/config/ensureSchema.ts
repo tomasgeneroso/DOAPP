@@ -496,6 +496,10 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
     label: 'contracts.daily_log',
     sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS daily_log JSONB NOT NULL DEFAULT '[]'::jsonb`,
   },
+  // Cronología de los cambios de las tareas (pedir, aceptar y anotar cambios con alguien elegido).
+  { label: 'job_task_changes', sql: "CREATE TABLE IF NOT EXISTS job_task_changes (id UUID PRIMARY KEY, job_id UUID NOT NULL, task_id UUID NOT NULL, kind VARCHAR(10) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', requested_by UUID NOT NULL, requested_by_role VARCHAR(10) NOT NULL, previous_data JSONB NOT NULL, proposed_data JSONB, reason TEXT, must_answer JSONB NOT NULL DEFAULT '[]'::jsonb, responses JSONB NOT NULL DEFAULT '[]'::jsonb, resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)" },
+  { label: 'job_task_changes por trabajo', sql: 'CREATE INDEX IF NOT EXISTS job_task_changes_por_trabajo ON job_task_changes (job_id, created_at)' },
+  { label: 'job_task_changes una pendiente por tarea', sql: "CREATE UNIQUE INDEX IF NOT EXISTS job_task_changes_una_pendiente_por_tarea ON job_task_changes (task_id) WHERE status = 'pending'" },
   // Rendimiento de las promociones de perfil: visitas que vinieron de la tarjeta, rebotes, segundos y mensajes (contadores por día, sin personas).
   {
     label: 'advertisements.visits',

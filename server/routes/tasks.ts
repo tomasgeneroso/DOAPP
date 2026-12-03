@@ -8,8 +8,21 @@ import { protect } from "../middleware/auth.js";
 import type { AuthRequest } from "../types/index.js";
 import { socketService } from "../index.js";
 import { Op } from 'sequelize';
-import { situacionDeLaLista } from "../services/listaDeTareas.js";
+import { elegidosDelTrabajo, situacionDeLaLista } from "../services/listaDeTareas.js";
 import { motivoParaNoAgregarTareas } from "../../shared/jobs/listaDeTareas.js";
+import {
+  ErrorDeCambio,
+  anotarCambioDirecto,
+  datosDeLaTarea,
+  historialDelTrabajo,
+  leerCambiosPedidos,
+  pedirCambio,
+  responderCambio,
+  retirarPedido,
+  retirarPedidosSinSentido,
+  situacionDeLosCambios,
+} from "../services/cambiosDeTareas.js";
+import { camposQueCambian, type CambiosPedidos, type DatosDeLaTarea } from "../../shared/jobs/cambiosDeTareas.js";
 
 const router = express.Router({ mergeParams: true }); // mergeParams to get :jobId from parent router
 
@@ -86,6 +99,24 @@ const getTasksWithStatus = async (jobId: string): Promise<any[]> => {
   }
 };
 
+/**
+ * Cómo se cambian las tareas de este trabajo AHORA (directo, con aceptación o cerrado) y la cronología de cambios. La pantalla muestra lo que el servidor contesta: no lo decide sola.
+ * Regla en `shared/jobs/cambiosDeTareas.ts`.
+ */
+const situacionParaLaPantalla = async (job: Job) => {
+  const situacion = await situacionDeLosCambios(job as any);
+  // Un pedido que ya no tiene sentido (se canceló el contrato, el trabajo se cerró) se retira antes de mostrarlo como pendiente.
+  await retirarPedidosSinSentido(job as any, situacion);
+  return { modoDeCambio: situacion.modo, motivoSinCambios: situacion.motivo, cambios: await historialDelTrabajo(String(job.id)) };
+};
+
+/** Un error de la regla de cambios se contesta con su estado y su código; cualquier otro sigue su camino. */
+const contestarSiEsDeCambios = (error: unknown, res: Response): boolean => {
+  if (!(error instanceof ErrorDeCambio)) return false;
+  res.status(error.estado).json({ success: false, code: error.code, message: error.message });
+  return true;
+};
+
 // @route   GET /api/jobs/:jobId/tasks
 // @desc    Get all tasks for a job
 // @access  Private (job owner or worker)
@@ -126,6 +157,7 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
       isWorker,
       puedeAgregar: motivoParaNoAgregar === null,
       motivoParaNoAgregar,
+      ...(await situacionParaLaPantalla(job)),
     });
   } catch (error: any) {
     res.status(500).json({
@@ -228,6 +260,107 @@ router.post(
         success: false,
         message: error.message || "Error del servidor"
       });
+    }
+  }
+);
+
+/** La lista de tareas y el estado de los cambios, para que la pantalla se ponga al día con lo que contesta el servidor. */
+const listaParaLaPantalla = async (job: Job) => {
+  const tasks = await getTasksWithStatus(String(job.id));
+  return { tasks, progress: JobTask.getProgressPercentage(tasks), ...(await situacionParaLaPantalla(job)) };
+};
+
+/** Los pedidos de cambio los usan quien contrató y quien trabaja: se carga el trabajo y se comprueba que la persona sea parte. */
+const cargarTrabajoDeUnaParte = async (req: AuthRequest, res: Response): Promise<Job | null> => {
+  const job = await Job.findByPk(req.params.jobId);
+  if (!job) {
+    res.status(404).json({ success: false, message: "Trabajo no encontrado" });
+    return null;
+  }
+  // Es parte quien contrató o quien está elegido (la lista que usa toda la regla de cambios), no solo quien tiene un contrato en ciertos estados.
+  if (!isJobOwner(job, req.user.id) && !(await elegidosDelTrabajo(job)).includes(String(req.user.id))) {
+    res.status(403).json({ success: false, message: "No tenés permiso sobre las tareas de este trabajo" });
+    return null;
+  }
+  return job;
+};
+
+// @route   POST /api/jobs/:jobId/tasks/:taskId/cambios
+// @desc    Pedir que se cambie o se quite una tarea de un trabajo con alguien elegido (pedido del dueño, 2026-12-03). La otra parte lo acepta o lo rechaza.
+// @access  Private (quien contrató o quien trabaja)
+router.post(
+  "/:taskId/cambios",
+  protect,
+  [param("taskId").isUUID(), body("tipo").isIn(["editar", "quitar"]).withMessage("Elegí si querés cambiar o quitar la tarea"), body("motivo").optional({ nullable: true }).isString()],
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        res.status(400).json({ success: false, code: "DATOS_INVALIDOS", message: String(errors.array()[0]?.msg || "Datos inválidos"), errors: errors.array() });
+        return;
+      }
+      const job = await cargarTrabajoDeUnaParte(req, res);
+      if (!job) return;
+      const tipo = req.body.tipo === "quitar" ? "delete" : "edit";
+      const cambio = await pedirCambio({
+        job: job as any,
+        taskId: req.params.taskId,
+        quienId: String(req.user.id),
+        tipo,
+        despues: tipo === "edit" ? leerCambiosPedidos(req.body) : undefined,
+        motivo: req.body.motivo,
+      });
+      res.status(201).json({ success: true, message: "Pedido enviado: la tarea queda como está hasta que lo respondan.", cambio, ...(await listaParaLaPantalla(job)) });
+    } catch (error: any) {
+      if (contestarSiEsDeCambios(error, res)) return;
+      res.status(500).json({ success: false, message: error.message || "Error del servidor" });
+    }
+  }
+);
+
+// @route   POST /api/jobs/:jobId/tasks/cambios/:cambioId/responder
+// @desc    La otra parte acepta o rechaza el pedido. Cuando aceptaron todas las que tenían que hacerlo, el cambio se aplica.
+// @access  Private (a quien le toca responder)
+router.post(
+  "/cambios/:cambioId/responder",
+  protect,
+  [param("cambioId").isUUID(), body("acepta").isBoolean().withMessage("Tenés que aceptar o rechazar"), body("motivo").optional({ nullable: true }).isString()],
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const errors = validationResult(req);
+      if (!errors.isEmpty()) {
+        res.status(400).json({ success: false, code: "DATOS_INVALIDOS", message: String(errors.array()[0]?.msg || "Datos inválidos"), errors: errors.array() });
+        return;
+      }
+      const job = await cargarTrabajoDeUnaParte(req, res);
+      if (!job) return;
+      const { resultado, cambio } = await responderCambio({ job: job as any, cambioId: req.params.cambioId, quienId: String(req.user.id), acepta: req.body.acepta === true || req.body.acepta === "true", motivo: req.body.motivo });
+      const mensaje =
+        resultado === "aplicado" ? "Aceptado: el cambio ya está aplicado." : resultado === "rechazado" ? "Rechazado: la tarea queda como estaba." : resultado === "registrado" ? "Aceptado. Falta la respuesta de las demás personas." : "Ese pedido ya no se puede aplicar: la tarea queda como estaba.";
+      res.json({ success: true, resultado, message: mensaje, cambio, ...(await listaParaLaPantalla(job)) });
+    } catch (error: any) {
+      if (contestarSiEsDeCambios(error, res)) return;
+      res.status(500).json({ success: false, message: error.message || "Error del servidor" });
+    }
+  }
+);
+
+// @route   DELETE /api/jobs/:jobId/tasks/cambios/:cambioId
+// @desc    Quien hizo el pedido lo retira mientras nadie lo resolvió.
+// @access  Private (quien lo pidió)
+router.delete(
+  "/cambios/:cambioId",
+  protect,
+  [param("cambioId").isUUID()],
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const job = await cargarTrabajoDeUnaParte(req, res);
+      if (!job) return;
+      const cambio = await retirarPedido({ job: job as any, cambioId: req.params.cambioId, quienId: String(req.user.id) });
+      res.json({ success: true, message: "Retiraste el pedido.", cambio, ...(await listaParaLaPantalla(job)) });
+    } catch (error: any) {
+      if (contestarSiEsDeCambios(error, res)) return;
+      res.status(500).json({ success: false, message: error.message || "Error del servidor" });
     }
   }
 );
@@ -336,6 +469,22 @@ router.put(
         }
       }
 
+      // Cambiar el CONTENIDO de una tarea (no su estado): con alguien elegido se PIDE y lo acepta la otra parte; con el trabajo cancelado o terminado no se toca; sin nadie elegido
+      // se hace directo y queda anotado (pedido del dueño, 2026-12-03). Cambiar el estado (pendiente → hecha) sigue como siempre.
+      let datosAntesDelCambioDirecto: DatosDeLaTarea | null = null;
+      if (isOwner && [title, description, dueDate, orderIndex, requiresPreviousCompletion].some((v) => v !== undefined)) {
+        const situacion = await situacionDeLosCambios(job);
+        if (situacion.modo === 'cerrado') {
+          res.status(409).json({ success: false, code: 'TRABAJO_CERRADO', message: situacion.motivo });
+          return;
+        }
+        if (situacion.modo === 'con_aceptacion') {
+          res.status(409).json({ success: false, code: 'CAMBIO_CON_ACEPTACION', message: 'Con alguien elegido, un cambio en una tarea se pide y lo tiene que aceptar la otra parte.' });
+          return;
+        }
+        datosAntesDelCambioDirecto = datosDeLaTarea(task);
+      }
+
       // Build update object
       const updateData: any = {};
 
@@ -366,7 +515,16 @@ router.put(
         }
       }
 
-      await task.update(updateData);
+      await JobTask.sequelize!.transaction(async (t) => {
+        await task.update(updateData, { transaction: t });
+        if (datosAntesDelCambioDirecto) {
+          // Qué cambió de verdad (lo que se guardó, no lo que se mandó): queda en la cronología.
+          const despues = datosDeLaTarea(task);
+          const hechos: CambiosPedidos = {};
+          for (const c of camposQueCambian(datosAntesDelCambioDirecto, despues)) (hechos as any)[c.campo] = despues[c.campo];
+          if (Object.keys(hechos).length > 0) await anotarCambioDirecto({ job: job as any, taskId, tipo: 'edit', quienId: req.user.id, antes: datosAntesDelCambioDirecto, despues: hechos, transaction: t });
+        }
+      });
 
       // Get updated tasks with status
       const tasks = await getTasksWithStatus(jobId);
@@ -432,19 +590,36 @@ router.delete(
         return;
       }
 
-      const deletedOrderIndex = task.orderIndex;
-      await task.destroy();
+      // Con alguien elegido una tarea no se borra sola: se PIDE y lo aceptan quienes trabajan. Cancelado o terminado, no se toca (pedido del dueño, 2026-12-03).
+      const situacion = await situacionDeLosCambios(job);
+      if (situacion.modo === 'cerrado') {
+        res.status(409).json({ success: false, code: 'TRABAJO_CERRADO', message: situacion.motivo });
+        return;
+      }
+      if (situacion.modo === 'con_aceptacion') {
+        res.status(409).json({ success: false, code: 'CAMBIO_CON_ACEPTACION', message: 'Con alguien elegido, quitar una tarea se pide y lo tiene que aceptar la otra parte.' });
+        return;
+      }
 
-      // Reorder remaining tasks to fill the gap
-      await JobTask.update(
-        { orderIndex: JobTask.sequelize!.literal('order_index - 1') },
-        {
-          where: {
-            jobId,
-            orderIndex: { [Op.gt]: deletedOrderIndex }
+      const deletedOrderIndex = task.orderIndex;
+      const antes = datosDeLaTarea(task);
+      // Todo o nada: la tarea desaparece y queda anotado cómo era.
+      await JobTask.sequelize!.transaction(async (t) => {
+        await anotarCambioDirecto({ job: job as any, taskId, tipo: 'delete', quienId: req.user.id, antes, transaction: t });
+        await task.destroy({ transaction: t });
+
+        // Reorder remaining tasks to fill the gap
+        await JobTask.update(
+          { orderIndex: JobTask.sequelize!.literal('order_index - 1') },
+          {
+            where: {
+              jobId,
+              orderIndex: { [Op.gt]: deletedOrderIndex }
+            },
+            transaction: t,
           }
-        }
-      );
+        );
+      });
 
       // Get updated tasks with status
       const tasks = await getTasksWithStatus(jobId);
