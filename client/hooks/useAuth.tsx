@@ -94,7 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(MARCADOR_DE_SESION); // Indicador de que usamos cookies
 
         } else {
-          console.warn("⚠️ No valid session cookie found");
+          // Una visita sin sesión recibe 401: es lo normal, no se avisa. Solo se avisa si el servidor falló por otra causa.
+          if (response.status !== 401) console.warn("⚠️ No se pudo validar la sesión (" + response.status + ")");
           localStorage.removeItem("token");
           setUser(null);
           setToken(null);

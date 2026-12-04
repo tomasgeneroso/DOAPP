@@ -131,7 +131,7 @@ test('subir el presupuesto con alguien elegido: al aceptar, «Pagar la diferenci
   expect(Number((await consulta<{ pendiente: string }>('SELECT pending_new_price AS pendiente FROM jobs WHERE id = $1', [jobId]))[0].pendiente)).toBe(48000);
 });
 
-test('el resumen previo al pago dice cuándo se va a poder cambiar el presupuesto', async ({ page }, info) => {
+test('el resumen previo al pago dice cuándo se puede editar el contrato (plegado) y cuándo cambiar el presupuesto', async ({ page }, info) => {
   const publica = await administradorEn(page, 'admin');
   const cliente = await idDe(publica.correo);
   const [{ id: jobId }] = await consulta<{ id: string }>(
@@ -142,9 +142,17 @@ test('el resumen previo al pago dice cuándo se va a poder cambiar el presupuest
   );
   await page.goto(`/jobs/${jobId}/payment`);
   const reglas = page.getByTestId('reglas-del-presupuesto');
-  await expect(reglas).toContainText('hasta 24 horas antes del inicio');
-  await expect(reglas).toContainText('Con alguien ya elegido');
+  // Pedido del 2026-12-05: «Cuándo podés editar el contrato», plegable y en palabras simples. Cerrado se ve el título, el resumen y el aviso; el detalle, al abrirlo.
+  await expect(reglas).toContainText('Cuándo podés editar el contrato');
+  await expect(reglas).toContainText('Mientras no hayas elegido a nadie, cambiás todo cuando quieras');
   await expect(page.getByTestId('atencion-del-presupuesto')).toContainText('Si querés otro monto, cambialo ahora');
+  await expect(page.getByTestId('reglas-de-precio')).toHaveCount(0);
+  await reglas.getByRole('button', { name: 'Cuándo podés editar el contrato' }).click();
+  await expect(reglas.getByRole('button', { name: 'Cuándo podés editar el contrato' })).toHaveAttribute('aria-expanded', 'true');
+  for (const grupo of ['detalles', 'fechas', 'tareas', 'precio']) await expect(page.getByTestId(`reglas-de-${grupo}`)).toBeVisible();
+  await expect(page.getByTestId('reglas-de-precio')).toContainText('hasta 24 horas antes del inicio');
+  await expect(page.getByTestId('reglas-de-precio')).toContainText('Con alguien ya elegido');
+  await expect(page.getByTestId('reglas-de-fechas')).toContainText('Pedís el cambio desde el contrato');
   await reglas.scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('6-reglas-antes-de-pagar.png'), fullPage: true });

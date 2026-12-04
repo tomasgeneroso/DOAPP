@@ -22,8 +22,9 @@ import { logMoneyEvent } from "../../utils/auditLog.js";
 import { PAGO_TRABAJADOR_RETENCION_DIAS } from "../../../shared/constants/policies.js";
 import { pagableDesde } from "../../services/liberacionDeSaldo.js";
 import { bloqueoPorAprobacionPropia } from "../../services/aprobacionDePagos.js";
-import { respaldadosPorLaPublicacion, PAGOS_CON_LA_PLATA_ADENTRO, pedirDatosDeCobro, ultimoPedidoDeDatos } from "../../services/pagosAlTrabajador.js";
+import { respaldadosPorLaPublicacion, PAGOS_CON_LA_PLATA_ADENTRO, pedirDatosDeCobro, ultimoPedidoDeDatos, explicarPagoAlTrabajador } from "../../services/pagosAlTrabajador.js";
 import { tieneDondeCobrar } from "../../../shared/pagos/destinoDeRetiro.js";
+import { cbuEnClaro, maskCBU } from "../../utils/encryption.js";
 import { pagosSinVincularPorContrato } from "../../services/vinculoDePagos.js";
 import { resumenesDeTrabajos } from "../../services/panelDePublicaciones.js";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
@@ -323,7 +324,7 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
             bankName: doer.bankingInfo.bankName || null,
             accountHolder: doer.bankingInfo.accountHolder || null,
             accountType: doer.bankingInfo.accountType || null,
-            cbu: doer.bankingInfo.cbu || null,
+            cbu: cbuEnClaro(doer.bankingInfo.cbu),
             alias: doer.bankingInfo.alias || null,
           } : null,
           hasBankingInfo,
@@ -573,7 +574,7 @@ router.get("/export/csv", protect, requireRole('admin', 'super_admin', 'owner'),
         celdaDeTextoCsv(doer?.phone),
         celdaDeTextoCsv(address),
         celdaDeTextoCsv(doer?.bankingInfo?.bankName),
-        celdaDeTextoCsv(doer?.bankingInfo?.cbu),
+        celdaDeTextoCsv(cbuEnClaro(doer?.bankingInfo?.cbu)),
         celdaDeTextoCsv(doer?.bankingInfo?.alias),
         contract.allocatedAmount || contract.price,
         contract.commission,
@@ -683,7 +684,8 @@ router.get("/completed/list", protect, requireRole('admin', 'super_admin', 'owne
         workerName: doer?.name || 'N/A',
         workerEmail: doer?.email || 'N/A',
         bankName: doer?.bankingInfo?.bankName || 'N/A',
-        cbu: doer?.bankingInfo?.cbu || 'N/A',
+        // Los ya pagados solo muestran los últimos 4 (el CBU completo se ve en el pago pendiente, que es cuando hace falta para transferir).
+        cbu: (() => { const claro = cbuEnClaro(doer?.bankingInfo?.cbu); return claro ? maskCBU(claro) : 'N/A'; })(),
         grossAmount: parseFloat(workerAmount.toString()),
         commission: parseFloat(commission.toString()),
         netAmount,
@@ -751,6 +753,20 @@ router.post("/upload-proof", protect, requireRole('admin', 'super_admin', 'owner
       success: false,
       message: error.message || "Error al subir comprobante"
     });
+  }
+});
+
+/**
+ * «¿Por qué este contrato no está en Pagos a trabajadores?»
+ * GET /api/admin/pending-payments/explicar/:texto  (el id completo del contrato o un pedazo)
+ * Solo lee: dice si entra a la lista, por dónde, y si no, qué condición no se cumple.
+ */
+router.get("/explicar/:texto", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const explicacion = await explicarPagoAlTrabajador(String(req.params.texto || ''));
+    res.json({ success: true, data: explicacion });
+  } catch (error: any) {
+    res.status(400).json({ success: false, message: error?.message || 'No se pudo revisar ese contrato.' });
   }
 });
 
@@ -866,7 +882,7 @@ router.get("/:contractId", protect, requireRole('admin', 'super_admin', 'owner')
           bankName: doer.bankingInfo.bankName || null,
           accountHolder: doer.bankingInfo.accountHolder || null,
           accountType: doer.bankingInfo.accountType || null,
-          cbu: doer.bankingInfo.cbu || null,
+          cbu: cbuEnClaro(doer.bankingInfo.cbu),
           alias: doer.bankingInfo.alias || null,
           lemonTag: doer.bankingInfo.lemonTag || null,
         } : null,
@@ -1079,7 +1095,7 @@ router.post("/:contractId/mark-paid", protect, requireRole('admin', 'super_admin
           message:
             `Este pago se puede transferir a partir del ${desde.toLocaleDateString('es-AR')}: ` +
             `el cliente todavia puede reclamar (${PAGO_TRABAJADOR_RETENCION_DIAS} dias desde el fin del trabajo). ` +
-            `Para adelantarlo, mandá forzar: true con una justificación de al menos 15 caracteres.`,
+            `Para adelantarlo hace falta un motivo escrito de al menos 15 caracteres (en el panel: «Adelantar igual»; por la API: forzar: true y justificacion).`,
           pagableDesde: desde.toISOString(),
         });
         return;

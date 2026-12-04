@@ -22,6 +22,28 @@ export interface DatosDeTransferencia {
 
 export type ErroresDeTransferencia = Partial<Record<keyof DatosDeTransferencia | 'archivo', string>>;
 
+/**
+ * Lo que se le dice a quien paga por transferencia (pedido del dueño, 2026-12-05: «avisar que hasta no llegar el pago a la app no se publica»).
+ * Un solo texto para la nota fija, para el aviso de «primero transferí» y para la app: el aviso se ve en la pantalla (no es un cartel
+ * que se va solo ni queda tapado por otro).
+ */
+export const NO_SE_PUBLICA_HASTA_QUE_LLEGUE_EL_PAGO =
+  'Con transferencia tu trabajo NO se publica hasta que el pago llegue a DOAPP: un administrador revisa el comprobante (24-48 hs hábiles) y recién ahí se confirma. Hasta entonces no lo ve nadie.';
+export const AVISO_PRIMERO_TRANSFERI = {
+  titulo: 'Primero transferí',
+  texto: 'Todavía no se publicó nada: el trabajo se publica cuando el pago llega a DOAPP. Hacé la transferencia, después tocá «Ya pagué», completá los datos y subí el comprobante.',
+} as const;
+
+/**
+ * ¿Un pago admite que quien pagó suba (o vuelva a subir) un comprobante? Solo los de transferencia o Binance que siguen sin aprobar. UNA regla para la pantalla
+ * «Subir comprobante», el cuadro del chat, el pedido del equipo y la ruta que lo recibe (que además frena un pago ya procesado: subirle un comprobante lo hacía volver a
+ * «por verificar»).
+ */
+export const ESTADOS_QUE_ADMITEN_COMPROBANTE = ['pending', 'pending_verification', 'processing'] as const;
+export function pagoAdmiteComprobante(metodo: string | null | undefined, estado: string | null | undefined): boolean {
+  return ['bank_transfer', 'binance'].includes(String(metodo)) && (ESTADOS_QUE_ADMITEN_COMPROBANTE as readonly string[]).includes(String(estado));
+}
+
 export const TIPOS_DE_COMPROBANTE = ['pdf', 'png', 'jpg', 'jpeg'] as const;
 export const TAMANO_MAXIMO_DEL_COMPROBANTE = 5 * 1024 * 1024; // el mismo límite que aplica el servidor al recibirlo
 /** Una transferencia de hace más de esto ya no se acepta como «recién hecha»: que escriban a soporte. */

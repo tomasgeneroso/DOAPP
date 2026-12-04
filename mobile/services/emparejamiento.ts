@@ -1,4 +1,5 @@
 import { post, put } from './api';
+import { MINUTOS_DE_ESPERA_PARA_EMPEZAR, sePuedeEmpezarAntes } from '../../shared/contratos/inicioYFinDelContrato';
 
 /**
  * Aceptar el contrato y emparejarse con el código, desde el celular.
@@ -42,7 +43,10 @@ export function puedeAceptarElContrato(c: ContratoParaEmparejar | null | undefin
   return (soyCliente && !c.termsAcceptedByClient) || (soyTrabajador && !c.termsAcceptedByDoer);
 }
 
-/** Generar el código: contrato aceptado por las dos partes, a menos de 24 horas del inicio y sin código todavía. */
+/**
+ * Generar el código: contrato aceptado por las dos partes, a menos de 24 horas del inicio y sin código todavía. Sigue valiendo durante los minutos de espera después de la
+ * hora de inicio (el trabajo se da por iniciado a los 10 minutos: dentro de ese tiempo todavía se pueden emparejar).
+ */
 export function puedeGenerarElCodigo(c: ContratoParaEmparejar | null | undefined, ahora: number = Date.now()): boolean {
   const horas = horasHastaElInicio(c, ahora);
   return Boolean(
@@ -50,10 +54,24 @@ export function puedeGenerarElCodigo(c: ContratoParaEmparejar | null | undefined
       String(c.status) === 'accepted' &&
       ambasPartesAceptaron(c) &&
       horas !== null &&
-      horas > 0 &&
+      horas > -MINUTOS_DE_ESPERA_PARA_EMPEZAR / 60 &&
       horas <= HORAS_ANTES_DEL_INICIO &&
       !c.pairingCode,
   );
+}
+
+/**
+ * «Empezar el trabajo antes» (regla del dueño, 2026-12-05): desde `EMPEZAR_ANTES_MINUTOS` antes de la hora de inicio, con el contrato aceptado por las dos partes, cada una
+ * toca el botón y el trabajo empieza cuando confirman las dos. No cambia la hora de fin. Es la misma puerta que «iniciar sin código» (`force-start-pairing`).
+ */
+export function ventanaDeEmpezarAntes(c: ContratoParaEmparejar | null | undefined, ahora: number = Date.now()): boolean {
+  return Boolean(c && c.startDate && String(c.status) === 'accepted' && ambasPartesAceptaron(c) && sePuedeEmpezarAntes(c.startDate, ahora));
+}
+
+/** ¿Se le ofrece el botón a esta persona? Solo si todavía no confirmó su parte. */
+export function puedeEmpezarAntes(c: ContratoParaEmparejar | null | undefined, soyCliente: boolean, soyTrabajador: boolean, ahora: number = Date.now()): boolean {
+  if (!ventanaDeEmpezarAntes(c, ahora)) return false;
+  return (soyCliente && !c!.clientConfirmedPairing) || (soyTrabajador && !c!.doerConfirmedPairing);
 }
 
 /** ¿Se muestra la sección de emparejamiento? Con código: hasta que el contrato termina. Sin código: sólo en la ventana de las 24 horas. */

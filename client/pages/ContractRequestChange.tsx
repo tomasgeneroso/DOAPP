@@ -6,10 +6,19 @@ import { useAuth } from "@/hooks/useAuth";
 import { ESTADOS_CON_CAMBIOS } from "@/components/contracts/SolicitudesDeCambioCard";
 import { instanteDeLoEscrito } from '../../shared/fechas/horaLocal';
 import { sinEnviarConEnter } from "../utils/senalarCampo";
+import Transicion from "@/components/ui/Transicion";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 type Tipo = "modify" | "cancel";
+
+/** Lo que contesta `GET /contract-change-requests/equipo/:contractId` (`situacionDelEquipo` en el servidor). */
+interface SituacionDelEquipo {
+  esEquipo: boolean;
+  aplica: boolean;
+  personas: number;
+  motivo?: string;
+}
 
 interface ContratoResumen {
   id: string;
@@ -43,6 +52,22 @@ export default function ContractRequestChange() {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [enviada, setEnviada] = useState<string | null>(null);
+  // «Cambiar para todo el equipo»: el servidor dice si el trabajo es de un equipo y si quien mira puede pedirlo para todos (si no, por qué).
+  const [equipo, setEquipo] = useState<SituacionDelEquipo | null>(null);
+  const [paraTodos, setParaTodos] = useState(false);
+  const [enviadaAlEquipo, setEnviadaAlEquipo] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!id || !token) return;
+    let vigente = true;
+    fetch(`${API_URL}/contract-change-requests/equipo/${id}`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => vigente && setEquipo(d?.success === true && d.equipo?.esEquipo ? (d.equipo as SituacionDelEquipo) : null))
+      .catch(() => vigente && setEquipo(null));
+    return () => {
+      vigente = false;
+    };
+  }, [id, token]);
 
   useEffect(() => {
     if (!id || !token) return;
@@ -65,6 +90,8 @@ export default function ContractRequestChange() {
     setError("");
     if (motivo.trim().length < 5) return setError("Contá brevemente el motivo (al menos 5 caracteres).");
     const body: Record<string, unknown> = { contractId: id, type: tipo, reason: motivo.trim() };
+    const alEquipo = tipo === "modify" && paraTodos && equipo?.aplica === true;
+    if (alEquipo) body.paraTodoElEquipo = true;
     if (tipo === "modify") {
       if (!inicio && !fin && !nota.trim()) return setError("Indicá qué querés cambiar: la fecha de inicio, la de fin o una nota.");
       body.newTerms = {
@@ -81,8 +108,10 @@ export default function ContractRequestChange() {
         body: JSON.stringify(body),
       });
       const data = await r.json().catch(() => ({}));
-      if (r.ok && data.success === true) setEnviada(data.changeRequest?.id ?? "");
-      else setError(data.message || "No se pudo enviar la solicitud. Probá de nuevo.");
+      if (r.ok && data.success === true) {
+        setEnviadaAlEquipo(alEquipo ? Number(data.equipo?.personas) || equipo?.personas || null : null);
+        setEnviada(data.changeRequest?.id ?? "");
+      } else setError(data.message || "No se pudo enviar la solicitud. Probá de nuevo.");
     } catch {
       setError("No se pudo conectar. Revisá tu conexión y probá de nuevo.");
     } finally {
@@ -117,8 +146,10 @@ export default function ContractRequestChange() {
       <div className="text-center">
         <CheckCircle2 className="h-12 w-12 text-emerald-500 mx-auto mb-4" />
         <h1 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Solicitud enviada</h1>
-        <p className="text-slate-600 dark:text-slate-300 mb-6">
-          La otra parte tiene 2 días para responder. Si no responde, la solicitud pasa a soporte.
+        <p className="text-slate-600 dark:text-slate-300 mb-6" data-testid="solicitud-enviada-texto">
+          {enviadaAlEquipo !== null
+            ? `El pedido llegó a las ${enviadaAlEquipo} personas del equipo. El cambio se aplica cuando acepten todas; si una lo rechaza, queda sin efecto para todos. Tienen 2 días para responder: después pasa a soporte.`
+            : "La otra parte tiene 2 días para responder. Si no responde, la solicitud pasa a soporte."}
         </p>
         <button onClick={() => navigate(`/contracts/${id}`)} className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-medium">
           Volver al contrato
@@ -187,6 +218,36 @@ export default function ContractRequestChange() {
               Nota (opcional)
               <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} rows={2} className={`mt-1 ${campo} resize-none`} />
             </label>
+            {equipo && (
+              <div data-testid="cambio-del-equipo" className="rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-900/20 p-3 text-sm text-sky-900 dark:text-sky-100">
+                {equipo.aplica ? (
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="cambiar-para-todo-el-equipo"
+                      checked={paraTodos}
+                      onChange={(e) => setParaTodos(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span>
+                      <span className="font-semibold">Cambiar para todo el equipo ({equipo.personas} personas)</span>
+                      <Transicion mostrar={paraTodos}>
+                        <span className="block pt-1 text-xs text-sky-800 dark:text-sky-200">
+                          Se aplica a todos los contratos juntos cuando acepten todas las personas. Si una lo rechaza, no cambia para nadie.
+                        </span>
+                      </Transicion>
+                      <Transicion mostrar={!paraTodos}>
+                        <span className="block pt-1 text-xs text-sky-800 dark:text-sky-200">
+                          Sin marcarla, el pedido va solo a esta persona y cambia únicamente su contrato.
+                        </span>
+                      </Transicion>
+                    </span>
+                  </label>
+                ) : (
+                  <p data-testid="cambio-del-equipo-motivo">{equipo.motivo ?? "Este cambio se pide contrato por contrato."}</p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-xs text-slate-500 dark:text-slate-400">

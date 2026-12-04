@@ -6,7 +6,8 @@ import { useTranslation } from "react-i18next";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import EtiquetasDeLaPublicacion from "../components/user/EtiquetasDeLaPublicacion";
-import { Heart, MessageCircle, Eye, ArrowLeft, Calendar, DollarSign, Tag, ChevronLeft, ChevronRight, Share2, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Heart, MessageCircle, Eye, ArrowLeft, Calendar, Tag, ChevronLeft, ChevronRight, Share2, Pencil, Trash2, Loader2 } from "lucide-react";
+import { textoDelPrecio } from "../../shared/pagos/precioDePublicacion";
 import ConfirmModal from "../components/ui/ConfirmModal";
 import { Helmet } from "react-helmet-async";
 import Button from "../components/ui/Button";
@@ -425,12 +426,9 @@ export default function PostDetail() {
               </h1>
 
               {/* Price (if applicable) */}
-              {post.price && post.type === 'post' && (
-                <div className="flex items-center gap-2 mb-4 text-green-600 dark:text-green-400">
-                  <DollarSign className="w-5 h-5" />
-                  <span className="text-xl font-bold">
-                    {post.currency === 'ARS' ? '$' : 'USD '}{Number(post.price).toLocaleString('es-AR')}
-                  </span>
+              {post.type === 'post' && textoDelPrecio(post.price, post.currency) && (
+                <div className="mb-4 text-xl font-bold text-green-600 dark:text-green-400" data-testid="precio-de-la-publicacion">
+                  {textoDelPrecio(post.price, post.currency)}
                 </div>
               )}
 

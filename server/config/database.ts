@@ -214,6 +214,8 @@ async function registerModels() {
   const { UserMoment } = await import('../models/sql/UserMoment.model.js');
   const { AdminPanelKey } = await import('../models/sql/AdminPanelKey.model.js');
   const { BeforeAfterShare } = await import('../models/sql/BeforeAfterShare.model.js');
+  const { SurveyResponse } = await import('../models/sql/SurveyResponse.model.js');
+  const { SurveyGift } = await import('../models/sql/SurveyGift.model.js');
 
   // Add models to sequelize
   sequelize.addModels([
@@ -277,6 +279,8 @@ async function registerModels() {
     UserMoment,
     AdminPanelKey,
     BeforeAfterShare,
+    SurveyResponse,
+    SurveyGift,
   ]);
 
   normalizeIndexFields();

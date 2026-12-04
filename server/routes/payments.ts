@@ -17,7 +17,7 @@ import { datosDeLiberacionDeMp } from "../services/liberacionDeSaldo.js";
 import { registrarCostoRealDeMp } from "../services/costoRealDeMp.js";
 import { TRANSFERENCIA_NO_DISPONIBLE } from "../services/datosBancarios.js";
 import { datosBancariosVigentes as datosBancarios, binanceVigente } from "../services/datosDeCobro.js";
-import { validarDatosDeTransferencia, documentoNormalizado } from "../../shared/pagos/transferencia.js";
+import { validarDatosDeTransferencia, documentoNormalizado, pagoAdmiteComprobante } from "../../shared/pagos/transferencia.js";
 import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCubierto.js";
 import currencyExchange from "../services/currencyExchange.js";
 import { config } from "../config/env.js";
@@ -1803,16 +1803,40 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
       return;
     }
 
+    // Un pago ya procesado, devuelto o cancelado NO admite un comprobante nuevo: subirlo lo hacía volver a «por verificar» (y un cuadro viejo del chat podía llegar acá).
+    if (['completed', 'verified', 'approved', 'held_escrow', 'confirmed_for_payout', 'awaiting_confirmation', 'disputed', 'refunded', 'cancelled', 'failed', 'rejected'].includes(String(payment.status))) {
+      fs.promises.unlink(req.file.path).catch(() => {});
+      res.status(409).json({ success: false, code: 'PAGO_YA_PROCESADO', message: `Este pago está en «${payment.status}» y ya no admite un comprobante nuevo.` });
+      return;
+    }
+
     // «Ya pagué»: una transferencia bancaria declara número de operación, quién la hizo (nombre y documento), banco y fecha. Se valida acá
     // (la pantalla ya lo hizo, pero nada que llegue del navegador se da por bueno) y el número no puede haberse usado en OTRO pago.
     const esTransferencia = payment.paymentMethod === 'bank_transfer';
-    const declarado = {
-      numero: String(req.body.bankReference ?? ''),
-      nombre: String(req.body.senderName ?? ''),
-      documento: String(req.body.senderDocument ?? ''),
-      banco: String(req.body.senderBankName ?? ''),
-      fecha: String(req.body.transferDate ?? ''),
-    };
+    // Desde el cuadro del chat («subí otra vez el comprobante») se manda SOLO el archivo y se reutilizan los datos de la transferencia que ya cargó antes
+    // (si los quiere corregir, usa la pantalla completa). Sin datos previos no hay nada que reutilizar y se pide como siempre.
+    let previo: any = null;
+    if (esTransferencia && String(req.body.reutilizarDatos) === 'true') {
+      previo = await PaymentProof.findOne({
+        where: { paymentId, bankReference: { [Op.ne]: null }, [Op.or]: [{ kind: null }, { kind: { [Op.ne]: 'note' } }] } as any,
+        order: [['uploadedAt', 'DESC']],
+      });
+    }
+    const declarado = previo
+      ? {
+          numero: String(previo.bankReference ?? ''),
+          nombre: String(previo.senderName ?? ''),
+          documento: String(previo.senderDocument ?? ''),
+          banco: String(previo.senderBankName ?? ''),
+          fecha: String(previo.transferDate ?? '').slice(0, 10),
+        }
+      : {
+          numero: String(req.body.bankReference ?? ''),
+          nombre: String(req.body.senderName ?? ''),
+          documento: String(req.body.senderDocument ?? ''),
+          banco: String(req.body.senderBankName ?? ''),
+          fecha: String(req.body.transferDate ?? ''),
+        };
     // Se exige en los pagos de la pantalla /payment (publicación y aumento de presupuesto); en los demás (órdenes de pago al terminar, que suben
     // solo el archivo) se valida y se guarda si vienen, pero no se rechaza si faltan.
     const exigeDatos = esTransferencia && ['job_publication', 'budget_increase'].includes(String(payment.paymentType));
@@ -1861,12 +1885,12 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
       binanceNickname: binanceNickname || null,
       binanceTransactionId: binanceTransactionId || null,
       binanceSenderUserId: binanceSenderUserId || null,
-      transferAmount: transferAmount || null,
-      transferCurrency: transferCurrency || null,
+      transferAmount: transferAmount || previo?.transferAmount || null,
+      transferCurrency: transferCurrency || previo?.transferCurrency || null,
       // Bank transfer fields
-      isOwnBankAccount: isOwnBankAccount === 'true' || isOwnBankAccount === true,
-      thirdPartyAccountHolder: thirdPartyAccountHolder || null,
-      senderBankName: senderBankName || null,
+      isOwnBankAccount: isOwnBankAccount === 'true' || isOwnBankAccount === true || (!!previo && !!previo.isOwnBankAccount),
+      thirdPartyAccountHolder: thirdPartyAccountHolder || previo?.thirdPartyAccountHolder || null,
+      senderBankName: senderBankName || previo?.senderBankName || null,
       ...(declaraTransferencia && {
         bankReference: declarado.numero.trim(),
         senderName: declarado.nombre.trim().replace(/\s+/g, ' '),
@@ -2184,7 +2208,7 @@ router.get("/:paymentId/resumen", protect, async (req: AuthRequest, res: Respons
     }
     const { PaymentProof } = await import("../models/sql/PaymentProof.model.js");
     const { conSistema } = await import("../db/contextoRls.js");
-    const pruebas: any[] = await conSistema(() => PaymentProof.findAll({ where: { paymentId } as any, attributes: ['kind', 'isActive', 'status', 'notes', 'uploadedAt'], order: [['uploadedAt', 'DESC']], raw: true }));
+    const pruebas: any[] = await conSistema(() => PaymentProof.findAll({ where: { paymentId } as any, attributes: ['kind', 'isActive', 'status', 'notes', 'uploadedAt', 'bankReference'], order: [['uploadedAt', 'DESC']], raw: true }));
     const job = await Job.findOne({ where: { publicationPaymentId: paymentId } as any, attributes: ['id', 'title'] });
     res.json({
       success: true,
@@ -2200,7 +2224,9 @@ router.get("/:paymentId/resumen", protect, async (req: AuthRequest, res: Respons
         proofSubmitted: pruebas.some((p) => p.kind !== 'note' && p.isActive),
         proofStatus: pruebas.find((p) => p.kind !== 'note' && p.isActive)?.status ?? null,
         ultimaNotaDelEquipo: pruebas.find((p) => p.kind === 'note' && p.notes)?.notes ?? null,
-        puedeSubir: ['bank_transfer', 'binance'].includes(String(payment.paymentMethod)) && ['pending', 'pending_verification', 'processing'].includes(String(payment.status)),
+        puedeSubir: pagoAdmiteComprobante(payment.paymentMethod, payment.status),
+        // Con datos de una transferencia ya cargados, el cuadro del chat puede mandar solo el archivo nuevo y reutilizarlos.
+        tieneDatosPrevios: pruebas.some((p) => p.kind !== 'note' && !!p.bankReference),
       },
     });
   } catch (error: any) {

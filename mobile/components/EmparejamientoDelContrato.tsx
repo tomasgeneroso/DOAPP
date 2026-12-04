@@ -15,11 +15,13 @@ import {
   normalizarCodigo,
   puedeAceptarElContrato,
   puedeConfirmarMiParte,
+  puedeEmpezarAntes,
   puedeGenerarElCodigo,
   sugerirInicioSinCodigo,
+  ventanaDeEmpezarAntes,
   type ResultadoDeEmparejar,
 } from '../services/emparejamiento';
-import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, DESCRIPCION_DEL_EMPAREJAMIENTO } from '../../shared/contratos/inicioYFinDelContrato';
+import { AVISO_DE_EMPEZAR_ANTES, AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, DESCRIPCION_DEL_EMPAREJAMIENTO } from '../../shared/contratos/inicioYFinDelContrato';
 
 /**
  * Aceptar el contrato y emparejarse con el código, desde el celular.
@@ -81,8 +83,11 @@ export default function EmparejamientoDelContrato({
   const esperandoALaOtra =
     String(contract?.status) === 'ready' && !aceptar && !(contract?.termsAcceptedByClient && contract?.termsAcceptedByDoer) && (isClient || isDoer);
   const emparejar = mostrarEmparejamiento(contract);
+  // «Empezar el trabajo antes»: desde unos minutos antes de la hora de inicio, las dos partes tocan el botón (no hace falta el código).
+  const ventanaAntes = ventanaDeEmpezarAntes(contract);
+  const puedoEmpezarAntes = puedeEmpezarAntes(contract, isClient, isDoer);
 
-  if (!aceptar && !esperandoALaOtra && !emparejar) return null;
+  if (!aceptar && !esperandoALaOtra && !emparejar && !ventanaAntes) return null;
 
   const fila = (nombre: string, listo: boolean) => (
     <View style={styles.parte}>
@@ -216,6 +221,34 @@ export default function EmparejamientoDelContrato({
             </>
           )}
         </>
+      )}
+
+      {ventanaAntes && (
+        <View testID="empezar-antes">
+          <View style={styles.titulo}>
+            <Key size={18} color={colors.primary[600]} />
+            <Text style={[styles.tituloTexto, { color: themeColors.text.primary }]}>Empezar el trabajo antes</Text>
+          </View>
+          <Text style={[styles.parrafo, { color: themeColors.text.secondary }]}>{AVISO_DE_EMPEZAR_ANTES}</Text>
+          {!emparejar && (
+            <>
+              {fila('Cliente', Boolean(contract?.clientConfirmedPairing))}
+              {fila('Trabajador', Boolean(contract?.doerConfirmedPairing))}
+            </>
+          )}
+          {puedoEmpezarAntes ? (
+            <TouchableOpacity
+              style={[styles.boton, trabajando && { opacity: 0.6 }]}
+              onPress={() => ejecutar(() => iniciarSinCodigo(id))}
+              disabled={trabajando}
+              testID="boton-empezar-antes"
+            >
+              {trabajando ? <ActivityIndicator color="#fff" /> : <Text style={styles.botonTexto}>Empezar el trabajo antes</Text>}
+            </TouchableOpacity>
+          ) : (
+            <Text style={[styles.parrafo, { color: themeColors.text.muted }]}>Ya confirmaste. Falta que confirme la otra parte.</Text>
+          )}
+        </View>
       )}
 
       {mensaje && (

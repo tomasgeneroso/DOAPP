@@ -3,7 +3,8 @@ import { useState, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from "react-router-dom";
 import ConfirmModal from "../ui/ConfirmModal";
-import { Heart, MessageCircle, Eye, DollarSign, ChevronLeft, ChevronRight, Image as ImageIcon, Play, Briefcase, Users, Pencil, Trash2 } from "lucide-react";
+import { Heart, MessageCircle, Eye, ChevronLeft, ChevronRight, Image as ImageIcon, Play, Briefcase, Users, Pencil, Trash2 } from "lucide-react";
+import { textoDelPrecio } from "../../../shared/pagos/precioDePublicacion";
 import { useAuth } from "../../hooks/useAuth";
 import CompartirPorChat from '../chat/CompartirPorChat';
 import Etiqueta from '../Etiqueta';
@@ -55,6 +56,7 @@ export default function PostCard({ post, onLike, onComment }: PostCardProps) {
   const { user, token } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const precioEscrito = textoDelPrecio(post.price, post.currency);
   // Quien publicó: editar o eliminar desde la tarjeta (pedido del dueño, 2026-11-23: «no veo los dos botones»).
   const [pidiendoBorrar, setPidiendoBorrar] = useState(false);
   const [borrando, setBorrando] = useState(false);
@@ -263,13 +265,9 @@ export default function PostCard({ post, onLike, onComment }: PostCardProps) {
           dangerouslySetInnerHTML={{ __html: post.description }}
         />
 
-        {post.price && (
-          <div className="mt-3 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold">
-            <DollarSign className="h-5 w-5" />
-            <span>
-              {post.currency === "USD" ? "$" : "ARS $"}
-              {post.price.toLocaleString("es-AR")}
-            </span>
+        {precioEscrito && (
+          <div className="mt-3 text-emerald-600 dark:text-emerald-400 font-semibold" data-testid="precio-de-la-publicacion">
+            {precioEscrito}
           </div>
         )}
       </div>

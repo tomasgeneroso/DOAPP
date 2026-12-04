@@ -78,6 +78,8 @@ function tramoSinCorreo(tramo: string): string {
  * La dirección de una pantalla tal como se le cuenta a un tercero: solo la ruta.
  *  - Sin query (`?token=`, `?email=`, `?search=`) ni `#fragmento`: ahí viajan los secretos.
  *  - `/invitacion/<código>` → `/invitacion/:codigo` (el código es un beneficio de una sola persona).
+ *  - `/regalo/<código>` → `/regalo/:codigo` (el regalo de la encuesta: de uso único, de quien lo recibió).
+ *  - `/baja-de-correos/<token>` → `/baja-de-correos/:token` (el token lleva el id de la persona).
  *  - Un tramo con un correo → `:correo`.
  */
 export function direccionSinDatos(direccion: unknown): string {
@@ -88,6 +90,8 @@ export function direccionSinDatos(direccion: unknown): string {
     return '/';
   }
   ruta = ruta.replace(/^\/invitacion\/[^/]+/i, '/invitacion/:codigo');
+  ruta = ruta.replace(/^\/regalo\/[^/]+/i, '/regalo/:codigo');
+  ruta = ruta.replace(/^\/baja-de-correos\/[^/]+/i, '/baja-de-correos/:token');
   return ruta.split('/').map(tramoSinCorreo).join('/') || '/';
 }
 

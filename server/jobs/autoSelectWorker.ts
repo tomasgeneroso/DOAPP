@@ -7,7 +7,7 @@ import { Notification } from '../models/sql/Notification.model.js';
 import { ChatMessage } from '../models/sql/ChatMessage.model.js';
 import emailService from '../services/email.js';
 import { calculateCommission } from '../services/commissionService.js';
-import { contratar } from '../services/contratacion.js';
+import { contratar, ContratacionFrenada } from '../services/contratacion.js';
 import { CONTRATOS_QUE_NO_CUENTAN } from '../../shared/jobs/coherenciaDeEstados.js';
 import { getIO } from '../services/socket.js';
 import { Op } from 'sequelize';
@@ -270,6 +270,11 @@ export async function autoSeleccionar(): Promise<void> {
           `✅ [CRON] Auto-seleccionados ${pendingProposals.length} trabajador(es) para trabajo "${job.title}"`
         );
       } catch (error) {
+        // La hora de inicio llegó mientras corría la tarea: ya no se contrata (se reprograma el trabajo). No es una falla del sistema.
+        if (error instanceof ContratacionFrenada && error.code === 'HORA_DE_INICIO_PASADA') {
+          console.log(`⏭️  [CRON] Trabajo ${job.id}: la hora de inicio ya pasó, no se contrata`);
+          continue;
+        }
         fallaDeTarea('autoSelectWorker', `❌ [CRON] Error auto-seleccionando para trabajo ${job.id}:`, error);
       }
     }

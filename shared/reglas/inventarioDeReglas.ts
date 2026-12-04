@@ -69,14 +69,18 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   },
   {
     id: 'el-contrato-empieza-y-termina-solo',
-    regla: 'El contrato se da por iniciado 10 minutos después de la hora de inicio (con la plata asegurada y sin objeciones) y por terminado al llegar la hora de fin, con o sin emparejamiento; a las 24 h sin respuesta se da por terminado. El emparejamiento es opcional: se aconseja a quien contrata y se le cuenta a quien trabaja antes de aceptar. «Verificar garantía» no arranca contratos.',
-    decidio: 'dueño, 2026-10-24 y 2026-12-04',
+    regla: 'Sin emparejamiento, el contrato se da por iniciado 10 minutos después de la hora de inicio (con la plata asegurada y sin objeciones); con emparejamiento empieza cuando se emparejan, dentro de esa misma ventana. Se da por terminado al llegar la hora de fin, con o sin emparejamiento; a las 24 h sin respuesta se da por terminado. El emparejamiento es opcional y solo da seguridad y participación: se aconseja a quien contrata y se le cuenta a quien trabaja antes de aceptar. «Empezar el trabajo antes» (desde 30 min antes del inicio) y «Finalizar antes» las confirman TODAS las partes y no mueven la hora de fin. Un contrato no se puede crear con la hora de inicio ya pasada. «Verificar garantía» no arranca contratos.',
+    decidio: 'dueño, 2026-10-24, 2026-12-04 y 2026-12-05',
     vive: { archivo: 'server/services/cicloDelContrato.ts', marca: 'momentoEnQueEmpiezaSolo' },
     puertas: [
       { archivo: 'server/jobs/cicloDelContrato.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
       { archivo: 'server/jobs/autoConfirmContracts.ts', marca: "status: 'completed'" },
       // «Verificar garantía» asegura la plata y le pasa la posta al ciclo (no escribe «en curso» él).
       { archivo: 'server/routes/admin/payments.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
+      // Las dos puertas manuales (emparejar con código e «iniciar sin código» = «Empezar el trabajo antes») miran la ventana, la plata y los pedidos abiertos como el ciclo.
+      { archivo: 'server/routes/contracts.ts', marca: 'motivoParaNoEmpezarAntes' },
+      // Nadie contrata con la hora de inicio ya pasada (la aceptación a mano, la selección automática y la reparación pasan por esta única puerta).
+      { archivo: 'server/services/contratacion.ts', marca: 'HORA_DE_INICIO_PASADA' },
     ],
     pantallas: [
       { archivo: 'client/components/jobDetail/SelectWorkerConfirmModal.tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA' },
@@ -86,10 +90,32 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       { archivo: 'mobile/app/proposals/[id].tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA' },
       { archivo: 'mobile/app/job/apply/[id].tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA' },
       { archivo: 'mobile/components/EmparejamientoDelContrato.tsx', marca: 'DESCRIPCION_DEL_EMPAREJAMIENTO' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'AVISO_DE_EMPEZAR_ANTES' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'AVISO_DE_FINALIZAR_ANTES' },
+      { archivo: 'client/components/jobs/WorkInProgress.tsx', marca: 'AVISO_DE_FINALIZAR_ANTES' },
+      { archivo: 'mobile/components/EmparejamientoDelContrato.tsx', marca: 'AVISO_DE_EMPEZAR_ANTES' },
+      { archivo: 'mobile/app/contracts/[id].tsx', marca: 'AVISO_DE_FINALIZAR_ANTES' },
     ],
-    pruebas: ['tests/integration/cicloDelContrato.test.ts', 'tests/integration/pagoDelContratoCadena.test.ts', 'tests/inicioYFinDelContrato.test.ts'],
-    pendiente:
-      'Dos puertas manuales ponen el contrato «en curso» sin pasar por `cicloDelContrato`: confirmar el emparejamiento y el inicio flexible (iniciar sin código), las dos en server/routes/contracts.ts. «Verificar garantía» YA NO arranca contratos (dueño, 2026-12-04: no puede arrancarlos antes de su fecha; lo hace el ciclo). La plata ya está comprobada en el camino normal (solo se contrata un trabajo publicado, y se publica con el pago verificado y la publicación aprobada por el equipo), pero las dos que quedan las hacen LAS DOS PARTES a mano, estando juntas, y no miran la hora de inicio (pueden empezar antes si las dos confirman) ni si hay un pedido de cambio o de cancelación abierto. Falta decidir con el dueño si deben esperar la hora y respetar los pedidos abiertos.',
+    pruebas: ['tests/integration/cicloDelContrato.test.ts', 'tests/integration/pagoDelContratoCadena.test.ts', 'tests/inicioYFinDelContrato.test.ts', 'tests/integration/unaSolaPuertaParaContratar.test.ts', 'mobile/__tests__/emparejamiento.test.ts'],
+  },
+  {
+    id: 'cambio-del-contrato-para-todo-el-equipo',
+    regla: 'Quien contrató puede pedir un cambio de fechas o de nota «para todo el equipo» (casilla), solo con el equipo completo y válido para CADA contrato; si no marca la casilla, el pedido es de ese contrato únicamente. Se aplica a todos los contratos (y una sola vez al trabajo) cuando aceptan TODAS las personas; con que una rechace, no cambia para nadie; si nadie responde en 48 h, el grupo pasa junto a soporte. Un solo pedido pendiente por contrato.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/services/solicitudesDeCambio.ts', marca: 'crearSolicitudParaTodoElEquipo' },
+    puertas: [
+      { archivo: 'server/routes/contractChangeRequests.ts', marca: 'paraTodoElEquipo' },
+      { archivo: 'server/services/solicitudesDeCambio.ts', marca: 'responderSolicitudDeEquipo' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/ContractRequestChange.tsx', marca: 'cambiar-para-todo-el-equipo' },
+      { archivo: 'client/pages/ContractChangeRequestDetail.tsx', marca: 'cambio-para-todo-el-equipo' },
+      { archivo: 'client/components/contracts/SolicitudesDeCambioCard.tsx', marca: 'paraTodoElEquipo' },
+      { archivo: 'mobile/app/contracts/change-request/new.tsx', marca: 'cambiar-para-todo-el-equipo' },
+      { archivo: 'mobile/app/contracts/change-request/[id].tsx', marca: 'cambio-para-todo-el-equipo' },
+      { archivo: 'mobile/components/SolicitudesDelContrato.tsx', marca: 'cambio-del-equipo-en-marcha' },
+    ],
+    pruebas: ['tests/integration/cambioParaTodoElEquipo.test.ts', 'mobile/__tests__/solicitudesDeCambio.test.ts'],
   },
   {
     id: 'presupuesto-una-puerta',
@@ -379,6 +405,120 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       { archivo: 'mobile/services/redDeErrores.ts', marca: 'redDeErrores' },
     ],
     pruebas: ['tests/nadaEnSilencio.test.ts'],
+  },
+  {
+    id: 'regalo-de-la-encuesta-uso-unico',
+    regla:
+      'Quien termina la encuesta y deja su correo recibe UNA publicación libre de comisión, con un código de un solo uso (por enlace o escrito): un regalo por casilla (con sus variantes de Gmail), una sola vez por cuenta, solo con el correo confirmado; el correo se usa solo para mandarlo y se borra al canjear, vencer (90 días) o no poder enviarlo.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/services/encuesta.ts', marca: 'export async function canjearRegalo' },
+    puertas: [
+      { archivo: 'server/routes/encuesta.ts', marca: '/regalo/canjear' },
+      { archivo: 'server/services/encuesta.ts', marca: 'export async function emitirRegalo' },
+      { archivo: 'server/services/encuesta.ts', marca: 'export async function limpiarRegalosViejos' },
+      { archivo: 'server/index.ts', marca: 'limpiezaDeLaEncuesta' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/Encuesta.tsx', marca: '/api/encuesta' },
+      { archivo: 'client/pages/Regalo.tsx', marca: '/api/encuesta/regalo/canjear' },
+      { archivo: 'shared/legal/privacy.es.ts', marca: 's1_6li3' },
+    ],
+    pruebas: ['tests/integration/encuesta.test.ts', 'tests/encuesta.test.ts'],
+    pendiente:
+      'Solo web: la app no tiene la encuesta ni el canje (se comparte por enlace). El regalo suma al contador de contratos libres, que durante la beta no se gasta (la comisión es 0%): se usa en el primer trabajo con comisión. No se avisó como cambio de políticas (participar es voluntario y con su propio consentimiento): si el dueño quiere avisarlo, entrada nueva en `shared/legal/cambiosDePoliticas.ts` + correo desde `/admin/correos`.',
+  },
+  {
+    id: 'encuesta-anonima',
+    regla: 'Las respuestas de la encuesta se guardan sin correo, nombre, dirección de internet ni hora (solo el día) y nada las une con el regalo; la pantalla valida con las mismas reglas que el servidor y el servidor descarta lo que no le tocaba a la persona.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/encuesta/preguntas.ts', marca: 'export function validarRespuestas' },
+    puertas: [
+      { archivo: 'server/routes/encuesta.ts', marca: 'guardarRespuestas' },
+      { archivo: 'server/services/encuesta.ts', marca: 'export async function guardarRespuestas' },
+    ],
+    pantallas: [{ archivo: 'client/pages/Encuesta.tsx', marca: 'validarSeccion' }],
+    pruebas: ['tests/integration/encuesta.test.ts', 'tests/encuesta.test.ts'],
+  },
+  {
+    id: 'tarjeta-cuenta-lo-que-lista',
+    regla:
+      'Cada tarjeta de números cuenta con la MISMA regla que la lista que abre: «Resueltos» de tickets incluye los cerrados, un reclamo cancelado por acuerdo o retiro está resuelto, y en «Mis trabajos» un borrador sin pagar es «Pago pendiente» y las tarjetas siempre suman el total.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/tickets/estadosDelTicket.ts', marca: 'export function estadosDelFiltro' },
+    puertas: [
+      { archivo: 'server/routes/admin/tickets.ts', marca: 'estadosDelFiltro' },
+      { archivo: 'server/routes/admin/disputes.ts', marca: 'condicionDeReclamosResueltos' },
+      { archivo: 'server/services/disputeAnalytics.ts', marca: 'reclamoResuelto' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/Tickets.tsx', marca: 'resumenDeTickets' },
+      { archivo: 'client/pages/HelpPage.tsx', marca: 'estadosDelFiltro' },
+      { archivo: 'client/pages/MyDisputes.tsx', marca: 'reclamoResuelto' },
+      { archivo: 'client/pages/MyJobsScreen.tsx', marca: 'contarMisTrabajos' },
+    ],
+    pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts', 'tests/integration/pedidosDelCincoDeDiciembreServidor.test.ts'],
+  },
+  {
+    id: 'pedido-de-comprobante-por-el-chat',
+    regla:
+      'Cuando el equipo pide un comprobante por el chat, el mensaje trae un cuadro para adjuntar el archivo y lo manda al pago correcto: solo el equipo puede pedirlo, solo a quien pagó y solo si el pago todavía admite comprobante; un pago ya aprobado no recibe otro.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/services/pedidoDeComprobanteEnElChat.ts', marca: 'export async function validarPedidoDeComprobante' },
+    puertas: [
+      { archivo: 'server/routes/chat.ts', marca: 'validarPedidoDeComprobante' },
+      { archivo: 'server/routes/payments.ts', marca: 'PAGO_YA_PROCESADO' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/chat/PedidoDeComprobante.tsx', marca: 'pedido-comprobante-archivo' },
+      { archivo: 'client/pages/ChatScreen.tsx', marca: 'esPedidoDeComprobante' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: 'esPedidoDeComprobante' },
+    ],
+    pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts', 'tests/integration/pedidosDelCincoDeDiciembreServidor.test.ts'],
+    pendiente: 'Solo web: la app no tiene dónde subir un comprobante de transferencia (se hace en la pantalla de pago de la web).',
+  },
+  {
+    id: 'mensaje-del-equipo-con-etiqueta',
+    regla: 'Todo mensaje que escribe una persona del equipo lleva su etiqueta («Admin DOAPP» o «Soporte DOAPP») en cada chat donde se lee, para que nadie lo confunda con otro usuario.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/chat/remitente.ts', marca: 'export function presentacionDelRemitente' },
+    puertas: [],
+    pantallas: [
+      { archivo: 'client/pages/ChatScreen.tsx', marca: 'presentacionDelRemitente' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: 'presentacionDelRemitente' },
+      { archivo: 'mobile/app/chat/[id].tsx', marca: 'presentacionDelRemitente' },
+    ],
+    pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts'],
+  },
+  {
+    id: 'cobro-no-instantaneo-se-avisa-antes',
+    regla: 'Antes de postularse o aceptar un contrato, quien va a trabajar lee que su pago no llega al instante y por qué (liberación y plazo para reclamar), con los plazos que salen de las políticas.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/pagos/cobroEnEspera.ts', marca: 'AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA' },
+    puertas: [],
+    pantallas: [
+      { archivo: 'client/pages/JobApplicationSummary.tsx', marca: 'aviso-del-cobro' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'aviso-del-cobro' },
+      { archivo: 'mobile/app/job/apply/[id].tsx', marca: 'aviso-del-cobro' },
+    ],
+    pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts'],
+  },
+  {
+    id: 'cbu-en-claro-en-el-panel-de-pagos',
+    regla:
+      'En «Pagos a trabajadores» el equipo ve el CBU completo (si no, no puede transferir); en los listados de pagados y en el balance de la empresa solo los últimos 4 dígitos. Adelantar un pago en retención pide un motivo escrito de al menos 15 caracteres, y un cuadro explica por qué un contrato no aparece en la lista.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/utils/encryption.ts', marca: 'export function cbuEnClaro' },
+    puertas: [
+      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'cbuEnClaro' },
+      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'PAYOUT_EN_RETENCION' },
+      { archivo: 'server/routes/admin/companyBalance.ts', marca: 'cbuEnClaro' },
+      { archivo: 'server/services/pagosAlTrabajador.ts', marca: 'export async function explicarPagoAlTrabajador' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/PendingPayments.tsx', marca: 'adelantar-pago' },
+      { archivo: 'client/components/admin/PorQueNoEstaEnPagos.tsx', marca: '/api/admin/pending-payments/explicar/' },
+    ],
+    pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts', 'tests/integration/pedidosDelCincoDeDiciembreServidor.test.ts'],
   },
 ];
 

@@ -68,11 +68,16 @@ describe('generar el código: sólo a menos de 24 horas del inicio', () => {
     expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(24) }), AHORA)).toBe(true);
   });
 
-  it('antes de las 24 horas, o con el inicio ya pasado, no', () => {
+  it('más de 24 horas antes, no', () => {
     expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(24.5) }), AHORA)).toBe(false);
     expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(72) }), AHORA)).toBe(false);
+  });
+
+  it('después de la hora de inicio vale solo durante los 10 minutos de espera (el trabajo se da por iniciado a los 10)', () => {
+    expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(0) }), AHORA)).toBe(true);
+    expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(-5 / 60) }), AHORA)).toBe(true);
+    expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(-11 / 60) }), AHORA)).toBe(false);
     expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(-1) }), AHORA)).toBe(false);
-    expect(puedeGenerarElCodigo(contrato({ startDate: enHoras(0) }), AHORA)).toBe(false);
   });
 
   it('si falta que alguien acepte, o ya hay código, o el estado no es «accepted», no', () => {

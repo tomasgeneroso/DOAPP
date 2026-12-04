@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { AlertCircle, ChevronRight, FileEdit } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
-import { admiteCambios, etiquetaDelTipo, hayPendiente, leerSolicitudes, pendientesParaResponder, traerSolicitudesDelContrato, type SolicitudDeCambio } from '../services/solicitudesDeCambio';
+import { admiteCambios, avanceDelEquipo, etiquetaDelTipo, hayPendiente, leerSolicitudes, pendientesParaResponder, puedeResponder, tituloDeLaSolicitud, traerSolicitudesDelContrato, type SolicitudDeCambio } from '../services/solicitudesDeCambio';
 
 /**
  * En el contrato: si la otra parte pidió un cambio o la cancelación y falta tu respuesta, se ve acá con un enlace a la
@@ -14,6 +14,8 @@ export default function SolicitudesDelContrato({ contractId, userId, estado }: {
   const router = useRouter();
   const { colors: themeColors } = useTheme();
   const [pendientes, setPendientes] = useState<SolicitudDeCambio[]>([]);
+  // Los pedidos «para todo el equipo» en marcha que no te toca responder (los pediste vos o ya aceptaste): se ve cuántas personas aceptaron.
+  const [delEquipo, setDelEquipo] = useState<SolicitudDeCambio[]>([]);
   // null = todavía no se sabe; así no se ofrece pedir un cambio mientras no se vio si ya hay uno pendiente
   const [hayAlguna, setHayAlguna] = useState<boolean | null>(null);
 
@@ -24,6 +26,7 @@ export default function SolicitudesDelContrato({ contractId, userId, estado }: {
         const lista = leerSolicitudes(await traerSolicitudesDelContrato(contractId));
         if (vigente) {
           setPendientes(pendientesParaResponder(lista, userId));
+          setDelEquipo((lista || []).filter((s) => s.status === 'pending' && s.paraTodoElEquipo === true && !puedeResponder(s, userId)));
           setHayAlguna(lista ? hayPendiente(lista) : null);
         }
       } catch {
@@ -34,7 +37,7 @@ export default function SolicitudesDelContrato({ contractId, userId, estado }: {
   }, [contractId, userId]);
 
   const puedePedir = hayAlguna === false && admiteCambios(estado);
-  if (pendientes.length === 0 && !puedePedir) return null;
+  if (pendientes.length === 0 && delEquipo.length === 0 && !puedePedir) return null;
 
   return (
     <View style={{ marginBottom: spacing.lg }}>
@@ -56,9 +59,27 @@ export default function SolicitudesDelContrato({ contractId, userId, estado }: {
         >
           <AlertCircle size={20} color={colors.warning[600]} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.titulo, { color: colors.slate[800] }]}>{s.requestedBy?.name || 'La otra parte'} pidió: {etiquetaDelTipo(s.type).toLowerCase()}</Text>
+            <Text style={[styles.titulo, { color: colors.slate[800] }]}>
+              {s.paraTodoElEquipo ? tituloDeLaSolicitud(s, userId) : `${s.requestedBy?.name || 'La otra parte'} pidió: ${etiquetaDelTipo(s.type).toLowerCase()}`}
+            </Text>
             <Text style={[styles.dato, { color: colors.slate[700] }]} numberOfLines={2}>{s.reason}</Text>
-            <Text style={[styles.dato, { color: themeColors.text.muted }]}>Falta tu respuesta</Text>
+            <Text style={[styles.dato, { color: themeColors.text.muted }]}>Falta tu respuesta{avanceDelEquipo(s) ? ` · ${avanceDelEquipo(s)}` : ''}</Text>
+          </View>
+          <ChevronRight size={20} color={colors.slate[700]} />
+        </TouchableOpacity>
+      ))}
+      {delEquipo.map((s) => (
+        <TouchableOpacity
+          key={s.id}
+          testID="cambio-del-equipo-en-marcha"
+          onPress={() => router.push(`/contracts/change-request/${s.id}` as any)}
+          style={[styles.caja, { backgroundColor: colors.primary[50], borderColor: colors.primary[200] }]}
+        >
+          <AlertCircle size={20} color={colors.primary[600]} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.titulo, { color: colors.slate[800] }]}>{tituloDeLaSolicitud(s, userId)}</Text>
+            <Text style={[styles.dato, { color: colors.slate[700] }]} numberOfLines={2}>{s.reason}</Text>
+            {!!avanceDelEquipo(s) && <Text style={[styles.dato, { color: colors.slate[700] }]}>{avanceDelEquipo(s)}</Text>}
           </View>
           <ChevronRight size={20} color={colors.slate[700]} />
         </TouchableOpacity>

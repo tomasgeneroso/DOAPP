@@ -722,7 +722,7 @@ router.get("/my-active-tasks", protect, async (req: AuthRequest, res: Response):
       // «Completé el trabajo» cuando ya lo dijo (pedido del dueño, 2026-11-21: el botón seguía igual después de confirmar).
       const miContrato: any = await Contract.findOne({
         where: { jobId: job.id, doerId: userId, status: { [Op.notIn]: ['cancelled', 'rejected'] } } as any,
-        attributes: ['id', 'status', 'doerConfirmed', 'clientConfirmed'],
+        attributes: ['id', 'status', 'doerConfirmed', 'clientConfirmed', 'endDate'],
         order: [['createdAt', 'DESC']],
       });
 
@@ -735,7 +735,14 @@ router.get("/my-active-tasks", protect, async (req: AuthRequest, res: Response):
             client: job.client,
           },
           miContrato: miContrato
-            ? { id: String(miContrato.id), status: miContrato.status, doerConfirmed: Boolean(miContrato.doerConfirmed), clientConfirmed: Boolean(miContrato.clientConfirmed) }
+            ? {
+                id: String(miContrato.id),
+                status: miContrato.status,
+                doerConfirmed: Boolean(miContrato.doerConfirmed),
+                clientConfirmed: Boolean(miContrato.clientConfirmed),
+                // Para nombrar el botón «Finalizar antes» (un fin flexible sin fecha no tiene «antes»).
+                endDate: job.endDateFlexible ? null : miContrato.endDate ?? null,
+              }
             : null,
           tasks,
           progress,

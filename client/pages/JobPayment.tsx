@@ -10,7 +10,10 @@ import PagarConSaldo from "@/components/pagos/PagarConSaldo";
 import { COMMISSION_RATES } from "../../shared/constants/membershipPricing";
 import PaymentMethodSelector, { PaymentMethod, BinancePaymentData } from "@/components/payments/PaymentMethodSelector";
 import TransferenciaBancaria from "@/components/payments/TransferenciaBancaria";
-import { validarDatosDeTransferencia, documentoNormalizado, type DatosDeTransferencia, type ErroresDeTransferencia } from "../../shared/pagos/transferencia";
+import { validarDatosDeTransferencia, documentoNormalizado, AVISO_PRIMERO_TRANSFERI, NO_SE_PUBLICA_HASTA_QUE_LLEGUE_EL_PAGO, type DatosDeTransferencia, type ErroresDeTransferencia } from "../../shared/pagos/transferencia";
+import { diaArgentino } from "../../shared/fechas/zonaArgentina";
+import { senalarCampo } from "@/utils/senalarCampo";
+import Transicion from "@/components/ui/Transicion";
 import { PROCESSING_COST_LABEL, PROCESSING_COST_HELP } from "../../shared/pricing/processingCost";
 import { MINIMUM_COMMISSION_EUR } from "../../shared/pricing/minimums";
 import ReglasDelPresupuesto from "@/components/jobs/ReglasDelPresupuesto";
@@ -50,8 +53,11 @@ export default function JobPayment() {
 
   // Transferencia bancaria: «Ya pagué» y los datos de quien transfirió (el comprobante es `proofFile`)
   const [yaPague, setYaPague] = useState(false);
-  const [datosTransferencia, setDatosTransferencia] = useState<DatosDeTransferencia>({ numero: '', nombre: '', documento: '', banco: '', fecha: '' });
+  // La fecha arranca en HOY (día de Argentina, pedido del dueño 2026-12-05): quien transfirió hoy no la escribe, y quien lo hizo antes la cambia.
+  const [datosTransferencia, setDatosTransferencia] = useState<DatosDeTransferencia>(() => ({ numero: '', nombre: '', documento: '', banco: '', fecha: diaArgentino() }));
   const [erroresTransferencia, setErroresTransferencia] = useState<ErroresDeTransferencia>({});
+  // El aviso va escrito en la pantalla, junto al botón: un cartel que se va solo (o que tapa otro widget) no se lee.
+  const [avisoDeTransferencia, setAvisoDeTransferencia] = useState<{ titulo: string; texto: string } | null>(null);
 
   /**
    * The breakdown comes from the server.
@@ -276,17 +282,22 @@ export default function JobPayment() {
       if (paymentMethod === 'bank_transfer') {
         if (!yaPague) {
           setYaPague(true);
-          toast.error('Primero transferí', 'Cuando hayas hecho la transferencia, completá «Ya pagué» con los datos y el comprobante.');
+          setAvisoDeTransferencia({ ...AVISO_PRIMERO_TRANSFERI });
           setProcessing(false);
+          window.setTimeout(() => senalarCampo('tf-numero'), 350);
           return;
         }
         const { ok, errores } = validarDatosDeTransferencia(datosTransferencia, { archivo: proofFile ? { nombre: proofFile.name, tamano: proofFile.size } : null });
         setErroresTransferencia(errores);
         if (!ok) {
-          toast.error('Faltan datos de la transferencia', Object.values(errores)[0] || 'Revisá los datos marcados.');
+          // Lo que falta, escrito junto al botón y señalado en el formulario (antes era un cartel que se iba y los datos quedaban sin marcar).
+          const primero = (['numero', 'nombre', 'documento', 'banco', 'fecha', 'archivo'] as const).find((c) => errores[c]);
+          setAvisoDeTransferencia({ titulo: 'Faltan datos de la transferencia', texto: (primero && errores[primero]) || 'Revisá los datos marcados en rojo.' });
           setProcessing(false);
+          if (primero) senalarCampo(primero === 'archivo' ? 'tf-archivo-boton' : `tf-${primero}`);
           return;
         }
+        setAvisoDeTransferencia(null);
       }
 
       // Validate Binance payment data
@@ -804,7 +815,7 @@ export default function JobPayment() {
                   {paymentMethod === 'mercadopago' ? (
                     <><strong>Con Mercado Pago</strong> el pago se confirma automáticamente apenas Mercado Pago lo acredita: no hace falta que lo apruebe nadie del equipo.</>
                   ) : (
-                    <><strong>Con transferencia</strong>, después de transferir tocá «Ya pagué» y enviá el formulario: un administrador revisa el comprobante (24-48 hs hábiles) y recién ahí se confirma el pago.</>
+                    <><strong>Primero transferí, después tocá «Ya pagué»</strong> y enviá el formulario. <span data-testid="nota-no-se-publica">{NO_SE_PUBLICA_HASTA_QUE_LLEGUE_EL_PAGO}</span></>
                   )}
                 </p>
               )}
@@ -819,11 +830,13 @@ export default function JobPayment() {
                     onDatos={(d) => {
                       setDatosTransferencia(d);
                       if (Object.keys(erroresTransferencia).length) setErroresTransferencia({});
+                      setAvisoDeTransferencia(null);
                     }}
                     archivo={proofFile}
                     onArchivo={(f) => {
                       setProofFile(f);
                       if (!f) setProofPreview(null);
+                      setAvisoDeTransferencia(null);
                     }}
                     errores={erroresTransferencia}
                   />
@@ -920,6 +933,12 @@ export default function JobPayment() {
 
           {/* Actions */}
           <div className="p-6 bg-slate-50 dark:bg-slate-900/60 space-y-3">
+            <Transicion mostrar={paymentMethod === 'bank_transfer' && !!avisoDeTransferencia}>
+              <div role="alert" data-testid="aviso-de-transferencia" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100">
+                <p className="font-semibold">{avisoDeTransferencia?.titulo}</p>
+                <p className="mt-1">{avisoDeTransferencia?.texto}</p>
+              </div>
+            </Transicion>
             <button
               onClick={handlePayment}
               disabled={processing}

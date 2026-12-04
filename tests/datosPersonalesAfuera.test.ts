@@ -99,6 +99,15 @@ describe('direccionSinDatos (lo que se le cuenta a Google de cada pantalla)', ()
     expect(direccionSinDatos('/invitacion/INF-ABC123?utm=x')).toBe('/invitacion/:codigo');
   });
 
+  it('el código del regalo de la encuesta y el token de baja de correos no salen (la pantalla sin código sí)', () => {
+    expect(direccionSinDatos('/regalo/ENC-K7M2-9QXP')).toBe('/regalo/:codigo');
+    expect(direccionSinDatos('/regalo/enc-k7m2-9qxp?x=1')).toBe('/regalo/:codigo');
+    expect(direccionSinDatos('/regalo')).toBe('/regalo');
+    expect(direccionSinDatos('/encuesta')).toBe('/encuesta');
+    expect(direccionSinDatos('/baja-de-correos/123e4567-e89b-12d3-a456-426614174000.abc')).toBe('/baja-de-correos/:token');
+    expect(ubicacionParaAnalitica({ origin: 'https://doapparg.com', pathname: '/regalo/ENC-K7M2-9QXP', search: '' })).toBe('https://doapparg.com/regalo/:codigo');
+  });
+
   it('un correo dentro de la ruta (también codificado) no sale', () => {
     expect(direccionSinDatos('/usuarios/ana@correo.com/perfil')).toBe('/usuarios/:correo/perfil');
     expect(direccionSinDatos('/usuarios/ana%40correo.com')).toBe('/usuarios/:correo');

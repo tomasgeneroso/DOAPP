@@ -21,7 +21,13 @@ interface LocationPinMapProps extends EntradaDeUbicacion {
   onCoordinatesChange?: (lat: number, lng: number) => void;
   /** Solo cuando la persona lo arrastra o toca el mapa (para completar barrio, código postal y localidad). */
   onPinMovedByUser?: (lat: number, lng: number) => void;
+  /** La dirección de DESTINO (mudanzas, fletes, mandados): se dibuja su pin y su área con otro color que el origen. */
+  destino?: { calle?: string | null; numero?: string | null; lugar?: string | null; lat?: number | null; lng?: number | null } | null;
 }
+
+/** El destino va en naranja y el origen en celeste (el mismo naranja de `LocationCircleMap`). */
+const COLOR_DEL_DESTINO = '#f97316';
+const PIN_DEL_DESTINO = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40" aria-hidden="true"><path d="M14 0C6.3 0 0 6.2 0 13.9 0 24.4 14 40 14 40s14-15.6 14-26.1C28 6.2 21.7 0 14 0z" fill="${COLOR_DEL_DESTINO}" stroke="#9a3412" stroke-width="1.5"/><circle cx="14" cy="14" r="5.5" fill="#fff"/></svg>`;
 
 // Buenos Aires: solo es donde arranca el mapa si todavía no hay nada.
 const DEFAULT_LAT = -34.6037;
@@ -35,10 +41,13 @@ const MISMO_PUNTO = 1e-6;
 const claveDe = (e: EntradaDeUbicacion): string => [e.calle, e.numero, e.lugar, e.provincia, e.ciudad].map((x) => String(x ?? '').trim()).join('|');
 const numeroValido = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-export default function LocationPinMap({ calle, numero, lugar, provincia, ciudad, lat, lng, onCoordinatesChange, onPinMovedByUser }: LocationPinMapProps) {
+export default function LocationPinMap({ calle, numero, lugar, provincia, ciudad, lat, lng, onCoordinatesChange, onPinMovedByUser, destino }: LocationPinMapProps) {
   const { t } = useTranslation();
   const mapRef = useRef<any>(null);
   const markerRef = useRef<any>(null);
+  const marcadorDelDestino = useRef<any>(null);
+  const areaDelDestino = useRef<any>(null);
+  const [coordsDelDestino, setCoordsDelDestino] = useState<{ lat: number; lng: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [mapaListo, setMapaListo] = useState(false);
 
@@ -128,6 +137,8 @@ export default function LocationPinMap({ calle, numero, lugar, provincia, ciudad
         mapRef.current.remove();
         mapRef.current = null;
         markerRef.current = null;
+        marcadorDelDestino.current = null;
+        areaDelDestino.current = null;
       }
     };
   }, []);
@@ -183,6 +194,66 @@ export default function LocationPinMap({ calle, numero, lugar, provincia, ciudad
 
   useEffect(() => () => controlRef.current?.abort(), []);
 
+  // El destino: con coordenadas exactas (se eligió una dirección de la lista) va ahí; si no, se busca por el texto con la misma pausa que el origen.
+  const hayDestino = !!destino;
+  const dCalle = destino?.calle ?? '';
+  const dNumero = destino?.numero ?? '';
+  const dLugar = destino?.lugar ?? '';
+  const dLat = destino?.lat;
+  const dLng = destino?.lng;
+  useEffect(() => {
+    if (!hayDestino) {
+      setCoordsDelDestino(null);
+      return;
+    }
+    if (numeroValido(dLat) && numeroValido(dLng)) {
+      setCoordsDelDestino({ lat: dLat, lng: dLng });
+      return;
+    }
+    if (!hayQueUbicar({ calle: dCalle, numero: dNumero, lugar: dLugar })) {
+      setCoordsDelDestino(null);
+      return;
+    }
+    const control = new AbortController();
+    const timer = setTimeout(async () => {
+      const punto = await ubicarDireccion({ calle: dCalle, numero: dNumero, lugar: dLugar }, { signal: control.signal });
+      if (!control.signal.aborted) setCoordsDelDestino(punto ? { lat: punto.lat, lng: punto.lon } : null);
+    }, PAUSA_MS);
+    return () => {
+      clearTimeout(timer);
+      control.abort();
+    };
+  }, [hayDestino, dCalle, dNumero, dLugar, dLat, dLng]);
+
+  // Dibuja (o quita) el pin y el área del destino, y encuadra los dos puntos.
+  useEffect(() => {
+    if (!mapaListo || !mapRef.current) return;
+    let cancelado = false;
+    import('leaflet').then((L) => {
+      const map = mapRef.current;
+      if (cancelado || !map) return;
+      const Leaflet: any = (L as any).default || L;
+      marcadorDelDestino.current?.remove();
+      areaDelDestino.current?.remove();
+      marcadorDelDestino.current = null;
+      areaDelDestino.current = null;
+      if (!coordsDelDestino) return;
+      const punto: [number, number] = [coordsDelDestino.lat, coordsDelDestino.lng];
+      marcadorDelDestino.current = Leaflet.marker(punto, {
+        icon: Leaflet.divIcon({ className: 'pin-del-destino', html: PIN_DEL_DESTINO, iconSize: [28, 40], iconAnchor: [14, 40] }),
+        interactive: false,
+        keyboard: false,
+        title: 'Destino',
+      }).addTo(map);
+      areaDelDestino.current = Leaflet.circle(punto, { color: COLOR_DEL_DESTINO, fillColor: COLOR_DEL_DESTINO, fillOpacity: 0.2, radius: 1000, interactive: false }).addTo(map);
+      const origen = markerRef.current?.getLatLng();
+      if (origen) map.fitBounds(Leaflet.latLngBounds([[origen.lat, origen.lng], punto]).pad(0.3), { maxZoom: 15 });
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [mapaListo, coordsDelDestino]);
+
   const hayDireccion = hayQueUbicar({ calle, numero, lugar });
   return (
     <div className="relative z-0 isolate rounded-xl overflow-hidden border border-slate-200 dark:border-slate-600 shadow-sm">
@@ -213,6 +284,13 @@ export default function LocationPinMap({ calle, numero, lugar, provincia, ciudad
 
       {/* Map container */}
       <div ref={containerRef} className="w-full" style={{ height: 280 }} />
+
+      {coordsDelDestino && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600 dark:border-slate-600 dark:bg-slate-700/60 dark:text-slate-300" data-testid="leyenda-del-mapa">
+          <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-500" aria-hidden="true" />Origen (celeste)</li>
+          <li className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: COLOR_DEL_DESTINO }} aria-hidden="true" />Destino (naranja)</li>
+        </ul>
+      )}
 
       {/* Help text */}
       <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-700/60 border-t border-slate-200 dark:border-slate-600">

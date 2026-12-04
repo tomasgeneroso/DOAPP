@@ -1,4 +1,5 @@
-import { Op } from 'sequelize';
+import { Op, cast, col, where as donde } from 'sequelize';
+import { pagableDesde } from './liberacionDeSaldo.js';
 import { Contract } from '../models/sql/Contract.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
@@ -125,4 +126,96 @@ export async function respaldadosPorLaPublicacion(soloEsteContrato?: string): Pr
       pagoId: String(c.job.publicationPaymentId),
       pago: pagoPorId.get(String(c.job.publicationPaymentId)),
     }));
+}
+
+/**
+ * «¿Por qué este contrato NO está en Pagos a trabajadores?» (pedido del dueño, 2026-12-05: «me sale que debo pagar del contrato 95c6… pero no de b915…»).
+ *
+ * Repite, en orden, las condiciones que usa la lista (`GET /admin/pending-payments` + `respaldadosPorLaPublicacion`) y dice cuál no se cumple, en palabras
+ * simples y con lo que hay que hacer. No cambia nada. Acepta el id completo o un pedazo (principio o final).
+ */
+export interface ExplicacionDeUnPagoAlTrabajador {
+  contratoId: string;
+  /** Si el contrato figura hoy en «Pagos a trabajadores». */
+  enLaLista: boolean;
+  /** Por dónde entra o por qué no entra, de lo primero que corta a lo último. */
+  motivos: string[];
+  /** Desde cuándo se puede transferir (cuando ya está en la lista). */
+  pagableDesde?: string;
+}
+
+export async function explicarPagoAlTrabajador(texto: string): Promise<ExplicacionDeUnPagoAlTrabajador> {
+  const limpio = String(texto || '').trim().replace(/^#/, '').toLowerCase();
+  if (!/^[0-9a-f-]{6,36}$/.test(limpio)) throw new Error(`«${texto}» no parece el id de un contrato: pegá el completo o al menos 6 caracteres.`);
+  const candidatos: any[] = await conSistema(() =>
+    Contract.findAll({ where: donde(cast(col('Contract.id'), 'text'), { [Op.like]: `%${limpio}%` }) as any, attributes: ['id'], limit: 5 }),
+  );
+  if (!candidatos.length) throw new Error(`No hay ningún contrato cuyo id contenga «${limpio}».`);
+  if (candidatos.length > 1) throw new Error(`Hay más de un contrato que coincide con «${limpio}»: ${candidatos.map((c) => String(c.id)).join(', ')}. Pegá el id completo.`);
+
+  const contrato: any = await Contract.findByPk(String(candidatos[0].id), {
+    attributes: ['id', 'jobId', 'status', 'paymentStatus', 'clientConfirmedAt', 'updatedAt'] as any,
+    include: [{ model: Job, as: 'job', attributes: ['id', 'title', 'maxWorkers', 'publicationPaid', 'publicationPaymentId'], required: false, paranoid: false }],
+  });
+  const id = String(contrato.id);
+  const motivos: string[] = [];
+  const job = contrato.job as any;
+
+  if (contrato.status === 'cancelled' || contrato.status === 'rejected') {
+    return { contratoId: id, enLaLista: false, motivos: [`El contrato está ${contrato.status === 'cancelled' ? 'cancelado' : 'rechazado'}: no hay nada que pagarle al trabajador.`] };
+  }
+
+  // Camino 1: tiene un pago propio.
+  const propios: any[] = await Payment.findAll({
+    where: { contractId: id, paymentType: { [Op.in]: TIPOS_DE_PAGO_DE_CONTRATO } } as any,
+    attributes: ['id', 'status', 'paymentType', 'approvedAt', 'createdAt', 'moneyReleaseDate'],
+    order: [['createdAt', 'ASC']],
+  });
+  const confirmado = propios.find((p) => p.status === 'confirmed_for_payout');
+  const propiosVigentes = propios.filter((p) => !ESTADOS_DE_PAGO_MUERTOS.includes(p.status));
+
+  let enLaLista = false;
+  let pagoQueRespalda: any = confirmado ?? null;
+  if (confirmado) {
+    enLaLista = true;
+    motivos.push('Entra por su pago propio, que está «confirmado para pagar».');
+  } else if (propiosVigentes.length) {
+    const p = propiosVigentes[0];
+    motivos.push(`Su pago propio (${String(p.id).slice(0, 8)}) está en «${p.status}»: la lista solo muestra los que están «confirmados para pagar». Hay que verificarlo y confirmarlo desde Pagos.`);
+  } else {
+    // Camino 2: lo respalda el pago de la publicación del trabajo.
+    if (contrato.status !== 'completed') {
+      motivos.push(`El contrato todavía no terminó (está en «${contrato.status}»): entra a la lista cuando las dos partes confirman o pasan las 24 h de la confirmación automática.`);
+    } else if (contrato.paymentStatus !== 'pending_payout') {
+      motivos.push(
+        contrato.paymentStatus === 'completed'
+          ? 'Ya se le pagó al trabajador (el pago figura como completado).'
+          : `El pago del contrato figura como «${contrato.paymentStatus}», no como «pendiente de pagar al trabajador»: la lista solo trae los que están pendientes de pago.`,
+      );
+    } else if (!job) {
+      motivos.push('El trabajo de este contrato ya no existe.');
+    } else if ((Number(job.maxWorkers) || 1) > 1) {
+      motivos.push('El trabajo es de varios lugares: cada trabajador cobra por su saldo y lo retira desde «Retiros». No se transfiere desde esta lista (sería pagarlo dos veces).');
+    } else if (!job.publicationPaid || !job.publicationPaymentId) {
+      motivos.push('El cliente no pagó la publicación del trabajo y el contrato no tiene un pago propio: no hay plata que pagarle al trabajador.');
+    } else {
+      const delTrabajo: any = await Payment.findByPk(String(job.publicationPaymentId), { attributes: ['id', 'status', 'approvedAt', 'createdAt', 'moneyReleaseDate'] });
+      if (!delTrabajo) motivos.push('El pago de la publicación ya no existe.');
+      else if (!PAGOS_CON_LA_PLATA_ADENTRO.includes(delTrabajo.status)) {
+        motivos.push(`El pago de la publicación está en «${delTrabajo.status}»: la plata todavía no está en DOAPP (o fue devuelta). Se verifica desde Pagos.`);
+      } else {
+        enLaLista = true;
+        pagoQueRespalda = delTrabajo;
+        motivos.push('Entra por el pago de la publicación del trabajo (el contrato no tiene un pago propio).');
+      }
+    }
+  }
+
+  let desde: string | undefined;
+  if (enLaLista) {
+    const fecha = pagableDesde(contrato, pagoQueRespalda?.approvedAt || pagoQueRespalda?.createdAt, pagoQueRespalda?.moneyReleaseDate);
+    desde = fecha.toISOString();
+    if (new Date() < fecha) motivos.push('Todavía está dentro del plazo en que el cliente puede reclamar: se puede pagar igual desde «Adelantar igual», con un motivo escrito.');
+  }
+  return { contratoId: id, enLaLista, motivos, pagableDesde: desde };
 }

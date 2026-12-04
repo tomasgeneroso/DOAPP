@@ -132,9 +132,11 @@ describe('ciclo del contrato: empieza y termina solo', () => {
       expect(await estado(sinPlata.contrato.id)).toBe('pending');
     });
 
-    it('un contrato creado DESPUÉS de su hora de inicio empieza al crearse, sin esperar los 10 minutos', async () => {
+    it('ya no hay un caso aparte para un contrato «creado tarde» (ahora no se pueden crear): también espera los 10 minutos', async () => {
       const { contrato } = await armar({ startDate: hace(3 * MIN), endDate: new Date(Date.now() + 5 * HORA) });
       await iniciarContratosQueLlegaronASuHora(ahora());
+      expect(await estado(contrato.id)).toBe('pending');
+      await iniciarContratosQueLlegaronASuHora(new Date(Date.now() + 8 * MIN));
       expect(await estado(contrato.id)).toBe('in_progress');
     });
   });

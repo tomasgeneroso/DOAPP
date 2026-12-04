@@ -12,6 +12,7 @@ import { PaymentProof } from "../../models/sql/PaymentProof.model.js";
 import { Job } from "../../models/sql/Job.model.js";
 import { Op, literal } from 'sequelize';
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { cbuEnClaro, maskCBU } from '../../utils/encryption.js';
 
 const router = express.Router();
 
@@ -361,7 +362,7 @@ router.get(
             escrowAmount: 0,
             escrowReleased: false,
             paymentMethod: 'bank_transfer',
-            description: `Retiro · ${w.bankingInfo?.bankName || 'Banco'} · CBU ${w.bankingInfo?.cbu || '—'}`,
+            description: `Retiro · ${w.bankingInfo?.bankName || 'Banco'} · CBU ${(() => { const claro = cbuEnClaro(w.bankingInfo?.cbu); return claro ? maskCBU(claro) : '—'; })()}`,
             proofOfTransfer: w.proofOfTransfer || null,
           }));
         res.json({

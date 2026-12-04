@@ -35,6 +35,7 @@ import { completarTrabajoSiTerminaron } from "../services/trabajoTerminado.js";
 import { avisarContratoAlChatDelEquipo, sincronizarChatDelEquipo } from "../services/chatDelEquipo.js";
 import { reportarProblema, ErrorDeProblema, resumenDelProblemaDelContrato, contratosConProblemaAbierto, alConfirmarQuienContrato } from "../services/problemasDelTrabajo.js";
 import { aceptacionDelContrato } from "../services/aceptacion.js";
+import { motivoParaNoEmpezarAntes } from "../services/cicloDelContrato.js";
 import { fechaDelPedido, diaArgentino } from '../../shared/fechas/zonaArgentina.js';
 
 const router = express.Router();
@@ -2760,6 +2761,13 @@ router.post("/:id/confirm-pairing", protect, async (req: AuthRequest, res: Respo
       return;
     }
 
+    // Emparejarse empieza el trabajo en ese momento: pide lo mismo que el ciclo automático (la hora, la plata asegurada, ningún pedido abierto).
+    const noSePuedeEmpezar = await motivoParaNoEmpezarAntes(contract);
+    if (noSePuedeEmpezar) {
+      res.status(noSePuedeEmpezar.status).json({ success: false, code: noSePuedeEmpezar.code, message: noSePuedeEmpezar.message });
+      return;
+    }
+
     if (!contract.pairingCode) {
       res.status(400).json({ success: false, message: "No hay código de pareamiento generado" });
       return;
@@ -2887,6 +2895,14 @@ router.post("/:id/force-start-pairing", protect, async (req: AuthRequest, res: R
         success: false,
         message: `El contrato no puede iniciarse en estado "${contract.status}"`,
       });
+      return;
+    }
+
+    // «Empezar el trabajo antes» (regla del dueño, 2026-12-05): desde EMPEZAR_ANTES_MINUTOS antes de la hora de inicio, con la confirmación de las DOS partes, y con lo mismo
+    // que pide el ciclo automático (plata asegurada, ningún pedido abierto). No cambia nada más: el trabajo termina a la hora de fin pactada.
+    const noSePuedeEmpezar = await motivoParaNoEmpezarAntes(contract);
+    if (noSePuedeEmpezar) {
+      res.status(noSePuedeEmpezar.status).json({ success: false, code: noSePuedeEmpezar.code, message: noSePuedeEmpezar.message });
       return;
     }
 

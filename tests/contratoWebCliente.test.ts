@@ -81,7 +81,8 @@ describe('aceptar el contrato desde la web', () => {
   it('el botón sólo aparece con el contrato aprobado ("ready") y a quien todavía no aceptó', () => {
     const i = contrato.indexOf("contract.status === 'ready'");
     expect(i).toBeGreaterThan(-1);
-    const trozo = contrato.slice(i, i + 1000);
+    // El bloque lleva, antes del botón, los avisos previos a aceptar (inicio y cobro): la ventana los incluye.
+    const trozo = contrato.slice(i, i + 1600);
     expect(trozo).toMatch(/isClient && !contract\.termsAcceptedByClient/);
     expect(trozo).toMatch(/isDoer && !contract\.termsAcceptedByDoer/);
     expect(trozo).toMatch(/onClick=\{handleAcceptContract\}/);

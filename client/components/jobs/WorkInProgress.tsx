@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Transicion from "../ui/Transicion";
 import RecordatorioDeConfirmacion from "../contracts/RecordatorioDeConfirmacion";
+import { AVISO_DE_FINALIZAR_ANTES, terminaAntesDeLaHora, textoDeTerminar } from "../../../shared/contratos/inicioYFinDelContrato";
 
 interface JobTask {
   id: string;
@@ -40,7 +41,7 @@ interface JobWithTasks {
     };
   };
   /** El contrato de esta persona en el trabajo (cada trabajador tiene el suyo) y si ya confirmó. */
-  miContrato?: { id: string; status: string; doerConfirmed: boolean; clientConfirmed: boolean } | null;
+  miContrato?: { id: string; status: string; doerConfirmed: boolean; clientConfirmed: boolean; endDate?: string | null } | null;
   tasks: JobTask[];
   progress: number;
   totalTasks: number;
@@ -368,8 +369,11 @@ export default function WorkInProgress() {
                   data-testid="completar-trabajo"
                 >
                   {terminando === job.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                  Completé el trabajo
+                  {textoDeTerminar(true, terminaAntesDeLaHora(miContrato?.endDate))}
                 </button>
+                )}
+                {!miContrato?.doerConfirmed && terminaAntesDeLaHora(miContrato?.endDate) && (
+                  <p className="mt-2 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-de-finalizar-antes">{AVISO_DE_FINALIZAR_ANTES}</p>
                 )}
                 {aviso && aviso.jobId === job.id && !miContrato?.doerConfirmed && (
                   <p role={aviso.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${aviso.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>

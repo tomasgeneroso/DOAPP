@@ -29,6 +29,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
+import { ContractChangeRequest } from '../../server/models/sql/ContractChangeRequest.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { leerMetadata } from '../../server/utils/auditLog.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
@@ -162,6 +163,8 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
     let n = 0;
     const codigo = () => 'Z' + String(++n).padStart(5, '0');
     const proximo = { startDate: new Date(Date.now() + 2 * 3_600_000), endDate: new Date(Date.now() + 8 * 3_600_000) };
+    // Dentro de la ventana de «Empezar el trabajo antes» (empieza en 10 minutos) y con la plata asegurada: lo que piden las dos puertas manuales para arrancar.
+    const enLaVentana = { startDate: new Date(Date.now() + 10 * 60_000), endDate: new Date(Date.now() + 3 * 3_600_000), paymentStatus: 'escrow' };
 
     it('generate-pairing: un usuario ajeno recibe 403 y NO pisa el código del contrato', async () => {
       const real = codigo();
@@ -224,7 +227,7 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
 
     it('confirm-pairing: en un contrato aceptado, con el código y las dos partes, arranca', async () => {
       const cod = codigo();
-      const c = await contratoEn('accepted', { pairingCode: cod, pairingExpiry: new Date(Date.now() + 3_600_000) });
+      const c = await contratoEn('accepted', { ...enLaVentana, pairingCode: cod, pairingExpiry: new Date(Date.now() + 3_600_000) });
       expect((await confirmarCodigo(c.id, cliente, cod)).status).toBe(200);
       expect(await estado(c.id)).toBe('accepted');
       expect((await confirmarCodigo(c.id, trabajador, cod.toLowerCase())).status).toBe(200);
@@ -232,7 +235,7 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
     });
 
     it('confirm-pairing: un código equivocado no arranca nada', async () => {
-      const c = await contratoEn('accepted', { pairingCode: codigo(), pairingExpiry: new Date(Date.now() + 3_600_000) });
+      const c = await contratoEn('accepted', { ...enLaVentana, pairingCode: codigo(), pairingExpiry: new Date(Date.now() + 3_600_000) });
       expect((await confirmarCodigo(c.id, cliente, 'QQQQQQ')).status).toBe(400);
       expect(await estado(c.id)).toBe('accepted');
     });
@@ -247,14 +250,54 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
       }
     });
 
-    it('force-start-pairing: desde "aceptado", con las dos partes, arranca en modo flexible', async () => {
-      const c = await contratoEn('accepted');
+    it('force-start-pairing («Empezar el trabajo antes»): desde "aceptado", con las dos partes, arranca y NO mueve la hora de fin', async () => {
+      const c = await contratoEn('accepted', enLaVentana);
       expect((await iniciar(c.id, cliente)).status).toBe(200);
       expect(await estado(c.id)).toBe('accepted');
       const r = await iniciar(c.id, trabajador);
       expect(r.status).toBe(200);
       expect(r.body.graceMode).toBe(true);
       expect(await estado(c.id)).toBe('in_progress');
+      const despues: any = await Contract.findByPk(c.id);
+      expect(new Date(despues.endDate).getTime()).toBe(enLaVentana.endDate.getTime());
+    });
+
+    it('«Empezar el trabajo antes» antes de la ventana (más de EMPEZAR_ANTES_MINUTOS antes del inicio): 409 TODAVIA_NO_SE_PUEDE_EMPEZAR, y no queda nada anotado', async () => {
+      const c = await contratoEn('accepted', { startDate: new Date(Date.now() + 3 * 3_600_000), endDate: new Date(Date.now() + 8 * 3_600_000), paymentStatus: 'escrow' });
+      const r = await iniciar(c.id, cliente);
+      expect([r.status, r.body.code]).toEqual([409, 'TODAVIA_NO_SE_PUEDE_EMPEZAR']);
+      expect(r.body.message).toMatch(/Todavía no se puede empezar el trabajo: se habilita a las \d{2}:\d{2}/);
+      const leido: any = await Contract.findByPk(c.id);
+      expect([leido.status, leido.clientConfirmedPairing]).toEqual(['accepted', false]);
+    });
+
+    it('emparejarse con el código antes de la ventana tampoco arranca nada', async () => {
+      const cod = codigo();
+      const c = await contratoEn('accepted', { startDate: new Date(Date.now() + 3 * 3_600_000), endDate: new Date(Date.now() + 8 * 3_600_000), paymentStatus: 'escrow', pairingCode: cod, pairingExpiry: new Date(Date.now() + 3_600_000) });
+      const r = await confirmarCodigo(c.id, cliente, cod);
+      expect([r.status, r.body.code]).toEqual([409, 'TODAVIA_NO_SE_PUEDE_EMPEZAR']);
+      expect(((await Contract.findByPk(c.id)) as any).clientConfirmedPairing).toBe(false);
+    });
+
+    it('sin la plata asegurada no se puede empezar antes (PLATA_SIN_ASEGURAR), con o sin código', async () => {
+      const cod = codigo();
+      const c = await contratoEn('accepted', { ...enLaVentana, paymentStatus: 'pending', escrowStatus: 'pending', pairingCode: cod, pairingExpiry: new Date(Date.now() + 3_600_000) });
+      const a = await iniciar(c.id, cliente);
+      const b = await confirmarCodigo(c.id, cliente, cod);
+      expect([a.status, a.body.code, b.status, b.body.code]).toEqual([409, 'PLATA_SIN_ASEGURAR', 409, 'PLATA_SIN_ASEGURAR']);
+      expect(await estado(c.id)).toBe('accepted');
+    });
+
+    it('con un pedido de cambio abierto no se puede empezar antes (HAY_UN_PEDIDO_ABIERTO)', async () => {
+      const c = await contratoEn('accepted', enLaVentana);
+      await ContractChangeRequest.create(
+        { contractId: c.id, requestedBy: cliente.id, type: 'modify', status: 'pending', reason: 'Quiero mover la fecha de fin', newTerms: { note: 'prueba' }, expiresAt: new Date(Date.now() + 2 * 86_400_000) } as any,
+        { validate: false },
+      );
+      const r = await iniciar(c.id, trabajador);
+      expect([r.status, r.body.code]).toEqual([409, 'HAY_UN_PEDIDO_ABIERTO']);
+      expect(await estado(c.id)).toBe('accepted');
+      await ContractChangeRequest.destroy({ where: { contractId: c.id } });
     });
   });
 

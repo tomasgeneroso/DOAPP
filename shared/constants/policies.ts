@@ -75,6 +75,20 @@ export const POLITICAS = {
   INICIO_AUTOMATICO_MINUTOS: 10,
 
   /**
+   * Desde cuántos minutos ANTES de la hora de inicio las dos partes pueden empezar el trabajo antes (botón «Empezar el trabajo antes» y emparejamiento con código; regla del dueño,
+   * 2026-12-05: «puede ser que el trabajador llegue 10 minutos antes»). Empezar antes no cambia nada más: el trabajo termina a la misma hora pactada, salvo que las dos partes
+   * toquen «Finalizar antes». Hace falta que confirmen las DOS partes.
+   */
+  EMPEZAR_ANTES_MINUTOS: 30,
+
+  /**
+   * Regalo de la encuesta de mercado (pedido del dueño, 2026-12-05): quien la termina y deja su correo recibe un código de UNA publicación libre de comisión (uso único, por el enlace
+   * o por el código). Días que vale el código antes de vencer, y días que se guarda el registro del regalo (después se borra: figura en la Política de privacidad, 1.6).
+   */
+  REGALO_DE_ENCUESTA_VENCE_DIAS: 90,
+  REGALO_DE_ENCUESTA_SE_GUARDA_DIAS: 400,
+
+  /**
    * Días que la pasarela de pagos tarda en liberar un pago a la Plataforma. Hasta entonces, una devolución al Cliente que sale de ese pago figura como
    * «a favor pendiente»: no se puede usar ni retirar (T&C 7.9). Es el valor por defecto; si la pasarela informa la fecha real de un pago, manda esa
    * (`services/liberacionDeSaldo.ts`, que lo puede cambiar con `PAYMENT_RELEASE_DAYS`).

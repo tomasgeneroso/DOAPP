@@ -26,7 +26,8 @@ export default function TaskClaimModal({
   const { user } = useAuth();
   const [tasks, setTasks] = useState<JobTask[]>([]);
   const [selectedTasks, setSelectedTasks] = useState<string[]>([]);
-  const [newEndDate, setNewEndDate] = useState<string>('');
+  // La nueva fecha de entrega arranca en el primer día que se puede elegir (mañana, hora argentina) y se cambia a gusto (pedido del dueño, 2026-12-05).
+  const [newEndDate, setNewEndDate] = useState<string>(() => diaArgentino(Date.now() + 86_400_000));
   const [reason, setReason] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [loadingTasks, setLoadingTasks] = useState(true);

@@ -73,10 +73,15 @@ describe('aceptar una postulación', () => {
     expect(uno.body.contract.aceptacion.como).toBe('cliente');
   });
 
-  it('aceptada cuando la hora de inicio ya pasó: el contrato empieza en el momento (ya se puede terminar)', async () => {
+  it('con la hora de inicio ya pasada NO se contrata: un contrato se crea desde la hora actual en adelante (dueño, 2026-12-05)', async () => {
     const { cliente, trabajo, propuesta } = await armar(enHoras(-1), enHoras(1));
-    await request(app).put(`/api/proposals/${propuesta.id}/approve`).set(con(cliente)).expect(200);
-    expect((await contratoDe(trabajo.id)).status).toBe('in_progress');
+    const r = await request(app).put(`/api/proposals/${propuesta.id}/approve`).set(con(cliente));
+    expect([r.status, r.body.code]).toEqual([409, 'HORA_DE_INICIO_PASADA']);
+    expect(r.body.message).toMatch(/desde la hora actual en adelante/);
+    // todo o nada: no queda contrato, la postulación sigue pendiente y el trabajo abierto
+    expect(await conSistema(() => Contract.count({ where: { jobId: trabajo.id } as any }))).toBe(0);
+    expect(((await conSistema(() => Proposal.findByPk(propuesta.id))) as any).status).toBe('pending');
+    expect(((await conSistema(() => Job.findByPk(trabajo.id))) as any).status).toBe('open');
   });
 
   it('la selección automática usa las fechas del trabajo, suma bien el total y queda marcada como automática', async () => {

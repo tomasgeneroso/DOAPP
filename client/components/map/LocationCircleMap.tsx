@@ -10,6 +10,8 @@ interface LocationCircleMapProps {
    *  is centered exactly here instead of coarsely geocoding the location string. */
   latitude?: number | string | null;
   longitude?: number | string | null;
+  /** La dirección de destino del trabajo, si tiene: su zona se dibuja en otro color. */
+  destino?: { location?: string | null; neighborhood?: string | null; latitude?: number | string | null; longitude?: number | string | null } | null;
 }
 
 // Cache para coordenadas geocodificadas
@@ -24,12 +26,39 @@ function generalArea(location: string): string {
   return parts.join(', ');
 }
 
-export default function LocationCircleMap({ location, latitude, longitude }: LocationCircleMapProps) {
+/** Los colores del mapa: el origen en celeste (como siempre) y el destino en naranja, para distinguirlos de un vistazo. */
+export const COLOR_DEL_ORIGEN = '#0ea5e9';
+export const COLOR_DEL_DESTINO = '#f97316';
+
+export default function LocationCircleMap({ location, latitude, longitude, destino }: LocationCircleMapProps) {
   const { t } = useTranslation();
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const [coordinates, setCoordinates] = useState<[number, number] | null>(null);
+  const [coordsDestino, setCoordsDestino] = useState<[number, number] | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // El destino (mudanzas, fletes, mandados): su zona se dibuja con otro color. Las coordenadas exactas solo las ve quien puede verlas; para los demás se ubica la zona por su texto.
+  const destinoLugar = destino?.location ?? '';
+  const destinoZona = [destino?.neighborhood, destino?.location].filter(Boolean).join(', ');
+  const destinoLat = destino?.latitude;
+  const destinoLng = destino?.longitude;
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      if (!destinoLugar) {
+        setCoordsDestino(null);
+        return;
+      }
+      const lat = aCoordenada(destinoLat);
+      const lng = aCoordenada(destinoLng);
+      const punto: [number, number] | null = lat !== null && lng !== null ? [lat, lng] : await puntoDeUnaZona(destinoZona);
+      if (vivo) setCoordsDestino(punto);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [destinoLugar, destinoZona, destinoLat, destinoLng]);
 
   // Ubicar la zona: las coordenadas guardadas mandan; si no hay, se busca el texto
   useEffect(() => {
@@ -132,11 +161,22 @@ export default function LocationCircleMap({ location, latitude, longitude }: Loc
 
       // Dibujar círculo de 1km
       L.circle([lat, lng], {
-        color: '#0ea5e9',
-        fillColor: '#0ea5e9',
+        color: COLOR_DEL_ORIGEN,
+        fillColor: COLOR_DEL_ORIGEN,
         fillOpacity: 0.2,
         radius: 1000
       }).addTo(map);
+
+      // El destino, con su propio color; si está lejos del origen, el mapa muestra los dos.
+      if (coordsDestino) {
+        L.circle(coordsDestino, {
+          color: COLOR_DEL_DESTINO,
+          fillColor: COLOR_DEL_DESTINO,
+          fillOpacity: 0.2,
+          radius: 1000
+        }).addTo(map);
+        map.fitBounds(L.latLngBounds([[lat, lng], coordsDestino]).pad(0.35), { maxZoom: 14 });
+      }
 
       // Privacidad: solo se muestra el círculo de 1km, sin marcador central que
       // revele el punto exacto de la dirección.
@@ -151,7 +191,7 @@ export default function LocationCircleMap({ location, latitude, longitude }: Loc
         mapInstanceRef.current = null;
       }
     };
-  }, [coordinates]);
+  }, [coordinates, coordsDestino]);
 
   return (
     <div className="mt-4">
@@ -178,6 +218,12 @@ export default function LocationCircleMap({ location, latitude, longitude }: Loc
           </div>
         )}
       </div>
+      {coordsDestino && (
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300" data-testid="leyenda-del-mapa">
+          <li className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: COLOR_DEL_ORIGEN }} aria-hidden="true" />Origen</li>
+          <li className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: COLOR_DEL_DESTINO }} aria-hidden="true" />Destino</li>
+        </ul>
+      )}
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
         {t('map.circleCaption', 'El círculo muestra un área aproximada de 1km de radio en {{area}}. La dirección exacta solo se comparte con el trabajador asignado.', { area: generalArea(location) })}
       </p>

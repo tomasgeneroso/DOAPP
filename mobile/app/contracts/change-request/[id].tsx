@@ -8,6 +8,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../co
 import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../../../shared/jobs/revisarAntesDeAceptar';
 import {
   advertenciaDeAceptar,
+  avanceDelEquipo,
   etiquetaDelEstadoDeLaSolicitud,
   etiquetaDelTipo,
   leerSolicitud,
@@ -49,7 +50,11 @@ export default function SolicitudDeCambioScreen() {
     if (!s) return;
     Alert.alert(
       aceptar ? 'Aceptar la solicitud' : 'Rechazar la solicitud',
-      aceptar ? advertenciaDeAceptar(s) : 'La otra parte recibe el aviso de que la rechazaste.',
+      aceptar
+        ? advertenciaDeAceptar(s)
+        : s.paraTodoElEquipo
+          ? 'Es un cambio para todo el equipo: si lo rechazás, no cambia para nadie. Quien lo pidió recibe el aviso.'
+          : 'La otra parte recibe el aviso de que la rechazaste.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -94,6 +99,27 @@ export default function SolicitudDeCambioScreen() {
             {fila('Fecha', s.createdAt ? new Date(s.createdAt).toLocaleDateString('es-AR') : null)}
             {s.contract?.price !== undefined && fila('Precio del contrato', `$${Number(s.contract.price).toLocaleString('es-AR')}`)}
           </View>
+
+          {!!s.paraTodoElEquipo && (
+            <View testID="cambio-para-todo-el-equipo" style={[styles.caja, { backgroundColor: colors.primary[50], borderColor: colors.primary[200] }]}>
+              <Text style={[styles.titulo, { color: colors.primary[800] }]}>Cambio para todo el equipo</Text>
+              <Text style={[styles.valor, { color: colors.primary[800], textAlign: 'left', marginTop: spacing.xs }]}>
+                {s.status === 'pending'
+                  ? 'Se aplica a todos los contratos del trabajo juntos, cuando acepten todas las personas. Si una lo rechaza, no cambia para nadie.'
+                  : s.status === 'accepted'
+                    ? 'Aceptaron todas las personas: el cambio ya está aplicado a todos los contratos.'
+                    : s.status === 'rejected'
+                      ? 'No se aplicó a ningún contrato.'
+                      : 'Pasó a soporte junto con las demás solicitudes del equipo.'}
+              </Text>
+              {s.status === 'pending' && !!avanceDelEquipo(s) && (
+                <Text testID="avance-del-equipo" style={[styles.valor, { color: colors.primary[800], textAlign: 'left', fontWeight: fontWeight.medium, marginTop: spacing.xs }]}>{avanceDelEquipo(s)}</Text>
+              )}
+              {s.status === 'pending' && s.yaRespondio === true && String(s.requestedBy?.id ?? s.requestedById ?? '') !== String(user?.id ?? '') && (
+                <Text testID="ya-respondiste" style={[styles.valor, { color: colors.primary[800], textAlign: 'left', marginTop: spacing.xs }]}>Ya aceptaste: falta que respondan las demás personas.</Text>
+              )}
+            </View>
+          )}
 
           <View style={[styles.caja, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
             <Text style={[styles.etiqueta, { color: themeColors.text.secondary }]}>Motivo</Text>

@@ -11,6 +11,7 @@ import { body, validationResult } from "express-validator";
 import { Op } from 'sequelize';
 import { getIO } from "../services/socket.js";
 import { conEstadoActual } from "../services/tarjetasDelChat.js";
+import { validarPedidoDeComprobante } from "../services/pedidoDeComprobanteEnElChat.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
@@ -645,7 +646,7 @@ router.post(
     try {
       const { id: conversationId } = req.params;
       const userId = req.user.id;
-      const { content, jobId } = req.body;
+      const { content, jobId, pedidoDeComprobante } = req.body;
 
       // Require either content or jobId
       if (!content && !jobId) {
@@ -695,6 +696,22 @@ router.post(
        * Alcanza, porque la mayoría de los desvíos no son deliberados.
        */
       const analisis = content ? analyzeMessage(String(content)) : { bloquear: [], revisar: [] };
+
+      // «Pedir un comprobante» (solo el equipo): el mensaje lleva un cuadro para adjuntar el archivo ahí mismo. El cuadro lo pone el servidor, solo si el pago es de la otra
+      // persona de la conversación y todavía admite un comprobante; un cliente común que mande este campo recibe 403 y no se manda nada.
+      let metadataDelPedido: { action: string; paymentId: string } | null = null;
+      if (pedidoDeComprobante) {
+        if (!content) {
+          res.status(400).json({ success: false, code: 'PEDIDO_SIN_TEXTO', message: 'Escribí el mensaje que acompaña al pedido del comprobante.' });
+          return;
+        }
+        const pedido = await validarPedidoDeComprobante({ paymentId: (pedidoDeComprobante as any)?.paymentId, remitente: req.user as any, participantes: conversation.participants });
+        if (!pedido.ok) {
+          res.status(pedido.status).json({ success: false, code: pedido.code, message: pedido.message });
+          return;
+        }
+        metadataDelPedido = pedido.metadata ?? null;
+      }
 
       if (analisis.bloquear.length > 0) {
         res.status(422).json({
@@ -761,11 +778,11 @@ router.post(
           // Un numero con forma de telefono que el filtro dejo pasar por el
           // contexto ("te cobro 1123456789"). El mensaje se envia normal y
           // quien escribe no se entera: queda para que administracion mire.
-          ...(analisis.revisar.length > 0
+          ...(analisis.revisar.length > 0 || metadataDelPedido
             ? {
                 metadata: {
-                  posibleContacto: analisis.revisar.map((c) => c.text),
-                  marcadoEn: new Date().toISOString(),
+                  ...(analisis.revisar.length > 0 ? { posibleContacto: analisis.revisar.map((c) => c.text), marcadoEn: new Date().toISOString() } : {}),
+                  ...(metadataDelPedido ?? {}),
                 },
               }
             : {}),

@@ -3,7 +3,7 @@ import { aCoordenada, puntoDeUnaZona } from '../utils/coordenadas';
 import { useTranslation } from 'react-i18next';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
-import { MapPin, Loader2, Briefcase, Calendar, DollarSign, Filter, X } from 'lucide-react';
+import { MapPin, Loader2, Briefcase, Calendar, Filter, X } from 'lucide-react';
 import type { Job } from '@/types';
 import { reportarFalla, vigilarMapa } from '../utils/reportarFalla';
 
@@ -449,8 +449,7 @@ export default function SiteMap() {
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 text-sky-600 font-semibold">
-                  <DollarSign className="h-4 w-4" />
+                <div className="text-sky-600 font-semibold">
                   <span>${selectedJob.price?.toLocaleString('es-AR')} ARS</span>
                 </div>
               </div>

@@ -812,7 +812,9 @@ export default function UserSettings() {
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                       {user?.dniVerified
                         ? t('settings.legal.dniVerified', 'Verificado con Didit: no se puede cambiar. Si hay un error, escribinos desde el Centro de ayuda.')
-                        : t('settings.legal.dniHelp', 'Es la clave de tu cuenta: no se puede repetir. Si verificás tu identidad con Didit, se completa solo con el de tu documento.')}
+                        : diditEncendido(user)
+                          ? t('settings.legal.dniHelp', 'Es la clave de tu cuenta: no se puede repetir. Si verificás tu identidad con Didit, se completa solo con el de tu documento.')
+                          : t('settings.legal.dniHelpSinDidit', 'Es la clave de tu cuenta: no se puede repetir.')}
                     </p>
                   </div>
                   <FormField
@@ -1265,7 +1267,9 @@ export default function UserSettings() {
                       <p className="mt-1 text-xs text-red-600 dark:text-red-400">{cuilConError}</p>
                     ) : (
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {t('settings.legal.cuilHelp', 'Son 11 dígitos y lleva adentro tu DNI. Si verificás con Didit, se completa solo.')}
+                        {diditEncendido(user)
+                          ? t('settings.legal.cuilHelp', 'Son 11 dígitos y lleva adentro tu DNI. Si verificás con Didit, se completa solo.')
+                          : t('settings.legal.cuilHelpSinDidit', 'Son 11 dígitos y lleva adentro tu DNI.')}
                       </p>
                     )}
                   </div>

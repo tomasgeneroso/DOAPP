@@ -137,6 +137,13 @@ export class ContractChangeRequest extends Model {
   @Column(DataType.JSONB)
   newTerms?: INewTerms;
 
+  /**
+   * «Cambiar para todo el equipo» (2026-12-05): las solicitudes de un mismo pedido comparten este grupo (una por contrato del trabajo). Se aplican juntas cuando aceptan todas las
+   * personas; si una rechaza, ninguna. Vacío = una solicitud de un solo trabajador. Mientras el grupo espera, quien ya respondió tiene `respondedBy` y la solicitud sigue «pending».
+   */
+  @Column(DataType.UUID)
+  teamGroupId?: string | null;
+
   // ============================================
   // RESPONSE TRACKING
   // ============================================

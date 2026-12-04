@@ -1012,6 +1012,7 @@ export default function CreateContractScreen() {
                 lng={longitude}
                 onCoordinatesChange={(lat, lng) => { setLatitude(lat); setLongitude(lng); void coherencia.alUbicarPorElTexto(lat, lng); }}
                 onPinMovedByUser={alMoverElPin}
+                destino={destino ? { calle: destino.street, numero: destino.number, lugar: destino.location, lat: destino.latitude, lng: destino.longitude } : null}
               />
             </Suspense>
 

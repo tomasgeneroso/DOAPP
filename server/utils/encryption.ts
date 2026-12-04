@@ -194,6 +194,22 @@ export function decryptCBU(encryptedCBU: string): string {
 }
 
 /**
+ * El CBU/CVU «a la vista» para quien lo necesita para transferir (el equipo en el panel de pagos): en la base está cifrado
+ * (`ENC:…`) y mandarlo así lo dejaba ilegible en pantalla («sale codificado», 2026-12-05). Si ya viene en claro (22 dígitos) se
+ * devuelve igual; si no se puede descifrar, `null` (nunca el texto cifrado). Una sola función para todas las rutas del panel.
+ */
+export function cbuEnClaro(valor: unknown): string | null {
+  if (typeof valor !== 'string' || !valor.trim()) return null;
+  const texto = valor.trim();
+  if (/^\d{22}$/.test(texto)) return texto;
+  try {
+    return decryptCBU(texto);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Máscara para mostrar CBU de forma segura (muestra solo los últimos 4 dígitos)
  * @param cbu - El CBU a enmascarar
  * @returns CBU enmascarado (ej: ******************1234)

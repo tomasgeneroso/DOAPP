@@ -584,6 +584,35 @@ ${ctaBlock}
     return await this.sendEmail({ to, subject: `${titulo} · DOAPP`, html });
   }
 
+  /**
+   * El regalo por terminar la encuesta de mercado (2026-12-05): una publicación libre de comisión, de uso único, con un código y un enlace que llevan al mismo canje. Va a quien dejó
+   * su correo en el último paso, que puede no tener cuenta: por eso no crea una notificación dentro de DOAPP. El código no se vuelve a mostrar en ningún otro lado.
+   * `enBeta`: mientras la comisión sea 0% no hay nada que descontar, y el correo lo dice para no prometer algo que todavía no se nota.
+   */
+  async sendRegaloDeLaEncuesta(to: string, codigo: string, enlace: string, venceElTexto: string, enBeta: boolean): Promise<boolean> {
+    const html = this.tpl({
+      eyebrow: 'Tu regalo',
+      accent: 'green',
+      preheader: 'Gracias por completar la encuesta: te regalamos una publicación libre de comisión.',
+      title: '¡Gracias por completar la encuesta de DOAPP!',
+      body: `
+        <p>Como agradecimiento te regalamos <strong>una publicación libre de comisión</strong>: el primer trabajo que publiques y contrates con DOAPP sin pagar la comisión de la plataforma.</p>
+        ${this.callout('success', 'Tu código', `<span style="font-family:'Courier New',monospace;font-size:22px;letter-spacing:2px;font-weight:700;">${codigo}</span>`)}
+        <p><strong>Cómo usarlo</strong></p>
+        <ol style="padding-left:20px;margin:8px 0 16px;">
+          <li>Tocá el botón de abajo, o entrá a ${config.clientUrl}/regalo y escribí el código.</li>
+          <li>Iniciá sesión (o creá tu cuenta gratis y confirmá tu correo).</li>
+          <li>Listo: el regalo queda guardado en tu cuenta.</li>
+        </ol>
+        <p>Es de <strong>un solo uso</strong>: sirve una vez, ya sea con el botón o con el código. Vence el <strong>${venceElTexto}</strong>.</p>
+        ${enBeta ? this.callout('info', 'Durante la beta', 'Hoy DOAPP no cobra comisión, así que tu regalo queda guardado y se usa en tu primer trabajo con comisión.') : ''}
+        <p style="font-size:12px;color:#64748b;">Recibís este correo porque dejaste tu dirección al final de la encuesta. Si no fuiste vos, ignoralo: el código no hace nada sin tu cuenta.</p>
+      `,
+      cta: { label: 'Canjear mi regalo', url: enlace },
+    });
+    return await this.sendEmail({ to, subject: 'Tu regalo por completar la encuesta · DOAPP', html });
+  }
+
   /** Admin verified the user's identity (DNI). */
   async sendAccountVerifiedEmail(email: string, userName: string, userId?: string): Promise<boolean> {
     const html = this.tpl({

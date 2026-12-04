@@ -149,6 +149,8 @@ const SecurityPanel = lazy(() => import("./pages/admin/SecurityPanel"));
 const ModulesManager = lazy(() => import("./pages/admin/ModulesManager"));
 const CorreosMasivos = lazy(() => import("./pages/admin/CorreosMasivos"));
 const BajaDeCorreos = lazy(() => import("./pages/BajaDeCorreos"));
+const Encuesta = lazy(() => import("./pages/Encuesta"));
+const Regalo = lazy(() => import("./pages/Regalo"));
 const AdminOrdenesDePago = lazy(() => import("./pages/admin/OrdenesDePago"));
 const AdminUnitEconomics = lazy(() => import("./pages/admin/UnitEconomics"));
 const Analisis = lazy(() => import("./pages/Analisis"));
@@ -607,6 +609,10 @@ export default function App() {
             <Route path="/kyc/callback" element={<KycCallback />} />
             {/* Darse de baja de los correos (enlace del pie de cada correo): pública, con token. */}
             <Route path="/baja-de-correos/:token" element={<BajaDeCorreos />} />
+            {/* Encuesta de mercado (pública y anónima) y canje de su regalo (el correo del regalo lleva a /regalo/<código>). */}
+            <Route path="/encuesta" element={<Encuesta />} />
+            <Route path="/regalo" element={<Regalo />} />
+            <Route path="/regalo/:codigo" element={<Regalo />} />
             <Route
               path="/complete-registration"
               element={

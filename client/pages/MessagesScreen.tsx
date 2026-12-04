@@ -31,6 +31,9 @@ import {
   Users,
 } from "lucide-react";
 import { mezclarMensajes } from "../utils/mensajesDelChat";
+import { presentacionDelRemitente } from "../../shared/chat/remitente";
+import { esPedidoDeComprobante } from "../../shared/chat/pedidoDeArchivo";
+import PedidoDeComprobante from "../components/chat/PedidoDeComprobante";
 import { PestanasDeChats, ExplicacionDeCerrados, AvisoDeChatCerrado, type ChatCerrado } from "../components/chat/ChatsCerrados";
 
 interface Conversation {
@@ -910,10 +913,24 @@ export default function MessagesScreen() {
                           <div className={`max-w-[70%] px-4 py-2 rounded-2xl shadow-sm ${
                             isCurrentUser
                               ? "bg-sky-500 text-white"
-                              : "bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700"
+                              : presentacionDelRemitente(message.sender as any).esEquipo
+                                ? "bg-sky-50 dark:bg-sky-900/30 text-slate-900 dark:text-white border-2 border-sky-300 dark:border-sky-600 ring-2 ring-sky-200/60 dark:ring-sky-800/40"
+                                : "bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700"
                           }`}>
-                            <p className="text-sm font-medium mb-0.5 opacity-70">{message.sender?.name}</p>
+                            {(() => {
+                              const quien = presentacionDelRemitente(message.sender as any);
+                              return quien.esEquipo && !isCurrentUser ? (
+                                <p className="text-sm font-medium mb-0.5 flex flex-wrap items-center gap-1 text-sky-600 dark:text-sky-400" data-testid="mensaje-del-equipo">
+                                  <span aria-hidden>🛡️</span>
+                                  {quien.nombre}
+                                  <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-semibold text-white">{quien.etiqueta}</span>
+                                </p>
+                              ) : (
+                                <p className="text-sm font-medium mb-0.5 opacity-70">{message.sender?.name}</p>
+                              );
+                            })()}
                             <p className="text-sm whitespace-pre-wrap break-words">{msgText}</p>
+                            {!isCurrentUser && esPedidoDeComprobante((message as any).metadata) && <PedidoDeComprobante paymentId={String((message as any).metadata.paymentId)} />}
                             <span className={`text-xs mt-1 block text-right ${isCurrentUser ? "text-sky-100" : "text-slate-500 dark:text-slate-400"}`}>
                               {formatTime(message.createdAt)}
                             </span>

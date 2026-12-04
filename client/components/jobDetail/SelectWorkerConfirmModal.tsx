@@ -4,7 +4,7 @@ import AvatarConInicial from "@/components/ui/AvatarConInicial";
 import { CheckCircle, Star, Loader2 } from "lucide-react";
 import type { Job } from "@/types";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../../shared/momentos/momentos";
-import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA } from "../../../shared/contratos/inicioYFinDelContrato";
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, MOTIVO_DE_HORA_DE_INICIO_PASADA, laHoraDeInicioYaPaso } from "../../../shared/contratos/inicioYFinDelContrato";
 
 interface SelectWorkerConfirmModalProps {
   open: boolean;
@@ -29,6 +29,8 @@ export default function SelectWorkerConfirmModal({
 
   const maxWorkers = job.maxWorkers || 1;
   const selectedCount = job.selectedWorkers?.length || 0;
+  // Un contrato se crea desde la hora actual en adelante: con la hora de inicio ya pasada no se puede elegir (el servidor también lo frena).
+  const inicioPasado = laHoraDeInicioYaPaso(job.startDate);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
@@ -119,6 +121,11 @@ export default function SelectWorkerConfirmModal({
           </div>
           <p className="text-xs text-slate-300" data-testid="aviso-de-fotos">{AVISO_DE_FOTOS_AL_CONTRATAR}</p>
           <p className="text-xs text-slate-300" data-testid="aviso-del-inicio">{AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA}</p>
+          {inicioPasado && (
+            <p role="alert" className="rounded-xl border border-amber-600 bg-amber-900/30 p-3 text-sm text-amber-200" data-testid="aviso-de-inicio-pasado">
+              {MOTIVO_DE_HORA_DE_INICIO_PASADA}
+            </p>
+          )}
         </div>
 
         <div className="flex gap-3">
@@ -131,7 +138,7 @@ export default function SelectWorkerConfirmModal({
           </button>
           <button
             onClick={onConfirm}
-            disabled={loading}
+            disabled={loading || inicioPasado}
             className="flex-1 rounded-xl bg-gradient-to-r from-green-500 to-green-600 px-4 py-3 font-semibold text-white shadow-lg transition-all hover:from-green-600 hover:to-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? (

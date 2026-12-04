@@ -24,6 +24,15 @@ export const RECORDATORIO_DE_LIBERACION =
   `Cada pago se libera a los ${POLITICAS.DIAS_LIBERACION_PAGO} días de acreditado (Mercado Pago) y el cliente puede reclamar hasta ${POLITICAS.DIAS_PARA_DISPUTAR} días después de terminado el trabajo: ` +
   'el cobro se puede retirar cuando pasaron los dos plazos.';
 
+/**
+ * Lo que se le dice a quien va a trabajar ANTES de aceptar o postularse (pedido del dueño, 2026-12-05): el pago no llega al instante de terminar el trabajo, y por qué.
+ * Los plazos salen de `POLITICAS`; se muestra junto a los demás avisos previos (fotos e inicio) en la web y en la app.
+ */
+export const AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA =
+  `Tu pago no llega en el momento de terminar el trabajo. Primero la plata que puso el cliente tiene que liberarse en Mercado Pago (hasta ${POLITICAS.DIAS_LIBERACION_PAGO} días desde que se acreditó) ` +
+  `y el cliente puede reclamar hasta ${POLITICAS.DIAS_PARA_DISPUTAR} días después de terminado. Pasados los dos plazos pedís el cobro y el equipo de DOAPP te transfiere a tu cuenta. ` +
+  'Esto protege a las dos partes: si hay un problema, la plata sigue guardada hasta resolverlo. Antes de empezar, cargá dónde cobrar (CBU, alias o $lemontag) en Configuración.';
+
 export interface CobroParaDecir {
   /** ¿Ya se puede retirar / pedir? */
   liberado: boolean;
