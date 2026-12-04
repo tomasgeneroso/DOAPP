@@ -68,6 +68,13 @@ export const POLITICAS = {
   SELECCION_AUTOMATICA_HORAS_ANTES: 24,
 
   /**
+   * Minutos que espera el sistema, después de la hora de inicio, para dar por iniciado un contrato que nadie empezó con el emparejamiento (regla del dueño, 2026-12-04:
+   * el emparejamiento es opcional y se aconseja; sin él, el trabajo se da por iniciado a los 10 minutos si no hay una objeción). Se lo decimos a las dos partes ANTES de
+   * contratar (`shared/contratos/inicioYFinDelContrato.ts`). Un contrato creado después de su hora de inicio empieza al crearse.
+   */
+  INICIO_AUTOMATICO_MINUTOS: 10,
+
+  /**
    * Días que la pasarela de pagos tarda en liberar un pago a la Plataforma. Hasta entonces, una devolución al Cliente que sale de ese pago figura como
    * «a favor pendiente»: no se puede usar ni retirar (T&C 7.9). Es el valor por defecto; si la pasarela informa la fecha real de un pago, manda esa
    * (`services/liberacionDeSaldo.ts`, que lo puede cambiar con `PAYMENT_RELEASE_DAYS`).

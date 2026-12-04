@@ -57,6 +57,7 @@ import { ConsultaAbiertaDelContrato } from "../components/OfertasYaHechas";
 import { instanteDeLoEscrito, valorDelCampoLocal } from "../../shared/fechas/horaLocal";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { textoDeAceptacion } from "../../shared/contratos/aceptacion";
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, DESCRIPCION_DEL_EMPAREJAMIENTO } from "../../shared/contratos/inicioYFinDelContrato";
 
 /**
  * El contrato. Con `embebido` vive DENTRO de la vista del trabajo (pedido del dueño, 2026-11-22): no repite lo que el trabajo ya muestra (título, partes, detalles del pago, fechas)
@@ -931,6 +932,9 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                           <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
                             {t('contracts.acceptHint', 'Este contrato es de los anteriores al cambio y todavía tiene la aceptación pendiente. Aceptalo para dejarlo en regla.')}
                           </p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2" data-testid="aviso-del-inicio">
+                            {isDoer ? AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA : AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA}
+                          </p>
                           <button
                             onClick={handleAcceptContract}
                             disabled={acceptingContract}
@@ -1328,7 +1332,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                     {t('contracts.pairingCode', 'Pairing Code')}
                   </h2>
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    {t('contracts.pairingCodeDesc', 'Both parties must confirm the code to start the contract')}
+                    {DESCRIPCION_DEL_EMPAREJAMIENTO}
                   </p>
                 </div>
               </div>

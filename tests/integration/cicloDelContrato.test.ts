@@ -21,6 +21,7 @@ import { ContractChangeRequest } from '../../server/models/sql/ContractChangeReq
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 import { sequelize } from '../../server/config/database.js';
 import { cerrarContratosQueTerminaron, hayPlataAsegurada, iniciarContratosQueLlegaronASuHora } from '../../server/services/cicloDelContrato.js';
+import { MINUTOS_DE_ESPERA_PARA_EMPEZAR } from '../../shared/contratos/inicioYFinDelContrato.js';
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
@@ -100,6 +101,42 @@ describe('ciclo del contrato: empieza y termina solo', () => {
     const b = await armar({ status: 'accepted', startDate: hace(HORA), endDate: new Date(Date.now() + 5 * HORA) });
     await iniciarContratosQueLlegaronASuHora(ahora());
     expect([await estado(a.contrato.id), await estado(b.contrato.id)]).toEqual(['in_progress', 'in_progress']);
+  });
+
+  describe('espera de INICIO_AUTOMATICO_MINUTOS después de la hora de inicio (regla del dueño, 2026-12-04)', () => {
+    const MIN = 60_000;
+    /** Un contrato creado hace un día (antes de su hora de inicio) y cuya hora de inicio fue hace `hastaHace` ms. */
+    const creadoAntes = async (hastaHace: number) => {
+      const r = await armar({ startDate: hace(hastaHace), endDate: new Date(Date.now() + 5 * HORA) });
+      await sequelize.query('UPDATE contracts SET created_at = :f WHERE id = :id', { replacements: { f: hace(DIA), id: r.contrato.id } });
+      return r.contrato;
+    };
+
+    it('a los 5 minutos de la hora de inicio todavía no empieza; a los 11 sí, y queda anotado que empezó a los 10', async () => {
+      const contrato = await creadoAntes(5 * MIN);
+      await iniciarContratosQueLlegaronASuHora(ahora());
+      expect(await estado(contrato.id)).toBe('pending');
+
+      expect(await iniciarContratosQueLlegaronASuHora(new Date(Date.now() + 6 * MIN))).toBeGreaterThanOrEqual(1);
+      const leido: any = await Contract.findByPk(contrato.id);
+      expect(leido.status).toBe('in_progress');
+      expect(new Date(leido.actualStartDate).getTime()).toBe(new Date(leido.startDate).getTime() + MINUTOS_DE_ESPERA_PARA_EMPEZAR * MIN);
+    });
+
+    it('pasados los 10 minutos empieza en la próxima vuelta del reloj, con todos sus controles de siempre', async () => {
+      const a = await creadoAntes(11 * MIN);
+      const sinPlata = await armar({ startDate: hace(11 * MIN), endDate: new Date(Date.now() + 5 * HORA), escrowStatus: 'pending' }, { publicationPaid: false });
+      await sequelize.query('UPDATE contracts SET created_at = :f WHERE id = :id', { replacements: { f: hace(DIA), id: sinPlata.contrato.id } });
+      await iniciarContratosQueLlegaronASuHora(ahora());
+      expect(await estado(a.id)).toBe('in_progress');
+      expect(await estado(sinPlata.contrato.id)).toBe('pending');
+    });
+
+    it('un contrato creado DESPUÉS de su hora de inicio empieza al crearse, sin esperar los 10 minutos', async () => {
+      const { contrato } = await armar({ startDate: hace(3 * MIN), endDate: new Date(Date.now() + 5 * HORA) });
+      await iniciarContratosQueLlegaronASuHora(ahora());
+      expect(await estado(contrato.id)).toBe('in_progress');
+    });
   });
 
   it('todavía no es la hora: no empieza', async () => {

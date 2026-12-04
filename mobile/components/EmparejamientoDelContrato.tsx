@@ -19,6 +19,7 @@ import {
   sugerirInicioSinCodigo,
   type ResultadoDeEmparejar,
 } from '../services/emparejamiento';
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, DESCRIPCION_DEL_EMPAREJAMIENTO } from '../../shared/contratos/inicioYFinDelContrato';
 
 /**
  * Aceptar el contrato y emparejarse con el código, desde el celular.
@@ -105,6 +106,9 @@ export default function EmparejamientoDelContrato({
           </Text>
           {fila('Cliente', Boolean(contract?.termsAcceptedByClient))}
           {fila('Trabajador', Boolean(contract?.termsAcceptedByDoer))}
+          <Text style={[styles.parrafo, { color: themeColors.text.muted }]} testID="aviso-del-inicio">
+            {isDoer ? AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA : AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA}
+          </Text>
           {aceptar ? (
             <TouchableOpacity
               style={[styles.boton, trabajando && { opacity: 0.6 }]}
@@ -126,7 +130,7 @@ export default function EmparejamientoDelContrato({
             <Text style={[styles.tituloTexto, { color: themeColors.text.primary }]}>Código de emparejamiento</Text>
           </View>
           <Text style={[styles.parrafo, { color: themeColors.text.secondary }]}>
-            Las dos partes confirman el código para empezar el trabajo.
+            {DESCRIPCION_DEL_EMPAREJAMIENTO}
           </Text>
 
           {!contract.pairingCode && puedeGenerarElCodigo(contract) && (

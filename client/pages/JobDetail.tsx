@@ -92,6 +92,7 @@ import AvisoSaldoAFavor from "../components/proposals/AvisoSaldoAFavor";
 import { OfertaDeCompartir, useTrabajosCompartidos } from "../components/jobs/TrabajosCompartidos";
 import Etiqueta from "../components/Etiqueta";
 import { bloqueoDelPresupuesto } from "../../shared/jobs/cambioDePresupuesto";
+import { yaSeDaPorIniciado } from "../../shared/contratos/inicioYFinDelContrato";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { useToast } from "../components/ui/Toast";
 import { DestinoDelTrabajo } from "../components/jobs/DireccionDeDestino";
@@ -1633,7 +1634,9 @@ export default function JobDetail() {
   // es lo que se le dice, no «¡Trabajo finalizado!» junto a «el contrato está pendiente».
   const contratoSinEmpezar = !!contractData && ["pending", "ready", "accepted"].includes(String(contractData.status));
   const trabajoYaTermino = sePuedeDarPorTerminado(job.endDate, contractData);
-  const horaDeInicioPaso = !!job.startDate && new Date(job.startDate) <= new Date();
+  // «Ya pasó» cuenta la espera de INICIO_AUTOMATICO_MINUTOS (10): durante esos minutos el contrato todavía no tiene por qué haber empezado, y no se le muestra a nadie
+  // un cartel de que algo anda mal (`shared/contratos/inicioYFinDelContrato.ts`).
+  const horaDeInicioPaso = !!job.startDate && yaSeDaPorIniciado(job.startDate, (contractData as any)?.createdAt);
   // Publicado, con los lugares cubiertos y el contrato todavía sin empezar.
   const cubiertoYPorEmpezar = job.status === "open" && contratoSinEmpezar && (job.selectedWorkers?.length ?? 0) >= (job.maxWorkers || 1);
 

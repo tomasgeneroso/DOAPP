@@ -34,6 +34,7 @@ import path from "path";
 import fs from "fs";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { iniciarContratosQueLlegaronASuHora } from '../../services/cicloDelContrato.js';
 
 const router = Router();
 
@@ -2269,14 +2270,20 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
         // Contract completed but waiting for confirmations
         contract.paymentStatus = 'escrow';
       } else {
-        // Contract not yet started - set to escrow and allow to start
+        // Contrato que todavía no empezó: la plata queda asegurada y NADA MÁS. Verificar la garantía NO lo arranca (regla del dueño, 2026-12-04: «verificar garantía no puede
+        // arrancar contratos antes de su fecha»): lo empieza el ciclo del contrato cuando llega su hora (cicloDelContrato.ts), con las mismas puertas de siempre.
         contract.paymentStatus = 'escrow';
-        if (contract.status === 'pending' || contract.status === 'ready' || contract.status === 'accepted') {
-          contract.status = 'in_progress';
-        }
       }
 
       await contract.save();
+      // Si su hora de inicio ya pasó (la plata llegó tarde), no hace falta esperar a la próxima vuelta del reloj: lo empieza el ciclo ahora, con todos sus controles.
+      // Si todavía no llegó, no hace nada. Un fallo acá no deshace la verificación: el reloj lo vuelve a intentar cada 5 minutos.
+      if (['pending', 'ready', 'accepted'].includes(String(contract.status))) {
+        await iniciarContratosQueLlegaronASuHora(new Date(), String(contract.id)).catch((e: unknown) =>
+          console.error('[verify-escrow] no se pudo empezar el contrato:', (e as Error).message),
+        );
+        await contract.reload();
+      }
 
       console.log(`✅ [ADMIN VERIFY-ESCROW] Contract ${contract.id}: escrowStatus=${contract.escrowStatus}, paymentStatus=${contract.paymentStatus}, status=${contract.status}`);
 
@@ -2289,7 +2296,10 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
         workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está en escrow. Pronto recibirás tu pago.`;
       } else {
         clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow.`;
-        workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. ¡Puedes comenzar a trabajar!`;
+        // El contrato empieza solo a su hora de inicio (o ya empezó, si esa hora había pasado): el aviso no dice «podés empezar» a quien todavía no puede.
+        workerMessage = contract.status === 'in_progress'
+          ? `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo ya está en curso.`
+          : `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo empieza solo a la hora de inicio.`;
       }
 
       // Notify both parties

@@ -44,6 +44,7 @@ import { Payment } from '../../server/models/sql/Payment.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
+import { sequelize } from '../../server/config/database.js';
 
 describe('pago de un contrato por Mercado Pago: la cadena completa', () => {
   let app: Express;
@@ -143,7 +144,52 @@ describe('pago de un contrato por Mercado Pago: la cadena completa', () => {
     const contrato: any = await Contract.findByPk(c.id);
     expect(contrato.escrowStatus).toBe('held_escrow');
     expect(contrato.paymentStatus).toBe('escrow');
-    expect(contrato.status).toBe('in_progress');
+    // Verificar la garantía NO arranca el contrato antes de su fecha (regla del dueño, 2026-12-04): el de este test empieza dentro de 7 días.
+    expect(contrato.status).toBe('accepted');
+    expect(contrato.actualStartDate).toBeFalsy();
+  });
+
+  describe('verificar la garantía y la hora de inicio (regla del dueño, 2026-12-04)', () => {
+    const MIN = 60_000;
+    /** Un contrato aceptado con el pago ya aprobado («verified»), creado ayer y cuya hora de inicio fue hace `hace` ms. */
+    const conPagoAprobado = async (hace: number) => {
+      const c = await contratoAceptado(5000);
+      await sequelize.query('UPDATE contracts SET start_date = :i, end_date = :f, created_at = :c WHERE id = :id', {
+        replacements: { i: new Date(Date.now() - hace), f: new Date(Date.now() + 6 * 3_600_000), c: new Date(Date.now() - 86_400_000), id: c.id },
+      });
+      const p: any = await Payment.create({
+        payerId: cliente.id, recipientId: trabajador.id, contractId: c.id, amount: 5000, amountArs: 5000, currency: 'ARS', status: 'verified',
+        paymentType: 'contract_payment', paymentMethod: 'mercadopago', isEscrow: true, platformFee: 0, platformFeePercentage: 0,
+      } as any);
+      return { c, p };
+    };
+    const verificarGarantia = (pagoId: string) => request(app).post(`/api/admin/payments/${pagoId}/verify-escrow`).set(con(admin)).send({});
+
+    it('con la hora de inicio todavía lejos: asegura la plata y el contrato sigue sin empezar (también si ya aceptaron)', async () => {
+      const { c, p } = await conPagoAprobado(-3 * 3_600_000); // empieza dentro de 3 horas
+      const r = await verificarGarantia(p.id);
+      expect(r.status).toBe(200);
+      const contrato: any = await Contract.findByPk(c.id);
+      expect([contrato.escrowStatus, contrato.paymentStatus, contrato.status]).toEqual(['held_escrow', 'escrow', 'accepted']);
+      expect(contrato.actualStartDate).toBeFalsy();
+      const aviso: any = await Notification.findOne({ where: { recipientId: trabajador.id, relatedId: c.id, title: 'Pago en Escrow' } as any });
+      expect(aviso.message).not.toMatch(/Puedes comenzar a trabajar/);
+      expect(aviso.message).toMatch(/empieza solo a la hora de inicio/);
+    });
+
+    it('con la hora de inicio hace 5 minutos: todavía no empieza (faltan los minutos de espera)', async () => {
+      const { c, p } = await conPagoAprobado(5 * MIN);
+      expect((await verificarGarantia(p.id)).status).toBe(200);
+      expect(((await Contract.findByPk(c.id)) as any).status).toBe('accepted');
+    });
+
+    it('con la hora de inicio hace más de 10 minutos (la plata llegó tarde): empieza en el momento, por el ciclo del contrato', async () => {
+      const { c, p } = await conPagoAprobado(30 * MIN);
+      expect((await verificarGarantia(p.id)).status).toBe(200);
+      const contrato: any = await Contract.findByPk(c.id);
+      expect(contrato.status).toBe('in_progress');
+      expect(contrato.actualStartDate).toBeTruthy();
+    });
   });
 
   it('quien ya pagó y espera la verificación NO puede pagar una segunda vez (400) ni se crea otro pago', async () => {

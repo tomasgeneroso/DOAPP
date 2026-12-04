@@ -114,7 +114,8 @@ describe('contratar y cambiar de estado: todo junto o nada', () => {
     expect(await noCoincide(t.id)).toEqual([]);
 
     // Llega la hora de inicio: contrato y trabajo pasan a «en curso» juntos.
-    await iniciarContratosQueLlegaronASuHora(new Date(Date.now() + 4.1 * HORA), String(contratos[0].id));
+    // 4 h 12 min: pasaron la hora de inicio (+4 h) y los minutos de espera del inicio automático (+10).
+    await iniciarContratosQueLlegaronASuHora(new Date(Date.now() + 4.2 * HORA), String(contratos[0].id));
     expect((await contratosDe(t.id))[0].status).toBe('in_progress');
     expect((await leerTrabajo(t.id)).status).toBe('in_progress');
     expect(await noCoincide(t.id)).toEqual([]);

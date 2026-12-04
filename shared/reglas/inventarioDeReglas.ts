@@ -69,17 +69,27 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   },
   {
     id: 'el-contrato-empieza-y-termina-solo',
-    regla: 'El contrato empieza solo al llegar la hora de inicio (con la plata asegurada) y termina solo al llegar la hora de fin; a las 24 h sin respuesta se da por terminado.',
-    decidio: 'dueño, 2026-10-24',
-    vive: { archivo: 'server/services/cicloDelContrato.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
+    regla: 'El contrato se da por iniciado 10 minutos después de la hora de inicio (con la plata asegurada y sin objeciones) y por terminado al llegar la hora de fin, con o sin emparejamiento; a las 24 h sin respuesta se da por terminado. El emparejamiento es opcional: se aconseja a quien contrata y se le cuenta a quien trabaja antes de aceptar. «Verificar garantía» no arranca contratos.',
+    decidio: 'dueño, 2026-10-24 y 2026-12-04',
+    vive: { archivo: 'server/services/cicloDelContrato.ts', marca: 'momentoEnQueEmpiezaSolo' },
     puertas: [
       { archivo: 'server/jobs/cicloDelContrato.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
       { archivo: 'server/jobs/autoConfirmContracts.ts', marca: "status: 'completed'" },
+      // «Verificar garantía» asegura la plata y le pasa la posta al ciclo (no escribe «en curso» él).
+      { archivo: 'server/routes/admin/payments.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
     ],
-    pantallas: [],
-    pruebas: ['tests/integration/cicloDelContrato.test.ts'],
+    pantallas: [
+      { archivo: 'client/components/jobDetail/SelectWorkerConfirmModal.tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA' },
+      { archivo: 'client/pages/ProposalDetail.tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA' },
+      { archivo: 'client/pages/JobApplicationSummary.tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'DESCRIPCION_DEL_EMPAREJAMIENTO' },
+      { archivo: 'mobile/app/proposals/[id].tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA' },
+      { archivo: 'mobile/app/job/apply/[id].tsx', marca: 'AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA' },
+      { archivo: 'mobile/components/EmparejamientoDelContrato.tsx', marca: 'DESCRIPCION_DEL_EMPAREJAMIENTO' },
+    ],
+    pruebas: ['tests/integration/cicloDelContrato.test.ts', 'tests/integration/pagoDelContratoCadena.test.ts', 'tests/inicioYFinDelContrato.test.ts'],
     pendiente:
-      'Tres puertas manuales también ponen el contrato «en curso» sin pasar por `cicloDelContrato`: confirmar el emparejamiento (server/routes/contracts.ts), el inicio flexible (mismo archivo) y «verificar garantía» (server/routes/admin/payments.ts, al verificar el pago propio de un contrato pendiente, listo o aceptado). La plata ya está comprobada en el camino normal (solo se contrata un trabajo publicado, y se publica con el pago verificado y la publicación aprobada por el equipo), pero ninguna de las tres mira la hora de inicio ni si hay un pedido de cambio o de cancelación abierto; la tercera además puede arrancar un contrato antes de su fecha. Falta decidir con el dueño si deben respetar eso o dejarlo al ciclo automático.',
+      'Dos puertas manuales ponen el contrato «en curso» sin pasar por `cicloDelContrato`: confirmar el emparejamiento y el inicio flexible (iniciar sin código), las dos en server/routes/contracts.ts. «Verificar garantía» YA NO arranca contratos (dueño, 2026-12-04: no puede arrancarlos antes de su fecha; lo hace el ciclo). La plata ya está comprobada en el camino normal (solo se contrata un trabajo publicado, y se publica con el pago verificado y la publicación aprobada por el equipo), pero las dos que quedan las hacen LAS DOS PARTES a mano, estando juntas, y no miran la hora de inicio (pueden empezar antes si las dos confirman) ni si hay un pedido de cambio o de cancelación abierto. Falta decidir con el dueño si deben esperar la hora y respetar los pedidos abiertos.',
   },
   {
     id: 'presupuesto-una-puerta',

@@ -9,12 +9,15 @@ import { sequelize } from '../config/database.js';
 import { intentarDevolverPresupuesto } from './presupuestoDelTrabajo.js';
 import { puedeArrancarElTrabajo } from '../../shared/jobs/coherenciaDeEstados.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
+import { momentoEnQueEmpiezaSolo } from '../../shared/contratos/inicioYFinDelContrato.js';
 
 /**
- * El ciclo del contrato que corre solo (regla del dueño, 2026-10-24):
+ * El ciclo del contrato que corre solo (regla del dueño, 2026-10-24; ajustada el 2026-12-04):
  *
- *  - EMPIEZA cuando llega la hora de inicio. No hace falta que un administrador lo apruebe ni escribir el código de emparejamiento (el código sigue
- *    sirviendo para dejar anotada la presencia de las dos partes en el lugar, pero ya no es una puerta).
+ *  - EMPIEZA `INICIO_AUTOMATICO_MINUTOS` (10) minutos después de la hora de inicio (2026-12-04: antes era en el mismo instante). No hace falta que un administrador lo
+ *    apruebe ni escribir el código de emparejamiento: el emparejamiento es OPCIONAL (se aconseja a quien contrata y se le cuenta a quien trabaja antes de aceptar,
+ *    `shared/contratos/inicioYFinDelContrato.ts`); sirve para dejar anotada la presencia de las dos partes en el lugar y, si lo hacen antes, el contrato empieza en ese momento.
+ *    Un contrato creado después de su hora de inicio empieza al crearse.
  *  - TERMINA cuando las dos partes tocan «terminó el trabajo» (`POST /contracts/:id/confirm`) o, si nadie lo hizo, al llegar la hora de fin: el contrato
  *    deja de estar «en progreso» y pasa a «esperando confirmación». Desde ahí corre el plazo de `AUTO_CONFIRMACION_HORAS` (24 h): si las partes no confirman,
  *    se da por terminado solo y se libera el pago (T&C 7.6; jobs/autoConfirmContracts.ts). Es decir, 24 h después de la hora de fin, sin hora extra de gracia.
@@ -80,11 +83,12 @@ export async function iniciarContratosQueLlegaronASuHora(ahora: Date = new Date(
       if (!trabajo || !['open', 'in_progress'].includes(String(trabajo.status))) continue;
       if (!hayPlataAsegurada(contrato, trabajo)) continue;
       if (!puedeArrancarElTrabajo(trabajo)) continue;
-      if (await tieneAlgoSinResolver(String(contrato.id))) continue;
-
-      // Si se creó después de la hora de inicio, empezó cuando se creó.
+      // Se da por iniciado MINUTOS_DE_ESPERA_PARA_EMPEZAR minutos después de la hora de inicio (el emparejamiento es opcional; esos minutos dejan lugar a emparejarse o a
+      // objetar). Si se creó después de su hora de inicio, empezó cuando se creó.
       const creado = (contrato as unknown as { createdAt?: Date }).createdAt;
-      const empezoEl = creado && new Date(creado) > new Date(contrato.startDate) ? new Date(creado) : new Date(contrato.startDate);
+      const empezoEl = momentoEnQueEmpiezaSolo(contrato.startDate, creado);
+      if (ahora.getTime() < empezoEl.getTime()) continue;
+      if (await tieneAlgoSinResolver(String(contrato.id))) continue;
       // El contrato y el trabajo pasan a «en curso» en la MISMA transacción: nunca queda uno empezado y el otro como publicado.
       const [filas, trabajosQueEmpezaron] = await sequelize.transaction(async (t) => {
         const [contratos] = await Contract.update(

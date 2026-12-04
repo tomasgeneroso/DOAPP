@@ -20,6 +20,13 @@ const DESCRIPCION_NUEVA = 'Hay que pintar también el techo del comedor, con pin
 
 const descripcionGuardada = async (jobId: string) => (await consulta<{ description: string }>('SELECT description FROM jobs WHERE id = $1', [jobId]))[0].description;
 
+/**
+ * La fecha de fin que ya tiene el trabajo, para reenviarla igual. Antes se mandaba «ahora + 14 días» calculado en el momento: el servidor compara las fechas por minuto, así que
+ * si el minuto del reloj había cambiado desde que se creó el trabajo lo tomaba por un cambio de fechas y respondía FECHAS_ACORDADAS_EN_EL_CONTRATO en vez del código que se probaba
+ * (el recorrido fallaba según la hora a la que corría).
+ */
+const finGuardado = async (jobId: string) => new Date((await consulta<{ fin: string }>('SELECT end_date AS fin FROM jobs WHERE id = $1', [jobId]))[0].fin).toISOString();
+
 /** Un trabajo abierto con una categoría que existe en el selector del formulario: así lo único que cambia al enviar es lo que escribe la persona. */
 async function trabajoParaEditar(titulo: string, clienteId: string): Promise<string> {
   const jobId = await trabajoAbierto({ titulo, clienteId });
@@ -65,7 +72,7 @@ test('con alguien elegido el cambio de la descripción se pide, se ve con la adv
   await capturar(owner, info.outputPath('1-pedido-visto-por-quien-contrato.png'));
 
   // Que la pantalla no lo ofrezca no es un control: otro pedido mientras hay uno esperando lo rechaza el servidor.
-  const repetido = await owner.request.put(`/api/jobs/${jobId}`, { data: { description: `${DESCRIPCION_NUEVA} Y también las puertas.`, endDate: new Date(Date.now() + 14 * 86_400_000).toISOString() } });
+  const repetido = await owner.request.put(`/api/jobs/${jobId}`, { data: { description: `${DESCRIPCION_NUEVA} Y también las puertas.`, endDate: await finGuardado(jobId) } });
   expect(repetido.status()).toBe(409);
   expect((await repetido.json()).code).toBe('YA_HAY_UN_PEDIDO');
 
@@ -181,7 +188,7 @@ test('un pedido sin responder VENCE cuando termina el contrato: nadie lo puede a
   expect(Number(avisos)).toBe(1);
 
   // Con el contrato terminado ya no se piden cambios: el servidor lo cierra aunque la pantalla se haya quedado abierta.
-  const tarde = await owner.request.put(`/api/jobs/${jobId}`, { data: { description: `${DESCRIPCION_NUEVA} Otra vez.`, endDate: new Date(Date.now() + 14 * 86_400_000).toISOString() } });
+  const tarde = await owner.request.put(`/api/jobs/${jobId}`, { data: { description: `${DESCRIPCION_NUEVA} Otra vez.`, endDate: await finGuardado(jobId) } });
   expect([tarde.status(), (await tarde.json()).code]).toEqual([409, 'TRABAJO_CERRADO']);
   await capturar(owner, info.outputPath('8-pedido-vencido-visto-por-quien-contrato.png'));
 });
