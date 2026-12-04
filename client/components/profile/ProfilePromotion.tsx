@@ -70,7 +70,7 @@ function ComoTeVa({ resumen }: { resumen: Resumen }) {
     <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-testid="rendimiento-de-mis-promociones">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
         <TrendingUp className="h-4 w-4" aria-hidden="true" /> Cómo te va
-        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {resumen.diasContados} {resumen.diasContados === 1 ? 'día' : 'días'} ya empezados</span>
+        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {resumen.diasContados} {resumen.diasContados === 1 ? 'día ya empezado' : 'días ya empezados'}</span>
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Dato testid="dato-vistas" titulo="Veces que se mostró" valor={String(r.vistas)} detalle="en el inicio" />

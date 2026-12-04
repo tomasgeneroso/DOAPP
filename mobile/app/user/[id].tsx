@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
-import { ArrowLeft, Star, MapPin, Calendar, Briefcase, CheckCircle, Award, MessageCircle, Clock, Image as ImageIcon, Heart } from 'lucide-react-native';
+import { ArrowLeft, Star, MapPin, Calendar, Briefcase, CheckCircle, Award, MessageCircle, Image as ImageIcon, Heart } from 'lucide-react-native';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -21,8 +21,8 @@ import { get, getImageUrl } from '../../services/api';
 import { CancellationMark } from '../../components/CancellationLadder';
 import { mostrarRating } from '../../../shared/rating/display';
 import { getCategoryById } from '../../services/jobs';
-
-const DAY_NAMES_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+import EtiquetadoEnElPerfil from '../../components/EtiquetadoEnElPerfil';
+import HorarioDisponible from '../../components/HorarioDisponible';
 
 interface UserProfile {
   id: string;
@@ -463,35 +463,11 @@ export default function UserProfileScreen() {
           </View>
         )}
 
-        {/* Availability Schedule */}
-        {user.isAvailabilityPublic && user.availabilitySchedule && user.availabilitySchedule.slots.length > 0 && (
-          <View style={[styles.availabilityCard, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
-            <View style={styles.availabilityTitleRow}>
-              <Clock size={18} color={themeColors.primary[600]} />
-              <Text style={[styles.availabilityTitle, { color: themeColors.text.primary }]}>Disponibilidad</Text>
-            </View>
-            {[1, 2, 3, 4, 5, 6, 0].map((day) => {
-              const slots = user.availabilitySchedule!.slots.filter((s) => s.day === day);
-              if (slots.length === 0) return null;
-              return (
-                <View key={day} style={styles.availabilityDayRow}>
-                  <Text style={[styles.availabilityDayName, { color: themeColors.text.primary }]}>
-                    {DAY_NAMES_SHORT[day]}
-                  </Text>
-                  <View style={styles.availabilitySlots}>
-                    {slots.map((slot, i) => (
-                      <View key={i} style={[styles.availabilitySlotChip, { backgroundColor: colors.primary[50] }]}>
-                        <Text style={styles.availabilitySlotText}>
-                          {slot.start} - {slot.end}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
+        {/* «Etiquetado» es público (2026-12-02): las publicaciones donde etiquetaron a la persona y sus trabajos; lo ve cualquiera en cualquier perfil. */}
+        <EtiquetadoEnElPerfil userId={String(user.id)} nombre={user.name} esPropio={!!yo?.id && String(yo.id) === String(user.id)} />
+
+        {/* Horario disponible: solo si la persona lo hizo público (el servidor no manda nada si es privado); misma regla que la web (shared/perfil/horarioDisponible.ts). */}
+        {user.isAvailabilityPublic && <HorarioDisponible tramos={user.availabilitySchedule?.slots} nombre={user.name} />}
       </ScrollView>
     </SafeAreaView>
   );
@@ -757,51 +733,6 @@ const styles = StyleSheet.create({
   },
   skillText: {
     fontSize: fontSize.sm,
-  },
-  availabilityCard: {
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.lg,
-    padding: spacing.lg,
-    borderRadius: borderRadius.xl,
-    borderWidth: 1,
-  },
-  availabilityTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  availabilityTitle: {
-    fontSize: fontSize.base,
-    fontWeight: fontWeight.semibold,
-  },
-  availabilityDayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.05)',
-  },
-  availabilityDayName: {
-    width: 40,
-    fontSize: fontSize.sm,
-    fontWeight: fontWeight.medium,
-  },
-  availabilitySlots: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
-  availabilitySlotChip: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: borderRadius.md,
-  },
-  availabilitySlotText: {
-    fontSize: fontSize.xs,
-    color: colors.primary[700],
-    fontWeight: fontWeight.medium,
   },
   sectionCard: {
     borderRadius: borderRadius.xl,

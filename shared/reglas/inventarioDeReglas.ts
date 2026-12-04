@@ -79,7 +79,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pantallas: [],
     pruebas: ['tests/integration/cicloDelContrato.test.ts'],
     pendiente:
-      'Tres puertas manuales también ponen el contrato «en curso» sin pasar por `hayPlataAsegurada` ni mirar la hora de inicio: confirmar el emparejamiento (server/routes/contracts.ts), el inicio flexible (mismo archivo) y «verificar garantía» (server/routes/admin/payments.ts, que lo hace al verificar el pago de un contrato pendiente, listo o aceptado). Las dos primeras son un acuerdo de las dos partes; la tercera es de un administrador. Falta decidir con el dueño si las tres deben pedir la plata asegurada.',
+      'Tres puertas manuales también ponen el contrato «en curso» sin pasar por `cicloDelContrato`: confirmar el emparejamiento (server/routes/contracts.ts), el inicio flexible (mismo archivo) y «verificar garantía» (server/routes/admin/payments.ts, al verificar el pago propio de un contrato pendiente, listo o aceptado). La plata ya está comprobada en el camino normal (solo se contrata un trabajo publicado, y se publica con el pago verificado y la publicación aprobada por el equipo), pero ninguna de las tres mira la hora de inicio ni si hay un pedido de cambio o de cancelación abierto; la tercera además puede arrancar un contrato antes de su fecha. Falta decidir con el dueño si deben respetar eso o dejarlo al ciclo automático.',
   },
   {
     id: 'presupuesto-una-puerta',
@@ -301,6 +301,62 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     puertas: [{ archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' }],
     pantallas: [],
     pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/contratosLibresSincronizados.test.ts'],
+  },
+  {
+    id: 'etiquetado-publico',
+    regla: 'Las publicaciones donde etiquetaron a una persona (y su trabajo) las ve cualquiera en su perfil; quien apagó «que me etiqueten» no se muestra en ninguna parte.',
+    decidio: 'dueño, 2026-12-02',
+    vive: { archivo: 'server/services/etiquetasDePublicaciones.ts', marca: 'puedeSerEtiquetado' },
+    puertas: [{ archivo: 'server/routes/posts.ts', marca: '/etiquetado/:userId' }],
+    pantallas: [
+      { archivo: 'client/components/profile/EtiquetadoEnElPerfil.tsx', marca: '/api/posts/etiquetado/' },
+      { archivo: 'mobile/components/EtiquetadoEnElPerfil.tsx', marca: 'traerEtiquetado' },
+      { archivo: 'mobile/app/user/[id].tsx', marca: '<EtiquetadoEnElPerfil' },
+    ],
+    pruebas: ['tests/integration/etiquetadoEnElPerfil.test.ts', 'mobile/__tests__/perfilYPublicaciones.test.ts', 'mobile/__tests__/perfilYPublicacionesRender.test.tsx'],
+  },
+  {
+    id: 'horario-publico-en-el-perfil',
+    regla: 'El horario disponible se ve en el perfil solo si la persona lo hizo público; sale con los tramos válidos, de lunes a domingo y en hora de Argentina (nunca las excepciones ni sus motivos).',
+    decidio: 'dueño, 2026-12-02',
+    vive: { archivo: 'shared/perfil/horarioDisponible.ts', marca: 'horarioParaElPerfilPublico' },
+    puertas: [{ archivo: 'server/routes/users.ts', marca: 'horarioParaElPerfilPublico' }],
+    pantallas: [
+      { archivo: 'client/components/profile/HorarioDisponible.tsx', marca: 'horarioPorDia' },
+      { archivo: 'mobile/components/HorarioDisponible.tsx', marca: 'horarioPorDia' },
+      { archivo: 'mobile/app/user/[id].tsx', marca: '<HorarioDisponible' },
+    ],
+    pruebas: ['tests/horarioDisponible.test.ts', 'tests/integration/horarioEnElPerfil.test.ts', 'mobile/__tests__/perfilYPublicacionesRender.test.tsx'],
+  },
+  {
+    id: 'fotos-del-pedido-siempre-salen',
+    regla: 'La publicación de un trabajo compartido enlaza el trabajo y muestra las fotos del pedido aparte de las del trabajo terminado; las del pedido salen siempre (aceptar el contrato es aceptar que se publiquen).',
+    decidio: 'dueño, 2026-12-03',
+    vive: { archivo: 'server/services/trabajoDeLaPublicacion.ts', marca: 'presentarTrabajos' },
+    puertas: [{ archivo: 'server/routes/posts.ts', marca: 'presentarTrabajos' }],
+    pantallas: [
+      { archivo: 'client/components/user/TrabajoDeLaPublicacion.tsx', marca: 'Fotos del pedido' },
+      { archivo: 'mobile/components/TrabajoDeLaPublicacion.tsx', marca: 'Fotos del pedido' },
+      { archivo: 'mobile/app/blog/[id].tsx', marca: 'leerTrabajoRealizado' },
+    ],
+    pruebas: ['tests/integration/trabajoDeLaPublicacion.test.ts', 'mobile/__tests__/perfilYPublicaciones.test.ts', 'mobile/__tests__/perfilYPublicacionesRender.test.tsx'],
+  },
+  {
+    id: 'promocion-se-mide-sin-personas',
+    regla: 'La promoción del perfil se mide con contadores sin personas (vistas, clics, visitas, rebote, tiempo, mensajes); sin datos se dice qué falta y la propia tarjeta no suma nada.',
+    decidio: 'dueño, 2026-12-04',
+    vive: { archivo: 'shared/promocion/rendimiento.ts', marca: 'rendimientoDe' },
+    puertas: [
+      { archivo: 'server/services/visitaDePromocion.ts', marca: 'anotarVisitaDeLaTarjeta' },
+      { archivo: 'server/services/rendimientoDePromociones.ts', marca: 'resumenDeMisPromociones' },
+      { archivo: 'server/routes/profilePromotion.ts', marca: 'resumenDeMisPromociones' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/profile/ProfilePromotion.tsx', marca: 'ComoTeVa' },
+      { archivo: 'mobile/components/ComoTeVa.tsx', marca: 'datosDelResumen' },
+      { archivo: 'mobile/app/promocion.tsx', marca: 'traerMisPromociones' },
+    ],
+    pruebas: ['tests/promocionRendimiento.test.ts', 'tests/integration/rendimientoDePromociones.test.ts', 'mobile/__tests__/perfilYPublicaciones.test.ts', 'mobile/__tests__/perfilYPublicacionesRender.test.tsx'],
   },
   {
     id: 'ninguna-falla-en-silencio',

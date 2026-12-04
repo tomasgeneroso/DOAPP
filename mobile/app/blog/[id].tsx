@@ -8,6 +8,8 @@ import { useAuth } from '../../context/AuthContext';
 import { get } from '../../services/api';
 import { alternarMeGusta, autorDe, imagenesDeGaleria } from '../../services/publicaciones';
 import ComentariosDelPost from '../../components/ComentariosDelPost';
+import TrabajoDeLaPublicacion from '../../components/TrabajoDeLaPublicacion';
+import { leerTrabajoRealizado } from '../../services/trabajoDeLaPublicacion';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -62,6 +64,7 @@ export default function BlogDetailScreen() {
 
   const gallery = imagenesDeGaleria(post2);
   const hasImages = gallery.length > 0;
+  const trabajoRealizado = leerTrabajoRealizado(post2);
 
   if (loading) {
     return (
@@ -105,6 +108,12 @@ export default function BlogDetailScreen() {
               style={styles.galleryImage}
               resizeMode="cover"
             />
+            {/* En la publicación de un trabajo compartido, estas son las fotos del trabajo terminado (las del pedido van aparte, abajo). */}
+            {!!trabajoRealizado && (
+              <View style={styles.etiquetaGaleria} testID="titulo-fotos-del-trabajo-terminado">
+                <Text style={styles.etiquetaGaleriaTexto}>Fotos del trabajo terminado</Text>
+              </View>
+            )}
             {gallery.length > 1 && (
               <>
                 <TouchableOpacity
@@ -163,6 +172,9 @@ export default function BlogDetailScreen() {
 
           {/* Description */}
           <Text style={[styles.description, { color: themeColors.text.secondary }]}>{post2.description}</Text>
+
+          {/* El trabajo: se puede abrir, y sus fotos del pedido (lo que había que arreglar) se ven aparte de las del trabajo terminado (la galería de arriba). */}
+          {trabajoRealizado && <TrabajoDeLaPublicacion trabajo={trabajoRealizado} />}
 
           {/* Price */}
           {Number(post2.price) > 0 && (
@@ -223,6 +235,8 @@ const styles = StyleSheet.create({
   galleryContainer: { position: 'relative', width: SCREEN_WIDTH, height: SCREEN_WIDTH * 0.6 },
   galleryImage: { width: SCREEN_WIDTH, height: SCREEN_WIDTH * 0.6 },
   galleryBtn: { position: 'absolute', top: '40%', width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' },
+  etiquetaGaleria: { position: 'absolute', top: 12, left: 12, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  etiquetaGaleriaTexto: { color: '#fff', fontSize: 12, fontWeight: '600' },
   galleryBtnLeft: { left: 12 },
   galleryBtnRight: { right: 12 },
   galleryDots: { position: 'absolute', bottom: 12, width: '100%', flexDirection: 'row', justifyContent: 'center', gap: 6 },
