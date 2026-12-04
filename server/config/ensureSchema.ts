@@ -500,6 +500,10 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'job_task_changes', sql: "CREATE TABLE IF NOT EXISTS job_task_changes (id UUID PRIMARY KEY, job_id UUID NOT NULL, task_id UUID NOT NULL, kind VARCHAR(10) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', requested_by UUID NOT NULL, requested_by_role VARCHAR(10) NOT NULL, previous_data JSONB NOT NULL, proposed_data JSONB, reason TEXT, must_answer JSONB NOT NULL DEFAULT '[]'::jsonb, responses JSONB NOT NULL DEFAULT '[]'::jsonb, resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)" },
   { label: 'job_task_changes por trabajo', sql: 'CREATE INDEX IF NOT EXISTS job_task_changes_por_trabajo ON job_task_changes (job_id, created_at)' },
   { label: 'job_task_changes una pendiente por tarea', sql: "CREATE UNIQUE INDEX IF NOT EXISTS job_task_changes_una_pendiente_por_tarea ON job_task_changes (task_id) WHERE status = 'pending'" },
+  // Pedidos de cambio del TRABAJO con alguien elegido (lo acuerdan todas las personas elegidas).
+  { label: 'job_changes', sql: "CREATE TABLE IF NOT EXISTS job_changes (id UUID PRIMARY KEY, job_id UUID NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', requested_by UUID NOT NULL, previous_data JSONB NOT NULL, proposed_data JSONB NOT NULL, summary JSONB NOT NULL DEFAULT '[]'::jsonb, must_answer JSONB NOT NULL DEFAULT '[]'::jsonb, responses JSONB NOT NULL DEFAULT '[]'::jsonb, resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)" },
+  { label: 'job_changes por trabajo', sql: 'CREATE INDEX IF NOT EXISTS job_changes_por_trabajo ON job_changes (job_id, created_at)' },
+  { label: 'job_changes uno pendiente por trabajo', sql: "CREATE UNIQUE INDEX IF NOT EXISTS job_changes_uno_pendiente_por_trabajo ON job_changes (job_id) WHERE status = 'pending'" },
   // Rendimiento de las promociones de perfil: visitas que vinieron de la tarjeta, rebotes, segundos y mensajes (contadores por día, sin personas).
   {
     label: 'advertisements.visits',

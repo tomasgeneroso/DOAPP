@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { DollarSign, Loader2 } from 'lucide-react';
 import Transicion from '../ui/Transicion';
 import { useEventoEnVivo } from '../../hooks/useSocket';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../../shared/jobs/revisarAntesDeAceptar';
 
 /**
  * El cambio de presupuesto en curso (pedido del dueño, 2026-11-27: con alguien elegido se aplica recién cuando acepta). Se ve en el trabajo y en el contrato:
@@ -105,6 +106,9 @@ export default function CambioDePresupuestoEnCurso({ jobId, version = 0, alCambi
                     : 'Se aplica recién cuando acepten todas las personas elegidas.'}
               </p>
 
+              {mio && mio.respuesta === 'pendiente' && solicitud.estado === 'esperando_respuesta' && (
+                <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-xs font-medium dark:bg-slate-900/40" data-testid="advertencia-revisar-antes-de-aceptar">{ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}</p>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 {mio && mio.respuesta === 'pendiente' && solicitud.estado === 'esperando_respuesta' && (
                   <>

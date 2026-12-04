@@ -468,6 +468,13 @@ export default function EditJobScreen() {
         return;
       }
 
+      // Con personas elegidas el cambio se PIDE: el trabajo queda como estaba hasta que todas lo acepten, y el pedido se ve en la pantalla del trabajo.
+      if (data.pedidoDeCambio) {
+        toastSuccess('Pedido enviado', data.message || 'El trabajo queda como estaba hasta que todas las personas elegidas lo acepten.');
+        navigate(`/jobs/${id}`);
+        return;
+      }
+
       // Show success message based on whether it needs approval
       if (data.requiresApproval) {
         toastSuccess(
@@ -565,6 +572,14 @@ export default function EditJobScreen() {
               </p>
             </div>
           )
+        )}
+
+        {!republica && acordado.hayAlguienElegido && (
+          <div className="mt-4 rounded-xl border border-amber-500/50 bg-amber-50 p-4 dark:bg-amber-900/20" data-testid="cambios-necesitan-aceptacion">
+            <p className="text-sm text-amber-800 dark:text-amber-200">
+              Ya hay personas elegidas para este trabajo: los cambios que hagas (descripción, lugar, fotos y demás) no se aplican solos. Se les envían como pedido y, hasta que todas lo acepten, el trabajo queda como está.
+            </p>
+          </div>
         )}
 
         {hasExpiredDates && (

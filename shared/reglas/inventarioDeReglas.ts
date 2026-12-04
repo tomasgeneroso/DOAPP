@@ -1,0 +1,337 @@
+/**
+ * Inventario de reglas de negocio (pedido del dueño, 2026-12-04: «añadir lo del inventario de reglas de negocio»; reemplaza al paso de «buscar gemelos»).
+ *
+ * Qué es: UNA lista con las reglas que el dueño decidió y que no se pueden romper sin que se note. Cada renglón dice
+ *   1. la regla, en una frase simple;
+ *   2. quién la decidió y cuándo;
+ *   3. DÓNDE está escrita (un solo lugar: el que manda);
+ *   4. por qué PUERTAS se hace cumplir (rutas, servicios, tareas automáticas: todo lo que escribe ese dato);
+ *   5. qué PANTALLAS (web y app) la muestran, para que no digan otra cosa;
+ *   6. qué PRUEBAS la vigilan.
+ *
+ * Para qué sirve: antes de cambiar o agregar algo, se busca la regla acá y se ven TODAS las puertas y pantallas que la tocan. Así un cambio no se
+ * hace en tres lugares y se olvida el cuarto (los errores del 2026-11-27 y del 2026-11-30 fueron justo eso: una pieza andaba sola y nadie recorrió
+ * las demás).
+ *
+ * Cómo se mantiene viva: `tests/inventarioDeReglas.test.ts` abre cada archivo nombrado y comprueba que la marca siga ahí. Si alguien renombra una
+ * función, borra una puerta o mueve una pantalla, la prueba falla y obliga a actualizar esta lista. Una regla nueva del dueño entra acá en el mismo
+ * cambio que la escribe en CLAUDE.md. Lo que todavía NO se cumple en todas las puertas se anota en `pendiente` (no se esconde).
+ *
+ * Aparte, `puertasDelContrato.ts` fija quién escribe contratos.
+ */
+export interface LugarConMarca {
+  /** Ruta desde la raíz del repositorio. */
+  archivo: string;
+  /** Texto que tiene que seguir apareciendo en ese archivo (un nombre de función, un código de error): si desaparece, la puerta o la pantalla se perdió. */
+  marca: string;
+}
+
+export interface ReglaDeNegocio {
+  id: string;
+  /** La regla en una frase, con palabras simples. */
+  regla: string;
+  /** Quién la decidió y cuándo (el dueño o el código). */
+  decidio: string;
+  /** El único lugar donde está escrita. */
+  vive: LugarConMarca;
+  /** Todo lo que escribe o decide ese dato en el servidor y tiene que respetar la regla. */
+  puertas: LugarConMarca[];
+  /** Pantallas de la web y de la app que la muestran o la aplican. */
+  pantallas: LugarConMarca[];
+  /** Pruebas que la vigilan (rutas desde la raíz). */
+  pruebas: string[];
+  /** Lo que todavía no se cumple en alguna puerta, dicho sin vueltas. */
+  pendiente?: string;
+}
+
+export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
+  {
+    id: 'contratar-por-una-puerta',
+    regla: 'Contratar guarda la postulación, el trabajo y el contrato juntos, en una sola operación: o se guarda todo o nada.',
+    decidio: 'dueño, 2026-11-30',
+    vive: { archivo: 'server/services/contratacion.ts', marca: 'export async function contratar' },
+    puertas: [
+      { archivo: 'server/routes/proposals.ts', marca: 'contratar(' },
+      { archivo: 'server/jobs/autoSelectWorker.ts', marca: 'contratar(' },
+      { archivo: 'server/services/reparacionDeEstados.ts', marca: 'contratar(' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/unaSolaPuertaParaContratar.test.ts'],
+  },
+  {
+    id: 'estados-que-conviven',
+    regla: 'Hay combinaciones de estado que no pueden existir a la vez (por ejemplo, alguien elegido sin contrato); solo se corrige solo lo seguro y el resto se muestra.',
+    decidio: 'dueño, 2026-11-30',
+    vive: { archivo: 'shared/jobs/coherenciaDeEstados.ts', marca: 'incoherenciasDelTrabajo' },
+    puertas: [{ archivo: 'server/services/coherenciaDeEstados.ts', marca: 'incoherenciasDelTrabajo' }],
+    pantallas: [],
+    pruebas: ['tests/unaSolaPuertaParaContratar.test.ts'],
+  },
+  {
+    id: 'el-contrato-empieza-y-termina-solo',
+    regla: 'El contrato empieza solo al llegar la hora de inicio (con la plata asegurada) y termina solo al llegar la hora de fin; a las 24 h sin respuesta se da por terminado.',
+    decidio: 'dueño, 2026-10-24',
+    vive: { archivo: 'server/services/cicloDelContrato.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
+    puertas: [
+      { archivo: 'server/jobs/cicloDelContrato.ts', marca: 'iniciarContratosQueLlegaronASuHora' },
+      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: "status: 'completed'" },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/cicloDelContrato.test.ts'],
+    pendiente:
+      'Tres puertas manuales también ponen el contrato «en curso» sin pasar por `hayPlataAsegurada` ni mirar la hora de inicio: confirmar el emparejamiento (server/routes/contracts.ts), el inicio flexible (mismo archivo) y «verificar garantía» (server/routes/admin/payments.ts, que lo hace al verificar el pago de un contrato pendiente, listo o aceptado). Las dos primeras son un acuerdo de las dos partes; la tercera es de un administrador. Falta decidir con el dueño si las tres deben pedir la plata asegurada.',
+  },
+  {
+    id: 'presupuesto-una-puerta',
+    regla: 'El presupuesto de un trabajo se cambia por UNA sola puerta: libre sin pagar, con aviso si está publicado y con aceptación de todos si ya hay alguien elegido.',
+    decidio: 'dueño, 2026-11-27',
+    vive: { archivo: 'shared/jobs/cambioDePresupuesto.ts', marca: 'bloqueoDelPresupuesto' },
+    puertas: [
+      { archivo: 'server/services/cambioDePresupuesto.ts', marca: 'bloqueoDelPresupuesto' },
+      { archivo: 'server/routes/jobs.ts', marca: '/budget' },
+      { archivo: 'server/routes/proposals.ts', marca: 'cambioDePresupuesto' },
+      { archivo: 'server/routes/quotes.ts', marca: 'cambioDePresupuesto' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/jobs/CambioDePresupuestoEnCurso.tsx', marca: 'ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR' },
+      { archivo: 'mobile/components/PedidoDeCambioDePresupuesto.tsx', marca: 'ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR' },
+    ],
+    pruebas: ['tests/reglasDelPresupuesto.test.ts', 'tests/integration/cambioDePresupuesto.test.ts', 'tests/e2e-real/casos/cambio-de-presupuesto.spec.ts'],
+  },
+  {
+    id: 'lista-de-tareas-fija',
+    regla: 'La lista de tareas y los requisitos de finalización quedan fijos al contratar: lo que no estaba antes no se puede agregar después.',
+    decidio: 'dueño, 2026-12-02',
+    vive: { archivo: 'shared/jobs/listaDeTareas.ts', marca: 'motivoParaNoAgregarTareas' },
+    puertas: [
+      { archivo: 'server/routes/tasks.ts', marca: 'LISTA_DE_TAREAS_CERRADA' },
+      { archivo: 'server/routes/jobs.ts', marca: 'REQUISITOS_CERRADOS' },
+      { archivo: 'server/services/listaDeTareas.ts', marca: 'situacionDeLaLista' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/jobs/JobTasks.tsx', marca: 'puedeAgregar' },
+      { archivo: 'mobile/components/ListaDeTareasDelTrabajo.tsx', marca: 'puedeAgregar' },
+    ],
+    pruebas: ['tests/listaDeTareas.test.ts', 'tests/integration/listaDeTareasCerrada.test.ts'],
+  },
+  {
+    id: 'tareas-cambian-con-aceptacion',
+    regla: 'Con alguien elegido, editar o quitar una tarea es un PEDIDO que acepta la otra parte (todas las personas elegidas si pide quien contrató).',
+    decidio: 'dueño, 2026-12-03',
+    vive: { archivo: 'shared/jobs/cambiosDeTareas.ts', marca: 'modoDeCambioDeTareas' },
+    puertas: [
+      { archivo: 'server/routes/tasks.ts', marca: 'CAMBIO_CON_ACEPTACION' },
+      { archivo: 'server/services/cambiosDeTareas.ts', marca: 'quienesDebenResponder' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/jobs/CambiosDeTareas.tsx', marca: 'PedidoDeCambio' },
+      { archivo: 'mobile/components/ListaDeTareasDelTrabajo.tsx', marca: 'pedirCambioDeTarea' },
+    ],
+    pruebas: ['tests/cambiosDeTareas.test.ts', 'tests/integration/cambiosDeTareas.test.ts', 'tests/e2e-real/casos/cambios-de-tareas.spec.ts', 'mobile/__tests__/cambiosConAceptacion.test.ts'],
+  },
+  {
+    id: 'trabajo-cambia-con-aceptacion',
+    regla:
+      'Con alguien elegido, cambiar la descripción, las fechas del trabajo o cualquier dato de lo acordado es un PEDIDO que aceptan todas las personas elegidas; quien trabaja siempre ve la advertencia de revisar antes de aceptar.',
+    decidio: 'dueño, 2026-12-04',
+    vive: { archivo: 'shared/jobs/cambiosDelTrabajo.ts', marca: 'modoDeCambioDelTrabajo' },
+    puertas: [
+      { archivo: 'server/routes/jobs.ts', marca: 'camposDelTrabajoQueCambian' },
+      { archivo: 'server/services/cambiosDelTrabajo.ts', marca: 'situacionDelTrabajo' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/jobs/CambiosDelTrabajo.tsx', marca: 'PedidoPendiente' },
+      { archivo: 'client/pages/EditJobScreen.tsx', marca: 'cambios-necesitan-aceptacion' },
+      { archivo: 'mobile/components/CambiosDelTrabajo.tsx', marca: 'PedidoPendiente' },
+      { archivo: 'mobile/app/job/edit/[id].tsx', marca: 'interpretarGuardadoDelTrabajo' },
+    ],
+    pruebas: ['tests/cambiosDelTrabajo.test.ts', 'tests/integration/cambiosDelTrabajo.test.ts', 'tests/e2e-real/casos/cambios-del-trabajo.spec.ts', 'mobile/__tests__/cambiosConAceptacionRender.test.tsx'],
+  },
+  {
+    id: 'pedidos-vencen-al-terminar-el-contrato',
+    regla: 'Un pedido de cambio sin responder vence cuando termina el contrato (o se retira si el trabajo se cancela); después de eso el trabajo queda cerrado.',
+    decidio: 'dueño, 2026-12-04',
+    vive: { archivo: 'shared/jobs/cambiosDelTrabajo.ts', marca: 'elPedidoVencio' },
+    puertas: [
+      { archivo: 'server/services/vencimientoDeCambios.ts', marca: 'vencerPedidosDeCambiosDelTrabajo' },
+      { archivo: 'server/jobs/cicloDelContrato.ts', marca: 'vencerPedidosDeCambiosDelTrabajo' },
+      { archivo: 'server/services/listaDeTareas.ts', marca: 'elContratoTermino' },
+    ],
+    pantallas: [{ archivo: 'client/components/jobs/CambiosDeTareas.tsx', marca: 'ROTULO_DEL_ESTADO_DEL_CAMBIO' }],
+    pruebas: ['tests/cambiosDelTrabajo.test.ts', 'tests/integration/cambiosDelTrabajo.test.ts'],
+  },
+  {
+    id: 'correo-confirmado-para-operar',
+    regla: 'Sin el correo confirmado no se publica, no se paga la publicación, no se postula, no se acepta un contrato ni se retira.',
+    decidio: 'dueño, 2026-11-12',
+    vive: { archivo: 'server/services/identidadDeclarada.ts', marca: 'bloqueoParaOperar' },
+    puertas: [
+      { archivo: 'server/middleware/auth.ts', marca: 'requireKyc' },
+      { archivo: 'server/routes/proposals.ts', marca: 'requireKyc' },
+      { archivo: 'server/routes/jobs.ts', marca: 'requireKyc' },
+      { archivo: 'server/routes/balance.ts', marca: 'requireKyc' },
+      { archivo: 'server/routes/contracts.ts', marca: 'requireEmailConfirmado' },
+      { archivo: 'server/routes/advertisements.ts', marca: 'requireEmailConfirmado' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/correoConfirmado.test.ts'],
+  },
+  {
+    id: 'nadie-aprueba-su-propio-pago',
+    regla: 'Quien pagó o va a cobrar un pago no lo aprueba, no lo verifica ni lo marca pagado (solo el dueño, y queda anotado).',
+    decidio: 'dueño, 2026-11-09',
+    vive: { archivo: 'server/services/aprobacionDePagos.ts', marca: 'bloqueoPorAprobacionPropia' },
+    puertas: [
+      { archivo: 'server/routes/admin/payments.ts', marca: 'aprobacionDePagos' },
+      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'aprobacionDePagos' },
+      { archivo: 'server/routes/admin/refundRequests.ts', marca: 'aprobacionDePagos' },
+      { archivo: 'server/routes/admin/contracts.ts', marca: 'aprobacionDePagos' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/aprobacionDePagoPropio.test.ts'],
+  },
+  {
+    id: 'tope-diario-del-equipo',
+    regla: 'Todo lo que sale por la mano de una persona del equipo en el día argentino se suma contra su tope diario.',
+    decidio: 'dueño, 2026-12-01',
+    vive: { archivo: 'server/services/paymentSafeguards.ts', marca: 'exigirCupo' },
+    puertas: [
+      { archivo: 'server/services/paymentActions.ts', marca: 'exigirCupo' },
+      { archivo: 'server/services/reembolsoPorTransferencia.ts', marca: 'anotarEgresoDelEquipo' },
+      { archivo: 'server/routes/admin/withdrawals.ts', marca: 'reservarEgreso' },
+      { archivo: 'server/routes/admin/contracts.ts', marca: 'anotarEgresoDelEquipo' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/topeDiarioDelEquipo.test.ts'],
+  },
+  {
+    id: 'retiros-atados-a-su-contrato',
+    regla: 'Un retiro sale de un cobro con contrato terminado (o de un sobrante con el trabajo terminado), sin reclamo y ya liberado; se vuelve a comprobar al aprobar y al transferir.',
+    decidio: 'dueño, 2026-11-27',
+    vive: { archivo: 'shared/pagos/retiroPorContrato.ts', marca: 'export' },
+    puertas: [
+      { archivo: 'server/services/creditosParaRetirar.ts', marca: 'retiroPorContrato' },
+      { archivo: 'server/routes/balance.ts', marca: 'creditosParaRetirar' },
+      { archivo: 'server/routes/admin/withdrawals.ts', marca: 'creditosParaRetirar' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/retiroPorContrato.test.ts', 'tests/integration/retirosPorContrato.test.ts'],
+  },
+  {
+    id: 'un-movimiento-por-cobro',
+    regla: 'Todo camino que cierra un contrato anota el cobro por la misma función: reabrir y volver a cerrar no acredita dos veces.',
+    decidio: 'dueño, 2026-11-27',
+    vive: { archivo: 'server/services/quotePayment.ts', marca: 'anotarElCobroDelContrato' },
+    puertas: [
+      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'anotarElCobroDelContrato' },
+      { archivo: 'server/routes/contracts.ts', marca: 'anotarElCobroDelContrato' },
+      { archivo: 'server/services/cobrosDelTrabajador.ts', marca: 'anotarElCobroDelContrato' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/cobroDelTrabajador.test.ts'],
+  },
+  {
+    id: 'devolver-por-mercado-pago-atado-al-contrato',
+    regla: 'La devolución por Mercado Pago queda atada a su contrato (o a la publicación si no hay nadie elegido), y se hace una sola desde la app.',
+    decidio: 'dueño, 2026-12-01',
+    vive: { archivo: 'server/services/reembolsoPorTransferencia.ts', marca: 'comoSeDevuelvePorMercadoPago' },
+    puertas: [{ archivo: 'server/routes/admin/payments.ts', marca: 'comoSeDevuelvePorMercadoPago' }],
+    pantallas: [],
+    pruebas: ['tests/integration/devolverPorMercadoPago.test.ts'],
+  },
+  {
+    id: 'hora-argentina-siempre',
+    regla: 'Todo funciona en hora argentina corra donde corra y la mire quien la mire; «qué día es» se calcula con el día argentino, nunca recortando una fecha ISO.',
+    decidio: 'dueño, 2026-12-01',
+    vive: { archivo: 'shared/fechas/zonaArgentina.ts', marca: 'diaArgentino' },
+    puertas: [{ archivo: 'server/config/horaArgentina.ts', marca: 'America/Argentina/Buenos_Aires' }],
+    pantallas: [
+      { archivo: 'client/utils/horaArgentina.ts', marca: 'Argentina' },
+      { archivo: 'mobile/utils/horaArgentina.ts', marca: 'Argentina' },
+    ],
+    pruebas: ['tests/horaArgentina.test.ts', 'tests/integration/horaArgentinaEnLaBase.test.ts'],
+  },
+  {
+    id: 'nada-se-publica-con-enter',
+    regla: 'Un formulario que crea algo no se envía con Enter: solo con el botón (excepto ingreso, buscadores, chat y claves del panel).',
+    decidio: 'dueño, 2026-12-02',
+    vive: { archivo: 'client/utils/senalarCampo.ts', marca: 'sinEnviarConEnter' },
+    puertas: [],
+    pantallas: [{ archivo: 'client/pages/EditJobScreen.tsx', marca: 'sinEnviarConEnter' }],
+    pruebas: ['tests/publicarSoloConBoton.test.ts'],
+  },
+  {
+    id: 'datos-personales-no-salen',
+    regla: 'Correos, teléfonos, DNI, CBU, tokens y códigos no salen en direcciones, cabeceras, analítica ni registros sin enmascarar.',
+    decidio: 'dueño, 2026-11-10',
+    vive: { archivo: 'shared/seguridad/datosPersonales.ts', marca: 'enmascararCorreo' },
+    puertas: [
+      { archivo: 'server/services/avisoAlDueno.ts', marca: 'datosPersonales' },
+      { archivo: 'server/config/passport.ts', marca: 'datosPersonales' },
+    ],
+    pantallas: [{ archivo: 'client/utils/analytics.ts', marca: 'gtagSeguro' }],
+    pruebas: ['tests/datosPersonalesAfuera.test.ts'],
+  },
+  {
+    id: 'clave-de-panel',
+    regla: 'Para ejercer cualquier rol del equipo hace falta, además de la sesión, la clave de panel; sin ella la persona opera como usuario común.',
+    decidio: 'dueño, 2026-11-26',
+    vive: { archivo: 'server/services/claveDePanel.ts', marca: 'CLAVE_DE_PANEL_REQUERIDA' },
+    puertas: [{ archivo: 'server/middleware/auth.ts', marca: 'claveDePanel' }],
+    pantallas: [],
+    pruebas: ['tests/integration/claveDePanel.test.ts'],
+  },
+  {
+    id: 'publicidad-primero-se-aprueba',
+    regla: 'Un aviso primero se aprueba y DESPUÉS se paga; lo público pide aviso publicado Y pago completo.',
+    decidio: 'dueño, 2026-11-29',
+    vive: { archivo: 'shared/publicidad/avisos.ts', marca: 'export' },
+    puertas: [
+      { archivo: 'server/services/advertisementService.ts', marca: 'soloLosQueSePuedenMostrar' },
+      { archivo: 'server/services/publicidadPagada.ts', marca: 'activarPublicidadDeUnPago' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/circuitoDePublicidad.test.ts', 'tests/e2e-real/casos/publicidad.spec.ts'],
+  },
+  {
+    id: 'beneficio-de-lanzamiento',
+    regla: 'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez (un DNI, un beneficio).',
+    decidio: 'dueño, 2026-11-06',
+    vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
+    puertas: [{ archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' }],
+    pantallas: [],
+    pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/contratosLibresSincronizados.test.ts'],
+  },
+  {
+    id: 'ninguna-falla-en-silencio',
+    regla: 'Toda llamada que falla se le dice a la persona; una tarea de fondo avisa con `fallaDeTarea`, nunca con `console.error` solo.',
+    decidio: 'dueño, 2026-11-27',
+    vive: { archivo: 'shared/errores/redDeErrores.ts', marca: 'DE_FONDO' },
+    puertas: [],
+    pantallas: [
+      { archivo: 'client/utils/redDeErrores.ts', marca: 'redDeErrores' },
+      { archivo: 'mobile/services/redDeErrores.ts', marca: 'redDeErrores' },
+    ],
+    pruebas: ['tests/nadaEnSilencio.test.ts'],
+  },
+];
+
+/** Las reglas con algo anotado como pendiente: lo que el dueño todavía tiene que decidir o lo que falta cerrar. */
+export const reglasConPendientes = (): ReglaDeNegocio[] => INVENTARIO_DE_REGLAS.filter((r) => !!r.pendiente);
+
+/** El inventario como texto para leer de corrido (lo imprime `server/scripts/inventarioDeReglas.ts`). */
+export function inventarioComoTexto(reglas: ReglaDeNegocio[] = INVENTARIO_DE_REGLAS): string {
+  return reglas
+    .map((r) =>
+      [
+        `■ ${r.regla}`,
+        `   id: ${r.id} · decidió: ${r.decidio}`,
+        `   escrita en: ${r.vive.archivo}`,
+        `   puertas: ${r.puertas.length ? r.puertas.map((p) => p.archivo).join(', ') : '(ninguna del servidor)'}`,
+        `   pantallas: ${r.pantallas.length ? r.pantallas.map((p) => p.archivo).join(', ') : '(ninguna)'}`,
+        `   pruebas: ${r.pruebas.join(', ')}`,
+        ...(r.pendiente ? [`   ⚠ pendiente: ${r.pendiente}`] : []),
+      ].join('\n'),
+    )
+    .join('\n\n');
+}

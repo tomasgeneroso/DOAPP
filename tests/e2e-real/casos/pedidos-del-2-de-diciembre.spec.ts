@@ -393,32 +393,26 @@ test('promoción de perfil: se mide qué pasa después del clic, y lo ven quien 
   expect([c.clicks, c.visits, c.bounces, c.contacts]).toEqual(['3', '3', '1', '1']);
   expect(Number(c.visit_seconds)).toBeGreaterThanOrEqual(11);
 
-  // ── Tocar la propia tarjeta SÍ suma un clic y mide la visita (decisión del dueño, 2026-12-03); mirarla no suma vistas ──
+  // ── Mirar o tocar la propia tarjeta no suma (ni clics, ni visitas, ni vistas; decisión del dueño, 2026-12-03) ──
   await page.goto('/');
   const mia = page.getByTestId('mi-promocion-en-el-muro');
   await expect(mia).toBeVisible({ timeout: 30_000 });
-  const vistasAntes = (await consulta<{ v: string }>('SELECT impressions::text AS v FROM advertisements WHERE advertiser_id = $1', [id]))[0].v;
   await mia.getByTestId('mi-tarjeta-lleva-al-perfil').click();
   await expect(page).toHaveURL(/\/profile\//);
-  await expect(page.getByRole('tab', { name: 'Publicaciones' })).toBeVisible({ timeout: 20_000 });
-  const suVisita = page.waitForResponse((r) => r.url().includes('/api/profile-promotion/visita') && r.request().method() === 'POST', { timeout: 20_000 });
+  await page.waitForTimeout(1500);
   await page.goBack();
-  expect((await suVisita).status()).toBe(200);
-  await expect.poll(async () => (await contadores()).visits, { timeout: 15_000 }).toBe('4');
-  expect((await contadores()).clicks).toBe('4');
-  // Mirar su tarjeta (volver al inicio la mostró de nuevo) no sumó vistas por ser suya.
-  expect((await consulta<{ v: string }>('SELECT impressions::text AS v FROM advertisements WHERE advertiser_id = $1', [id]))[0].v).toBe(vistasAntes);
+  expect((await contadores()).clicks).toBe('3');
+  expect((await contadores()).visits).toBe('3');
 
   // ── Quien pagó ve cómo le va ──
   await page.goto('/settings?tab=promotion');
   const resumen = page.getByTestId('rendimiento-de-mis-promociones');
   await expect(resumen).toBeVisible({ timeout: 30_000 });
-  await expect(resumen.getByTestId('dato-visitas')).toContainText('4');
+  await expect(resumen.getByTestId('dato-visitas')).toContainText('3');
   await expect(resumen.getByTestId('dato-contactos')).toContainText('1');
-  // Dos de las cuatro visitas se fueron enseguida: la de quien entró y salió, y la propia (que salió rápido).
-  await expect(resumen.getByTestId('dato-rebote')).toContainText('50%');
+  await expect(resumen.getByTestId('dato-rebote')).toContainText('33,3%');
   await expect(resumen.getByTestId('lectura-de-mis-promociones')).toContainText('pocas vistas todavía');
-  await expect(page.getByTestId('detalle-del-dia').first()).toContainText('4 visitas');
+  await expect(page.getByTestId('detalle-del-dia').first()).toContainText('3 visitas');
   await capturar(page, info.outputPath('15-como-te-va-la-promocion.png'));
 
   // ── El equipo ve el total, por día y por persona, y qué dicen los números ──

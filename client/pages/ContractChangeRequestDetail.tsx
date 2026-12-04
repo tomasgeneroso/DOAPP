@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import { useEventoEnVivo } from '@/hooks/useSocket';
 import ConfirmModal from '@/components/ui/ConfirmModal';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../shared/jobs/revisarAntesDeAceptar';
 import {
   ArrowLeft,
   Clock,
@@ -457,6 +458,7 @@ export default function ContractChangeRequestDetail() {
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
                 {t('contracts.changeRequest.respondToRequest', 'Respond to this request')}
               </h2>
+              <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-testid="advertencia-revisar-antes-de-aceptar">{ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}</p>
               <div className="flex gap-4">
                 <button
                   onClick={() => handleRespond(false)}

@@ -90,7 +90,7 @@ function ComoTeVa({ resumen }: { resumen: Resumen }) {
         </ul>
       )}
       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        Todo se mide sin saber quién es cada persona. «Se van enseguida» cuenta a quien entra a tu perfil y sale en menos de 10 segundos sin escribirte. Tus propios clics y visitas también suman; mirar tu tarjeta en el inicio no suma vistas.
+        Todo se mide sin saber quién es cada persona. «Se van enseguida» cuenta a quien entra a tu perfil y sale en menos de 10 segundos sin escribirte. Mirar o tocar tu propia tarjeta no suma.
       </p>
     </div>
   );

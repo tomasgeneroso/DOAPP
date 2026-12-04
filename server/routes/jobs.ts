@@ -38,7 +38,18 @@ import tasksRoutes from "./tasks.js";
 import { checkAndProcessUserExpiredJobs } from "../jobs/autoCancelExpiredJobs.js";
 import { calculateCommission } from "../services/commissionService.js";
 import { publicacionDevuelta } from "../services/creditoDePublicacion.js";
-import { situacionDeLaLista } from "../services/listaDeTareas.js";
+import { elegidosDelTrabajo, situacionDeLaLista } from "../services/listaDeTareas.js";
+import { ErrorDeCambio } from "../services/cambiosDeTareas.js";
+import {
+  columnasAcordadas,
+  historialDeCambiosDelTrabajo,
+  pedirCambioDelTrabajo,
+  responderCambioDelTrabajo,
+  retirarPedidoDelTrabajo,
+  retirarPedidosDelTrabajoSinSentido,
+  situacionDelTrabajo,
+} from "../services/cambiosDelTrabajo.js";
+import { CAMPOS_QUE_SE_CAMBIAN_DIRECTO, COLUMNAS_QUE_SE_PUEDEN_APLICAR, camposDelTrabajoQueCambian, valorParaComparar } from "../../shared/jobs/cambiosDelTrabajo.js";
 import { requisitosNuevos, MOTIVO_REQUISITOS_FIJADOS_AL_CONTRATAR } from "../../shared/jobs/listaDeTareas.js";
 import { intentarDevolverPresupuesto } from "../services/presupuestoDelTrabajo.js";
 import { canJobsOverlap, getCategoryById } from "../constants/categories.js";
@@ -1818,6 +1829,39 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
       }
     }
 
+    // Con alguien elegido, lo acordado (descripción, lugar, fotos, requisitos…) NO se cambia por cuenta de quien contrató: se PIDE y aceptan TODAS las personas elegidas; hasta entonces el trabajo
+    // queda como estaba (pedido del dueño, 2026-12-03). El precio y las fechas ya tienen sus propias puertas más arriba. El formulario manda todo cada vez: solo cuenta lo que cambia de verdad.
+    {
+      const situacionDeCambios = await situacionDelTrabajo(job as any);
+      await retirarPedidosDelTrabajoSinSentido(job as any, situacionDeCambios);
+      const cambiosDeLoAcordado = situacionDeCambios.modo === 'directo' ? [] : camposDelTrabajoQueCambian(columnasAcordadas(job as any), updateData);
+      if (cambiosDeLoAcordado.length > 0) {
+        if (situacionDeCambios.modo === 'cerrado') {
+          res.status(409).json({ success: false, code: 'TRABAJO_CERRADO', message: situacionDeCambios.motivo });
+          return;
+        }
+        const libres = Object.fromEntries(CAMPOS_QUE_SE_CAMBIAN_DIRECTO.filter((c) => updateData[c] !== undefined).map((c) => [c, updateData[c]]));
+        const pedido = await pedirCambioDelTrabajo({ job: job as any, quienId: String(req.user.id), cambios: cambiosDeLoAcordado, antes: columnasAcordadas(job as any) });
+        if (Object.keys(libres).length > 0) await job.update(libres);
+        cacheService.delPattern('jobs:*');
+        res.json({
+          success: true,
+          pedidoDeCambio: pedido,
+          job: (await Job.findByPk(job.id))?.toJSON(),
+          message: 'Pedido enviado: el trabajo queda como estaba hasta que todas las personas elegidas lo acepten.',
+        });
+        return;
+      }
+      // Con personas elegidas, lo que el formulario reenvía «igual» (salvo mayúsculas, espacios o el formato de un número) no pisa lo guardado: reescribir el texto de lo acordado sin pedirlo sería
+      // un cambio sin aceptación.
+      if (situacionDeCambios.modo !== 'directo') {
+        const guardadas = columnasAcordadas(job as any);
+        for (const col of COLUMNAS_QUE_SE_PUEDEN_APLICAR) {
+          if (updateData[col] !== undefined && valorParaComparar(col, guardadas[col]) === valorParaComparar(col, updateData[col])) delete updateData[col];
+        }
+      }
+    }
+
     // Update the job
     await job.update(updateData);
     // Las postulaciones que esperaban respuesta eran por el precio anterior.
@@ -1875,11 +1919,107 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
       redirectTo: hayQuePagarDeNuevo ? `/jobs/${job.id}/payment` : undefined,
     });
   } catch (error: any) {
+    if (error instanceof ErrorDeCambio) {
+      res.status(error.estado).json({ success: false, code: error.code, message: error.message });
+      return;
+    }
     console.error('❌ Error updating job:', error.message);
     res.status(500).json({
       success: false,
       message: error.message || "Error del servidor",
     });
+  }
+});
+
+const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Los pedidos de cambio del trabajo los ven y responden quien contrató y las personas elegidas: se carga el trabajo y se comprueba que la persona sea parte. */
+const cargarTrabajoParaCambios = async (req: AuthRequest, res: Response): Promise<Job | null> => {
+  if (!ES_UUID.test(String(req.params.id))) {
+    res.status(404).json({ success: false, message: "Trabajo no encontrado" });
+    return null;
+  }
+  const trabajo = await Job.findByPk(req.params.id);
+  if (!trabajo) {
+    res.status(404).json({ success: false, message: "Trabajo no encontrado" });
+    return null;
+  }
+  if (String(trabajo.clientId) !== String(req.user.id) && !(await elegidosDelTrabajo(trabajo as any)).includes(String(req.user.id))) {
+    res.status(403).json({ success: false, message: "No tenés permiso sobre los cambios de este trabajo" });
+    return null;
+  }
+  return trabajo;
+};
+
+/** Lo que la pantalla necesita para mostrar los cambios del trabajo: cómo se cambia AHORA (el servidor decide) y la cronología. */
+const cambiosParaLaPantalla = async (trabajo: Job) => {
+  const situacion = await situacionDelTrabajo(trabajo as any);
+  // Un pedido que ya no tiene sentido (venció el contrato, se cerró el trabajo) se retira antes de mostrarlo como pendiente.
+  await retirarPedidosDelTrabajoSinSentido(trabajo as any, situacion);
+  return { modoDeCambio: situacion.modo, motivoSinCambios: situacion.motivo, cambios: await historialDeCambiosDelTrabajo(String(trabajo.id)) };
+};
+
+const contestarSiEsDeCambios = (error: unknown, res: Response): boolean => {
+  if (!(error instanceof ErrorDeCambio)) return false;
+  res.status(error.estado).json({ success: false, code: error.code, message: error.message });
+  return true;
+};
+
+// @route   GET /api/jobs/:id/cambios
+// @desc    Los pedidos de cambio del trabajo (cronología) y cómo se cambia el trabajo ahora (pedido del dueño, 2026-12-03)
+// @access  Private (quien contrató o quien está elegido)
+router.get("/:id/cambios", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const trabajo = await cargarTrabajoParaCambios(req, res);
+    if (!trabajo) return;
+    res.json({ success: true, esDueno: String(trabajo.clientId) === String(req.user.id), ...(await cambiosParaLaPantalla(trabajo)) });
+  } catch (error: any) {
+    if (contestarSiEsDeCambios(error, res)) return;
+    res.status(500).json({ success: false, message: error.message || "Error del servidor" });
+  }
+});
+
+// @route   POST /api/jobs/:id/cambios/:cambioId/responder
+// @desc    Una persona elegida acepta o rechaza el pedido. Cuando aceptaron todas, el cambio se aplica al trabajo.
+// @access  Private (a quien le toca responder)
+router.post("/:id/cambios/:cambioId/responder", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!ES_UUID.test(String(req.params.cambioId))) {
+      res.status(404).json({ success: false, code: 'PEDIDO_NO_ENCONTRADO', message: 'No encontramos ese pedido de cambio.' });
+      return;
+    }
+    if (typeof req.body?.acepta !== 'boolean' && req.body?.acepta !== 'true' && req.body?.acepta !== 'false') {
+      res.status(400).json({ success: false, code: 'DATOS_INVALIDOS', message: 'Tenés que aceptar o rechazar.' });
+      return;
+    }
+    const trabajo = await cargarTrabajoParaCambios(req, res);
+    if (!trabajo) return;
+    const { resultado, cambio } = await responderCambioDelTrabajo({ job: trabajo as any, cambioId: req.params.cambioId, quienId: String(req.user.id), acepta: req.body.acepta === true || req.body.acepta === 'true', motivo: req.body.motivo });
+    const mensaje =
+      resultado === 'aplicado' ? 'Aceptado: el cambio ya está aplicado al trabajo.' : resultado === 'rechazado' ? 'Rechazado: el trabajo queda como estaba.' : resultado === 'registrado' ? 'Aceptado. Falta la respuesta de las demás personas elegidas.' : resultado === 'vencido' ? 'Ese pedido venció: el contrato terminó antes de que lo respondieran. El trabajo queda como estaba.' : 'Ese pedido ya no se puede aplicar: el trabajo queda como estaba.';
+    res.json({ success: true, resultado, message: mensaje, cambio, ...(await cambiosParaLaPantalla((await Job.findByPk(trabajo.id)) ?? trabajo)) });
+  } catch (error: any) {
+    if (contestarSiEsDeCambios(error, res)) return;
+    res.status(500).json({ success: false, message: error.message || "Error del servidor" });
+  }
+});
+
+// @route   DELETE /api/jobs/:id/cambios/:cambioId
+// @desc    Quien hizo el pedido lo retira mientras nadie lo resolvió.
+// @access  Private (quien lo pidió)
+router.delete("/:id/cambios/:cambioId", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!ES_UUID.test(String(req.params.cambioId))) {
+      res.status(404).json({ success: false, code: 'PEDIDO_NO_ENCONTRADO', message: 'No encontramos ese pedido de cambio.' });
+      return;
+    }
+    const trabajo = await cargarTrabajoParaCambios(req, res);
+    if (!trabajo) return;
+    const cambio = await retirarPedidoDelTrabajo({ job: trabajo as any, cambioId: req.params.cambioId, quienId: String(req.user.id) });
+    res.json({ success: true, message: 'Retiraste el pedido.', cambio, ...(await cambiosParaLaPantalla(trabajo)) });
+  } catch (error: any) {
+    if (contestarSiEsDeCambios(error, res)) return;
+    res.status(500).json({ success: false, message: error.message || "Error del servidor" });
   }
 });
 

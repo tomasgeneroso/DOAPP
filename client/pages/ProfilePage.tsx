@@ -158,10 +158,9 @@ export default function ProfilePage() {
     return currentUserId === profileUserId;
   };
 
-  // Si se llegó tocando la tarjeta promocionada de esta persona (también la propia: decisión del dueño, 2026-12-03), se mide cuánto se queda quien mira y si le escribe (solo
-  // contadores del día, sin guardar quién es).
+  // Si se llegó tocando la tarjeta promocionada de esta persona, se mide cuánto se queda quien mira y si le escribe (solo contadores del día, sin guardar quién es).
   const llegoDesdeLaTarjeta = !!(useLocation().state as { desdePromocion?: boolean } | null)?.desdePromocion;
-  const visitaDePromocion = useVisitaDePromocion(llegoDesdeLaTarjeta, user?.id ? String(user.id) : null);
+  const visitaDePromocion = useVisitaDePromocion(llegoDesdeLaTarjeta && !isOwnProfile(), user?.id ? String(user.id) : null);
 
   useEffect(() => {
     fetchUserProfile();

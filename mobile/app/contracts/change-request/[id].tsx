@@ -5,6 +5,7 @@ import Pantalla from '../../../components/Pantalla';
 import { useTheme } from '../../../context/ThemeContext';
 import { useAuth } from '../../../context/AuthContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../../../shared/jobs/revisarAntesDeAceptar';
 import {
   advertenciaDeAceptar,
   etiquetaDelEstadoDeLaSolicitud,
@@ -124,6 +125,7 @@ export default function SolicitudDeCambioScreen() {
 
           {puedeResponder(s, user?.id) && (
             <>
+              <Text style={[styles.valor, { color: themeColors.text.primary, fontWeight: fontWeight.medium, marginBottom: spacing.md }]}>{ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}</Text>
               <TouchableOpacity style={[styles.boton, respondiendo && { opacity: 0.6 }]} onPress={() => responder(true)} disabled={respondiendo}>
                 {respondiendo ? <ActivityIndicator color="#fff" /> : <Text style={styles.botonTexto}>Aceptar</Text>}
               </TouchableOpacity>

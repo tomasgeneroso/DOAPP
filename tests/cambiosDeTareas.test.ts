@@ -6,6 +6,7 @@ import {
   lineasDelCambio,
   modoDeCambioDeTareas,
   quienesDebenResponder,
+  ROTULO_DEL_ESTADO_DEL_CAMBIO,
   type CambioDeTarea,
 } from '../shared/jobs/cambiosDeTareas.js';
 
@@ -23,6 +24,20 @@ describe('modoDeCambioDeTareas: estados × editar/quitar', () => {
       expect(modoDeCambioDeTareas({ estadoDelTrabajo: 'cancelled', elegidos })).toMatchObject({ modo: 'cerrado', motivo: expect.stringMatching(/cancelado/) });
       expect(modoDeCambioDeTareas({ estadoDelTrabajo: 'completed', elegidos })).toMatchObject({ modo: 'cerrado', motivo: expect.stringMatching(/terminó/) });
     }
+  });
+});
+
+describe('contrato terminado: un pedido sin responder vence y las tareas se cierran (pedido del dueño, 2026-12-03)', () => {
+  it('con alguien elegido y el contrato ya terminado, las tareas quedan cerradas con su motivo', () => {
+    expect(modoDeCambioDeTareas({ estadoDelTrabajo: 'in_progress', elegidos: 1, contratoTerminado: true })).toMatchObject({ modo: 'cerrado', motivo: expect.stringMatching(/contrato ya llegó a su fin/) });
+  });
+  it('sin nadie elegido el fin del contrato no importa: no hay contrato', () => {
+    expect(modoDeCambioDeTareas({ estadoDelTrabajo: 'open', elegidos: 0, contratoTerminado: true }).modo).toBe('directo');
+  });
+  it('un pedido vencido se cuenta como vencido, no como rechazado ni retirado', () => {
+    const base = { estado: 'expired' as const, respuestas: [], deben: [{ id: 'a', nombre: 'Luis' }] };
+    expect(avanceDelPedido(base)).toBe('Venció al terminar el contrato');
+    expect(ROTULO_DEL_ESTADO_DEL_CAMBIO.expired).toBe('Venció al terminar el contrato');
   });
 });
 

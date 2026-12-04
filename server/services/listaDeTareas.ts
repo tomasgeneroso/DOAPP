@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { Contract } from '../models/sql/Contract.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import type { SituacionDeLaLista } from '../../shared/jobs/listaDeTareas.js';
+import { elPedidoVencio } from '../../shared/jobs/cambiosDelTrabajo.js';
 
 /**
  * Las personas elegidas de un trabajo ahora mismo: quienes tienen un contrato que no se canceló ni se rechazó, más los elegidos que anota el propio trabajo (contratar guarda las dos
@@ -12,6 +13,29 @@ export async function elegidosDelTrabajo(job: { id: string; selectedWorkers?: un
   const ids = new Set<string>(contratos.map((c: any) => String(c.doerId)).filter(Boolean));
   for (const w of Array.isArray(job.selectedWorkers) ? (job.selectedWorkers as unknown[]) : []) ids.add(String(w));
   return [...ids];
+}
+
+/**
+ * Cuándo termina el contrato del trabajo: la fecha de fin más lejana entre sus contratos vigentes (que no se cancelaron ni se rechazaron) o, si no hay, la del propio trabajo. Sin fecha (fin
+ * flexible) devuelve null. De acá vencen los pedidos de cambio sin responder (pedido del dueño, 2026-12-03).
+ */
+export async function finDelContratoDelTrabajo(job: { id: string; endDate?: unknown; endDateFlexible?: unknown }): Promise<Date | null> {
+  // Fin flexible y sin día de fin: la fecha del contrato es de relleno (la base no admite nula) y el ciclo del contrato la ignora igual (`flexibleSinFin`): no hay un fin del cual vencer.
+  if (job.endDateFlexible && !job.endDate) return null;
+  const contratos = await conSistema(() => Contract.findAll({ where: { jobId: job.id, status: { [Op.notIn]: ['cancelled', 'rejected'] } } as any, attributes: ['endDate'] }));
+  const fechas = contratos.map((c: any) => (c.endDate ? new Date(c.endDate).getTime() : NaN)).filter((n: number) => Number.isFinite(n));
+  if (fechas.length > 0) return new Date(Math.max(...fechas));
+  return !job.endDateFlexible && job.endDate ? new Date(job.endDate as string) : null;
+}
+
+/**
+ * Si el contrato del trabajo ya terminó (pedido del dueño, 2026-12-03: los pedidos sin responder «deben vencer lógicamente en el final del contrato»): el trabajo se dio por terminado
+ * (aunque haya sido antes de la fecha de fin) o ya pasó la fecha de fin del contrato. Sin personas elegidas no hay contrato. UNA sola cuenta para las tareas y para el trabajo.
+ */
+export async function elContratoTermino(job: { id: string; status: string; endDate?: unknown; endDateFlexible?: unknown }, elegidos: string[]): Promise<boolean> {
+  if (elegidos.length === 0) return false;
+  if (String(job.status) === 'completed') return true;
+  return elPedidoVencio({ ahora: new Date(), finDelContrato: await finDelContratoDelTrabajo(job) });
 }
 
 /** En qué situación está la lista de tareas de un trabajo ahora mismo (ver `shared/jobs/listaDeTareas.ts`). «Hay contrato» = hay al menos una persona elegida. */

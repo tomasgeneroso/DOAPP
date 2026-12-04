@@ -55,6 +55,7 @@ import { SuspendedNotice, CancellationMark } from "../components/CancellationLad
 import { mostrarRating } from "../../shared/rating/display";
 import LocationCircleMap from "../components/map/LocationCircleMap";
 import JobTasks from "../components/jobs/JobTasks";
+import CambiosDelTrabajo from "../components/jobs/CambiosDelTrabajo";
 import { getImageUrl } from "../utils/imageUrl";
 import { analytics } from "../utils/analytics";
 import { parseArgentineNumber, formatBudgetInput } from "../utils/numberFormat";
@@ -3085,6 +3086,9 @@ export default function JobDetail() {
             </div>
 
             <DestinoDelTrabajo destino={(job as any).destination} />
+
+            {/* Pedidos de cambio del trabajo con alguien elegido (el pedido que espera respuesta y su cronología): solo para quien contrató y las personas elegidas */}
+            {(isOwnJob || isWorkerOnJob) && job.status !== "draft" && <CambiosDelTrabajo jobId={job.id} alCambiar={() => void fetchJob()} />}
 
             {/* Fotos del trabajo: tarjeta propia, que no aparece si ninguna foto carga */}
             {Array.isArray((job as any).images) && (job as any).images.length > 0 && (

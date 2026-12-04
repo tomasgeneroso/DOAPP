@@ -18,6 +18,7 @@ import { Job } from '../models/sql/Job.model.js';
 import { Proposal } from '../models/sql/Proposal.model.js';
 import { JobTask } from '../models/sql/JobTask.model.js';
 import { JobTaskChange } from '../models/sql/JobTaskChange.model.js';
+import { JobChange } from '../models/sql/JobChange.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
 import { ContactMessage } from '../models/sql/ContactMessage.model.js';
 import { Review } from '../models/sql/Review.model.js';
@@ -125,6 +126,24 @@ const CAMBIOS_DE_TAREAS: Fuente = {
   modelo: JobTaskChange as never,
   columnas: ['id', 'jobId', 'status'],
   avisos: TAREAS.avisos,
+};
+
+/**
+ * Los pedidos de cambio del TRABAJO (pedido del dueño, 2026-12-03): quien contrató, las personas elegidas y el equipo ven el pedido y su cronología al instante (la pantalla del trabajo
+ * vuelve a pedir lo suyo al recibir `job:updated`).
+ */
+const CAMBIOS_DEL_TRABAJO: Fuente = {
+  modelo: JobChange as never,
+  columnas: ['id', 'jobId', 'status'],
+  avisos: async (t: Fila) => {
+    const trabajo = (await conSistema(() => Job.findByPk(String(t.jobId), { attributes: ['id', 'clientId', 'doerId', 'selectedWorkers'], raw: true }))) as unknown as Fila | null;
+    if (!trabajo) return [];
+    const usuarios = [trabajo.clientId, trabajo.doerId, ...(Array.isArray(trabajo.selectedWorkers) ? trabajo.selectedWorkers : [])];
+    return [
+      { usuarios, evento: 'job:updated', datos: { jobId: String(t.jobId), action: 'job_change' }, clave: `cambios-del-trabajo:${t.jobId}` },
+      delAdministrador('job', t.jobId),
+    ];
+  },
 };
 
 /**
@@ -347,6 +366,7 @@ export function instalarAvisosPorCambios(): void {
     TRABAJOS,
     TAREAS,
     CAMBIOS_DE_TAREAS,
+    CAMBIOS_DEL_TRABAJO,
     PROPUESTAS,
     COTIZACIONES,
     PAGOS,
