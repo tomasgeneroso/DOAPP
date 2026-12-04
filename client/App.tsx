@@ -100,6 +100,7 @@ const AdminRoles = lazy(() => import("./pages/admin/RoleManagement"));
 const AdminRolePermissions = lazy(() => import("./pages/admin/RolePermissions"));
 const AdminAnalytics = lazy(() => import("./pages/admin/Analytics"));
 const AdminMetricas = lazy(() => import("./pages/admin/Metricas"));
+const AdminEncuesta = lazy(() => import("./pages/admin/AdminEncuesta"));
 const MiResumen = lazy(() => import("./pages/MiResumen"));
 const AdminAnalyticsUsers = lazy(() => import("./pages/admin/AnalyticsUsers"));
 const AdminAnalyticsContracts = lazy(() => import("./pages/admin/AnalyticsContracts"));
@@ -755,6 +756,7 @@ export default function App() {
               <Route path="role-permissions" element={<AdminRolePermissions />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="metricas" element={<AdminMetricas />} />
+              <Route path="encuesta" element={<AdminEncuesta />} />
               <Route path="analytics/users" element={<AdminAnalyticsUsers />} />
               <Route path="analytics/contracts" element={<AdminAnalyticsContracts />} />
               <Route path="analytics/tickets" element={<AdminAnalyticsTickets />} />

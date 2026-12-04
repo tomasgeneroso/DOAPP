@@ -10,30 +10,23 @@
  * También cuenta los regalos (enviados, sin enviar, canjeados, vencidos): números sueltos, nunca correos.
  */
 import { initDatabase, sequelize } from '../config/database.js';
-import { SurveyResponse } from '../models/sql/SurveyResponse.model.js';
-import { SurveyGift } from '../models/sql/SurveyGift.model.js';
-import { celdaCsv } from '../utils/csvSeguro.js';
-import { VERSION_DE_LA_ENCUESTA, type Respuestas } from '../../shared/encuesta/preguntas.js';
-import { PREGUNTAS_EN_ORDEN, resumirRespuestas, textoDeLaRespuesta } from '../../shared/encuesta/resumen.js';
-import { Op } from 'sequelize';
+import { contarRegalos, csvDeLaEncuesta, resultadosDeLaEncuesta } from '../services/resultadosDeEncuesta.js';
+import { VERSION_DE_LA_ENCUESTA } from '../../shared/encuesta/preguntas.js';
 
 const argumento = (nombre: string): string | undefined => process.argv.find((a) => a.startsWith(`--${nombre}=`))?.slice(nombre.length + 3);
 
 async function main(): Promise<void> {
   await initDatabase();
   const version = argumento('version') ?? VERSION_DE_LA_ENCUESTA;
-  const filas = await SurveyResponse.findAll({ where: { surveyVersion: version }, order: [['day', 'ASC']], raw: true });
-  const respuestas = filas.map((f: any) => f.answers as Respuestas);
 
   if (process.argv.includes('--csv')) {
-    console.log(['dia', 'version', ...PREGUNTAS_EN_ORDEN.map((p) => p.id)].map(celdaCsv).join(','));
-    for (const f of filas as any[]) console.log([f.day, f.surveyVersion, ...PREGUNTAS_EN_ORDEN.map((p) => textoDeLaRespuesta(f.answers?.[p.id]))].map(celdaCsv).join(','));
+    console.log(await csvDeLaEncuesta(version));
     await sequelize.close();
     process.exit(0);
   }
 
-  const resumen = resumirRespuestas(respuestas);
   const conTextos = process.argv.includes('--textos');
+  const { resumen } = await resultadosDeLaEncuesta({ version, conTextos });
   console.log(`Encuesta versión ${version}: ${resumen.total} respuestas.`);
   if (resumen.aviso) console.log(`⚠ ${resumen.aviso}`);
   let seccion = '';
@@ -54,15 +47,8 @@ async function main(): Promise<void> {
     }
   }
 
-  const ahora = new Date();
-  const [enviados, sinEnviar, canjeados, vencidos, total] = await Promise.all([
-    SurveyGift.count({ where: { sentAt: { [Op.ne]: null } } as never }),
-    SurveyGift.count({ where: { sentAt: null } as never }),
-    SurveyGift.count({ where: { redeemedAt: { [Op.ne]: null } } as never }),
-    SurveyGift.count({ where: { redeemedAt: null, expiresAt: { [Op.lte]: ahora } } as never }),
-    SurveyGift.count(),
-  ]);
-  console.log(`\n=== Regalos ===\n  pedidos: ${total} · enviados: ${enviados} · sin enviar: ${sinEnviar} · canjeados: ${canjeados} · vencidos sin canjear: ${vencidos}`);
+  const r = await contarRegalos();
+  console.log(`\n=== Regalos ===\n  pedidos: ${r.pedidos} · enviados: ${r.enviados} · sin enviar: ${r.sinEnviar} · canjeados: ${r.canjeados} · vencidos sin canjear: ${r.vencidos}`);
   await sequelize.close();
   process.exit(0);
 }

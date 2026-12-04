@@ -37,6 +37,30 @@ export interface ResumenDeLaEncuesta {
   preguntas: ResumenDePregunta[];
 }
 
+/** Cuántos regalos de la encuesta hay en cada situación: números sueltos, nunca correos. */
+export interface RegalosDeLaEncuesta {
+  /** Correos que pidieron el regalo. */
+  pedidos: number;
+  enviados: number;
+  /** Todavía sin enviar (el reintento automático los vuelve a probar). */
+  sinEnviar: number;
+  canjeados: number;
+  /** Vencieron sin canjearse. */
+  vencidos: number;
+}
+
+/** Lo que el panel de marketing recibe de `GET /api/admin/encuesta` (lo arma `services/resultadosDeEncuesta.ts`). */
+export interface ResultadosDeLaEncuesta {
+  /** La versión que se está mirando y las que hay guardadas (la vigente va siempre). */
+  version: string;
+  versionVigente: string;
+  versiones: string[];
+  resumen: ResumenDeLaEncuesta;
+  /** Respuestas por día argentino, los últimos 30 días con respuestas (el más nuevo primero). */
+  porDia: Array<{ dia: string; cantidad: number }>;
+  regalos: RegalosDeLaEncuesta;
+}
+
 const redondear = (n: number): number => Math.round(n * 10) / 10;
 
 export function resumirRespuestas(todas: ReadonlyArray<Respuestas>): ResumenDeLaEncuesta {

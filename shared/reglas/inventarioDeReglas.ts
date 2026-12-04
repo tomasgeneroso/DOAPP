@@ -440,6 +440,22 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/encuesta.test.ts', 'tests/encuesta.test.ts'],
   },
   {
+    id: 'resultados-de-la-encuesta-solo-totales',
+    regla:
+      'Los resultados de la encuesta se leen en /admin/encuesta (solo el dueño y marketing) como TOTALES: sin correos ni personas, lo escrito a mano solo si se pide, y una pregunta que nadie contestó dice que no hay datos (nunca un cero inventado). El panel NO avisa «llegó una respuesta» en vivo (se cruzaría con el correo del regalo: la encuesta es anónima) y se actualiza con su sondeo. El enlace de la encuesta y su mensaje de invitación se ven en el pie de la web y, para copiar, en el panel.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/services/resultadosDeEncuesta.ts', marca: 'export async function resultadosDeLaEncuesta' },
+    puertas: [
+      { archivo: 'server/routes/admin/encuesta.ts', marca: "requireRole('owner', 'marketing')" },
+      { archivo: 'server/scripts/resumenDeEncuesta.ts', marca: 'resultadosDeLaEncuesta' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/AdminEncuesta.tsx', marca: 'textoDeLaInvitacion' },
+      { archivo: 'client/components/app/Footer.tsx', marca: 'pie-encuesta' },
+    ],
+    pruebas: ['tests/integration/resultadosDeEncuesta.test.ts', 'tests/administracionEnVivo.test.ts'],
+  },
+  {
     id: 'tarjeta-cuenta-lo-que-lista',
     regla:
       'Cada tarjeta de números cuenta con la MISMA regla que la lista que abre: «Resueltos» de tickets incluye los cerrados, un reclamo cancelado por acuerdo o retiro está resuelto, y en «Mis trabajos» un borrador sin pagar es «Pago pendiente» y las tarjetas siempre suman el total.',

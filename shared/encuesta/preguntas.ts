@@ -317,6 +317,16 @@ export function validarRespuestas(crudo: unknown): ResultadoDeValidar {
 /** Qué se regala al terminar (lo dice la pantalla, el correo y la política de privacidad). */
 export const TEXTO_DEL_REGALO = 'una publicación libre de comisión';
 
+/** La dirección de la encuesta pública (no pide cuenta). Una sola vez: el pie de la web, el panel de marketing y la invitación la usan. */
+export const RUTA_DE_LA_ENCUESTA = '/encuesta';
+
+/**
+ * El mensaje listo para mandar por WhatsApp, redes o correo invitando a contestar la encuesta (pedido del dueño, 2026-12-05: «un enlace visible de la invitación y de la
+ * encuesta»). Dice lo mismo que la pantalla: son unos minutos, es anónima y al final se manda el regalo por correo. `enlace` es la dirección completa de la encuesta.
+ */
+export const textoDeLaInvitacion = (enlace: string): string =>
+  `Te invito a contestar una encuesta de DOAPP, la plataforma argentina para contratar y ofrecer trabajos. Son unos minutos y es anónima. Al terminar, si dejás tu correo, te mandamos ${TEXTO_DEL_REGALO} de regalo: ${enlace}`;
+
 /**
  * El correo con el que se pide el regalo, normalizado para que una misma persona no lo pida varias veces con variantes: en minúsculas, sin la parte «+etiqueta» y, en Gmail,
  * sin los puntos (juan.perez@gmail.com y juanperez+x@gmail.com son la misma casilla). Devuelve null si no parece un correo.

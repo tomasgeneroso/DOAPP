@@ -197,6 +197,7 @@ import momentosRoutes from "./routes/momentos.js";
 import { startAvisoSinPostulacionesJob } from "./jobs/avisoSinPostulaciones.js";
 import { startAvisoPuntuacionPendienteJob } from "./jobs/avisoPuntuacionPendiente.js";
 import adminMetricasRoutes from "./routes/admin/metricas.js";
+import adminEncuestaRoutes from "./routes/admin/encuesta.js";
 import claveDePanelRoutes from "./routes/claveDePanel.js";
 import saludRoutes from "./routes/salud.js";
 import geoRespaldoRoutes from "./routes/geoRespaldo.js";
@@ -528,6 +529,7 @@ app.use("/api/actividad", actividadRoutes);
 app.use("/api/encuesta", encuestaRoutes);
 app.use("/api/momentos", momentosRoutes);
 app.use("/api/admin/metricas", adminMetricasRoutes);
+app.use("/api/admin/encuesta", adminEncuestaRoutes);
 app.use("/api/clave-de-panel", claveDePanelRoutes);
 app.use("/api/salud", saludRoutes);
 // Tercer buscador de direcciones (LocationIQ): solo lo usan la web y la app cuando Photon está caído.
