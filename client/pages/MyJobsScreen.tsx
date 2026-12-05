@@ -40,6 +40,8 @@ import Pestanas from "../components/ui/Pestanas";
 import { ofreceServicios } from "../../shared/cuenta/capacidades";
 import { OfertaDeCompartir, TrabajosRealizados, useTrabajosCompartidos, type TrabajoRealizado } from "../components/jobs/TrabajosCompartidos";
 import { relojArgentino, instanteDelReloj } from '../../shared/fechas/zonaArgentina';
+import { borrarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
+import { contarMisTrabajos, estaPendienteDePago as pendienteDePago, grupoDeMiTrabajo, type GrupoDeMiTrabajo } from "../../shared/jobs/gruposDeMisTrabajos";
 
 interface Job {
   id: string;
@@ -157,7 +159,24 @@ export default function MyJobsScreen() {
     const viewParam = searchParams.get("view");
     return viewParam === "calendar" ? "calendar" : "list";
   });
-  const [filter, setFilter] = useState<"all" | "published" | "pending_payment" | "pending_approval" | "draft" | "completed" | "disputed" | "cancelled">("all");
+  const [filter, setFilter] = useState<"all" | GrupoDeMiTrabajo>("all");
+  // El trabajo a medio crear (el que el inicio ofrece «Continuar») vive en este navegador, no en el servidor: antes «Borradores» decía 0 mientras el inicio lo ofrecía
+  // (pedido del dueño, 2026-12-05). Se cuenta y se muestra acá con el mismo origen que el inicio (utils/borradorDeTrabajo.ts), y se vuelve a leer al volver a la pestaña.
+  const [borradorLocal, setBorradorLocal] = useState(() => (user?.id ? leerBorrador(String(user.id)) : null));
+  useEffect(() => {
+    const releer = () => setBorradorLocal(user?.id ? leerBorrador(String(user.id)) : null);
+    releer();
+    window.addEventListener("focus", releer);
+    window.addEventListener("storage", releer);
+    return () => {
+      window.removeEventListener("focus", releer);
+      window.removeEventListener("storage", releer);
+    };
+  }, [user?.id]);
+  const descartarBorradorLocal = () => {
+    if (user?.id) borrarBorrador(String(user.id));
+    setBorradorLocal(null);
+  };
   // Una cuenta de «trabajador» que publicó algo y todavía no se postuló a nada arranca viendo lo que publicó, no una lista vacía de postulaciones.
   useEffect(() => {
     if (loading || loadingProposals || searchParams.get("tab")) return;
@@ -651,10 +670,7 @@ export default function MyJobsScreen() {
   /** El trabajo ya empezó, terminó o se canceló: el estado que importa es el de punta a punta, no el de la publicación. */
   const estadoAvanzado = (status: string) => ['in_progress', 'completed', 'cancelled'].includes(status);
   /** Un trabajo creado pero sin pagar (estado «draft» sin publicación pagada) está PENDIENTE DE PAGO: «Borrador» confundía. */
-  const estaPendienteDePago = (job: Job) =>
-    job.status === "pending_payment" ||
-    (job.status === "draft" && !(job as any).publicationPaid) ||
-    (job.payment?.status === "pending" && job.payment?.requiresProof && !job.payment?.proofSubmitted);
+  const estaPendienteDePago = (job: Job) => pendienteDePago(job as any);
   /** Los que se pueden eliminar sin tocar plata: sin pagar o ya cancelados. El resto se cancela (con sus reglas de devolución). */
   const sePuedeEliminar = (job: Job) => job.status === "cancelled" || (["draft", "pending_payment"].includes(job.status) && !(job as any).publicationPaid);
 
@@ -700,30 +716,8 @@ export default function MyJobsScreen() {
   };
 
   const getFilteredJobs = () => {
-    return jobs.filter((job) => {
-      if (filter === "published") {
-        return job.status === "published" || job.status === "open";
-      }
-      if (filter === "pending_payment") {
-        return estaPendienteDePago(job);
-      }
-      if (filter === "pending_approval") {
-        return job.status === "pending_approval";
-      }
-      if (filter === "draft") {
-        return job.status === "draft" && !estaPendienteDePago(job);
-      }
-      if (filter === "cancelled") {
-        return job.status === "cancelled";
-      }
-      if (filter === "completed") {
-        return job.status === "completed";
-      }
-      if (filter === "disputed") {
-        return job.status === "disputed";
-      }
-      return true;
-    });
+    // El mismo grupo que cuentan las tarjetas (shared/jobs/gruposDeMisTrabajos.ts): lo que dice la tarjeta es lo que muestra la lista.
+    return jobs.filter((job) => filter === "all" || grupoDeMiTrabajo(job as any) === filter);
   };
 
   const getFilteredProposals = () => {
@@ -762,14 +756,19 @@ export default function MyJobsScreen() {
   const filteredJobs = getFilteredJobs();
   const filteredProposals = getFilteredProposals();
 
-  // Count jobs by status
-  const publishedCount = jobs.filter(j => j.status === "published" || j.status === "open").length;
-  const pendingPaymentCount = jobs.filter(estaPendienteDePago).length;
-  const cancelledCount = jobs.filter(j => j.status === "cancelled").length;
-  const pendingApprovalCount = jobs.filter(j => j.status === "pending_approval").length;
-  const draftCount = jobs.filter(j => j.status === "draft" && !estaPendienteDePago(j)).length;
-  const completedJobsCount = jobs.filter(j => j.status === "completed").length;
-  const disputedJobsCount = jobs.filter(j => j.status === "disputed").length;
+  // Cada trabajo cae en UN grupo (shared/jobs/gruposDeMisTrabajos.ts): las tarjetas suman el total.
+  const grupos = contarMisTrabajos(jobs as any[]);
+  const publishedCount = grupos.published;
+  const pendingPaymentCount = grupos.pending_payment;
+  const cancelledCount = grupos.cancelled;
+  const pendingApprovalCount = grupos.pending_approval;
+  const inProgressCount = grupos.in_progress;
+  const pausedCount = grupos.paused;
+  // Los borradores del servidor MÁS el que está a medio completar en este navegador (el mismo que ofrece el inicio).
+  const draftCount = grupos.draft + (borradorLocal ? 1 : 0);
+  const mostrarBorradorLocal = !!borradorLocal && (filter === "all" || filter === "draft");
+  const completedJobsCount = grupos.completed;
+  const disputedJobsCount = grupos.disputed;
 
   // Count proposals by status
   const pendingProposalsCount = proposals.filter(p => p.status === "pending").length;
@@ -1033,9 +1032,11 @@ export default function MyJobsScreen() {
         {viewMode === "list" && mainTab === "published" && (
           <>
             {/* Stats Cards — clickable filters */}
-            <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-5 xl:grid-cols-10 gap-4 mb-6">
               {[
-                { key: "all" as const, label: t('common.total', 'Total'), count: jobs.length, icon: <Briefcase className="h-8 w-8 text-slate-400" />, activeColor: "border-sky-500 bg-sky-50 dark:bg-sky-900/20 ring-2 ring-sky-400/20" },
+                { key: "all" as const, label: t('common.total', 'Total'), count: jobs.length + (borradorLocal ? 1 : 0), icon: <Briefcase className="h-8 w-8 text-slate-400" />, activeColor: "border-sky-500 bg-sky-50 dark:bg-sky-900/20 ring-2 ring-sky-400/20" },
+                { key: "in_progress" as const, label: t('jobs.filter.inProgress', 'En curso'), count: inProgressCount, icon: <Clock className="h-8 w-8 text-sky-500" />, numColor: "text-sky-600", activeColor: "border-sky-500 bg-sky-50 dark:bg-sky-900/20 ring-2 ring-sky-400/20" },
+                { key: "paused" as const, label: t('jobs.filter.paused', 'Pausados'), count: pausedCount, icon: <AlertCircle className="h-8 w-8 text-slate-400" />, numColor: "text-slate-600", activeColor: "border-slate-500 bg-slate-100 dark:bg-slate-700/50 ring-2 ring-slate-400/20" },
                 { key: "published" as const, label: t('jobs.filter.published', 'Publicados'), count: publishedCount, icon: <CheckCircle className="h-8 w-8 text-green-500" />, numColor: "text-green-600", activeColor: "border-green-500 bg-green-50 dark:bg-green-900/20 ring-2 ring-green-400/20" },
                 { key: "completed" as const, label: t('jobs.filter.completed', 'Completados'), count: completedJobsCount, icon: <Trophy className="h-8 w-8 text-blue-500" />, numColor: "text-blue-600", activeColor: "border-blue-500 bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-400/20" },
                 { key: "disputed" as const, label: t('jobs.filter.disputed', 'En Disputa'), count: disputedJobsCount, icon: <AlertTriangle className="h-8 w-8 text-orange-500" />, numColor: "text-orange-600", activeColor: "border-orange-500 bg-orange-50 dark:bg-orange-900/20 ring-2 ring-orange-400/20" },
@@ -1105,8 +1106,20 @@ export default function MyJobsScreen() {
               </div>
             )}
 
+            {mostrarBorradorLocal && borradorLocal && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100" data-testid="borrador-a-medio-completar">
+                <FileText className="h-5 w-5 flex-shrink-0 opacity-70" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{borradorLocal.title.trim() || "Trabajo sin título"}</p>
+                  <p className="text-xs opacity-80">Borrador sin publicar · guardado {haceCuanto(borradorLocal.guardadoEl)} en este navegador</p>
+                </div>
+                <Link to="/contracts/create" className="rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">Continuar</Link>
+                <button type="button" onClick={descartarBorradorLocal} className="text-sm underline underline-offset-2 opacity-80 hover:opacity-100">Descartar</button>
+              </div>
+            )}
+
             {/* Jobs List */}
-            {filteredJobs.length === 0 ? (
+            {filteredJobs.length === 0 && mostrarBorradorLocal ? null : filteredJobs.length === 0 ? (
               <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
                 <Briefcase className="h-12 w-12 text-slate-400 mx-auto mb-4" />
                 <p className="text-slate-600 dark:text-slate-400">

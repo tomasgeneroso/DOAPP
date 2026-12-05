@@ -25,6 +25,7 @@ import {
 import type { BalanceTransaction } from "@/types";
 import { esAFavorPendiente, fechaDeLiquidacion } from "../../shared/pagos/aFavorPendiente";
 import { cambiaElSaldo, descripcionDelMovimiento, estadoDelCobro } from '../../shared/pagos/cobroEnEspera';
+import { esUnPagoConSaldo, textoDelSaldoAntesYDespues } from '../../shared/pagos/saldoDelPago';
 
 export default function BalancePage() {
   const { t } = useTranslation();
@@ -437,11 +438,16 @@ export default function BalancePage() {
                         >
                           {transaction.amount >= 0 ? "+" : ""}${Math.abs(transaction.amount).toLocaleString("es-AR")}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1" data-testid="saldo-del-movimiento">
                           {esAFavorPendiente(transaction)
                             ? t('balance.notBalanceYet', 'Pasa a saldo cuando se libere')
                             // El saldo se muestra solo en lo que lo cambió: en un cobro pendiente sería una suma que todavía no existe.
-                            : cambiaElSaldo(transaction as any) ? `${t('balance.balanceLabel', 'Saldo')}: $${transaction.balanceAfter.toLocaleString("es-AR")}` : ''}
+                            // Un pago hecho con el saldo dice el de ANTES y el de DESPUÉS (pedido del dueño, 2026-12-05).
+                            : cambiaElSaldo(transaction as any)
+                              ? esUnPagoConSaldo(transaction.metadata)
+                                ? textoDelSaldoAntesYDespues(Number(transaction.balanceBefore), Number(transaction.balanceAfter))
+                                : `${t('balance.balanceLabel', 'Saldo')}: $${transaction.balanceAfter.toLocaleString("es-AR")}`
+                              : ''}
                         </p>
                       </div>
                     </div>

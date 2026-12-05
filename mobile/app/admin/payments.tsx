@@ -113,6 +113,10 @@ export default function AdminPagos() {
           <Text style={{ fontSize: fontSize.xs, color: confirmadoPorMp ? colors.success[700] : colors.slate[800] }}>
             {confirmadoPorMp
               ? 'Mercado Pago lo confirmó (monto exacto, sin cuotas ni cupón)'
+              : item.pagadoConSaldo
+              ? item.saldoDelPago
+                ? `Pagado con saldo de DOAPP (sin comprobante): tenía $${Number(item.saldoDelPago.antes).toLocaleString('es-AR')} y le quedaron $${Number(item.saldoDelPago.despues).toLocaleString('es-AR')}`
+                : 'Pagado con saldo de DOAPP (sin comprobante)'
               : item.isMercadoPago
               ? 'De Mercado Pago, sin la confirmación automática: revisalo con cuidado'
               : 'Transferencia: revisá el comprobante en la versión web'}

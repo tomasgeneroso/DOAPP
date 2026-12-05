@@ -9,12 +9,23 @@ import { sequelize } from '../config/database.js';
 import { intentarDevolverPresupuesto } from './presupuestoDelTrabajo.js';
 import { puedeArrancarElTrabajo } from '../../shared/jobs/coherenciaDeEstados.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
+import { conSistema } from '../db/contextoRls.js';
+import { horaArgentina, diaArgentino } from '../../shared/fechas/zonaArgentina.js';
+import {
+  MINUTOS_PARA_EMPEZAR_ANTES,
+  momentoDesdeElQueSePuedeEmpezarAntes,
+  momentoEnQueEmpiezaSolo,
+  sePuedeEmpezarAntes,
+} from '../../shared/contratos/inicioYFinDelContrato.js';
 
 /**
- * El ciclo del contrato que corre solo (regla del dueño, 2026-10-24):
+ * El ciclo del contrato que corre solo (regla del dueño, 2026-10-24; ajustada el 2026-12-04):
  *
- *  - EMPIEZA cuando llega la hora de inicio. No hace falta que un administrador lo apruebe ni escribir el código de emparejamiento (el código sigue
- *    sirviendo para dejar anotada la presencia de las dos partes en el lugar, pero ya no es una puerta).
+ *  - EMPIEZA `INICIO_AUTOMATICO_MINUTOS` (10) minutos después de la hora de inicio (2026-12-04: antes era en el mismo instante). No hace falta que un administrador lo
+ *    apruebe ni escribir el código de emparejamiento: el emparejamiento es OPCIONAL (se aconseja a quien contrata y se le cuenta a quien trabaja antes de aceptar,
+ *    `shared/contratos/inicioYFinDelContrato.ts`); sirve para dejar anotada la presencia de las dos partes en el lugar y, si lo hacen antes, el contrato empieza en ese momento.
+ *    Si se emparejan antes (dentro de la hora de inicio y esos minutos) o tocan «Empezar el trabajo antes», empieza en ese momento. NO se puede contratar con la hora de inicio
+ *    ya pasada (2026-12-05): `contratar` lo frena.
  *  - TERMINA cuando las dos partes tocan «terminó el trabajo» (`POST /contracts/:id/confirm`) o, si nadie lo hizo, al llegar la hora de fin: el contrato
  *    deja de estar «en progreso» y pasa a «esperando confirmación». Desde ahí corre el plazo de `AUTO_CONFIRMACION_HORAS` (24 h): si las partes no confirman,
  *    se da por terminado solo y se libera el pago (T&C 7.6; jobs/autoConfirmContracts.ts). Es decir, 24 h después de la hora de fin, sin hora extra de gracia.
@@ -39,12 +50,65 @@ export function hayPlataAsegurada(
 }
 
 /** ¿Hay algo abierto sobre el contrato que tiene que resolverse antes de que empiece o termine solo? */
-async function tieneAlgoSinResolver(contractId: string): Promise<boolean> {
+export async function tieneAlgoSinResolver(contractId: string): Promise<boolean> {
   const [cambios, cancelaciones] = await Promise.all([
     ContractChangeRequest.count({ where: { contractId, status: 'pending' } as never }),
     ContractCancellationRequest.count({ where: { contractId, status: 'pending' } as never }),
   ]);
   return cambios > 0 || cancelaciones > 0;
+}
+
+export interface MotivoParaNoEmpezar {
+  code: string;
+  message: string;
+  status: number;
+}
+
+/** «dd/mm HH:MM» en hora argentina (solo «HH:MM» si es hoy): lo que se le dice a quien toca el botón antes de tiempo. */
+function textoDeHoraArgentina(instante: Date, ahora: Date): string {
+  const hora = horaArgentina(instante);
+  const dia = diaArgentino(instante);
+  if (dia === diaArgentino(ahora)) return hora;
+  const [, mes, d] = dia.split('-');
+  return `${d}/${mes} ${hora}`;
+}
+
+/**
+ * ¿Se puede empezar ESTE contrato ahora con la confirmación de las dos partes («Empezar el trabajo antes», o el emparejamiento con código)? Devuelve el motivo si no.
+ *
+ * Las dos puertas manuales (`confirm-pairing` y `force-start-pairing` de `routes/contracts.ts`) ponían el contrato «en curso» sin mirar la hora ni lo que mira el ciclo
+ * automático (inventario de reglas: `el-contrato-empieza-y-termina-solo`). Ahora piden lo mismo que el ciclo: la hora (desde `EMPEZAR_ANTES_MINUTOS` antes del inicio),
+ * el trabajo activo, la plata asegurada, el equipo completo si hace falta y ningún pedido de cambio o de cancelación abierto. Empezar antes NO mueve la hora de fin.
+ */
+export async function motivoParaNoEmpezarAntes(
+  contrato: { id?: unknown; jobId?: unknown; startDate?: unknown; escrowStatus?: unknown; paymentStatus?: unknown },
+  ahora: Date = new Date(),
+): Promise<MotivoParaNoEmpezar | null> {
+  if (contrato.startDate && !sePuedeEmpezarAntes(contrato.startDate as Date, ahora)) {
+    const desde = momentoDesdeElQueSePuedeEmpezarAntes(contrato.startDate as Date);
+    return {
+      code: 'TODAVIA_NO_SE_PUEDE_EMPEZAR',
+      status: 409,
+      message: `Todavía no se puede empezar el trabajo: se habilita a las ${textoDeHoraArgentina(desde, ahora)} (hora de Argentina), ${MINUTOS_PARA_EMPEZAR_ANTES} minutos antes de la hora de inicio.`,
+    };
+  }
+  // Se lee con permisos de sistema: es una comprobación, no se devuelve nada de lo que se lee.
+  const trabajo = await conSistema(() =>
+    Job.findByPk(String(contrato.jobId), { attributes: ['id', 'status', 'publicationPaid', 'maxWorkers', 'partialStartAllowed', 'selectedWorkers'] }),
+  );
+  if (!trabajo || !['open', 'in_progress'].includes(String(trabajo.status))) {
+    return { code: 'TRABAJO_NO_ACTIVO', status: 409, message: 'Este trabajo ya no está activo: no se puede empezar.' };
+  }
+  if (!hayPlataAsegurada(contrato, trabajo)) {
+    return { code: 'PLATA_SIN_ASEGURAR', status: 409, message: 'Todavía no está confirmado el pago de este trabajo: no se puede empezar hasta que esté asegurado.' };
+  }
+  if (!puedeArrancarElTrabajo(trabajo)) {
+    return { code: 'EQUIPO_INCOMPLETO', status: 409, message: 'Este trabajo no empieza hasta cubrir todos los lugares del equipo.' };
+  }
+  if (await conSistema(() => tieneAlgoSinResolver(String(contrato.id)))) {
+    return { code: 'HAY_UN_PEDIDO_ABIERTO', status: 409, message: 'Hay un pedido de cambio o de cancelación sin responder en este contrato: se resuelve primero y después se empieza.' };
+  }
+  return null;
 }
 
 const avisar = (recipientId: string, contractId: string, title: string, message: string, actionText = 'Ver contrato') =>
@@ -80,11 +144,11 @@ export async function iniciarContratosQueLlegaronASuHora(ahora: Date = new Date(
       if (!trabajo || !['open', 'in_progress'].includes(String(trabajo.status))) continue;
       if (!hayPlataAsegurada(contrato, trabajo)) continue;
       if (!puedeArrancarElTrabajo(trabajo)) continue;
+      // Se da por iniciado MINUTOS_DE_ESPERA_PARA_EMPEZAR minutos después de la hora de inicio (el emparejamiento es opcional; esos minutos dejan lugar a emparejarse o a
+      // objetar). Ya no se crean contratos con la hora de inicio pasada (`contratar` los frena), así que no hay un caso de «creado tarde».
+      const empezoEl = momentoEnQueEmpiezaSolo(contrato.startDate);
+      if (ahora.getTime() < empezoEl.getTime()) continue;
       if (await tieneAlgoSinResolver(String(contrato.id))) continue;
-
-      // Si se creó después de la hora de inicio, empezó cuando se creó.
-      const creado = (contrato as unknown as { createdAt?: Date }).createdAt;
-      const empezoEl = creado && new Date(creado) > new Date(contrato.startDate) ? new Date(creado) : new Date(contrato.startDate);
       // El contrato y el trabajo pasan a «en curso» en la MISMA transacción: nunca queda uno empezado y el otro como publicado.
       const [filas, trabajosQueEmpezaron] = await sequelize.transaction(async (t) => {
         const [contratos] = await Contract.update(

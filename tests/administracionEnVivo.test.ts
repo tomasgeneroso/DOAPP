@@ -15,6 +15,7 @@ const DIR = join(RAIZ, 'client/pages/admin');
 
 const SIN_TIEMPO_REAL: Record<string, string> = {
   'AdminLayout.tsx': 'el menú: sus contadores se actualizan con su propio sondeo y no es una lista de datos',
+  'AdminEncuesta.tsx': 'la encuesta es anónima (Privacidad 1.6): avisar «llegó una respuesta» en el instante en que llega el correo del regalo permitiría unir las dos cosas; se actualiza con su propio sondeo cada minuto',
   'AdminSearch.tsx': 'una búsqueda puntual: se pide cada vez que se busca',
   'AuditoriaSaldos.tsx': 'una auditoría bajo demanda («Correr»): recalcularla en cada movimiento de dinero la haría pesada',
   'BusinessPlan.tsx': 'una calculadora de proyección: trabaja con lo que escribe la persona',

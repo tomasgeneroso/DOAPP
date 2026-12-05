@@ -10,6 +10,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useAuth } from '../../../context/AuthContext';
 import { get, put } from '../../../services/api';
 import { getCategories } from '../../../services/jobs';
+import { interpretarGuardadoDelTrabajo } from '../../../services/cambiosConAceptacion';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
 
@@ -23,6 +24,8 @@ export default function EditJobScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [jobStatus, setJobStatus] = useState('');
+  // Con personas elegidas, lo acordado no se cambia solo: se pide y lo aceptan (pedido del dueño, 2026-12-03).
+  const [hayAlguienElegido, setHayAlguienElegido] = useState(false);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -63,6 +66,7 @@ export default function EditJobScreen() {
         setEndDate(j.endDate ? diaArgentino(j.endDate) : '');
         setEndDateFlexible(j.endDateFlexible || false);
         setJobStatus(j.status || '');
+        setHayAlguienElegido((j.selectedWorkers?.length ?? 0) > 0 || Boolean(j.doer));
       } else {
         setError('No se pudo cargar el trabajo');
       }
@@ -89,12 +93,18 @@ export default function EditJobScreen() {
       if (!endDateFlexible && endDate && endDate !== diasCargados.fin) body.endDate = endDate;
 
       const res = await put<any>(`/jobs/${id}`, body);
-      if (res.success) {
-        Alert.alert('¡Guardado!', 'Los cambios fueron guardados.', [
+      const resultado = interpretarGuardadoDelTrabajo(res);
+      if (resultado.tipo === 'pedido') {
+        // Con personas elegidas lo acordado no se cambia en el momento: queda un pedido y el trabajo sigue como estaba. Decirlo, no «¡Guardado!».
+        Alert.alert('Pedido enviado', resultado.mensaje, [
+          { text: 'OK', onPress: () => router.back() },
+        ]);
+      } else if (resultado.tipo === 'guardado') {
+        Alert.alert('¡Guardado!', resultado.mensaje, [
           { text: 'OK', onPress: () => router.back() },
         ]);
       } else {
-        setError((res as any).message || 'Error al guardar');
+        setError(resultado.mensaje);
       }
     } catch (err: any) {
       setError(err.message || 'Error al guardar');
@@ -133,6 +143,12 @@ export default function EditJobScreen() {
           {jobStatus && !['draft', 'open', 'pending_payment'].includes(jobStatus) && (
             <View style={styles.warnBox}>
               <Text style={styles.warnText}>⚠️ Este trabajo está en estado "{jobStatus}". Solo podés editar algunos campos.</Text>
+            </View>
+          )}
+
+          {hayAlguienElegido && (
+            <View style={styles.warnBox}>
+              <Text style={styles.warnText}>Ya hay personas elegidas para este trabajo: los cambios que hagas (descripción, lugar, fotos y demás) no se aplican solos. Se les envían como pedido y, hasta que todas lo acepten, el trabajo queda como está.</Text>
             </View>
           )}
 

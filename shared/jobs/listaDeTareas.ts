@@ -37,6 +37,13 @@ export const sePuedenAgregarTareas = (s: SituacionDeLaLista): boolean => motivoP
 /** Un requisito se compara sin importar mayúsculas, espacios de más ni de dónde venga (arreglo o texto JSON de un formulario). */
 const clave = (r: unknown): string => String(r ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
+/** Los requisitos como se comparan para saber si CAMBIARON: sin mayúsculas ni espacios de más y sin importar el orden (una misma lista reenviada por el formulario no es un cambio). */
+export const requisitosParaComparar = (crudo: unknown): string =>
+  leerRequisitos(crudo)
+    .map(clave)
+    .sort()
+    .join('\u0001');
+
 export function leerRequisitos(crudo: unknown): string[] {
   let lista: unknown = crudo;
   if (typeof crudo === 'string') {

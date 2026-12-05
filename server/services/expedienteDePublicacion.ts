@@ -13,6 +13,8 @@ import { eleccionDeLaPostulacion, cambiosDePrecioSinAnotar, precioConQueSeCreo }
 import { incoherenciasDelTrabajo, INCOHERENCIAS } from '../../shared/jobs/coherenciaDeEstados.js';
 import { avanceDelPedido, fraseDelCambio, lineasDelCambio, type CambioDeTarea } from '../../shared/jobs/cambiosDeTareas.js';
 import { historialDelTrabajo } from './cambiosDeTareas.js';
+import { fraseDelCambioDelTrabajo, lineasDelCambioDelTrabajo, type CambioDelTrabajo } from '../../shared/jobs/cambiosDelTrabajo.js';
+import { historialDeCambiosDelTrabajo } from './cambiosDelTrabajo.js';
 
 /**
  * El EXPEDIENTE de una publicación: todo lo que administración necesita para entender qué pasó con ella y con su plata, en un solo lugar.
@@ -152,6 +154,8 @@ export interface ExpedienteDePublicacion {
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
   /** Los cambios de las tareas (pedidos, respuestas y cambios directos), en orden cronológico: es la misma cronología que ven quien contrató y quien trabaja. */
   cambiosDeTareas: CambioDeTarea[];
+  /** Los pedidos de cambio del trabajo (descripción, lugar y demás lo acordado) con alguien elegido, en orden cronológico. */
+  cambiosDelTrabajo: CambioDelTrabajo[];
   linea: EventoDeLaLinea[];
   alertas: Alerta[];
   /** Listas que no se pudieron leer (la página sigue con lo demás). */
@@ -416,6 +420,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
   ]);
 
   const cambiosDeTareas = await seguro('cambios de las tareas', () => historialDelTrabajo(String(jobId)), [] as CambioDeTarea[]);
+  const cambiosDelTrabajo = await seguro('cambios del trabajo', () => historialDeCambiosDelTrabajo(String(jobId)), [] as CambioDelTrabajo[]);
 
   // El registro de acciones apunta a lo que se tocó: la publicación, SU PAGO (quién lo aprobó) y sus contratos. Antes solo se miraba la publicación.
   const idsAuditados = [String(jobId), ...(pagoRegistrado ? [String(pagoRegistrado.id)] : []), ...idsDeContratos, ...pagosDeContratos.map((p) => String(p.id))];
@@ -669,6 +674,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
   }
   for (const c of contratosSalida) evento(c.creadoEl, { tipo: 'contrato', titulo: `Contrato creado (${c.estado})`, quien: c.trabajador?.nombre ?? null, monto: montoAlCrearElContrato.get(c.id) ?? c.precio });
   for (const c of cambiosDeTareas) evento(c.el, { tipo: 'tareas', titulo: fraseDelCambio(c), detalle: [...lineasDelCambio(c), avanceDelPedido(c)].join(' · '), quien: c.quien.nombre });
+  for (const c of cambiosDelTrabajo) evento(c.el, { tipo: 'tareas', titulo: fraseDelCambioDelTrabajo(c), detalle: [...lineasDelCambioDelTrabajo(c), avanceDelPedido(c)].join(' · '), quien: c.quien.nombre });
   // De los cambios de presupuesto la línea ya cuenta el pedido y cómo terminó (con el historial del precio): del registro se suma solo lo que dice QUIÉN respondió.
   // En la pestaña de auditoría están todos los pasos.
   const PASOS_DEL_PRESUPUESTO: Record<string, string | null> = {
@@ -706,6 +712,7 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     },
     auditoria,
     cambiosDeTareas,
+    cambiosDelTrabajo,
     linea,
     alertas,
     avisos,

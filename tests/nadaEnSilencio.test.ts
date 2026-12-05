@@ -108,8 +108,9 @@ describe('el menú de quien publicó no se pierde', () => {
 
 describe('lo que se manda por correo también aparece en DOAPP', () => {
   // Códigos y enlaces de seguridad (no van a una campana), correos al equipo, pruebas de envío y respuestas que no son correos.
+  // `sendRegaloDeLaEncuesta` (2026-12-05) va a la casilla que dejó quien contestó la encuesta, que puede no tener cuenta: no hay campana donde avisar (y el código no se repite en otro lado).
   const SIN_NOTIFICACION_A_PROPOSITO =
-    /^(sendVerificationEmail|sendVerificationEmailToUser|sendPasswordResetEmail|sendPasswordCodeEmail|sendCsv|sendMarkdown|sendWhatsAppCode|sendAccountDeletedEmail|sendApprovalReminders|sendReminders|sendAnomalyAlert|correoAlEquipo)$/;
+    /^(sendRegaloDeLaEncuesta|sendVerificationEmail|sendVerificationEmailToUser|sendPasswordResetEmail|sendPasswordCodeEmail|sendCsv|sendMarkdown|sendWhatsAppCode|sendAccountDeletedEmail|sendApprovalReminders|sendReminders|sendAnomalyAlert|correoAlEquipo)$/;
   // `sendApprovalReminders`, `sendReminders` y `sendAnomalyAlert` son funciones propias que crean la notificación adentro. La prueba de envío de una campaña se la manda
   // a sí misma la persona que la pide.
   const ES_UNA_PRUEBA_DE_ENVIO = /prueba: true/;

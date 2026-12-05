@@ -72,6 +72,9 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'contract_change_requests.requested_by', sql: `CREATE INDEX IF NOT EXISTS contract_change_requests_requested_by ON contract_change_requests (requested_by)` },
   { label: 'contract_change_requests.created_at', sql: `CREATE INDEX IF NOT EXISTS contract_change_requests_created_at ON contract_change_requests (created_at)` },
   { label: 'contract_change_requests one pending', sql: `CREATE UNIQUE INDEX IF NOT EXISTS contract_change_requests_one_pending ON contract_change_requests (contract_id) WHERE status = 'pending'` },
+  // --- cambio «para todo el equipo» (migración 20261205100000) ---
+  { label: 'contract_change_requests.team_group_id', sql: `ALTER TABLE contract_change_requests ADD COLUMN IF NOT EXISTS team_group_id UUID` },
+  { label: 'contract_change_requests.team_group_id index', sql: `CREATE INDEX IF NOT EXISTS contract_change_requests_team_group_id ON contract_change_requests (team_group_id) WHERE team_group_id IS NOT NULL` },
   // El DNI no se repite (si hoy hubiera repetidos, el índice no se crea y la corrida lo anota en el log; nada se borra)
   { label: 'users.dni unique', sql: `CREATE UNIQUE INDEX IF NOT EXISTS users_dni_unique ON users (dni) WHERE dni IS NOT NULL AND dni <> ''` },
   { label: 'influencer_invites.batch_id', sql: `CREATE INDEX IF NOT EXISTS influencer_invites_batch_id ON influencer_invites (batch_id)` },
@@ -89,6 +92,13 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'activity_days', sql: `CREATE TABLE IF NOT EXISTS activity_days (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, day DATE NOT NULL, platform VARCHAR(10) NOT NULL, sessions INTEGER NOT NULL DEFAULT 1, seconds INTEGER NOT NULL DEFAULT 0, first_seen_at TIMESTAMPTZ NOT NULL, last_seen_at TIMESTAMPTZ NOT NULL, PRIMARY KEY (user_id, day, platform))` },
   { label: 'activity_days.day', sql: `CREATE INDEX IF NOT EXISTS activity_days_day ON activity_days (day)` },
   { label: 'usage_counters', sql: `CREATE TABLE IF NOT EXISTS usage_counters (day DATE NOT NULL, name VARCHAR(40) NOT NULL, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, name))` },
+  // --- encuesta de mercado y su regalo (migración 20261205110000) ---
+  { label: 'survey_responses', sql: `CREATE TABLE IF NOT EXISTS survey_responses (id UUID PRIMARY KEY, survey_version VARCHAR(10) NOT NULL, answers JSONB NOT NULL, day DATE NOT NULL)` },
+  { label: 'survey_responses.day', sql: `CREATE INDEX IF NOT EXISTS survey_responses_day ON survey_responses (day)` },
+  { label: 'survey_gifts', sql: `CREATE TABLE IF NOT EXISTS survey_gifts (id UUID PRIMARY KEY, email_key VARCHAR(64) NOT NULL, email VARCHAR(254), code_hash VARCHAR(64) NOT NULL, send_attempts INTEGER NOT NULL DEFAULT 0, sent_at TIMESTAMPTZ, expires_at TIMESTAMPTZ NOT NULL, redeemed_by UUID REFERENCES users(id) ON DELETE SET NULL, redeemed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now())` },
+  { label: 'survey_gifts.email_key', sql: `CREATE UNIQUE INDEX IF NOT EXISTS survey_gifts_email_key ON survey_gifts (email_key)` },
+  { label: 'survey_gifts.code_hash', sql: `CREATE UNIQUE INDEX IF NOT EXISTS survey_gifts_code_hash ON survey_gifts (code_hash)` },
+  { label: 'survey_gifts.one_per_user', sql: `CREATE UNIQUE INDEX IF NOT EXISTS survey_gifts_one_per_user ON survey_gifts (redeemed_by) WHERE redeemed_by IS NOT NULL` },
   // --- momentos importantes (migración 20261126110000) ---
   { label: 'admin_panel_keys', sql: "CREATE TABLE IF NOT EXISTS admin_panel_keys (user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, key_hash VARCHAR(100), stamp VARCHAR(32), failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TIMESTAMPTZ, reset_code_hash VARCHAR(64), reset_expires_at TIMESTAMPTZ, key_set_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())" },
   { label: 'user_moments', sql: "CREATE TABLE IF NOT EXISTS user_moments (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, moment_key VARCHAR(80) NOT NULL, seen_at TIMESTAMPTZ NOT NULL, PRIMARY KEY (user_id, moment_key))" },
@@ -500,6 +510,10 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'job_task_changes', sql: "CREATE TABLE IF NOT EXISTS job_task_changes (id UUID PRIMARY KEY, job_id UUID NOT NULL, task_id UUID NOT NULL, kind VARCHAR(10) NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', requested_by UUID NOT NULL, requested_by_role VARCHAR(10) NOT NULL, previous_data JSONB NOT NULL, proposed_data JSONB, reason TEXT, must_answer JSONB NOT NULL DEFAULT '[]'::jsonb, responses JSONB NOT NULL DEFAULT '[]'::jsonb, resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)" },
   { label: 'job_task_changes por trabajo', sql: 'CREATE INDEX IF NOT EXISTS job_task_changes_por_trabajo ON job_task_changes (job_id, created_at)' },
   { label: 'job_task_changes una pendiente por tarea', sql: "CREATE UNIQUE INDEX IF NOT EXISTS job_task_changes_una_pendiente_por_tarea ON job_task_changes (task_id) WHERE status = 'pending'" },
+  // Pedidos de cambio del TRABAJO con alguien elegido (lo acuerdan todas las personas elegidas).
+  { label: 'job_changes', sql: "CREATE TABLE IF NOT EXISTS job_changes (id UUID PRIMARY KEY, job_id UUID NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending', requested_by UUID NOT NULL, previous_data JSONB NOT NULL, proposed_data JSONB NOT NULL, summary JSONB NOT NULL DEFAULT '[]'::jsonb, must_answer JSONB NOT NULL DEFAULT '[]'::jsonb, responses JSONB NOT NULL DEFAULT '[]'::jsonb, resolved_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL)" },
+  { label: 'job_changes por trabajo', sql: 'CREATE INDEX IF NOT EXISTS job_changes_por_trabajo ON job_changes (job_id, created_at)' },
+  { label: 'job_changes uno pendiente por trabajo', sql: "CREATE UNIQUE INDEX IF NOT EXISTS job_changes_uno_pendiente_por_trabajo ON job_changes (job_id) WHERE status = 'pending'" },
   // Rendimiento de las promociones de perfil: visitas que vinieron de la tarjeta, rebotes, segundos y mensajes (contadores por día, sin personas).
   {
     label: 'advertisements.visits',

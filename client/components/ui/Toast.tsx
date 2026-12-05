@@ -42,30 +42,32 @@ const icons = {
   info: Info,
 };
 
+// Los avisos FLOTAN sobre la página: su fondo tiene que ser sólido también en modo oscuro. Con `dark:bg-…-900/20` (20 % de opacidad) se transparentaba y lo que
+// había debajo se le filtraba al texto, así que el cartel se veía opaco y poco claro (pedido del dueño, 2026-12-05). Vigila `tests/avisosFlotantesSolidos.test.ts`.
 const colors = {
   success: {
-    bg: 'bg-green-50 dark:bg-green-900/20',
+    bg: 'bg-green-50 dark:bg-green-950',
     border: 'border-green-200 dark:border-green-800',
     icon: 'text-green-500 dark:text-green-400',
     title: 'text-green-800 dark:text-green-200',
     message: 'text-green-700 dark:text-green-300',
   },
   error: {
-    bg: 'bg-red-50 dark:bg-red-900/20',
+    bg: 'bg-red-50 dark:bg-red-950',
     border: 'border-red-200 dark:border-red-800',
     icon: 'text-red-500 dark:text-red-400',
     title: 'text-red-800 dark:text-red-200',
     message: 'text-red-700 dark:text-red-300',
   },
   warning: {
-    bg: 'bg-amber-50 dark:bg-amber-900/20',
+    bg: 'bg-amber-50 dark:bg-amber-950',
     border: 'border-amber-200 dark:border-amber-800',
     icon: 'text-amber-500 dark:text-amber-400',
     title: 'text-amber-800 dark:text-amber-200',
     message: 'text-amber-700 dark:text-amber-300',
   },
   info: {
-    bg: 'bg-sky-50 dark:bg-sky-900/20',
+    bg: 'bg-sky-50 dark:bg-sky-950',
     border: 'border-sky-200 dark:border-sky-800',
     icon: 'text-sky-500 dark:text-sky-400',
     title: 'text-sky-800 dark:text-sky-200',

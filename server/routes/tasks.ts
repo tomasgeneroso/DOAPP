@@ -336,7 +336,7 @@ router.post(
       if (!job) return;
       const { resultado, cambio } = await responderCambio({ job: job as any, cambioId: req.params.cambioId, quienId: String(req.user.id), acepta: req.body.acepta === true || req.body.acepta === "true", motivo: req.body.motivo });
       const mensaje =
-        resultado === "aplicado" ? "Aceptado: el cambio ya está aplicado." : resultado === "rechazado" ? "Rechazado: la tarea queda como estaba." : resultado === "registrado" ? "Aceptado. Falta la respuesta de las demás personas." : "Ese pedido ya no se puede aplicar: la tarea queda como estaba.";
+        resultado === "aplicado" ? "Aceptado: el cambio ya está aplicado." : resultado === "rechazado" ? "Rechazado: la tarea queda como estaba." : resultado === "registrado" ? "Aceptado. Falta la respuesta de las demás personas." : resultado === "vencido" ? "Ese pedido venció: el contrato terminó antes de que lo respondieran. La tarea queda como estaba." : "Ese pedido ya no se puede aplicar: la tarea queda como estaba.";
       res.json({ success: true, resultado, message: mensaje, cambio, ...(await listaParaLaPantalla(job)) });
     } catch (error: any) {
       if (contestarSiEsDeCambios(error, res)) return;

@@ -5,7 +5,8 @@ import { JobTaskChange, type RespuestaGuardada } from '../models/sql/JobTaskChan
 import { User } from '../models/sql/User.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { avisarPorTodosLados } from './avisarPorTodosLados.js';
-import { elegidosDelTrabajo } from './listaDeTareas.js';
+import { elContratoTermino, elegidosDelTrabajo } from './listaDeTareas.js';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../shared/jobs/revisarAntesDeAceptar.js';
 import {
   LARGO_MAXIMO_DE_LA_DESCRIPCION,
   LARGO_MAXIMO_DEL_MOTIVO,
@@ -41,6 +42,8 @@ export interface TrabajoParaCambios {
   status: string;
   title?: string;
   selectedWorkers?: unknown;
+  endDate?: unknown;
+  endDateFlexible?: unknown;
 }
 
 const texto = (v: unknown): string => (v === null || v === undefined ? '' : String(v)).trim();
@@ -51,10 +54,11 @@ export const datosDeLaTarea = (t: { title?: unknown; description?: unknown; dueD
   dueDate: t.dueDate ? new Date(t.dueDate as string).toISOString() : null,
 });
 
-/** Qué se puede hacer con las tareas de este trabajo AHORA y quiénes son las personas elegidas. */
-export async function situacionDeLosCambios(job: TrabajoParaCambios): Promise<{ modo: ModoDeCambio; motivo: string | null; elegidos: string[] }> {
+/** Qué se puede hacer con las tareas de este trabajo AHORA, quiénes son las personas elegidas y si el contrato ya llegó a su fin (de ahí vencen los pedidos sin responder). */
+export async function situacionDeLosCambios(job: TrabajoParaCambios): Promise<{ modo: ModoDeCambio; motivo: string | null; elegidos: string[]; contratoTerminado: boolean }> {
   const elegidos = await elegidosDelTrabajo(job);
-  return { ...modoDeCambioDeTareas({ estadoDelTrabajo: String(job.status), elegidos: elegidos.length }), elegidos };
+  const contratoTerminado = await elContratoTermino(job as any, elegidos);
+  return { ...modoDeCambioDeTareas({ estadoDelTrabajo: String(job.status), elegidos: elegidos.length, contratoTerminado }), elegidos, contratoTerminado };
 }
 
 /** Lo que llega en un pedido de edición: solo título, descripción y día; con sus límites. Lo que no viene no se toca. */
@@ -91,16 +95,21 @@ const camposAAplicar = (d: CambiosPedidos) => ({
 
 /**
  * Un pedido pendiente que ya no tiene sentido (el trabajo se canceló o terminó, o ya no queda nadie elegido a quien pedirle) se retira solo: si no, quedaría colgado para siempre y
- * trabaría pedidos nuevos de esa tarea. Queda en la cronología como «Retirado». Se llama al mirar la lista y antes de pedir un cambio.
+ * trabaría pedidos nuevos de esa tarea. Queda en la cronología como «Retirado»; si lo que pasó es que terminó el contrato sin que respondieran, como «Venció» (pedido del dueño, 2026-12-03) y
+ * se le avisa a quien lo pidió. Se llama al mirar la lista, antes de pedir un cambio y desde el barrido del ciclo del contrato.
  */
-export async function retirarPedidosSinSentido(job: TrabajoParaCambios, situacion?: { modo: ModoDeCambio; elegidos: string[] }): Promise<void> {
+export async function retirarPedidosSinSentido(job: TrabajoParaCambios, situacion?: { modo: ModoDeCambio; elegidos: string[]; contratoTerminado?: boolean }): Promise<void> {
   const s = situacion ?? (await situacionDeLosCambios(job));
   const pendientes: any[] = await conSistema(() => JobTaskChange.findAll({ where: { jobId: job.id, status: 'pending' } as any }));
   for (const c of pendientes) {
     const deben = c.requestedByRole === 'client' ? (c.mustAnswer as string[]).filter((id) => s.elegidos.includes(String(id))) : (c.mustAnswer as string[]);
-    if (s.modo === 'con_aceptacion' && deben.length > 0) continue;
+    if (s.modo === 'con_aceptacion' && deben.length > 0 && !s.contratoTerminado) continue;
+    const venció = !!s.contratoTerminado;
     // UPDATE condicional: si otra respuesta lo resolvió en el medio, no se pisa.
-    await conSistema(() => JobTaskChange.update({ status: 'cancelled', resolvedAt: new Date() } as any, { where: { id: c.id, status: 'pending' } as any }));
+    const [cuantos] = await conSistema(() => JobTaskChange.update({ status: venció ? 'expired' : 'cancelled', resolvedAt: new Date() } as any, { where: { id: c.id, status: 'pending' } as any }));
+    if (venció && cuantos > 0) {
+      await avisar(String(c.requestedBy), 'Venció un pedido de cambio de una tarea', `El pedido de ${c.kind === 'delete' ? 'quitar' : 'cambiar'} la tarea «${c.previousData?.title ?? ''}» del trabajo ${tituloDelTrabajo(job)} venció: el contrato terminó antes de que lo respondieran. La tarea quedó como estaba.`, job, String(c.id));
+    }
   }
 }
 
@@ -203,12 +212,12 @@ export async function pedirCambio(p: { job: TrabajoParaCambios; taskId: string; 
   const quien = await nombreDe(String(p.quienId));
   const queSePide = p.tipo === 'delete' ? 'quitar' : 'cambiar';
   for (const id of deben) {
-    await avisar(id, 'Te piden un cambio en una tarea', `${quien} pidió ${queSePide} la tarea «${antes.title}» del trabajo ${tituloDelTrabajo(p.job)}. Entrá para aceptarlo o rechazarlo: hasta que respondas, la tarea queda como está.`, p.job, String(creado.id), 'warning');
+    await avisar(id, 'Te piden un cambio en una tarea', `${quien} pidió ${queSePide} la tarea «${antes.title}» del trabajo ${tituloDelTrabajo(p.job)}. Entrá para aceptarlo o rechazarlo: hasta que respondas, la tarea queda como está.${proponente === 'client' ? ` ${ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}` : ''}`, p.job, String(creado.id), 'warning');
   }
   return (await presentarCambios([creado]))[0];
 }
 
-export type ResultadoDeResponder = 'aplicado' | 'rechazado' | 'registrado' | 'cancelado';
+export type ResultadoDeResponder = 'aplicado' | 'rechazado' | 'registrado' | 'cancelado' | 'vencido';
 
 /** Quien tiene que responder acepta o rechaza. Cuando aceptaron todos los que tenían que hacerlo, el cambio se aplica, en la misma transacción. */
 export async function responderCambio(p: { job: TrabajoParaCambios; cambioId: string; quienId: string; acepta: boolean; motivo?: string | null }): Promise<{ resultado: ResultadoDeResponder; cambio: CambioDeTarea }> {
@@ -222,6 +231,13 @@ export async function responderCambio(p: { job: TrabajoParaCambios; cambioId: st
     if ((c.responses as RespuestaGuardada[]).some((r) => String(r.userId) === quienId)) throw new ErrorDeCambio(409, 'YA_RESPONDISTE', 'Ya respondiste este pedido.');
 
     const ahora = new Date();
+    // Terminó el contrato sin que respondieran: el pedido venció (no se puede aceptar a destiempo).
+    if (situacion.contratoTerminado) {
+      c.status = 'expired';
+      c.resolvedAt = ahora;
+      await c.save({ transaction: t });
+      return { resultado: 'vencido' as ResultadoDeResponder, fila: c };
+    }
     // Si el trabajo ya no admite cambios, o ya no queda a quién pedirle, el pedido se retira solo.
     const deben = c.requestedByRole === 'client' ? (c.mustAnswer as string[]).filter((id) => situacion.elegidos.includes(String(id))) : (c.mustAnswer as string[]);
     if (situacion.modo !== 'con_aceptacion' || deben.length === 0) {
@@ -272,6 +288,7 @@ export async function responderCambio(p: { job: TrabajoParaCambios; cambioId: st
     await avisar(cambio.quien.id, `Rechazaron el cambio de la tarea ${titulo}`, `La tarea ${titulo} del trabajo ${tituloDelTrabajo(p.job)} queda como estaba.${motivo ? ` Motivo: ${motivo}` : ''}`, p.job, cambio.id, 'warning');
   }
   if (resultado === 'cancelado') await avisar(cambio.quien.id, `Se retiró el pedido de cambio de la tarea ${titulo}`, `El trabajo ${tituloDelTrabajo(p.job)} ya no admite ese cambio: la tarea queda como estaba.`, p.job, cambio.id);
+  if (resultado === 'vencido') await avisar(cambio.quien.id, `Venció el pedido de cambio de la tarea ${titulo}`, `El contrato del trabajo ${tituloDelTrabajo(p.job)} terminó antes de que lo respondieran: la tarea queda como estaba.`, p.job, cambio.id);
   return { resultado, cambio };
 }
 

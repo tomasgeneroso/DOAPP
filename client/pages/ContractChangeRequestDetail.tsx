@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import { useEventoEnVivo } from '@/hooks/useSocket';
 import ConfirmModal from '@/components/ui/ConfirmModal';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../shared/jobs/revisarAntesDeAceptar';
 import {
   ArrowLeft,
   Clock,
@@ -63,6 +64,11 @@ interface ContractChangeRequest {
   respondedAt?: string;
   escalatedAt?: string;
   createdAt: string;
+  /** Pedido «para todo el equipo»: una solicitud por contrato, todas juntas (el servidor manda el avance en `grupo`). */
+  paraTodoElEquipo?: boolean;
+  /** Ya aceptaste este pedido de equipo y falta que respondan las demás personas. */
+  yaRespondio?: boolean;
+  grupo?: { total: number; aceptaron: number };
 }
 
 export default function ContractChangeRequestDetail() {
@@ -120,9 +126,13 @@ export default function ContractChangeRequestDetail() {
       title: accept
         ? t('contracts.changeRequest.typeAcceptTitle', 'Aceptar solicitud')
         : t('contracts.changeRequest.typeRejectTitle', 'Rechazar solicitud'),
-      message: accept
-        ? t('contracts.changeRequest.confirmAccept', 'Are you sure you want to accept this request?')
-        : t('contracts.changeRequest.confirmReject', 'Are you sure you want to reject this request?'),
+      message: request.paraTodoElEquipo
+        ? accept
+          ? 'Es un cambio para todo el equipo: se aplica a todos los contratos cuando acepten todas las personas. ¿Querés aceptarlo?'
+          : 'Es un cambio para todo el equipo: si lo rechazás, no cambia para nadie. ¿Querés rechazarlo?'
+        : accept
+          ? t('contracts.changeRequest.confirmAccept', 'Are you sure you want to accept this request?')
+          : t('contracts.changeRequest.confirmReject', 'Are you sure you want to reject this request?'),
       confirmLabel: accept ? t('common.accept', 'Aceptar') : t('common.reject', 'Rechazar'),
       onConfirm: () => doRespond(accept),
     });
@@ -183,7 +193,8 @@ export default function ContractChangeRequestDetail() {
   }
 
   const isRequester = request.requestedBy.id === user?.id;
-  const canRespond = !isRequester && request.status === 'pending';
+  const canRespond = !isRequester && request.status === 'pending' && !request.yaRespondio;
+  const esDeEquipo = request.paraTodoElEquipo === true;
   const statusColor = {
     pending: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400',
     accepted: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -229,6 +240,29 @@ export default function ContractChangeRequestDetail() {
                 {request.status === 'escalated_to_support' && t('contracts.changeRequest.statusEscalated', 'Escalated to support')}
               </span>
             </div>
+
+            {esDeEquipo && (
+              <div data-testid="cambio-para-todo-el-equipo" className="mb-4 rounded-lg border-2 border-sky-200 bg-sky-50 p-4 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-900/20 dark:text-sky-100">
+                <p className="font-semibold">Cambio para todo el equipo</p>
+                <p className="mt-1">
+                  {request.status === 'pending'
+                    ? 'Se aplica a todos los contratos del trabajo juntos, cuando acepten todas las personas. Si una lo rechaza, no cambia para nadie.'
+                    : request.status === 'accepted'
+                      ? 'Aceptaron todas las personas: el cambio ya está aplicado a todos los contratos.'
+                      : request.status === 'rejected'
+                        ? 'No se aplicó a ningún contrato.'
+                        : 'Pasó a soporte junto con las demás solicitudes del equipo.'}
+                </p>
+                {!!request.grupo && request.status === 'pending' && (
+                  <p className="mt-1 font-medium" data-testid="avance-del-equipo">
+                    Aceptaron {request.grupo.aceptaron} de {request.grupo.total} personas.
+                  </p>
+                )}
+                {request.yaRespondio && request.status === 'pending' && !isRequester && (
+                  <p className="mt-1" data-testid="ya-respondiste">Ya aceptaste: falta que respondan las demás personas.</p>
+                )}
+              </div>
+            )}
 
             {request.status === 'pending' && (
               <div className="bg-amber-50 dark:bg-amber-900/20 rounded-lg p-4 flex gap-3 border-2 border-amber-200 dark:border-amber-800">
@@ -457,6 +491,7 @@ export default function ContractChangeRequestDetail() {
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
                 {t('contracts.changeRequest.respondToRequest', 'Respond to this request')}
               </h2>
+              <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-testid="advertencia-revisar-antes-de-aceptar">{ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}</p>
               <div className="flex gap-4">
                 <button
                   onClick={() => handleRespond(false)}

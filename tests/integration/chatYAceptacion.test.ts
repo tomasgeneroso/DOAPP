@@ -61,10 +61,11 @@ describe('postulación → mensaje → aceptación, como lo hace una persona', (
     expect(await conSistema(() => Contract.count({ where: { jobId: trabajo.id } as any }))).toBe(1);
   });
 
-  it('con la hora de inicio ya pasada la aceptación también queda registrada y el trabajo empieza', async () => {
+  it('con la hora de inicio ya pasada no se acepta (se crea desde la hora actual en adelante) y la tarjeta sigue pendiente', async () => {
     const { trabajo, propuesta } = await recorrer(new Date(Date.now() - 3_600_000), new Date(Date.now() + 3_600_000));
     const aceptar = await request(app).put(`/api/proposals/${propuesta.id}/approve`).set(con(cliente)).send();
-    expect([aceptar.status, ((await conSistema(() => Job.findByPk(trabajo.id))) as any).status]).toEqual([200, 'in_progress']);
+    expect([aceptar.status, aceptar.body.code, ((await conSistema(() => Job.findByPk(trabajo.id))) as any).status]).toEqual([409, 'HORA_DE_INICIO_PASADA', 'open']);
+    expect(await conSistema(() => Contract.count({ where: { jobId: trabajo.id } as any }))).toBe(0);
   });
 
   it('una tarjeta guardada como «pendiente» se muestra con el estado de ahora', async () => {

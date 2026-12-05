@@ -1,6 +1,23 @@
 import { Dispute } from "../models/sql/Dispute.model.js";
 import { Op } from 'sequelize';
 import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
+import { ESTADOS_DE_RECLAMO_DECIDIDOS, PREFIJO_DE_ACUERDO, PREFIJO_DE_RETIRO, reclamoResuelto } from '../../shared/disputes/estadoDeCierre.js';
+
+/**
+ * El «WHERE» de los reclamos RESUELTOS: los tres finales con decisión del equipo y los «cancelados» que terminaron bien (acuerdo o retiro). Es la versión de base de datos
+ * de `reclamoResuelto` (`shared/disputes/estadoDeCierre.ts`): las tarjetas de números y el filtro «resueltas» del panel usan esta, así que no pueden discrepar.
+ */
+export function condicionDeReclamosResueltos(): Record<symbol, unknown[]> {
+  return {
+    [Op.or]: [
+      { status: { [Op.in]: [...ESTADOS_DE_RECLAMO_DECIDIDOS] } },
+      {
+        status: 'cancelled',
+        [Op.or]: [{ resolution: { [Op.iLike]: `${PREFIJO_DE_ACUERDO}%` } }, { resolution: { [Op.iLike]: `${PREFIJO_DE_RETIRO}%` } }],
+      },
+    ],
+  };
+}
 
 interface DisputeMetrics {
   totalDisputes: number;
@@ -51,9 +68,8 @@ export async function getDisputeMetrics(
     // Calculate metrics
     const totalDisputes = disputes.length;
     const openDisputes = disputes.filter((d) => d.status === 'open').length;
-    const resolvedDisputes = disputes.filter((d) =>
-      ['resolved_released', 'resolved_refunded', 'resolved_partial'].includes(d.status)
-    ).length;
+    // Resuelto = lo mismo que dicen las tarjetas y los filtros (`reclamoResuelto`): también un acuerdo de las partes o un retiro, que quedan «cancelados».
+    const resolvedDisputes = disputes.filter((d) => reclamoResuelto(String(d.status), d.resolution)).length;
 
     // Calculate average resolution time
     const resolvedWithTime = disputes.filter((d) => d.resolvedAt && d.createdAt);

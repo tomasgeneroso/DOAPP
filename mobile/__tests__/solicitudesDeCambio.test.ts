@@ -10,6 +10,7 @@ import {
   advertenciaDeAceptar, etiquetaDelEstadoDeLaSolicitud, etiquetaDelTipo, interpretarRespuesta, leerSolicitud, leerSolicitudes,
   pendientesParaResponder, puedeResponder, responderSolicitud, traerSolicitud, traerSolicitudesDelContrato,
   admiteCambios, armarSolicitud, fechaDelDia, hayPendiente, interpretarPedido, pedirCambio, sinEmpezar, LIMITE_NOTA,
+  avanceDelEquipo, leerSituacionDelEquipo, tituloDeLaSolicitud, traerSituacionDelEquipo,
 } from '../services/solicitudesDeCambio';
 
 const mockGet = get as jest.Mock;
@@ -173,5 +174,57 @@ describe('pedir un cambio', () => {
     expect(hayPendiente([sol({ status: 'rejected' })])).toBe(false);
     expect(hayPendiente([])).toBe(false);
     expect(hayPendiente(null)).toBe(false);
+  });
+});
+
+describe('cambiar para todo el equipo', () => {
+  const AHORA = new Date(2026, 9, 13, 10, 0, 0);
+  const bor = (extra: Record<string, unknown> = {}) => ({ tipo: 'modify' as const, motivo: 'Necesito mover la fecha por lluvia.', inicio: '', fin: '2026-12-15', nota: '', ...extra });
+  const deEquipo = (extra: Record<string, unknown> = {}) => sol({ type: 'modify', paraTodoElEquipo: true, grupo: { total: 3, aceptaron: 1 }, ...extra });
+
+  it('el pedido lleva paraTodoElEquipo solo si se marcó (y solo al modificar)', () => {
+    const marcado = armarSolicitud('c1', 'accepted', bor({ paraTodos: true }), AHORA);
+    expect(marcado).toMatchObject({ ok: true, cuerpo: { type: 'modify', paraTodoElEquipo: true } });
+    const sinMarcar = armarSolicitud('c1', 'accepted', bor(), AHORA);
+    expect(sinMarcar.ok && 'paraTodoElEquipo' in sinMarcar.cuerpo).toBe(false);
+    // cancelar siempre es de ese contrato: la casilla no cambia el pedido
+    const cancelar = armarSolicitud('c1', 'accepted', bor({ tipo: 'cancel', paraTodos: true }), AHORA);
+    expect(cancelar.ok && 'paraTodoElEquipo' in cancelar.cuerpo).toBe(false);
+  });
+
+  it('leer la situación: solo hay algo que ofrecer si el trabajo es de un equipo', () => {
+    expect(leerSituacionDelEquipo({ success: true, equipo: { esEquipo: true, aplica: true, personas: 3 } })).toEqual({ esEquipo: true, aplica: true, personas: 3, motivo: undefined });
+    expect(leerSituacionDelEquipo({ success: true, equipo: { esEquipo: true, aplica: false, personas: 2, motivo: 'El equipo todavía no está completo' } })).toMatchObject({ aplica: false, motivo: 'El equipo todavía no está completo' });
+    expect(leerSituacionDelEquipo({ success: true, equipo: { esEquipo: false, aplica: false, personas: 1 } })).toBeNull();
+    expect(leerSituacionDelEquipo({ success: false })).toBeNull();
+    expect(leerSituacionDelEquipo(null)).toBeNull();
+  });
+
+  it('traerSituacionDelEquipo llama a /contract-change-requests/equipo/:id', async () => {
+    mockGet.mockReset();
+    mockGet.mockResolvedValue({ success: true, equipo: { esEquipo: true, aplica: true, personas: 3 } });
+    expect((await traerSituacionDelEquipo('c1'))?.aplica).toBe(true);
+    expect(mockGet).toHaveBeenCalledWith('/contract-change-requests/equipo/c1');
+  });
+
+  it('quien ya aceptó no responde otra vez, aunque la solicitud siga pendiente', () => {
+    expect(puedeResponder(deEquipo(), 'trabajador')).toBe(true);
+    expect(puedeResponder(deEquipo({ yaRespondio: true }), 'trabajador')).toBe(false);
+    expect(puedeResponder(deEquipo(), 'cliente')).toBe(false);
+  });
+
+  it('el avance y el título dicen en qué está el pedido', () => {
+    expect(avanceDelEquipo(deEquipo())).toBe('Aceptaron 1 de 3 personas.');
+    expect(avanceDelEquipo(sol())).toBeNull(); // un cambio de un solo contrato no tiene avance
+    expect(avanceDelEquipo(deEquipo({ grupo: null }))).toBeNull();
+    expect(tituloDeLaSolicitud(deEquipo(), 'cliente')).toMatch(/Pediste un cambio para todo el equipo/);
+    expect(tituloDeLaSolicitud(deEquipo(), 'trabajador')).toBe('C pidió un cambio para todo el equipo');
+    expect(tituloDeLaSolicitud(deEquipo({ yaRespondio: true }), 'trabajador')).toMatch(/Aceptaste el cambio para todo el equipo/);
+    expect(tituloDeLaSolicitud(sol(), 'trabajador')).toBe('C pidió cancelar el contrato'); // sin cambios para lo de un solo contrato
+  });
+
+  it('la advertencia de aceptar avisa que se aplica a todos cuando acepten todas', () => {
+    expect(advertenciaDeAceptar({ type: 'modify', paraTodoElEquipo: true })).toMatch(/todo el equipo.*cuando acepten todas/);
+    expect(advertenciaDeAceptar({ type: 'modify' })).toBe('Las fechas y la nota que se pidieron se aplican al contrato.');
   });
 });

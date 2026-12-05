@@ -44,7 +44,7 @@ export default function PrivacyPolicy() {
             </div>
 
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-8">
-              {t('privacy.lastUpdated', 'Última actualización: 29 de Noviembre de 2026')}
+              {t('privacy.lastUpdated', 'Última actualización: 5 de Diciembre de 2026')}
             </p>
 
             <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -101,6 +101,17 @@ export default function PrivacyPolicy() {
                   <li>{t('privacy.s1_5li1', 'Qué días usás DOAPP, cuántas visitas hacés, cuánto duran y si entrás por la web, por Android o por iOS')}</li>
                   <li>{t('privacy.s1_5li2', 'Lo medimos nosotros y no lo compartimos con terceros. Este registro no guarda qué pantallas mirás, lo que escribís ni tu dirección de internet. Sirve para saber si DOAPP funciona y mejorarlo; quienes lo analizan ven totales')}</li>
                   <li>{t('privacy.s1_5li3', 'Se borra a los 400 días (unos 13 meses), y antes si pedís la eliminación de tu cuenta. Además contamos, sin identificar a nadie, las descargas de la app y las veces que se abre por primera vez')}</li>
+                  <li>{t('privacy.s1_5li4', 'Si pagaste días de promoción de tu perfil, contamos por cada día, sin identificar a nadie, cuántas veces se mostró tu tarjeta, cuántas veces se tocó y, de quienes entraron a tu perfil desde ahí, cuánto tiempo se quedaron, si se fueron enseguida y si te escribieron. Son solo totales: vos y nuestro equipo ven esos totales para saber si la promoción sirve, nunca quién fue cada visita')}</li>
+                </ul>
+
+                <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">
+                  {t('privacy.s1_6Title', '1.6 Encuesta de Mercado')}
+                </h3>
+                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 mb-4 space-y-2">
+                  <li>{t('privacy.s1_6li1', 'Si contestás nuestra encuesta (no hace falta tener cuenta), guardamos tus respuestas sin tu nombre, sin tu correo, sin tu dirección de internet y sin la hora: solo el día en que se contestaron. No podemos saber quién respondió qué. Las analizamos como totales, para decidir qué construir. Es voluntaria y solo para mayores de 18 años')}</li>
+                  <li>{t('privacy.s1_6li2', 'El correo del último paso es opcional y lo usamos únicamente para enviarte el regalo (una publicación libre de comisión, con un código de un solo uso). Se guarda aparte de tus respuestas y sin unirse a ellas, no te anota en ninguna lista de correos y no se comparte con nadie, salvo con el servicio que envía los correos de DOAPP')}</li>
+                  <li>{t('privacy.s1_6li3', 'El correo se borra cuando canjeás el regalo, cuando vence (a los 90 días) o, si no pudimos enviártelo, a los pocos días. Durante 400 días (unos 13 meses) conservamos solo una huella del correo y otra del código, que no permiten volver a leerlos, para no enviar dos regalos a la misma casilla y para que el código sirva una sola vez')}</li>
+                  <li>{t('privacy.s1_6li4', 'Cuando canjeás el regalo con tu cuenta, anotamos qué cuenta lo canjeó y cuándo: es lo que hace que sea de un solo uso y lo que nos permite revisarlo si hubiera un problema')}</li>
                 </ul>
               </section>
 

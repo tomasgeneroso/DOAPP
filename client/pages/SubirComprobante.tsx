@@ -39,7 +39,8 @@ export default function SubirComprobante() {
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [f, setF] = useState({ numero: '', nombre: '', documento: '', banco: '', fecha: '', binanceTransactionId: '', binanceSenderUserId: '' });
+  // La fecha arranca en HOY (día de Argentina): quien transfirió hoy no la escribe y quien lo hizo antes la cambia (pedido del dueño, 2026-12-05).
+  const [f, setF] = useState(() => ({ numero: '', nombre: '', documento: '', banco: '', fecha: diaArgentino(), binanceTransactionId: '', binanceSenderUserId: '' }));
 
   useEffect(() => {
     let vivo = true;

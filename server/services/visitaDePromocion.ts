@@ -27,10 +27,10 @@ const alAire = (perfilId: string, ahora: Date) => ({
 });
 
 /**
- * Anota el clic en la tarjeta y devuelve el token de esa visita, o null si no había nada al aire. El clic de la propia persona SÍ cuenta (pedido del dueño, 2026-12-03: «el clic en mi
- * propia tarjeta debe sumar visitas y clics»); lo que no cuenta es MIRAR la propia tarjeta (las vistas las mide el muro y de ellas depende el precio de los días).
+ * Anota el clic en la tarjeta y devuelve el token de esa visita, o null si no había nada al aire (o el clic es de la propia persona: mirar la propia tarjeta no suma).
  */
-export async function anotarClicEnLaTarjeta(perfilId: string): Promise<string | null> {
+export async function anotarClicEnLaTarjeta(perfilId: string, quienHizoClic?: string | null): Promise<string | null> {
+  if (quienHizoClic && String(quienHizoClic) === String(perfilId)) return null;
   const aviso = await Advertisement.findOne({ where: alAire(perfilId, new Date()) as any, attributes: ['id'] });
   if (!aviso) return null;
   await Advertisement.increment('clicks', { by: 1, where: { id: aviso.id } });

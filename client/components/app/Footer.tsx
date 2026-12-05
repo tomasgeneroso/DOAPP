@@ -142,6 +142,25 @@ export default function Footer() {
                 </Link>
               </li>
               )}
+              {/* Encuesta de mercado (pública, con regalo) e invitación de amigos (pedido del dueño, 2026-12-05: enlaces visibles). La invitación pide cuenta: sin sesión lleva al ingreso y vuelve. */}
+              <li>
+                <Link
+                  to="/encuesta"
+                  data-testid="pie-encuesta"
+                  className="text-gray-600 dark:text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 transition text-sm"
+                >
+                  {t('footer.survey', 'Encuesta de DOAPP')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/referrals"
+                  data-testid="pie-invitar"
+                  className="text-gray-600 dark:text-gray-400 hover:text-sky-600 dark:hover:text-sky-400 transition text-sm"
+                >
+                  {t('dashboard.inviteAndEarn', 'Invita y Gana')}
+                </Link>
+              </li>
               {features.sitemap && (
               <li>
                 <Link

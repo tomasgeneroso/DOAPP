@@ -113,13 +113,15 @@ describe('requisitos de finalización de un trabajo ya contratado', () => {
     expect(await guardados(job)).toEqual(['Sin telarañas', 'Pisos limpios']);
   });
 
-  it('con contrato se puede quitar uno, y repetir los mismos (aunque cambien mayúsculas o espacios) no es sumar', async () => {
+  it('con contrato quitar uno se PIDE (lo aceptan las personas elegidas) y repetir los mismos (aunque cambien mayúsculas o espacios) no es ningún cambio', async () => {
     const { cliente, job } = await escenario({ completionRequirements: ['Sin telarañas', 'Pisos limpios'] }, { status: 'in_progress' });
     const igual = await editar(cliente, job, ['  sin   TELARAÑAS ', 'Pisos limpios']);
-    expect([igual.status, igual.body.success]).toEqual([200, true]);
+    expect([igual.status, igual.body.success, igual.body.pedidoDeCambio]).toEqual([200, true, undefined]);
+    // Quitar uno ya no es «se deja»: con alguien elegido se pide y el trabajo queda como estaba hasta que acepten (pedido del dueño, 2026-12-03).
     const menos = await editar(cliente, job, ['Pisos limpios']);
-    expect([menos.status, menos.body.success]).toEqual([200, true]);
-    expect(await guardados(job)).toEqual(['Pisos limpios']);
+    expect([menos.status, menos.body.success, menos.body.code]).toEqual([200, true, undefined]);
+    expect(menos.body.pedidoDeCambio).toMatchObject({ estado: 'pending', cambios: [{ clave: 'completionRequirements' }] });
+    expect(await guardados(job)).toEqual(['Sin telarañas', 'Pisos limpios']);
   });
 
   it('también cuando llegan como texto JSON de un formulario', async () => {

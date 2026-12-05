@@ -5,6 +5,8 @@ import { requireRole } from "../../middleware/permissions.js";
 import { Payment, RESOLVED_PAYMENT_STATUSES, needsVerification } from "../../models/sql/Payment.model.js";
 import { ESTADOS_SIN_PAGO, SQL_ES_UN_INTENTO_ANIDADO, SQL_SIN_SENAL_DE_DINERO, emparejarIntentos } from "../../../shared/pagos/intentosDePago.js";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion.js";
+import { pagadoConSaldo } from "../../../shared/pagos/saldoDelPago.js";
+import { saldosDePagos } from "../../services/saldoDelPago.js";
 import { PaymentProof } from "../../models/sql/PaymentProof.model.js";
 import { desgloseDelPago, opcionesDeDevolucion } from "../../../shared/pagos/opcionesDeDevolucion.js";
 import { BalanceTransaction } from "../../models/sql/BalanceTransaction.model.js";
@@ -34,6 +36,7 @@ import path from "path";
 import fs from "fs";
 import { ErrorResponse } from '../../middleware/errorHandler.js';
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { iniciarContratosQueLlegaronASuHora } from '../../services/cicloDelContrato.js';
 
 const router = Router();
 
@@ -1326,6 +1329,11 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
       }
     }
 
+    // Los pagos hechos con SALDO se distinguen de una transferencia y dicen cuánto saldo había antes de pagar y cuánto quedó (pedido del dueño, 2026-12-05).
+    const saldosDeLaPagina = await saldosDePagos(
+      (paymentsWithJobs as any[]).map((r) => ({ id: String(r.id), payerId: r.payerId, amount: r.amount, createdAt: r.createdAt, paymentMethod: r.paymentMethod, jobId: r.job?.id ?? r.jobId ?? null })),
+    );
+
     const conComprobantes = paymentsWithJobs.map((row: any) => {
       const adminProofs = delAdminPorPago.get(String(row.id)) ?? [];
       const idTrabajo = trabajoDeCadaPago.get(String(row.id)) ?? null;
@@ -1334,6 +1342,9 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
         ...row,
         adminProofs,
         hasProof: Boolean(row.hasProof) || adminProofs.length > 0,
+        // Con saldo no hay pasarela ni comprobante; `saldoDelPago` (antes / descontado / después) es null si el asiento no aparece (datos viejos).
+        pagadoConSaldo: pagadoConSaldo(row.paymentMethod),
+        saldoDelPago: saldosDeLaPagina.get(String(row.id)) ?? null,
         comprobanteDuplicado: repetidas.get(String(row.id)) ?? null,
         intentos: intentosPorPago.get(String(row.id)) ?? [],
         enlaces: enlacesDe(row, originalPorId.get(String(row.id)) ?? row),
@@ -1490,15 +1501,22 @@ router.get("/:paymentId", protect, requireRole('admin', 'super_admin', 'owner'),
       }
     }
 
-    // Add payment method info
-    paymentData.paymentMethod = payment.mercadopagoPaymentId ? 'MercadoPago' : 'Transferencia Bancaria';
-    paymentData.isMercadoPago = !!payment.mercadopagoPaymentId;
+    // Cómo se pagó: la MISMA cuenta que la lista (`metodoDelPago`). Antes acá todo pago sin id de Mercado Pago figuraba como «Transferencia Bancaria», también el
+    // que se pagó con saldo (pedido del dueño, 2026-12-05).
+    paymentData.paymentMethod = metodoDelPago(payment);
+    paymentData.isMercadoPago = metodoDelPago(payment) === 'MercadoPago';
+    paymentData.pagadoConSaldo = pagadoConSaldo(payment.paymentMethod);
+    paymentData.saldoDelPago = paymentData.pagadoConSaldo
+      ? (await saldosDePagos([{ id: String(payment.id), payerId: payment.payerId, amount: payment.amount, createdAt: payment.createdAt, paymentMethod: payment.paymentMethod, jobId: paymentData.job?.id ?? (payment as any).jobId ?? null }])).get(String(payment.id)) ?? null
+      : null;
     paymentData.hasProof = paymentData.proofs && paymentData.proofs.length > 0;
 
     // Add summary info for admin
     paymentData.adminSummary = {
       requiresAction: needsVerification(payment.status),
       paymentMethod: metodoDelPago(payment),
+      pagadoConSaldo: paymentData.pagadoConSaldo,
+      saldoDelPago: paymentData.saldoDelPago,
       mercadopagoId: payment.mercadopagoPaymentId,
       amount: payment.amount,
       currency: payment.currency,
@@ -2269,14 +2287,20 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
         // Contract completed but waiting for confirmations
         contract.paymentStatus = 'escrow';
       } else {
-        // Contract not yet started - set to escrow and allow to start
+        // Contrato que todavía no empezó: la plata queda asegurada y NADA MÁS. Verificar la garantía NO lo arranca (regla del dueño, 2026-12-04: «verificar garantía no puede
+        // arrancar contratos antes de su fecha»): lo empieza el ciclo del contrato cuando llega su hora (cicloDelContrato.ts), con las mismas puertas de siempre.
         contract.paymentStatus = 'escrow';
-        if (contract.status === 'pending' || contract.status === 'ready' || contract.status === 'accepted') {
-          contract.status = 'in_progress';
-        }
       }
 
       await contract.save();
+      // Si su hora de inicio ya pasó (la plata llegó tarde), no hace falta esperar a la próxima vuelta del reloj: lo empieza el ciclo ahora, con todos sus controles.
+      // Si todavía no llegó, no hace nada. Un fallo acá no deshace la verificación: el reloj lo vuelve a intentar cada 5 minutos.
+      if (['pending', 'ready', 'accepted'].includes(String(contract.status))) {
+        await iniciarContratosQueLlegaronASuHora(new Date(), String(contract.id)).catch((e: unknown) =>
+          console.error('[verify-escrow] no se pudo empezar el contrato:', (e as Error).message),
+        );
+        await contract.reload();
+      }
 
       console.log(`✅ [ADMIN VERIFY-ESCROW] Contract ${contract.id}: escrowStatus=${contract.escrowStatus}, paymentStatus=${contract.paymentStatus}, status=${contract.status}`);
 
@@ -2289,7 +2313,10 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
         workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está en escrow. Pronto recibirás tu pago.`;
       } else {
         clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow.`;
-        workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. ¡Puedes comenzar a trabajar!`;
+        // El contrato empieza solo a su hora de inicio (o ya empezó, si esa hora había pasado): el aviso no dice «podés empezar» a quien todavía no puede.
+        workerMessage = contract.status === 'in_progress'
+          ? `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo ya está en curso.`
+          : `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo empieza solo a la hora de inicio.`;
       }
 
       // Notify both parties

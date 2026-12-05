@@ -15,6 +15,7 @@ import { premiumPrimero, esPremium, ATRIBUTOS_DE_MEMBRESIA } from "../../service
 import { alCerrarseElTicket, resumenDelProblemaDelTicket } from "../../services/problemasDelTrabajo.js";
 import { avisarMensajeDeTicket } from "../../services/avisosDeMensajes.js";
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { estadosDelFiltro } from '../../../shared/tickets/estadosDelTicket.js';
 
 const router = express.Router();
 
@@ -52,7 +53,8 @@ router.get("/", async (req: AuthRequest, res: Response): Promise<void> => {
       if (assignedTo) query.assignedTo = assignedTo;
     }
 
-    if (status) query.status = status;
+    // Las tarjetas filtran por grupo («terminados» = resueltos + cerrados, «en_curso», «esperando»): misma lista que las cuentas (`shared/tickets/estadosDelTicket.ts`).
+    if (status) query.status = { [Op.in]: estadosDelFiltro(String(status)) };
     if (category) query.category = category;
     if (priority) query.priority = priority;
 

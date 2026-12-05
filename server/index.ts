@@ -190,10 +190,15 @@ import correosAdminRoutes from "./routes/admin/correos.js";
 import bajaDeCorreosRoutes from "./routes/bajaDeCorreos.js";
 import appAndroidRoutes from "./routes/appAndroid.js";
 import actividadRoutes from "./routes/actividad.js";
+import encuestaRoutes from "./routes/encuesta.js";
+import { limpiarRegalosViejos, reenviarRegalosPendientes } from "./services/encuesta.js";
+import { fallaDeTarea as fallaDeTareaDeLaEncuesta } from "./services/avisarFalla.js";
 import momentosRoutes from "./routes/momentos.js";
 import { startAvisoSinPostulacionesJob } from "./jobs/avisoSinPostulaciones.js";
+import { startAvisoPublicacionSinPagarJob } from "./jobs/avisoPublicacionSinPagar.js";
 import { startAvisoPuntuacionPendienteJob } from "./jobs/avisoPuntuacionPendiente.js";
 import adminMetricasRoutes from "./routes/admin/metricas.js";
+import adminEncuestaRoutes from "./routes/admin/encuesta.js";
 import claveDePanelRoutes from "./routes/claveDePanel.js";
 import saludRoutes from "./routes/salud.js";
 import geoRespaldoRoutes from "./routes/geoRespaldo.js";
@@ -521,8 +526,11 @@ app.use("/api/correos", bajaDeCorreosRoutes);
 // Descarga de la app para Android como APK (pública, sin sesión): el archivo lo deja el workflow android-apk.yml en APK_DIR.
 app.use("/api/app", appAndroidRoutes);
 app.use("/api/actividad", actividadRoutes);
+// Encuesta de mercado (pública) y canje de su regalo (con sesión): ver services/encuesta.ts.
+app.use("/api/encuesta", encuestaRoutes);
 app.use("/api/momentos", momentosRoutes);
 app.use("/api/admin/metricas", adminMetricasRoutes);
+app.use("/api/admin/encuesta", adminEncuestaRoutes);
 app.use("/api/clave-de-panel", claveDePanelRoutes);
 app.use("/api/salud", saludRoutes);
 // Tercer buscador de direcciones (LocationIQ): solo lo usan la web y la app cuando Photon está caído.
@@ -606,9 +614,16 @@ startVencerElProDeLanzamientoJob();
 startVencimientoDeAvisos();
 startCampanasDeCorreoJob();
 startAvisoSinPostulacionesJob();
+startAvisoPublicacionSinPagarJob();
 startAvisoPuntuacionPendienteJob();
 // El registro de uso se guarda 13 meses: lo más viejo se borra una vez por día.
 setInterval(() => { void borrarUsoViejo().catch((e) => console.error('Limpieza del registro de uso:', e?.message)); }, 24 * 60 * 60 * 1000);
+// Regalo de la encuesta: cada hora se reintentan los correos que no salieron; el correo de lo canjeado o vencido y el registro viejo se borran a los 5 minutos de arrancar y cada 6 horas
+// (Política de privacidad, 1.6: un temporizador de 24 h se reinicia con cada deploy y la promesa de borrar no puede depender de eso; la limpieza es idempotente).
+setInterval(() => { void reenviarRegalosPendientes().catch((e) => fallaDeTareaDeLaEncuesta('regalo-de-la-encuesta', 'Reenvío de los regalos de la encuesta', e)); }, 60 * 60 * 1000);
+const limpiezaDeLaEncuesta = () => { void limpiarRegalosViejos().catch((e) => fallaDeTareaDeLaEncuesta('regalo-de-la-encuesta', 'Limpieza de los regalos de la encuesta', e)); };
+setTimeout(limpiezaDeLaEncuesta, 5 * 60 * 1000);
+setInterval(limpiezaDeLaEncuesta, 6 * 60 * 60 * 1000);
 
 // Initialize auto-confirm contracts (every 5 minutes - 2 hours timeout)
 startAutoConfirmContractsJob();

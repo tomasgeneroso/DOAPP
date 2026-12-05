@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { adminApi } from "@/lib/adminApi";
 import { useSocket } from "@/hooks/useSocket";
 import type { Ticket } from "@/types/admin";
+import { resumenDeTickets } from "../../../shared/tickets/estadosDelTicket";
 import { Plus, Search, ArrowUpDown, ArrowUp, ArrowDown, Wifi, WifiOff, Bell, Inbox, Clock, CheckCircle, XCircle } from "lucide-react";
 
 type SortField = 'subject' | 'category' | 'priority' | 'status' | 'date' | 'user';
@@ -22,6 +23,7 @@ export default function AdminTickets() {
   const [dateFrom, setDateFrom] = useState("");
   // Totals across every ticket, sent by the server (see the route for why).
   const [stats, setStats] = useState<Record<string, number>>({});
+  const resumen = resumenDeTickets(stats);
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [sortField, setSortField] = useState<SortField | null>(null);
@@ -241,10 +243,11 @@ export default function AdminTickets() {
       {/* Stats cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          { label: "Abiertos", status: "open", value: stats.open || 0, icon: Inbox, color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-900/20", onClick: () => setStatusFilter("open") },
-          { label: "En progreso", status: "in_progress", value: (stats.in_progress || 0) + (stats.assigned || 0), icon: Clock, color: "text-yellow-600 dark:text-yellow-400", bg: "bg-yellow-50 dark:bg-yellow-900/20", onClick: () => setStatusFilter("in_progress") },
-          { label: "Resueltos", status: "resolved", value: stats.resolved || 0, icon: CheckCircle, color: "text-green-600 dark:text-green-400", bg: "bg-green-50 dark:bg-green-900/20", onClick: () => setStatusFilter("resolved") },
-          { label: "Cerrados", status: "closed", value: stats.closed || 0, icon: XCircle, color: "text-slate-500 dark:text-slate-400", bg: "bg-slate-50 dark:bg-slate-700/30", onClick: () => setStatusFilter("closed") },
+          // Cada tarjeta cuenta y filtra por el MISMO grupo de estados (shared/tickets/estadosDelTicket.ts): un ticket cerrado es un ticket resuelto.
+          { label: "Abiertos", status: "open", value: resumen.abiertos, icon: Inbox, color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-900/20", onClick: () => setStatusFilter("open") },
+          { label: "En curso", status: "en_curso", value: resumen.enCurso, icon: Clock, color: "text-yellow-600 dark:text-yellow-400", bg: "bg-yellow-50 dark:bg-yellow-900/20", onClick: () => setStatusFilter("en_curso") },
+          { label: "Esperando respuesta", status: "esperando", value: resumen.esperando, icon: XCircle, color: "text-slate-500 dark:text-slate-400", bg: "bg-slate-50 dark:bg-slate-700/30", onClick: () => setStatusFilter("esperando") },
+          { label: "Resueltos (con los cerrados)", status: "terminados", value: resumen.resueltos, icon: CheckCircle, color: "text-green-600 dark:text-green-400", bg: "bg-green-50 dark:bg-green-900/20", onClick: () => setStatusFilter("terminados") },
         ].map(card => (
           <button
             key={card.label}
@@ -279,11 +282,13 @@ export default function AdminTickets() {
         >
           <option value="">Todos los estados</option>
           <option value="open">Abiertos</option>
-          <option value="assigned">Asignados</option>
-          <option value="in_progress">En progreso</option>
-          <option value="waiting_user">Esperando usuario</option>
-          <option value="resolved">Resueltos</option>
-          <option value="closed">Cerrados</option>
+          <option value="en_curso">En curso (asignados y en progreso)</option>
+          <option value="esperando">Esperando respuesta</option>
+          <option value="terminados">Resueltos y cerrados</option>
+          <option value="assigned">Solo asignados</option>
+          <option value="in_progress">Solo en progreso</option>
+          <option value="resolved">Solo resueltos</option>
+          <option value="closed">Solo cerrados</option>
         </select>
         <select
           value={categoryFilter}

@@ -27,6 +27,8 @@ import AvisoSinProteccion from "@/components/pagos/AvisoSinProteccion";
 import Transicion from "../components/ui/Transicion";
 import { lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
+import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from "../../shared/contratos/inicioYFinDelContrato";
+import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
 import { useMiPostulacion, YaTePostulaste } from "../components/OfertasYaHechas";
 
 export default function JobApplicationSummary() {
@@ -441,6 +443,8 @@ export default function JobApplicationSummary() {
             )}
 
             <p className="mb-3 text-center text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-de-fotos">{AVISO_DE_FOTOS_AL_CONTRATAR}</p>
+            <p className="mb-3 text-center text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-del-inicio">{AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA}</p>
+            <p className="mb-3 text-center text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-del-cobro">{AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA}</p>
 
             {/* Antes de ofrecer postularse se mira si ya lo hizo */}
             {miPostulacion && <YaTePostulaste postulacionId={miPostulacion} />}

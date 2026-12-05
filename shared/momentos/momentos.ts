@@ -86,8 +86,25 @@ export const DIAS_PARA_RECORDAR_LA_PUNTUACION = 2;
 export const DIAS_MAXIMOS_PARA_RECORDAR_LA_PUNTUACION = 21;
 export const claveDeLaPuntuacionPendiente = (contractId: string): string => `resena_pendiente:${contractId}`;
 export const claveDeLaConfirmacion = (contractId: string): string => `por_confirmar:${contractId}`;
+/**
+ * Publicación guardada que quedó SIN PAGAR (pedido del dueño, 2026-12-05: «me quedó por enviar el pago de una publicación y no recibí ninguna notificación»): se recuerda UNA vez
+ * por publicación, a las `HORAS_SIN_PAGAR_PARA_AVISAR` de la última vez que se tocó y hasta `DIAS_MAXIMOS_PARA_AVISAR_SIN_PAGAR` días (una publicación abandonada hace más no se
+ * persigue), y como mucho una por persona cada 24 horas. Sale aunque el tope semanal esté lleno (es plata que quedó a medias) pero cuenta para él: las sugerencias esperan.
+ */
+export const HORAS_SIN_PAGAR_PARA_AVISAR = 3;
+export const DIAS_MAXIMOS_PARA_AVISAR_SIN_PAGAR = 3;
+export const claveDelAvisoSinPagar = (jobId: string): string => `sin_pagar:${jobId}`;
 /** Cómo empiezan las claves que cuentan para el tope. */
-export const PREFIJOS_DE_AVISOS_CON_CONTEXTO = ['sin_postulaciones:', 'resena_pendiente:', 'por_confirmar:'] as const;
+export const PREFIJOS_DE_AVISOS_CON_CONTEXTO = ['sin_postulaciones:', 'resena_pendiente:', 'por_confirmar:', 'sin_pagar:'] as const;
+
+/** Lo que dice el aviso de una publicación sin pagar: si ya había una transferencia en marcha, lo que falta es el comprobante. */
+export function avisoDePublicacionSinPagar(titulo: string, faltaElComprobante: boolean): { titulo: string; mensaje: string } {
+  const nombre = String(titulo ?? '').replace(/\s+/g, ' ').trim();
+  const trabajo = nombre ? `«${nombre.length > 80 ? `${nombre.slice(0, 77)}…` : nombre}»` : 'Tu publicación';
+  return faltaElComprobante
+    ? { titulo: 'Falta el comprobante de tu pago', mensaje: `${trabajo} sigue sin publicarse: falta que subas el comprobante de la transferencia para que un administrador pueda aprobar el pago.` }
+    : { titulo: 'Tu publicación está guardada, falta pagarla', mensaje: `${trabajo} todavía no se pagó, así que no se publica. Pagala cuando quieras: el equipo la revisa y sale publicada.` };
+}
 
 /** Lo que se acepta al contratar (T&C 6.8). Se muestra donde se elige a un trabajador y donde alguien se postula, en la web y en la app. */
 export const AVISO_DE_FOTOS_AL_CONTRATAR =

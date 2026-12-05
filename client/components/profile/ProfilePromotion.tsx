@@ -70,7 +70,7 @@ function ComoTeVa({ resumen }: { resumen: Resumen }) {
     <div className="mb-3 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-testid="rendimiento-de-mis-promociones">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-slate-100">
         <TrendingUp className="h-4 w-4" aria-hidden="true" /> Cómo te va
-        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {resumen.diasContados} {resumen.diasContados === 1 ? 'día' : 'días'} ya empezados</span>
+        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· {resumen.diasContados} {resumen.diasContados === 1 ? 'día ya empezado' : 'días ya empezados'}</span>
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Dato testid="dato-vistas" titulo="Veces que se mostró" valor={String(r.vistas)} detalle="en el inicio" />
@@ -90,7 +90,7 @@ function ComoTeVa({ resumen }: { resumen: Resumen }) {
         </ul>
       )}
       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        Todo se mide sin saber quién es cada persona. «Se van enseguida» cuenta a quien entra a tu perfil y sale en menos de 10 segundos sin escribirte. Tus propios clics y visitas también suman; mirar tu tarjeta en el inicio no suma vistas.
+        Todo se mide sin saber quién es cada persona. «Se van enseguida» cuenta a quien entra a tu perfil y sale en menos de 10 segundos sin escribirte. Mirar o tocar tu propia tarjeta no suma.
       </p>
     </div>
   );

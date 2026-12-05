@@ -208,11 +208,14 @@ async function registerModels() {
   const { PaymentAction } = await import('../models/sql/PaymentAction.model.js');
   const { TeamMoneyOutflow } = await import('../models/sql/TeamMoneyOutflow.model.js');
   const { JobTaskChange } = await import('../models/sql/JobTaskChange.model.js');
+  const { JobChange } = await import('../models/sql/JobChange.model.js');
   const { ActivityDay } = await import('../models/sql/ActivityDay.model.js');
   const { UsageCounter } = await import('../models/sql/UsageCounter.model.js');
   const { UserMoment } = await import('../models/sql/UserMoment.model.js');
   const { AdminPanelKey } = await import('../models/sql/AdminPanelKey.model.js');
   const { BeforeAfterShare } = await import('../models/sql/BeforeAfterShare.model.js');
+  const { SurveyResponse } = await import('../models/sql/SurveyResponse.model.js');
+  const { SurveyGift } = await import('../models/sql/SurveyGift.model.js');
 
   // Add models to sequelize
   sequelize.addModels([
@@ -270,11 +273,14 @@ async function registerModels() {
     PaymentAction,
     TeamMoneyOutflow,
     JobTaskChange,
+    JobChange,
     ActivityDay,
     UsageCounter,
     UserMoment,
     AdminPanelKey,
     BeforeAfterShare,
+    SurveyResponse,
+    SurveyGift,
   ]);
 
   normalizeIndexFields();

@@ -51,6 +51,7 @@ import EstadoDeConfirmaciones from '../../components/EstadoDeConfirmaciones';
 import CodigoDeEmparejamiento from '../../components/CodigoDeEmparejamiento';
 import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmacion';
 import SituacionDeLaOperacion from '../../components/SituacionDeLaOperacion';
+import { AVISO_DE_FINALIZAR_ANTES, terminaAntesDeLaHora } from '../../../shared/contratos/inicioYFinDelContrato';
 import { Contract, Job, User as UserType } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 
@@ -820,8 +821,11 @@ export default function ContractDetailScreen() {
                   disabled={isDoer && !doerCanConfirmYet}
                 >
                   <Clock size={20} color="#fff" />
-                  <Text style={styles.confirmButtonText}>Confirmar / Cambiar Horas</Text>
+                  <Text style={styles.confirmButtonText}>{terminaAntesDeLaHora((contract as any).job?.endDateFlexible ? null : contract.endDate) ? 'Finalizar antes' : 'Confirmar / Cambiar Horas'}</Text>
                 </TouchableOpacity>
+                {terminaAntesDeLaHora((contract as any).job?.endDateFlexible ? null : contract.endDate) && (
+                  <Text style={{ color: themeColors.text.secondary, fontSize: fontSize.sm, marginTop: spacing.sm }} testID="aviso-de-finalizar-antes">{AVISO_DE_FINALIZAR_ANTES}</Text>
+                )}
               </>
             )}
 

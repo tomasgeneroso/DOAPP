@@ -10,7 +10,8 @@ import {
   crearSolicitud,
   escalarSolicitudesVencidas,
   responderSolicitud,
-  serializarSolicitud,
+  serializarConGrupo,
+  situacionDelEquipo,
 } from '../services/solicitudesDeCambio.js';
 
 /**
@@ -45,19 +46,48 @@ router.post(
         type: req.body.type,
         reason: req.body.reason,
         newTerms: req.body.newTerms,
+        paraTodoElEquipo: req.body.paraTodoElEquipo === true || req.body.paraTodoElEquipo === 'true',
       });
       if (r.ok === false) {
         res.status(r.status).json({ success: false, message: r.mensaje });
         return;
       }
 
-      res.status(201).json({ success: true, message: 'Solicitud enviada exitosamente', changeRequest: serializarSolicitud(r.solicitud) });
+      res.status(201).json({
+        success: true,
+        message: r.equipo ? `Solicitud enviada a las ${r.equipo.personas} personas del equipo` : 'Solicitud enviada exitosamente',
+        changeRequest: await serializarConGrupo(r.solicitud),
+        equipo: r.equipo ?? null,
+      });
     } catch (error: any) {
       console.error('Error creating contract change request:', error);
       res.status(500).json({ success: false, message: error.message || 'Error del servidor' });
     }
   },
 );
+
+/**
+ * GET /api/contract-change-requests/equipo/:contractId
+ * ¿Se puede pedir el cambio «para todo el equipo» desde este contrato? Las pantallas ofrecen (o no) la opción con esto, y dicen por qué no.
+ */
+router.get('/equipo/:contractId', protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = String(req.user.id);
+    const contract: any = await Contract.findByPk(req.params.contractId, { attributes: ['id', 'jobId', 'clientId', 'doerId'] });
+    if (!contract) {
+      res.status(404).json({ success: false, message: 'Contrato no encontrado' });
+      return;
+    }
+    if (String(contract.clientId) !== userId && String(contract.doerId) !== userId) {
+      res.status(403).json({ success: false, message: 'No tenés permiso para ver este contrato' });
+      return;
+    }
+    res.json({ success: true, equipo: await situacionDelEquipo(contract, userId) });
+  } catch (error: any) {
+    console.error('Error fetching team situation for change request:', error);
+    res.status(500).json({ success: false, message: error.message || 'Error del servidor' });
+  }
+});
 
 /**
  * GET /api/contract-change-requests/contract/:contractId
@@ -83,7 +113,7 @@ router.get('/contract/:contractId', protect, async (req: AuthRequest, res: Respo
       include: INCLUIR_PERSONAS as any,
       order: [['createdAt', 'DESC']],
     });
-    res.json({ success: true, changeRequests: changeRequests.map(serializarSolicitud) });
+    res.json({ success: true, changeRequests: await Promise.all(changeRequests.map(serializarConGrupo)) });
   } catch (error: any) {
     console.error('Error fetching contract change requests:', error);
     res.status(500).json({ success: false, message: error.message || 'Error del servidor' });
@@ -111,7 +141,7 @@ router.get('/:id', protect, async (req: AuthRequest, res: Response): Promise<voi
       return;
     }
 
-    res.json({ success: true, changeRequest: serializarSolicitud(changeRequest) });
+    res.json({ success: true, changeRequest: await serializarConGrupo(changeRequest) });
   } catch (error: any) {
     console.error('Error fetching contract change request:', error);
     res.status(500).json({ success: false, message: error.message || 'Error del servidor' });
@@ -141,16 +171,18 @@ router.put(
         return;
       }
 
-      const aceptada = r.solicitud.status === 'accepted';
-      const message = !aceptada
-        ? 'Solicitud rechazada'
-        : r.cancelacionOficialId
-          ? 'Solicitud aceptada. Se abrió una cancelación de mutuo acuerdo: un administrador la revisa y resuelve el dinero.'
-          : 'Solicitud aceptada';
+      const acepto = req.body.accept === true || req.body.accept === 'true';
+      const message = r.esperandoAlEquipo
+        ? 'Aceptaste el cambio para todo el equipo. Se aplica cuando acepten todas las personas.'
+        : !acepto
+          ? 'Solicitud rechazada'
+          : r.cancelacionOficialId
+            ? 'Solicitud aceptada. Se abrió una cancelación de mutuo acuerdo: un administrador la revisa y resuelve el dinero.'
+            : 'Solicitud aceptada';
       res.json({
         success: true,
         message,
-        changeRequest: serializarSolicitud(r.solicitud),
+        changeRequest: await serializarConGrupo(r.solicitud),
         cancellationRequestId: r.cancelacionOficialId ?? null,
         appliedChanges: r.cambiosAplicados ?? null,
       });

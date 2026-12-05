@@ -49,6 +49,8 @@ import { SuspendedNotice } from '../../components/CancellationLadder';
 import AvisoSinProteccion from '../../components/AvisoSinProteccion';
 import CambiarPresupuesto from '../../components/CambiarPresupuesto';
 import PedidoDeCambioDePresupuesto from '../../components/PedidoDeCambioDePresupuesto';
+import CambiosDelTrabajo from '../../components/CambiosDelTrabajo';
+import ListaDeTareasDelTrabajo from '../../components/ListaDeTareasDelTrabajo';
 import { getJob, pauseJob, resumeJob, cancelJob } from '../../services/jobs';
 import { leerLista, contratosDelTrabajo } from '../../services/respuesta';
 import { createProposal, getProposalsByJob } from '../../services/proposals';
@@ -1040,6 +1042,10 @@ export default function JobDetailScreen() {
         {/* Cambiar el presupuesto, y el seguimiento de un aumento a medias (falta pagar / pagado en revisión) */}
         <PedidoDeCambioDePresupuesto jobId={String(job.id)} version={String(job.updatedAt || '')} onChanged={fetchJob} />
         <CambiarPresupuesto job={job} esDueno={isOwner} onChanged={fetchJob} />
+
+        {/* Cambios del trabajo y tareas: con personas elegidas se piden y las aceptan (pedido del dueño, 2026-12-03/04). Cada parte ve el pedido, la advertencia de revisar antes de aceptar y su botón. */}
+        {(isOwner || isWorkerSelected) && job.status !== 'draft' && <CambiosDelTrabajo jobId={String(job.id)} version={String(job.updatedAt || '')} onChanged={fetchJob} />}
+        {(isOwner || isWorkerSelected) && job.status !== 'draft' && job.status !== 'cancelled' && <ListaDeTareasDelTrabajo jobId={String(job.id)} version={String(job.updatedAt || '')} onChanged={fetchJob} />}
 
         {/* Owner Action Buttons */}
         {isOwner && (job.status === 'open' || job.status === 'paused') && (

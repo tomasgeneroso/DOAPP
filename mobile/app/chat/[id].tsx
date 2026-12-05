@@ -24,6 +24,7 @@ import { getJobs } from '../../services/jobs';
 import { Message, User as UserType, Conversation } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
+import { presentacionDelRemitente } from '../../../shared/chat/remitente';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -234,6 +235,8 @@ export default function ChatScreen() {
     const senderId = getSenderId(sender);
     const userId = user?.id || user?.id;
     const isOwn = senderId === userId;
+    // Quien escribió, con la etiqueta del equipo si es soporte o administración (misma regla que la web: shared/chat/remitente.ts).
+    const quienEscribio = presentacionDelRemitente(sender as any);
     const showDate = shouldShowDate(index);
     const messageContent = getMessageContent(item);
 
@@ -466,8 +469,17 @@ export default function ChatScreen() {
               isOwn
                 ? { backgroundColor: colors.primary[600] }
                 : { backgroundColor: themeColors.card, borderWidth: 1, borderColor: themeColors.border },
+              !isOwn && quienEscribio.esEquipo && { borderColor: colors.primary[400], borderWidth: 2 },
             ]}
           >
+            {!isOwn && quienEscribio.esEquipo && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 4 }} testID="mensaje-del-equipo">
+                <Text style={{ color: colors.primary[600], fontWeight: '600', fontSize: 13 }}>{quienEscribio.nombre}</Text>
+                <View style={{ backgroundColor: colors.primary[600], borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600' }}>{quienEscribio.etiqueta}</Text>
+                </View>
+              </View>
+            )}
             <Text
               style={[
                 styles.messageText,

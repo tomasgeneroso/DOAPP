@@ -21,6 +21,12 @@ export interface SolicitudDeCambio {
   respondedAt?: string | null;
   createdAt?: string;
   newTerms?: { price?: number; startDate?: string; endDate?: string; description?: string } | null;
+  /** Pedido «para todo el equipo»: una solicitud por contrato, todas juntas; se aplica cuando aceptan todas las personas. */
+  paraTodoElEquipo?: boolean;
+  /** Ya aceptaste este pedido de equipo y falta que respondan las demás personas (la solicitud sigue «pendiente»). */
+  yaRespondio?: boolean;
+  /** Cuántas personas ya aceptaron (solo números: nadie ve los contratos de los demás). */
+  grupo?: { total: number; aceptaron: number } | null;
   contract?: {
     id: string;
     price?: number | string;
@@ -47,6 +53,8 @@ export const etiquetaDelTipo = (t: unknown): string => (t === 'cancel' ? 'Cancel
 /** ¿Esta persona puede responder? Solo la otra parte del contrato (no quien la pidió) y mientras está pendiente. */
 export function puedeResponder(s: SolicitudDeCambio | null | undefined, userId: unknown): boolean {
   if (!s || !userId || s.status !== 'pending') return false;
+  // Un pedido de equipo que ya aceptaste queda «pendiente» hasta que acepten las demás personas: no se responde dos veces.
+  if (s.yaRespondio === true) return false;
   const yo = String(userId);
   const pidio = String(s.requestedBy?.id ?? s.requestedById ?? '');
   if (pidio && pidio === yo) return false;
@@ -62,10 +70,32 @@ export function leerSolicitud(res: any): SolicitudDeCambio | null {
 }
 
 /** Lo que se le avisa a quien va a aceptar (lo que pasa de verdad al aceptar). */
-export function advertenciaDeAceptar(s: Pick<SolicitudDeCambio, 'type'>): string {
-  return s.type === 'cancel'
-    ? 'Se abre una cancelación de mutuo acuerdo que revisa un administrador, que resuelve el dinero según los términos. El contrato sigue como está hasta entonces.'
+export function advertenciaDeAceptar(s: Pick<SolicitudDeCambio, 'type'> & { paraTodoElEquipo?: boolean }): string {
+  if (s.type === 'cancel') {
+    return 'Se abre una cancelación de mutuo acuerdo que revisa un administrador, que resuelve el dinero según los términos. El contrato sigue como está hasta entonces.';
+  }
+  return s.paraTodoElEquipo
+    ? 'Es un cambio para todo el equipo: las fechas y la nota se aplican a todos los contratos juntos cuando acepten todas las personas. Si una lo rechaza, no cambia para nadie.'
     : 'Las fechas y la nota que se pidieron se aplican al contrato.';
+}
+
+/** «Aceptaron 2 de 3 personas» de un pedido para todo el equipo (null si no lo es o todavía no se sabe). */
+export function avanceDelEquipo(s: Pick<SolicitudDeCambio, 'paraTodoElEquipo' | 'grupo'> | null | undefined): string | null {
+  if (!s?.paraTodoElEquipo || !s.grupo || !(s.grupo.total > 0)) return null;
+  return `Aceptaron ${s.grupo.aceptaron} de ${s.grupo.total} personas.`;
+}
+
+/** El título de una solicitud pendiente para quien la mira (pidió, ya aceptó o tiene que responder). */
+export function tituloDeLaSolicitud(s: SolicitudDeCambio, userId: unknown): string {
+  const yo = String(userId ?? '');
+  const pidio = String(s.requestedBy?.id ?? s.requestedById ?? '') === yo;
+  const quien = s.requestedBy?.name || 'La otra parte';
+  if (s.paraTodoElEquipo) {
+    if (pidio) return 'Pediste un cambio para todo el equipo: se aplica cuando acepten todas las personas';
+    return s.yaRespondio ? 'Aceptaste el cambio para todo el equipo: falta que respondan las demás personas' : `${quien} pidió un cambio para todo el equipo`;
+  }
+  const que = s.type === 'cancel' ? 'cancelar el contrato' : 'un cambio en el contrato';
+  return pidio ? `Pediste ${que}: esperando la respuesta de la otra parte` : `${quien} pidió ${que}`;
 }
 
 export interface ResultadoDeResponder {
@@ -106,7 +136,25 @@ export interface BorradorDeSolicitud {
   /** AAAA-MM-DD */
   fin: string;
   nota: string;
+  /** «Cambiar para todo el equipo»: solo vale para modificar y cuando el servidor lo ofrece (`SituacionDelEquipo.aplica`). */
+  paraTodos?: boolean;
 }
+
+/** Lo que contesta `GET /contract-change-requests/equipo/:contractId`: si el trabajo es de un equipo y si se puede pedir para todos (si no, por qué). */
+export interface SituacionDelEquipo {
+  esEquipo: boolean;
+  aplica: boolean;
+  personas: number;
+  motivo?: string;
+}
+
+/** La situación del equipo, o null si el trabajo no es de un equipo (no hay nada que ofrecer) o no se pudo leer. */
+export function leerSituacionDelEquipo(res: any): SituacionDelEquipo | null {
+  const e = res?.success === true ? res?.equipo : null;
+  return e && typeof e === 'object' && e.esEquipo === true ? { esEquipo: true, aplica: e.aplica === true, personas: Number(e.personas) || 0, motivo: typeof e.motivo === 'string' ? e.motivo : undefined } : null;
+}
+
+export const traerSituacionDelEquipo = async (contractId: string) => leerSituacionDelEquipo(await get<any>(`/contract-change-requests/equipo/${contractId}`));
 
 /** «AAAA-MM-DD» → mediodía de ese día en Argentina (null si no es una fecha de verdad: 2026-02-31 no existe). */
 export function fechaDelDia(texto: string): Date | null {
@@ -118,7 +166,13 @@ export function fechaDelDia(texto: string): Date | null {
   return !Number.isNaN(f.getTime()) && diaArgentino(f) === buscado ? f : null;
 }
 
-export type CuerpoDeSolicitud = { contractId: string; type: 'modify' | 'cancel'; reason: string; newTerms?: { startDate?: string; endDate?: string; description?: string } };
+export type CuerpoDeSolicitud = {
+  contractId: string;
+  type: 'modify' | 'cancel';
+  reason: string;
+  newTerms?: { startDate?: string; endDate?: string; description?: string };
+  paraTodoElEquipo?: boolean;
+};
 export type ResultadoDeArmar = { ok: true; cuerpo: CuerpoDeSolicitud } | { ok: false; error: string };
 
 /**
@@ -151,6 +205,7 @@ export function armarSolicitud(contractId: string, estado: unknown, b: BorradorD
       type: 'modify',
       reason: motivo,
       newTerms: { ...(inicio ? { startDate: inicio.toISOString() } : {}), ...(fin ? { endDate: fin.toISOString() } : {}), ...(nota ? { description: nota } : {}) },
+      ...(b.paraTodos === true ? { paraTodoElEquipo: true } : {}),
     },
   };
 }

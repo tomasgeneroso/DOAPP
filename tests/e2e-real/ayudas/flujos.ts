@@ -54,7 +54,7 @@ export async function publicarYLlegarAlPago(page: Page, datos: DatosDelTrabajo =
 }
 
 /** Un administrador: se da de alta, se le da el rol como lo hace el dueño y vuelve a entrar. */
-export async function administradorEn(pagina: Page, rol: 'admin' | 'owner' | 'super_admin' | 'support' = 'admin'): Promise<Persona> {
+export async function administradorEn(pagina: Page, rol: 'admin' | 'owner' | 'super_admin' | 'support' | 'marketing' = 'admin'): Promise<Persona> {
   const admin = Persona.nueva(pagina, rol === 'owner' ? 'dueno' : rol);
   await admin.darseDeAlta();
   admin.darRol(rol);

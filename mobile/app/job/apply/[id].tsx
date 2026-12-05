@@ -9,6 +9,8 @@ import { get, post } from '../../../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { lugaresDelTrabajo, precioDeUnLugar } from '../../../../shared/jobs/precioDelLugar';
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from '../../../../shared/momentos/momentos';
+import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from '../../../../shared/contratos/inicioYFinDelContrato';
+import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from '../../../../shared/pagos/cobroEnEspera';
 
 export default function JobApplyScreen() {
   const router = useRouter();
@@ -173,6 +175,8 @@ export default function JobApplyScreen() {
           />
 
           <Text style={[styles.avisoTexto, { color: themeColors.text.muted, marginTop: 12 }]}>{AVISO_DE_FOTOS_AL_CONTRATAR}</Text>
+          <Text style={[styles.avisoTexto, { color: themeColors.text.muted, marginTop: 8 }]} testID="aviso-del-inicio">{AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA}</Text>
+          <Text style={[styles.avisoTexto, { color: themeColors.text.muted, marginTop: 8 }]} testID="aviso-del-cobro">{AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA}</Text>
 
           <TouchableOpacity
             style={[styles.button, submitting && { opacity: 0.6 }]}

@@ -57,6 +57,8 @@ import { ConsultaAbiertaDelContrato } from "../components/OfertasYaHechas";
 import { instanteDeLoEscrito, valorDelCampoLocal } from "../../shared/fechas/horaLocal";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { textoDeAceptacion } from "../../shared/contratos/aceptacion";
+import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, AVISO_DE_EMPEZAR_ANTES, AVISO_DE_FINALIZAR_ANTES, DESCRIPCION_DEL_EMPAREJAMIENTO, MINUTOS_DE_ESPERA_PARA_EMPEZAR, sePuedeEmpezarAntes, terminaAntesDeLaHora, textoDeTerminar } from "../../shared/contratos/inicioYFinDelContrato";
 
 /**
  * El contrato. Con `embebido` vive DENTRO de la vista del trabajo (pedido del dueño, 2026-11-22): no repite lo que el trabajo ya muestra (título, partes, detalles del pago, fechas)
@@ -282,11 +284,8 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
     if (!id) return;
     setDialog({
       tone: 'warning',
-      title: t('contracts.forceStartTitle', 'Iniciar sin verificar el código'),
-      message: t(
-        'contracts.confirmForceStart',
-        '¿Confirmas el inicio del trabajo sin verificar el código? Esto registrará tu presencia y el contrato comenzará cuando la otra parte también confirme.',
-      ),
+      title: 'Empezar el trabajo',
+      message: '¿Confirmás que estás en el lugar y querés empezar el trabajo? Se registra tu presencia y el trabajo empieza cuando la otra parte también confirme. La hora de fin pactada no cambia.',
       onConfirm: doForceStartPairing,
     });
   };
@@ -458,7 +457,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
       contract.termsAcceptedByDoer &&
       hoursUntilStart !== null &&
       hoursUntilStart <= 24 &&
-      hoursUntilStart > 0 &&
+      hoursUntilStart > -MINUTOS_DE_ESPERA_PARA_EMPEZAR / 60 &&
       !contract.pairingCode
     );
   };
@@ -480,11 +479,12 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
     }
 
     // If no code yet, only show if within 24 hours before start
+    // (sigue valiendo durante los minutos de espera después de la hora de inicio: dentro de ese tiempo todavía se pueden emparejar)
     return (
       contract.status === 'accepted' &&
       hoursUntilStart !== null &&
       hoursUntilStart <= 24 &&
-      hoursUntilStart > 0
+      hoursUntilStart > -MINUTOS_DE_ESPERA_PARA_EMPEZAR / 60
     );
   };
 
@@ -573,6 +573,10 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
   const isClient = (contract.client?.id || contract.clientId) === (user?.id);
   const isDoer = (contract.doer?.id || contract.doerId) === (user?.id);
   const escrowPayment = payments.find((p) => p.status === "held_escrow");
+  // Antes de la hora de fin el botón de terminar se llama «Finalizar antes» (regla del dueño, 2026-12-05): las dos partes confirman y no se mueve nada más.
+  const puedeEmpezarAntesElTrabajo =
+    (isClient || isDoer) && contract.status === 'accepted' && !!(contract.termsAcceptedByClient && contract.termsAcceptedByDoer) && !!contract.startDate && sePuedeEmpezarAntes(contract.startDate);
+  const finalizaAntes = terminaAntesDeLaHora((contract as { job?: { endDateFlexible?: boolean } }).job?.endDateFlexible ? null : contract.endDate);
 
   // Debug log to help troubleshoot
   console.log('📊 Contract Data:', {
@@ -931,6 +935,14 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                           <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
                             {t('contracts.acceptHint', 'Este contrato es de los anteriores al cambio y todavía tiene la aceptación pendiente. Aceptalo para dejarlo en regla.')}
                           </p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mb-2" data-testid="aviso-del-inicio">
+                            {isDoer ? AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA : AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA}
+                          </p>
+                          {isDoer && (
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2" data-testid="aviso-del-cobro">
+                              {AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA}
+                            </p>
+                          )}
                           <button
                             onClick={handleAcceptContract}
                             disabled={acceptingContract}
@@ -1060,6 +1072,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
 
                         {/* Formulario de propuesta de horas */}
                         {!showHoursForm ? (
+                          <>
                           <button
                             onClick={() => {
                               setProposedStart(valorDelCampoLocal(contract.startDate));
@@ -1075,8 +1088,14 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                             className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
                           >
                             <CheckCircle className="h-5 w-5" />
-                            {isDoer ? t('contracts.finishWorkDoer', 'Completé el trabajo') : t('contracts.finishWorkClient', 'El trabajo está terminado: confirmar')}
+                            {finalizaAntes
+                              ? textoDeTerminar(isDoer, true)
+                              : isDoer ? t('contracts.finishWorkDoer', 'Completé el trabajo') : t('contracts.finishWorkClient', 'El trabajo está terminado: confirmar')}
                           </button>
+                          {finalizaAntes && (
+                            <p className="mt-2 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-de-finalizar-antes">{AVISO_DE_FINALIZAR_ANTES}</p>
+                          )}
+                          </>
                         ) : (
                           <div className="bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-lg p-4 space-y-3">
                             <p className="text-sm font-medium">{t('contracts.indicateActualHours', 'Indicate actual hours worked')}</p>
@@ -1328,7 +1347,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                     {t('contracts.pairingCode', 'Pairing Code')}
                   </h2>
                   <p className="text-sm text-gray-600 dark:text-gray-400">
-                    {t('contracts.pairingCodeDesc', 'Both parties must confirm the code to start the contract')}
+                    {DESCRIPCION_DEL_EMPAREJAMIENTO}
                   </p>
                 </div>
               </div>
@@ -1355,6 +1374,26 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                   >
                     {loadingPairing ? t('contracts.generating', 'Generating...') : t('contracts.generateCode', 'Generate Code')}
                   </button>
+                </div>
+              )}
+
+              {/* «Empezar el trabajo antes» (regla del dueño, 2026-12-05): desde unos minutos antes de la hora de inicio, las DOS partes tocan el botón y el trabajo empieza
+                  en ese momento, con o sin código. No cambia la hora de fin pactada. */}
+              {puedeEmpezarAntesElTrabajo && (
+                <div className="bg-white dark:bg-gray-800 rounded-lg p-4 mb-4" data-testid="empezar-antes">
+                  <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">{AVISO_DE_EMPEZAR_ANTES}</p>
+                  {((isClient && !contract.clientConfirmedPairing) || (isDoer && !contract.doerConfirmedPairing)) ? (
+                    <button
+                      onClick={handleForceStartPairing}
+                      disabled={loadingPairing}
+                      data-testid="boton-empezar-antes"
+                      className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Empezar el trabajo antes
+                    </button>
+                  ) : (
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Ya confirmaste. Falta que confirme la otra parte.</p>
+                  )}
                 </div>
               )}
 

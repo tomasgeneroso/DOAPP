@@ -1,4 +1,5 @@
 import { CheckCircle, Circle, Loader2, Clock, X, ArrowRight } from 'lucide-react';
+import SaldoDelPagoTarjeta from './SaldoDelPagoTarjeta';
 
 interface Step {
   key: string;
@@ -35,7 +36,37 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
   const delEquipo: any[] = Array.isArray(payment?.adminProofs) ? payment.adminProofs : [];
   const isRejected = status === 'rejected';
 
-  const steps: Step[] = [
+  const conSaldo = Boolean(payment?.pagadoConSaldo);
+
+  // Un pago con SALDO no tiene comprobante, ni verificación, ni pasarela: el descuento del saldo es el pago (pedido del dueño, 2026-12-05).
+  const stepsConSaldo: Step[] = [
+    {
+      key: 'saldo',
+      label: 'Saldo descontado',
+      description: 'Se descontó del saldo que la persona tenía en DOAPP, antes de crear el pago.',
+      done: true,
+      current: false,
+      at: payment?.saldoDelPago?.cuando ?? payment?.createdAt,
+    },
+    {
+      key: 'created',
+      label: 'Pago registrado',
+      description: 'Se pagó con el saldo de DOAPP: no hay comprobante ni pasarela.',
+      done: true,
+      current: false,
+      at: payment?.createdAt,
+    },
+    {
+      key: 'completed',
+      label: 'Pago acreditado',
+      description: 'Quedó acreditado solo, sin que un administrador lo verifique.',
+      done: status === 'completed',
+      current: status !== 'completed' && !isRejected,
+      at: status === 'completed' ? payment?.createdAt : null,
+    },
+  ];
+
+  const steps: Step[] = conSaldo ? stepsConSaldo : [
     {
       key: 'created',
       label: 'Pago iniciado',
@@ -127,6 +158,13 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
                 </div>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{s.description}</p>
                 {s.at && <p className="text-[11px] text-gray-400 mt-0.5">{new Date(s.at).toLocaleString('es-AR')}</p>}
+
+                {/* Pagado con saldo: cuánto había antes de pagar y cuánto quedó */}
+                {s.key === 'saldo' && (
+                  <div className="mt-1">
+                    <SaldoDelPagoTarjeta saldo={payment?.saldoDelPago} />
+                  </div>
+                )}
 
                 {/* Attached proof at the verification step — opens the in-app viewer */}
                 {s.key === 'proof' && proof && (

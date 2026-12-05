@@ -1,4 +1,5 @@
-import { cierreDeReclamo } from '../../shared/disputes/estadoDeCierre';
+import { cierreDeReclamo, reclamoResuelto } from '../../shared/disputes/estadoDeCierre';
+import { estadosDelFiltro } from '../../shared/tickets/estadosDelTicket';
 import { useState, useEffect } from "react";
 import InfoIcono from "../components/ui/InfoIcono";
 import { Link } from "react-router-dom";
@@ -156,11 +157,12 @@ export default function HelpPage() {
   };
 
   const filteredDisputes = disputes.filter(d =>
-    statusFilter === 'all' || d.status === statusFilter
+    statusFilter === 'all' || (statusFilter === 'resueltas' ? reclamoResuelto(d.status, (d as any).resolution) : d.status === statusFilter)
   );
 
+  // El filtro de tickets usa los mismos grupos que las tarjetas del equipo (un ticket cerrado también es un ticket resuelto).
   const filteredTickets = tickets.filter(tk =>
-    statusFilter === 'all' || tk.status === statusFilter
+    statusFilter === 'all' || estadosDelFiltro(statusFilter).includes(tk.status)
   );
 
   const openDisputes = disputes.filter(d => !d.status.startsWith('resolved') && d.status !== 'cancelled').length;
@@ -427,6 +429,7 @@ export default function HelpPage() {
                     <option value="open">{t('help.filter.open', 'Open')}</option>
                     <option value="in_review">{t('help.filter.inReview', 'In review')}</option>
                     <option value="awaiting_info">{t('help.filter.awaitingInfo', 'Awaiting information')}</option>
+                    <option value="resueltas">{t('help.filter.allResolved', 'All resolved')}</option>
                     <option value="resolved_released">{t('help.filter.resolvedReleased', 'Resolved - Released')}</option>
                     <option value="resolved_refunded">{t('help.filter.resolvedRefunded', 'Resolved - Refunded')}</option>
                     <option value="cancelled">{t('help.filter.cancelled', 'Cancelled')}</option>
@@ -538,7 +541,8 @@ export default function HelpPage() {
                     <option value="all">{t('help.allStatuses', 'All statuses')}</option>
                     <option value="open">{t('help.filter.openTickets', 'Open')}</option>
                     <option value="in_progress">{t('help.filter.inProgress', 'In progress')}</option>
-                    <option value="waiting_response">{t('help.filter.waitingResponse', 'Waiting for response')}</option>
+                    <option value="esperando">{t('help.filter.waitingResponse', 'Waiting for response')}</option>
+                    <option value="terminados">{t('help.filter.resolvedAndClosed', 'Resolved or closed')}</option>
                     <option value="resolved">{t('help.filter.resolved', 'Resolved')}</option>
                     <option value="closed">{t('help.filter.closed', 'Closed')}</option>
                   </select>

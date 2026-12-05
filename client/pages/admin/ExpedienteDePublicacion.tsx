@@ -12,6 +12,8 @@ import Transicion from "../../components/ui/Transicion";
 import { COMO_SE_ELIGIO, type ComoSeEligio } from "../../../shared/admin/historiaDePublicacion";
 import { HistorialDeCambios } from "../../components/jobs/CambiosDeTareas";
 import type { CambioDeTarea } from "../../../shared/jobs/cambiosDeTareas";
+import { HistorialDeCambiosDelTrabajo } from "../../components/jobs/CambiosDelTrabajo";
+import type { CambioDelTrabajo } from "../../../shared/jobs/cambiosDelTrabajo";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -48,6 +50,7 @@ interface Expediente {
   auditoria: Array<{ fecha: string; accion: string; descripcion: string; gravedad: string; quien: string | null; sobre: string }>;
   /** Los cambios de las tareas (pedidos, respuestas y cambios directos), en orden cronológico. */
   cambiosDeTareas: CambioDeTarea[];
+  cambiosDelTrabajo: CambioDelTrabajo[];
   linea: Evento[];
   alertas: Alerta[];
   avisos: string[];
@@ -263,7 +266,7 @@ function Pagina({ jobId }: { jobId: string }) {
     { id: "dinero", rotulo: "Dinero", icono: Wallet, insignia: e ? e.movimientos.length + (e.pago ? 1 : 0) + e.pagosDeContratos.length : undefined },
     { id: "contratos", rotulo: "Contratos", icono: FileText, insignia: e?.contratos.length },
     { id: "postulaciones", rotulo: "Postulaciones", icono: Users, insignia: e?.postulaciones.total },
-    { id: "tareas", rotulo: "Tareas", icono: ListChecks, insignia: e?.cambiosDeTareas?.length },
+    { id: "tareas", rotulo: "Tareas", icono: ListChecks, insignia: (e?.cambiosDeTareas?.length ?? 0) + (e?.cambiosDelTrabajo?.length ?? 0) },
     { id: "auditoria", rotulo: "Auditoría", icono: Clock, insignia: e?.auditoria.length },
   ];
   const [actual, cambiar] = usePestana(pestanas, "resumen");
@@ -476,13 +479,22 @@ function Pagina({ jobId }: { jobId: string }) {
         )}
 
         {actual === "tareas" && (
-          <Tarjeta titulo="Cambios en las tareas">
-            {(e.cambiosDeTareas ?? []).length === 0 ? (
-              <Vacio texto="Nadie cambió ni quitó tareas de este trabajo." />
-            ) : (
-              <HistorialDeCambios cambios={e.cambiosDeTareas} abiertoAlInicio testid="historial-de-cambios-de-tareas-ficha" />
-            )}
-          </Tarjeta>
+          <>
+            <Tarjeta titulo="Cambios en las tareas">
+              {(e.cambiosDeTareas ?? []).length === 0 ? (
+                <Vacio texto="Nadie cambió ni quitó tareas de este trabajo." />
+              ) : (
+                <HistorialDeCambios cambios={e.cambiosDeTareas} abiertoAlInicio testid="historial-de-cambios-de-tareas-ficha" />
+              )}
+            </Tarjeta>
+            <Tarjeta titulo="Cambios en el trabajo (descripción, lugar y demás lo acordado)">
+              {(e.cambiosDelTrabajo ?? []).length === 0 ? (
+                <Vacio texto="Nadie pidió cambiar este trabajo con personas ya elegidas." />
+              ) : (
+                <HistorialDeCambiosDelTrabajo cambios={e.cambiosDelTrabajo} abiertoAlInicio testid="historial-de-cambios-del-trabajo-ficha" />
+              )}
+            </Tarjeta>
+          </>
         )}
 
         {actual === "auditoria" && (

@@ -6,6 +6,7 @@ import { Proposal } from '../models/sql/Proposal.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { CONTRATOS_QUE_NO_CUENTAN } from '../../shared/jobs/coherenciaDeEstados.js';
 import { iniciarContratosQueLlegaronASuHora } from './cicloDelContrato.js';
+import { laHoraDeInicioYaPaso, MOTIVO_DE_HORA_DE_INICIO_PASADA } from '../../shared/contratos/inicioYFinDelContrato.js';
 
 /**
  * La ÚNICA puerta para contratar (pedido del dueño, 2026-11-30).
@@ -72,6 +73,11 @@ export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaC
       if (!job) throw new ContratacionFrenada('TRABAJO_NO_ENCONTRADO', 'Trabajo no encontrado', 404);
       if (!['open', 'in_progress'].includes(String(job.status))) {
         throw new ContratacionFrenada('TRABAJO_NO_ADMITE_CONTRATOS', 'Este trabajo ya no admite contratar.');
+      }
+      // Un contrato se crea desde la hora actual en adelante (regla del dueño, 2026-12-05): con la hora de inicio ya pasada no se contrata (se reprograma el trabajo y se
+      // vuelve a elegir). Solo el script de reparación puede contratar «hacia atrás»: ahí la persona ya estaba elegida de antes.
+      if (!p.reparacion && laHoraDeInicioYaPaso(job.startDate)) {
+        throw new ContratacionFrenada('HORA_DE_INICIO_PASADA', MOTIVO_DE_HORA_DE_INICIO_PASADA, 409);
       }
 
       const propuestas: any[] = [];
@@ -171,7 +177,7 @@ export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaC
     }),
   );
 
-  // Si la hora de inicio ya llegó, el contrato (y con él el trabajo) empieza ahora: no queda «pendiente» y sin botones hasta la tarea automática.
+  // Solo la reparación llega acá con la hora de inicio pasada (`contratar` frena al resto): ese contrato empieza ahora, no queda «pendiente» hasta la tarea automática.
   const ahora = new Date();
   let empezoAlguno = false;
   for (const c of resultado.contratos) {

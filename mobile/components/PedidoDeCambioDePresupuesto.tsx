@@ -4,6 +4,7 @@ import { AlertCircle } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
 import { leerPedidoDeCambio, responderPedidoDeCambio, retirarPedidoDeCambio, type PedidoDeCambioEnCurso } from '../services/presupuesto';
+import { ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR } from '../../shared/jobs/revisarAntesDeAceptar';
 
 const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
@@ -61,6 +62,9 @@ export default function PedidoDeCambioDePresupuesto({ jobId, version, onChanged 
       <Text style={[styles.parrafo, { color: colors.slate[800] }]}>
         {pedido.estado === 'esperando_pago' ? 'Ya aceptaron. Cambia cuando la diferencia quede paga y aprobada.' : mio ? 'Se cambia solo si lo aceptás.' : 'Se aplica cuando acepten todas las personas elegidas.'}
       </Text>
+      {mio && mio.respuesta === 'pendiente' && pedido.estado === 'esperando_respuesta' && (
+        <Text style={[styles.parrafo, { color: colors.slate[800], fontWeight: fontWeight.medium }]}>{ADVERTENCIA_REVISAR_ANTES_DE_ACEPTAR}</Text>
+      )}
       <View style={styles.botonera}>
         {ocupado && <ActivityIndicator color={colors.primary[600]} />}
         {mio && mio.respuesta === 'pendiente' && pedido.estado === 'esperando_respuesta' && (

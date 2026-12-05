@@ -8,6 +8,7 @@ import { Contract } from "../../models/sql/Contract.model.js";
 import { Payment } from "../../models/sql/Payment.model.js";
 import { Job } from "../../models/sql/Job.model.js";
 import { premiumPrimero, esPremium, ATRIBUTOS_DE_MEMBRESIA } from "../../services/prioridadDeSoporte.js";
+import { condicionDeReclamosResueltos } from "../../services/disputeAnalytics.js";
 import { body, validationResult } from "express-validator";
 import { logAudit } from "../../utils/auditLog.js";
 import emailService from "../../services/email.js";
@@ -31,7 +32,9 @@ router.get(
       const { status, priority, contractId, page = 1, limit = 20 } = req.query;
 
       const where: any = {};
-      if (status) where.status = status;
+      // `status=resolved` es el filtro «Resueltas» de la pantalla: los tres finales con decisión + acuerdo/retiro (misma regla que la tarjeta). Cualquier otro valor es un estado suelto.
+      if (status === 'resolved') Object.assign(where, condicionDeReclamosResueltos());
+      else if (status) where.status = status;
       if (priority) where.priority = priority;
       if (contractId) where.contractId = contractId;
 
@@ -642,11 +645,8 @@ router.get(
       const inReview = await Dispute.count({ where: { status: "in_review" } });
       // En manos de las partes: no es trabajo del equipo todavia, pero se ve.
       const negotiation = await Dispute.count({ where: { status: "negotiation" } });
-      const resolved = await Dispute.count({
-        where: {
-          status: { [Op.in]: ["resolved_released", "resolved_refunded", "resolved_partial"] },
-        },
-      });
+      // «Resueltas» incluye las que terminaron por acuerdo de las partes o por retiro (quedan «canceladas»): antes la tarjeta decía 0 con reclamos resueltos.
+      const resolved = await Dispute.count({ where: condicionDeReclamosResueltos() as any });
 
       // Get priority stats
       const priorityStats = await Dispute.findAll({
@@ -664,9 +664,7 @@ router.get(
           "resolutionType",
           [Dispute.sequelize!.fn("COUNT", Dispute.sequelize!.col("id")), "count"],
         ],
-        where: {
-          status: { [Op.in]: ["resolved_released", "resolved_refunded", "resolved_partial"] },
-        },
+        where: condicionDeReclamosResueltos() as any,
         group: ["resolutionType"],
         raw: true,
       });

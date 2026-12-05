@@ -3,6 +3,7 @@ import { iniciarContratosQueLlegaronASuHora, cerrarContratosQueTerminaron } from
 import { completarTrabajosYaTerminados } from '../services/trabajoTerminado.js';
 import { fallaDeTarea } from '../services/avisarFalla.js';
 import { vencerPedidosDeCambio } from '../services/cambioDePresupuesto.js';
+import { vencerPedidosDeCambiosDelTrabajo } from '../services/vencimientoDeCambios.js';
 import { sincronizarEstadosDeTrabajos } from '../services/coherenciaDeEstados.js';
 
 /**
@@ -18,6 +19,8 @@ export function startCicloDelContratoJob() {
       const trabajosCerrados = await completarTrabajosYaTerminados();
       // Un cambio de presupuesto sin contestar no queda abierto sobre un trabajo que ya se está cerrando.
       await vencerPedidosDeCambio();
+      // Un pedido de cambio de una tarea o del trabajo que nadie respondió vence cuando termina el contrato (pedido del dueño, 2026-12-03).
+      await vencerPedidosDeCambiosDelTrabajo();
       // El trabajo sigue a sus contratos: lo que quedó desparejo y no tiene dudas se acomoda acá. Lo demás se muestra en el panel.
       const sincronizados = await sincronizarEstadosDeTrabajos();
       if (sincronizados.fallos.length > 0) fallaDeTarea('cicloDelContrato', '❌ [CRON] No se pudo acomodar el estado de algún trabajo:', sincronizados.fallos.join(' | '));

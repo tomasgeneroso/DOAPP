@@ -64,9 +64,24 @@ export default function DireccionDeDestino({ destino, onChange, disabled = false
 }
 
 /** El destino tal como se ve en el trabajo. La calle solo llega a quien puede verla (el servidor la saca para los demás). */
-export function DestinoDelTrabajo({ destino }: { destino?: Destino | null }) {
+export function DestinoDelTrabajo({ destino, comoMosaico = false }: { destino?: Destino | null; /** Un mosaico más junto a la fecha y la hora (la tarjeta de arriba), en vez de una tarjeta aparte. */ comoMosaico?: boolean }) {
   if (!destino?.location) return null;
   const calle = [destino.street, destino.number].filter(Boolean).join(' ');
+  if (comoMosaico) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800 sm:col-span-2" data-testid="destino-del-trabajo">
+        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30">
+          <MapPin className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Destino</p>
+          <p className="mt-0.5 break-words text-sm font-semibold text-slate-900 dark:text-white">{[calle, destino.neighborhood, destino.postalCode ? `CP ${destino.postalCode}` : null, destino.location].filter(Boolean).join(', ')}</p>
+          {destino.details && <p className="text-sm text-slate-500 dark:text-slate-400">{destino.details}</p>}
+          {!calle && <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">La calle y el número se comparten con quien se contrate, igual que los del origen.</p>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800" data-testid="destino-del-trabajo">
       <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white"><MapPin className="h-4 w-4 text-sky-500" aria-hidden="true" />Destino</h2>

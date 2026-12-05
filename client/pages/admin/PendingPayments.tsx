@@ -10,12 +10,15 @@ import PedidosDeReembolso from '../../components/admin/PedidosDeReembolso';
 import { getImageUrl } from "@/utils/imageUrl";
 import IdBadge from "@/components/admin/IdBadge";
 import PaymentProcessTimeline from "@/components/admin/PaymentProcessTimeline";
+import SaldoDelPagoTarjeta from "@/components/admin/SaldoDelPagoTarjeta";
 import { TONOS, tonoDe, COLOR_DE_CONTRATO, COLOR_DE_PAGO } from "./PanelGeneralDePublicaciones";
 import { rotuloDelEstadoDeUnPago, elPagoRepiteElEstadoFinal } from '../../../shared/admin/resumenDePublicacion';
 import { IntentosAnteriores, IntentosSinPagar, type PagoSinPagar } from "@/components/admin/IntentosDePago";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
 import ImagenProtegida from "../../components/ui/ImagenProtegida";
 import Pestanas from "../../components/ui/Pestanas";
+import Transicion from "../../components/ui/Transicion";
+import PorQueNoEstaEnPagos from "../../components/admin/PorQueNoEstaEnPagos";
 import {
   CheckCircle,
   XCircle,
@@ -259,6 +262,9 @@ export default function PendingPayments() {
   const [pidiendoDatos, setPidiendoDatos] = useState(false);
   const [resultadoDelPedido, setResultadoDelPedido] = useState<{ ok: boolean; texto: string } | null>(null);
   const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
+  // Pago que el servidor frenó porque el cliente todavía puede reclamar: se puede adelantar con un motivo escrito (queda en la auditoría).
+  const [retencionDelPago, setRetencionDelPago] = useState<{ contractId: string; pagableDesde: string } | null>(null);
+  const [justificacionDelAdelanto, setJustificacionDelAdelanto] = useState('');
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
 
@@ -330,6 +336,8 @@ export default function PendingPayments() {
   const [proofChatConvId, setProofChatConvId] = useState<string | null>(null);
   const [proofChatInput, setProofChatInput] = useState('');
   const [proofChatSending, setProofChatSending] = useState(false);
+  // Pedir el comprobante CON el cuadro para adjuntarlo en el chat (lo valida el servidor).
+  const [proofChatConCuadro, setProofChatConCuadro] = useState(false);
   const [proofChatMsg, setProofChatMsg] = useState<string | null>(null);
   // Notas de comprobante de pago (evidence attached by admins)
   const [proofNotes, setProofNotes] = useState<any[]>([]);
@@ -503,6 +511,7 @@ export default function PendingPayments() {
     setProofImgError(false);
     setProofChatConvId(null);
     setProofChatInput('');
+    setProofChatConCuadro(false);
     setProofChatMsg(null);
     setProofNotes([]);
     setProofReceipts([]);
@@ -647,12 +656,18 @@ export default function PendingPayments() {
       const res = await fetch(`/api/chat/conversations/${proofChatConvId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ content: proofChatInput.trim(), type: 'text' }),
+        body: JSON.stringify({
+          content: proofChatInput.trim(),
+          type: 'text',
+          // El servidor valida que el pago sea de esa persona y que todavía admita un comprobante, y recién ahí agrega el cuadro al mensaje.
+          ...(proofChatConCuadro && proofViewer?.paymentId ? { pedidoDeComprobante: { paymentId: proofViewer.paymentId } } : {}),
+        }),
       });
       const data = await res.json();
       if (data.success) {
         setProofChatInput('');
-        setProofChatMsg('Mensaje enviado ✓');
+        setProofChatConCuadro(false);
+        setProofChatMsg(proofChatConCuadro ? 'Mensaje enviado con el cuadro para subir el comprobante ✓' : 'Mensaje enviado ✓');
       } else {
         setProofChatMsg((typeof data.message === 'string' && data.message) || 'No se pudo enviar el mensaje');
       }
@@ -1165,6 +1180,8 @@ export default function PendingPayments() {
     setOtherDeductionsDescription("");
     setPaymentProof(null);
     setAdminNotes("");
+    setRetencionDelPago(null);
+    setJustificacionDelAdelanto("");
     await handleViewPayment(contractId);
   };
 
@@ -1193,7 +1210,7 @@ export default function PendingPayments() {
     }
   };
 
-  const handleMarkAsPaid = async (contractId: string, skipConfirm = false) => {
+  const handleMarkAsPaid = async (contractId: string, skipConfirm = false, adelanto?: { justificacion: string }) => {
     if (!skipConfirm && !confirm("¿Confirmas que el pago al trabajador fue realizado mediante transferencia bancaria?")) return;
 
     try {
@@ -1228,6 +1245,7 @@ export default function PendingPayments() {
           paymentMethod: "bank_transfer",
           proofOfPayment: proofUrl,
           adminNotes: adminNotes || "Pago procesado manualmente",
+          ...(adelanto ? { forzar: true, justificacion: adelanto.justificacion.trim() } : {}),
           deductions: {
             bankFee,
             taxPercentage,
@@ -1245,6 +1263,8 @@ export default function PendingPayments() {
         loadPayments();
         // Also reload completed payments to show the newly completed payment there
         loadCompletedPayments();
+        setRetencionDelPago(null);
+        setJustificacionDelAdelanto('');
         if (showModal) {
           setShowModal(false);
           setSelectedPayment(null);
@@ -1252,6 +1272,9 @@ export default function PendingPayments() {
           setAdminNotes("");
         }
         alert("✅ Pago marcado como completado. El registro se ha movido a la pestaña 'Pagados'.");
+      } else if (data.code === 'PAYOUT_EN_RETENCION') {
+        // Todavía no se cumplió el plazo para reclamar: la pantalla ofrece «Adelantar igual» con el motivo (antes el mensaje pedía «forzar: true» y no había dónde).
+        setRetencionDelPago({ contractId, pagableDesde: String(data.pagableDesde || '') });
       } else {
         alert(data.message || "Error al marcar pago");
       }
@@ -1567,6 +1590,8 @@ export default function PendingPayments() {
         />
       )}
 
+      <PorQueNoEstaEnPagos />
+
       {/* Advanced Filters - Collapsible (controlled so a re-fetch/re-render
           triggered while typing an amount doesn't collapse it) */}
       <details
@@ -1749,7 +1774,15 @@ export default function PendingPayments() {
                         <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                           <td className="px-4 py-4">
                             <div className="flex items-center gap-2">
-                              {payment.isMercadoPago ? (
+                              {payment.pagadoConSaldo ? (
+                                <span
+                                  className="px-2 py-1 text-xs font-medium rounded bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300"
+                                  data-testid="metodo-saldo"
+                                  title="Saldo de DOAPP: se pagó con el saldo que la persona tenía, sin comprobante ni pasarela."
+                                >
+                                  Saldo
+                                </span>
+                              ) : payment.isMercadoPago ? (
                                 <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
                                   MercadoPago
                                 </span>
@@ -1892,6 +1925,8 @@ export default function PendingPayments() {
                                   </span>
                                 )}
                               </div>
+                            ) : payment.pagadoConSaldo ? (
+                              <SaldoDelPagoTarjeta saldo={payment.saldoDelPago} />
                             ) : payment.isMercadoPago ? (
                               <span className="text-xs text-blue-500 dark:text-blue-400">
                                 MercadoPago
@@ -2664,7 +2699,7 @@ export default function PendingPayments() {
                               {payment.bankName}
                             </div>
                             <div className="text-xs text-gray-500 dark:text-gray-400 font-mono">
-                              {payment.cbu !== 'N/A' ? `${payment.cbu.slice(0, 8)}...` : 'N/A'}
+                              {payment.cbu !== 'N/A' ? `…${payment.cbu.slice(-4)}` : 'N/A'}
                             </div>
                           </td>
                           <td className="px-4 py-4">
@@ -3303,6 +3338,46 @@ export default function PendingPayments() {
                     />
                   </div>
 
+                  {/* El cliente todavía puede reclamar: se puede adelantar con un motivo escrito (queda en la auditoría con severidad alta). */}
+                  <Transicion mostrar={retencionDelPago?.contractId === selectedPayment.contract.id}>
+                    {retencionDelPago?.contractId === selectedPayment.contract.id && (
+                      <div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/20" data-testid="adelantar-pago">
+                        <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                          Todavía no se cumplió el plazo para reclamar
+                          {retencionDelPago.pagableDesde
+                            ? `: se puede pagar a partir del ${new Date(retencionDelPago.pagableDesde).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}`
+                            : ''}
+                          .
+                        </p>
+                        <p className="text-xs text-amber-800 dark:text-amber-300">
+                          Hasta esa fecha el cliente puede abrir un reclamo. Si necesitás pagar antes, escribí el motivo (mínimo 15 letras): queda anotado con tu nombre.
+                        </p>
+                        <textarea
+                          value={justificacionDelAdelanto}
+                          onChange={(e) => setJustificacionDelAdelanto(e.target.value)}
+                          rows={2}
+                          maxLength={500}
+                          aria-label="Motivo para adelantar el pago"
+                          placeholder="Motivo para pagar antes del plazo"
+                          className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 dark:border-amber-700 dark:bg-gray-700 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleMarkAsPaid(selectedPayment.contract.id, true, { justificacion: justificacionDelAdelanto })}
+                          disabled={justificacionDelAdelanto.trim().length < 15 || markingPaidId === selectedPayment.contract.id}
+                          className="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                        >
+                          Adelantar igual y confirmar el pago
+                        </button>
+                        {justificacionDelAdelanto.trim().length < 15 && (
+                          <p className="text-xs text-amber-700 dark:text-amber-300">
+                            Faltan {15 - justificacionDelAdelanto.trim().length} letras para poder confirmar.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </Transicion>
+
                   {/* Submit Button */}
                   <button
                     onClick={() => handleMarkAsPaid(selectedPayment.contract.id, true)}
@@ -3903,7 +3978,7 @@ export default function PendingPayments() {
                 <div className="flex flex-wrap gap-2 mb-2">
                   <button
                     type="button"
-                    onClick={() => setProofChatInput('Hola, no pudimos validar el comprobante que enviaste. ¿Podés volver a subir el comprobante de la transferencia? Asegurate de que se vean claramente el monto, la fecha y el número de operación. ¡Gracias!')}
+                    onClick={() => { setProofChatConCuadro(!!proofViewer.paymentId); setProofChatInput('Hola, no pudimos validar el comprobante que enviaste. ¿Podés volver a subir el comprobante de la transferencia? Asegurate de que se vean claramente el monto, la fecha y el número de operación. ¡Gracias!'); }}
                     className="text-xs px-2.5 py-1 rounded-full border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-900/20 transition-colors"
                   >
                     📄 Pedir reenvío del comprobante
@@ -3916,6 +3991,12 @@ export default function PendingPayments() {
                     ⚠️ No detectamos tu pago
                   </button>
                 </div>
+                {proofViewer.paymentId && (
+                  <label className="mb-2 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+                    <input type="checkbox" checked={proofChatConCuadro} onChange={(e) => setProofChatConCuadro(e.target.checked)} className="mt-0.5" data-testid="incluir-cuadro-de-comprobante" />
+                    <span>Incluir en el mensaje un cuadro para que suba el comprobante desde el chat (va directo a este pago)</span>
+                  </label>
+                )}
                 <div className="flex gap-2">
                   <input
                     type="text"

@@ -55,6 +55,7 @@ import { SuspendedNotice, CancellationMark } from "../components/CancellationLad
 import { mostrarRating } from "../../shared/rating/display";
 import LocationCircleMap from "../components/map/LocationCircleMap";
 import JobTasks from "../components/jobs/JobTasks";
+import CambiosDelTrabajo from "../components/jobs/CambiosDelTrabajo";
 import { getImageUrl } from "../utils/imageUrl";
 import { analytics } from "../utils/analytics";
 import { parseArgentineNumber, formatBudgetInput } from "../utils/numberFormat";
@@ -91,6 +92,7 @@ import AvisoSaldoAFavor from "../components/proposals/AvisoSaldoAFavor";
 import { OfertaDeCompartir, useTrabajosCompartidos } from "../components/jobs/TrabajosCompartidos";
 import Etiqueta from "../components/Etiqueta";
 import { bloqueoDelPresupuesto } from "../../shared/jobs/cambioDePresupuesto";
+import { yaSeDaPorIniciado } from "../../shared/contratos/inicioYFinDelContrato";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { useToast } from "../components/ui/Toast";
 import { DestinoDelTrabajo } from "../components/jobs/DireccionDeDestino";
@@ -1632,7 +1634,9 @@ export default function JobDetail() {
   // es lo que se le dice, no «¡Trabajo finalizado!» junto a «el contrato está pendiente».
   const contratoSinEmpezar = !!contractData && ["pending", "ready", "accepted"].includes(String(contractData.status));
   const trabajoYaTermino = sePuedeDarPorTerminado(job.endDate, contractData);
-  const horaDeInicioPaso = !!job.startDate && new Date(job.startDate) <= new Date();
+  // «Ya pasó» cuenta la espera de INICIO_AUTOMATICO_MINUTOS (10): durante esos minutos el contrato todavía no tiene por qué haber empezado, y no se le muestra a nadie
+  // un cartel de que algo anda mal (`shared/contratos/inicioYFinDelContrato.ts`).
+  const horaDeInicioPaso = !!job.startDate && yaSeDaPorIniciado(job.startDate);
   // Publicado, con los lugares cubiertos y el contrato todavía sin empezar.
   const cubiertoYPorEmpezar = job.status === "open" && contratoSinEmpezar && (job.selectedWorkers?.length ?? 0) >= (job.maxWorkers || 1);
 
@@ -1950,7 +1954,24 @@ export default function JobDetail() {
                     </div>
                   </>
                 )}
+                {/* El destino va con la fecha y la hora, en la misma tarjeta de arriba (pedido del dueño, 2026-12-05). */}
+                <DestinoDelTrabajo destino={(job as any).destination} comoMosaico />
               </div>
+
+              {/* Las fotos del pedido, arriba y a la vista: antes quedaban al final de la página y parecía que no se habían subido. */}
+              {Array.isArray((job as any).images) && (job as any).images.length > 0 && (
+                <div className="mt-4" data-testid="fotos-arriba-del-trabajo">
+                  <CarruselDeFotos
+                    fotos={(job as any).images}
+                    titulo={job.title}
+                    pies={(job as any).imageCaptions}
+                    encabezado={t("jobs.photos", "Fotos del trabajo")}
+                    avisarSiNoCargan={!!isOwnJob}
+                    editarHref={`/jobs/${job.id}/edit`}
+                    alAbrir={(url, alt) => openImage(url, alt)}
+                  />
+                </div>
+              )}
 
               {/* Workers Required Info */}
               {(job.maxWorkers || 1) > 1 && (
@@ -3036,7 +3057,7 @@ export default function JobDetail() {
                   <>
                 {/* Comprobantes: los del cliente y los del equipo (cada uno dice de quién es) y «Agregar comprobante». */}
                 {adminPayment.payment?.id ? (
-                  <ComprobantesDelPagoEquipo paymentId={String(adminPayment.payment.id)} />
+                  <ComprobantesDelPagoEquipo paymentId={String(adminPayment.payment.id)} pagadoConSaldo={Boolean(adminPayment.detalle?.pagadoConSaldo)} />
                 ) : (
                   <p className="mt-4 text-sm text-slate-500 dark:text-slate-400 italic">{t('jobs.adminPayment.noProof', 'Sin comprobante adjunto.')}</p>
                 )}
@@ -3084,20 +3105,8 @@ export default function JobDetail() {
               )}
             </div>
 
-            <DestinoDelTrabajo destino={(job as any).destination} />
-
-            {/* Fotos del trabajo: tarjeta propia, que no aparece si ninguna foto carga */}
-            {Array.isArray((job as any).images) && (job as any).images.length > 0 && (
-              <CarruselDeFotos
-                fotos={(job as any).images}
-                titulo={job.title}
-                pies={(job as any).imageCaptions}
-                encabezado={t("jobs.photos", "Fotos del trabajo")}
-                avisarSiNoCargan={!!isOwnJob}
-                editarHref={`/jobs/${job.id}/edit`}
-                alAbrir={(url, alt) => openImage(url, alt)}
-              />
-            )}
+            {/* Pedidos de cambio del trabajo con alguien elegido (el pedido que espera respuesta y su cronología): solo para quien contrató y las personas elegidas */}
+            {(isOwnJob || isWorkerOnJob) && job.status !== "draft" && <CambiosDelTrabajo jobId={job.id} alCambiar={() => void fetchJob()} />}
 
             {/* Job Tasks - visible to owner and workers */}
             {(isOwnJob || isWorkerOnJob) &&
@@ -3118,7 +3127,7 @@ export default function JobDetail() {
 
             {/* Location Map */}
             <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-6 shadow-sm">
-              <LocationCircleMap location={job.location} latitude={(job as any).latitude} longitude={(job as any).longitude} />
+              <LocationCircleMap location={job.location} latitude={(job as any).latitude} longitude={(job as any).longitude} destino={(job as any).destination} />
             </div>
           </div>
 

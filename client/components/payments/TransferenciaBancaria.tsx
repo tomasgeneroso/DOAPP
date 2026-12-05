@@ -190,6 +190,7 @@ export default function TransferenciaBancaria({ monto, yaPague, onYaPague, datos
                 {!archivo ? (
                   <button
                     type="button"
+                    id="tf-archivo-boton"
                     onClick={() => entrada.current?.click()}
                     className={`flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-sm font-medium text-slate-600 transition hover:border-sky-400 hover:text-sky-700 dark:text-slate-300 ${errorArchivo ? "border-red-400" : "border-slate-300 dark:border-slate-600"}`}
                   >

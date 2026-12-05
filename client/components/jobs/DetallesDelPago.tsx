@@ -78,6 +78,14 @@ export default function DetallesDelPago({
             <Dato rotulo="Comisión de DOAPP (importe)" valor={pesos(detalle.comision)} testid="dato-comision" />
             <Dato rotulo="Tasa de comisión" valor={`${detalle.tasaDeComision.toFixed(1)} %`} testid="dato-tasa" />
             {detalle.metodo && <Dato rotulo="Método de pago" valor={detalle.metodo} testid="dato-metodo" />}
+            {/* Pagado con saldo: cuánto había antes de pagar y cuánto quedó (pedido del dueño, 2026-12-05) */}
+            {detalle.pagadoConSaldo && detalle.saldo && (
+              <>
+                <Dato rotulo="Saldo antes de pagar" valor={pesos(detalle.saldo.antes)} testid="dato-saldo-antes" />
+                <Dato rotulo="Se descontó" valor={`−${pesos(detalle.saldo.descontado)}`} testid="dato-saldo-descontado" />
+                <Dato rotulo="Saldo después de pagar" valor={pesos(detalle.saldo.despues)} testid="dato-saldo-despues" />
+              </>
+            )}
             {detalle.pagador && <Dato rotulo="Pagó" valor={detalle.pagador} />}
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">

@@ -1,6 +1,17 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { Request, Response, NextFunction } from "express";
 import crypto from "crypto";
+import { esStaging } from "../services/deployInfo.js";
+
+/**
+ * En STAGING el tope general de pedidos por IP se TRIPLICA, por ahora (pedido del dueño, 2026-12-05: «ampliar al triple "Demasiadas solicitudes. Intenta nuevamente más
+ * tarde." en staging por ahora»): quien prueba ahí abre varias pestañas y hace muchas llamadas seguidas, y se topaba con el límite. Producción queda con el valor de siempre.
+ * Para volver atrás basta poner 1. Se mira el entorno en cada pedido (`APP_ENV`, `services/deployInfo.ts`), no al arrancar: así la prueba lo cambia sin recargar nada.
+ */
+export const MULTIPLICADOR_DE_TOPES_EN_STAGING = 3;
+export const topeSegunElEntorno = (base: number): number => (esStaging() ? base * MULTIPLICADOR_DE_TOPES_EN_STAGING : base);
+/** El tope general de pedidos a la API por IP cada 15 minutos (el valor de producción). */
+export const TOPE_GENERAL_DE_PEDIDOS = 500;
 
 /**
  * Rate limiter for authentication endpoints
@@ -84,7 +95,7 @@ export const limitadorDeFormulariosPublicos = rateLimit({
  */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // Aumentado de 100 a 500 para SPAs
+  max: () => topeSegunElEntorno(TOPE_GENERAL_DE_PEDIDOS), // 500 (de 100 a 500 para SPAs); el triple en staging
   message: {
     success: false,
     message: "Demasiadas solicitudes. Intenta nuevamente más tarde.",

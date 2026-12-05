@@ -66,10 +66,6 @@ describe('rendimientoDe', () => {
     expect(r.contactos).toBe(0);
   });
 
-  it('el porcentaje de clics no pasa de 100 aunque los clics propios superen a las vistas', () => {
-    expect(rendimientoDe(c({ impressions: 2, clicks: 5 })).ctr).toBe(100);
-  });
-
   it('menos de MINIMO_PARA_OPINAR vistas son «pocos datos»', () => {
     expect(rendimientoDe(c({ impressions: MINIMO_PARA_OPINAR - 1 })).pocosDatos).toBe(true);
     expect(rendimientoDe(c({ impressions: MINIMO_PARA_OPINAR })).pocosDatos).toBe(false);

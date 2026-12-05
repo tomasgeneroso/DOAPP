@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { bloqueoDelPresupuesto, reglasDelPresupuestoAntesDePagar } from '../shared/jobs/cambioDePresupuesto.js';
 import { POLITICAS } from '../shared/constants/policies.js';
+import { cuandoSePuedeEditar, TITULO_CUANDO_SE_PUEDE_EDITAR } from '../shared/jobs/cuandoSePuedeEditar.js';
 
 /** Lo que se le dice a quien publica antes de pagar tiene que ser lo mismo que hace cumplir el servidor. */
 const AHORA = new Date('2026-12-01T12:00:00Z');
@@ -36,7 +37,39 @@ describe('reglas del presupuesto en el resumen previo al pago', () => {
     expect(readFileSync('client/pages/JobPayment.tsx', 'utf8')).toContain('<ReglasDelPresupuesto startDate={job.startDate} />');
     expect(readFileSync('mobile/app/job/payment/[id].tsx', 'utf8')).toContain('<ReglasDelPresupuesto startDate={job.startDate} />');
     for (const f of ['client/components/jobs/ReglasDelPresupuesto.tsx', 'mobile/components/ReglasDelPresupuesto.tsx']) {
-      expect(readFileSync(f, 'utf8')).toContain('reglasDelPresupuestoAntesDePagar');
+      expect(readFileSync(f, 'utf8')).toContain('cuandoSePuedeEditar');
     }
+  });
+});
+
+describe('«Cuándo podés editar el contrato» (pedido del dueño, 2026-12-05)', () => {
+  const cuadro = cuandoSePuedeEditar({ startDate: en(200) }, AHORA);
+
+  it('se llama «Cuándo podés editar el contrato» y explica el precio Y lo demás (detalles, fechas y tareas)', () => {
+    expect(TITULO_CUANDO_SE_PUEDE_EDITAR).toBe('Cuándo podés editar el contrato');
+    expect(cuadro.grupos.map((g) => g.clave)).toEqual(['detalles', 'fechas', 'tareas', 'precio']);
+    expect(cuadro.resumen).toMatch(/cuando quieras/);
+  });
+
+  it('el grupo del precio es la regla del presupuesto, sin tocarla', () => {
+    expect(cuadro.grupos.find((g) => g.clave === 'precio')?.reglas).toEqual(reglasDelPresupuestoAntesDePagar({ startDate: en(200) }, AHORA).reglas);
+  });
+
+  it('la lista de tareas dice que queda fija al contratar, como el servidor', () => {
+    const tareas = cuadro.grupos.find((g) => g.clave === 'tareas')!.reglas.map((r) => `${r.cuando}: ${r.que}`).join('\n');
+    expect(tareas).toMatch(/Después de contratar: La lista queda fija: no se pueden agregar tareas nuevas/);
+    expect(readFileSync('server/routes/tasks.ts', 'utf8')).toContain('LISTA_DE_TAREAS_CERRADA');
+  });
+
+  it('el aviso de «empieza pronto» sale del mismo lugar que antes', () => {
+    expect(cuandoSePuedeEditar({ startDate: en(HORAS - 1) }, AHORA).atencion).toContain(`menos de ${HORAS} horas`);
+    expect(cuandoSePuedeEditar({ startDate: en(HORAS + 1) }, AHORA).atencion).toBeNull();
+  });
+
+  it('en la web el cuadro viene plegado y se abre con un botón', () => {
+    const web = readFileSync('client/components/jobs/ReglasDelPresupuesto.tsx', 'utf8');
+    expect(web).toContain('aria-expanded={abierto}');
+    expect(web).toContain('useState(false)');
+    expect(readFileSync('mobile/components/ReglasDelPresupuesto.tsx', 'utf8')).toContain('accessibilityState={{ expanded: abierto }}');
   });
 });

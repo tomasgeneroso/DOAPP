@@ -13,11 +13,12 @@ test('quien publica (admin) acepta por Mensajes y las dos partes ven el trabajo 
   const idDe = async (correo: string) => (await consulta<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1)', [correo]))[0].id;
   const cliente = await idDe(publica.correo);
 
-  // El trabajo ya llegó a su hora de inicio, como en el reporte (se publicó para «ahora»).
+  // Regla del 2026-12-05: no se contrata un trabajo cuya hora de inicio ya pasó (409 `HORA_DE_INICIO_PASADA`), así que el trabajo arranca
+  // más adelante; el paso del tiempo (el contrato empezó solo, como lo hace el ciclo automático) se simula más abajo.
   const titulo = `[PRUEBA] Flete ${Date.now()}`;
   const [{ id: jobId }] = await consulta<{ id: string }>(
     `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Mudanza chica', 'Llevar muebles de un departamento a otro.', 40000, 'Mudanzas', 'Corrientes', now() - interval '1 minute', now() + interval '10 minutes', $2, 'open', ARRAY[]::uuid[], true, now(), now())
+     VALUES (gen_random_uuid(), $1, 'Mudanza chica', 'Llevar muebles de un departamento a otro.', 40000, 'Mudanzas', 'Corrientes', now() + interval '1 hour', now() + interval '2 hours', $2, 'open', ARRAY[]::uuid[], true, now(), now())
      RETURNING id`,
     [titulo, cliente],
   );
@@ -42,6 +43,10 @@ test('quien publica (admin) acepta por Mensajes y las dos partes ven el trabajo 
   // ── A quien trabaja le llegó el aviso ──
   await otra.goto('/notifications');
   await expect(otra.getByText('¡Has sido seleccionado!').first()).toBeVisible();
+
+  // ── Pasa el tiempo: llegó la hora de inicio y el contrato empezó (lo mismo que hace `iniciarContratosQueLlegaronASuHora`) ──
+  await consulta(`UPDATE contracts SET start_date = now() - interval '1 minute', end_date = now() + interval '10 minutes', status = 'in_progress' WHERE job_id = $1`, [jobId]);
+  await consulta(`UPDATE jobs SET start_date = now() - interval '1 minute', end_date = now() + interval '10 minutes', status = 'in_progress' WHERE id = $1`, [jobId]);
 
   // ── Las dos partes ven el trabajo, el seguimiento del contrato y cómo terminarlo ──
   for (const [persona, pagina] of [['publica', page], ['trabaja', otra]] as const) {

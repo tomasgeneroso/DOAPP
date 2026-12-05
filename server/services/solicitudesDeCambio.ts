@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
+import { conSistema } from '../db/contextoRls.js';
 import { ContractChangeRequest } from '../models/sql/ContractChangeRequest.model.js';
 import { ContractCancellationRequest } from '../models/sql/ContractCancellationRequest.model.js';
 import { Contract } from '../models/sql/Contract.model.js';
@@ -35,6 +37,11 @@ import { config } from '../config/env.js';
  *    fin y una nota. Se aplican al contrato y, si el trabajo tiene un solo lugar, también al trabajo.
  *  - Solo se pide cambiar un contrato vivo (pendiente, listo, aceptado o en curso), una sola solicitud pendiente por
  *    contrato, y solo la otra parte responde, una sola vez.
+ *  - «Cambiar para todo el equipo» (pedido del dueño, 2026-12-05): solo quien contrató, solo fechas y nota, y solo con el equipo
+ *    completo. Se crea UNA solicitud por contrato del trabajo con el mismo `teamGroupId`; cada persona responde la suya, el cambio se
+ *    aplica a todos JUNTOS cuando aceptan todas (en una sola transacción: contratos y fechas del trabajo) y si una rechaza no se aplica
+ *    a nadie. Sin la marca, el cambio es solo del contrato de ese trabajador (lo de siempre). Mientras el grupo espera, quien ya
+ *    respondió tiene `respondedBy` y su solicitud sigue «pending»: así el contrato no empieza solo a la hora vieja.
  */
 
 export const HORAS_PARA_RESPONDER = 48;
@@ -138,7 +145,94 @@ export function serializarSolicitud(cr: any): Record<string, unknown> {
     respondedById: j.respondedBy ?? null,
     requestedBy: requester ?? null,
     respondedBy: responder ?? null,
+    // El cambio «para todo el equipo»: las pantallas lo dicen y no ofrecen responder dos veces.
+    paraTodoElEquipo: Boolean(j.teamGroupId),
+    yaRespondio: j.status === 'pending' && Boolean(j.respondedBy),
   };
+}
+
+/**
+ * Cuántas personas del equipo ya aceptaron un cambio «para todo el equipo» (solo números: quien responde ve su contrato y nada más del equipo).
+ * Se lee con permisos de sistema porque cada persona solo ve su propia solicitud.
+ */
+export async function progresoDelGrupo(teamGroupId: string | null | undefined): Promise<{ total: number; aceptaron: number } | null> {
+  if (!teamGroupId) return null;
+  const filas: any[] = await conSistema(() =>
+    ContractChangeRequest.findAll({ where: { teamGroupId }, attributes: ['id', 'status', 'respondedBy'], raw: true }),
+  );
+  if (filas.length === 0) return null;
+  return {
+    total: filas.length,
+    aceptaron: filas.filter((f) => f.status === 'accepted' || (f.status === 'pending' && f.respondedBy)).length,
+  };
+}
+
+/** La solicitud serializada con el avance del grupo (si es para todo el equipo). */
+export async function serializarConGrupo(cr: any): Promise<Record<string, unknown>> {
+  const s = serializarSolicitud(cr);
+  const grupo = await progresoDelGrupo(cr?.teamGroupId ?? (typeof cr?.toJSON === 'function' ? cr.toJSON().teamGroupId : null));
+  return grupo ? { ...s, grupo } : s;
+}
+
+export interface SituacionDelEquipo {
+  /** El trabajo tiene varios lugares. */
+  esEquipo: boolean;
+  /** Quien mira puede pedir el cambio para todo el equipo ahora. */
+  aplica: boolean;
+  /** Cuántos contratos vivos tiene el trabajo (los que recibirían el pedido). */
+  personas: number;
+  /** Por qué no, si es un equipo y no aplica. */
+  motivo?: string;
+}
+
+/** ¿Se puede pedir el cambio para todo el equipo desde este contrato? Lo usan el servidor (al crear) y las pantallas (para ofrecer o no la opción). */
+export async function situacionDelEquipo(contrato: { id?: unknown; jobId?: unknown; clientId?: unknown }, userId: string): Promise<SituacionDelEquipo> {
+  const job: any = await Job.findByPk(String(contrato.jobId), { attributes: ['id', 'maxWorkers', 'selectedWorkers'] });
+  const lugares = Number(job?.maxWorkers) || 1;
+  if (lugares <= 1) return { esEquipo: false, aplica: false, personas: 1 };
+
+  // Solo un número (cuántos contratos vivos hay): se cuenta con permisos de sistema porque cada trabajador ve únicamente el suyo.
+  const vigentes = await conSistema(() => Contract.count({ where: { jobId: String(contrato.jobId), status: { [Op.in]: [...ESTADOS_QUE_ADMITEN_CAMBIOS] } } as never }));
+  if (String(contrato.clientId) !== String(userId)) {
+    return { esEquipo: true, aplica: false, personas: vigentes, motivo: 'Solo quien contrató puede pedir un cambio para todo el equipo.' };
+  }
+  const elegidos = Array.isArray(job?.selectedWorkers) ? job.selectedWorkers.length : 0;
+  if (elegidos < lugares) {
+    return { esEquipo: true, aplica: false, personas: vigentes, motivo: `El equipo todavía no está completo (faltan ${lugares - elegidos} lugares): el cambio se pide contrato por contrato.` };
+  }
+  if (vigentes < 2) {
+    return { esEquipo: true, aplica: false, personas: vigentes, motivo: 'Queda un solo contrato vivo en este trabajo: el cambio es de ese contrato.' };
+  }
+  return { esEquipo: true, aplica: true, personas: vigentes };
+}
+
+/**
+ * Aplica fechas y nota acordadas a un contrato (y devuelve qué cambió). Lo usan el cambio de un contrato y el de todo el equipo: una sola copia de la regla.
+ * No guarda el trabajo: eso lo decide quien llama (un lugar mueve las fechas del trabajo; el equipo las mueve una sola vez).
+ */
+async function aplicarTerminosAlContrato(contrato: any, terminos: NuevosTerminos, t: any): Promise<{ antes: Record<string, unknown>; cambios: Record<string, unknown> }> {
+  const antes: Record<string, unknown> = { startDate: contrato.startDate, endDate: contrato.endDate, notes: contrato.notes ?? null };
+  const cambios: Record<string, unknown> = {};
+  if (terminos.startDate) { contrato.startDate = new Date(terminos.startDate); cambios.startDate = terminos.startDate; }
+  if (terminos.endDate) { contrato.endDate = new Date(terminos.endDate); cambios.endDate = terminos.endDate; }
+  if (terminos.description) {
+    const linea = `[Cambio acordado el ${new Date().toLocaleDateString('es-AR')}] ${terminos.description}`;
+    contrato.notes = [contrato.notes, linea].filter(Boolean).join('\n').slice(-1000);
+    cambios.notes = linea;
+  }
+  await contrato.save({ transaction: t });
+  return { antes, cambios };
+}
+
+/** Mueve las fechas del trabajo a las acordadas (y rearma sus recordatorios). */
+async function moverFechasDelTrabajo(job: any, terminos: NuevosTerminos, t: any): Promise<void> {
+  if (!job || (!terminos.startDate && !terminos.endDate)) return;
+  if (terminos.startDate) {
+    job.startDate = new Date(terminos.startDate);
+    job.reminder12hSent = false; job.reminder6hSent = false; job.reminder2hSent = false;
+  }
+  if (terminos.endDate) job.endDate = new Date(terminos.endDate);
+  await job.save({ transaction: t });
 }
 
 export const INCLUIR_PERSONAS = [
@@ -195,11 +289,16 @@ export async function crearSolicitud(args: {
   type: unknown;
   reason: unknown;
   newTerms?: unknown;
-}): Promise<RespuestaDelServicio<{ solicitud: any }>> {
+  /** «Cambiar para todo el equipo»: una solicitud por contrato del trabajo, que se aplican juntas si aceptan todas las personas. */
+  paraTodoElEquipo?: boolean;
+}): Promise<RespuestaDelServicio<{ solicitud: any; equipo?: { personas: number } }>> {
   const { contractId, userId } = args;
   if (args.type !== 'cancel' && args.type !== 'modify') return { ok: false, status: 400, mensaje: 'Tipo inválido' };
   const motivo = validarMotivo(args.reason);
   if (motivo.ok === false) return { ok: false, status: 400, mensaje: motivo.mensaje };
+  if (args.paraTodoElEquipo === true && args.type !== 'modify') {
+    return { ok: false, status: 400, mensaje: 'Cambiar para todo el equipo sirve para mover fechas o agregar una nota. Una cancelación se pide contrato por contrato.' };
+  }
 
   const contrato: any = await Contract.findByPk(contractId, {
     include: [
@@ -223,6 +322,10 @@ export async function crearSolicitud(args: {
     const v = validarNuevosTerminos(args.newTerms, contrato);
     if (v.ok === false) return { ok: false, status: 400, mensaje: v.mensaje };
     terminos = v.terminos;
+  }
+
+  if (args.paraTodoElEquipo === true && terminos) {
+    return crearSolicitudParaTodoElEquipo({ contrato, userId: String(userId), motivo: motivo.motivo, terminosCrudos: args.newTerms, terminos, esCliente });
   }
 
   if (args.type === 'cancel') {
@@ -289,6 +392,105 @@ export async function crearSolicitud(args: {
   return { ok: true, solicitud };
 }
 
+/**
+ * «Cambiar para todo el equipo»: una solicitud por cada contrato vivo del trabajo, todas con el mismo grupo y en una sola transacción (o quedan todas o ninguna). Solo quien contrató,
+ * solo con el equipo completo (`situacionDelEquipo`) y solo si el cambio es válido para CADA contrato (por ejemplo, no se mueve el inicio de uno que ya empezó).
+ */
+async function crearSolicitudParaTodoElEquipo(args: {
+  contrato: any;
+  userId: string;
+  motivo: string;
+  terminosCrudos: unknown;
+  terminos: NuevosTerminos;
+  esCliente: boolean;
+}): Promise<RespuestaDelServicio<{ solicitud: any; equipo?: { personas: number } }>> {
+  const { contrato, userId, motivo, terminos } = args;
+  if (!args.esCliente) return { ok: false, status: 403, mensaje: 'Solo quien contrató puede pedir un cambio para todo el equipo.' };
+  const situacion = await situacionDelEquipo(contrato, userId);
+  if (!situacion.aplica) return { ok: false, status: 400, mensaje: situacion.motivo || 'Este trabajo no es de un equipo: el cambio es del contrato.' };
+
+  const vigentes: any[] = await Contract.findAll({
+    where: { jobId: String(contrato.jobId), status: { [Op.in]: [...ESTADOS_QUE_ADMITEN_CAMBIOS] } } as never,
+    include: [
+      { model: User, as: 'client', attributes: ['id', 'name', 'email'] },
+      { model: User, as: 'doer', attributes: ['id', 'name', 'email'] },
+      { model: Job, as: 'job', attributes: ['id', 'title'] },
+    ],
+    order: [['createdAt', 'ASC']],
+  });
+  // El cambio tiene que servir para TODOS: si uno no lo admite (ya empezó, la fecha de fin queda antes del inicio de otro), no se pide a nadie.
+  for (const c of vigentes) {
+    const v = validarNuevosTerminos(args.terminosCrudos, c);
+    if (v.ok === false) return { ok: false, status: 400, mensaje: `${v.mensaje} (contrato de ${c.doer?.name || 'una persona del equipo'}). Pedilo contrato por contrato.` };
+  }
+
+  const grupo = randomUUID();
+  const t = await sequelize.transaction();
+  const creadas: any[] = [];
+  try {
+    for (const c of vigentes) {
+      creadas.push(
+        await ContractChangeRequest.create(
+          { contractId: c.id, requestedBy: userId, type: 'modify', reason: motivo, newTerms: terminos, teamGroupId: grupo } as any,
+          { transaction: t },
+        ),
+      );
+    }
+    await t.commit();
+  } catch (e: any) {
+    try { await t.rollback(); } catch { /* ya estaba cerrada */ }
+    // El índice único (una sola pendiente por contrato) también cierra la carrera de dos pedidos a la vez.
+    if (e?.name === 'SequelizeUniqueConstraintError') {
+      return { ok: false, status: 400, mensaje: 'Alguien del equipo ya tiene una solicitud pendiente en su contrato: resolvela primero y después pedí el cambio para todo el equipo.' };
+    }
+    throw e;
+  }
+
+  const trabajo = contrato.job?.title || 'Contrato';
+  const cambios = `<p><strong>Lo que se propone (para todo el equipo):</strong></p><ul>
+      ${terminos.startDate ? `<li>Fecha de inicio: ${new Date(terminos.startDate).toLocaleDateString('es-AR')}</li>` : ''}
+      ${terminos.endDate ? `<li>Fecha de fin: ${new Date(terminos.endDate).toLocaleDateString('es-AR')}</li>` : ''}
+      ${terminos.description ? `<li>Nota: ${escaparHtml(terminos.description)}</li>` : ''}
+    </ul>`;
+  for (const [i, c] of vigentes.entries()) {
+    const solicitud = creadas[i];
+    const url = `${clienteUrl()}/contracts/${c.id}/change-requests/${solicitud.id}`;
+    await avisar(
+      String(c.doer.id),
+      'Solicitud de cambio para todo el equipo',
+      `${c.client.name} pidió cambiar el trabajo de "${trabajo}" para todo el equipo. El cambio se aplica si aceptan todas las personas. Tenés ${HORAS_PARA_RESPONDER / 24} días para responder.`,
+      String(c.id),
+      String(solicitud.id),
+      {
+        to: c.doer.email,
+        asunto: `Solicitud de cambio para todo el equipo - ${trabajo}`,
+        html: `<h2>Solicitud de cambio para todo el equipo</h2>
+          <p><strong>${escaparHtml(c.client.name)}</strong> pidió modificar el contrato de <strong>${escaparHtml(trabajo)}</strong> para todo el equipo (${vigentes.length} personas).</p>
+          <p><strong>Motivo:</strong></p><p>${escaparHtml(motivo)}</p>${cambios}
+          <p>El cambio se aplica a todos juntos solo si <strong>aceptan todas las personas</strong>; si una rechaza, no se aplica a nadie.</p>
+          <p style="color:#d97706;font-weight:bold;">⏰ Tenés ${HORAS_PARA_RESPONDER / 24} días para responder. Si no respondés, la solicitud pasa a soporte.</p>
+          ${boton(url, 'Ver solicitud y responder')}`,
+      },
+    );
+  }
+
+  await logEvento({
+    action: 'CONTRACT_CHANGE_REQUESTED',
+    actor: `user:${userId}`,
+    performedBy: userId,
+    category: 'contract',
+    severity: 'medium',
+    description: `Pidió modificar para todo el equipo los ${vigentes.length} contratos del trabajo ${contrato.jobId}`,
+    targetModel: 'Job',
+    targetId: String(contrato.jobId),
+    metadata: { grupo, tipo: 'modify', motivo, nuevosTerminos: terminos, solicitudes: creadas.map((s) => s.id), contratos: vigentes.map((c) => c.id) },
+  });
+
+  // Se devuelve la solicitud del contrato desde el que se pidió (la pantalla sigue desde ahí).
+  const propia = creadas[vigentes.findIndex((c) => String(c.id) === String(contrato.id))] ?? creadas[0];
+  return { ok: true, solicitud: propia, equipo: { personas: vigentes.length } };
+}
+
 /** Datos de la solicitud de cancelación oficial que abre un mutuo acuerdo. */
 function prioridadDe(contrato: any): 'medium' | 'high' | 'urgent' {
   const dias = Math.ceil((new Date(contrato.startDate).getTime() - Date.now()) / 86_400_000);
@@ -352,7 +554,11 @@ export async function responderSolicitud(args: {
   id: string;
   userId: string;
   accept: boolean;
-}): Promise<RespuestaDelServicio<{ solicitud: any; cancelacionOficialId?: string; cambiosAplicados?: Record<string, unknown> }>> {
+}): Promise<RespuestaDelServicio<{ solicitud: any; cancelacionOficialId?: string; cambiosAplicados?: Record<string, unknown>; esperandoAlEquipo?: boolean }>> {
+  // Una solicitud «para todo el equipo» se responde por su propio camino (se aplica cuando aceptan todas las personas).
+  const previa: any = await ContractChangeRequest.findByPk(args.id, { attributes: ['id', 'teamGroupId'] });
+  if (previa?.teamGroupId) return responderSolicitudDeEquipo(args);
+
   const t = await sequelize.transaction();
   let correo: null | { to?: string; asunto: string; html: string; usuarioId: string; titulo: string; mensaje: string; contractId: string } = null;
   try {
@@ -401,29 +607,14 @@ export async function responderSolicitud(args: {
       } else {
         const v = validarNuevosTerminos(solicitud.newTerms, contrato);
         if (v.ok === false) { await t.rollback(); return { ok: false, status: 409, mensaje: v.mensaje }; }
-        const antes: Record<string, unknown> = { startDate: contrato.startDate, endDate: contrato.endDate, notes: contrato.notes ?? null };
-        const cambios: Record<string, unknown> = {};
-        if (v.terminos.startDate) { contrato.startDate = new Date(v.terminos.startDate); cambios.startDate = v.terminos.startDate; }
-        if (v.terminos.endDate) { contrato.endDate = new Date(v.terminos.endDate); cambios.endDate = v.terminos.endDate; }
-        if (v.terminos.description) {
-          const linea = `[Cambio acordado el ${new Date().toLocaleDateString('es-AR')}] ${v.terminos.description}`;
-          contrato.notes = [contrato.notes, linea].filter(Boolean).join('\n').slice(-1000);
-          cambios.notes = linea;
-        }
-        await contrato.save({ transaction: t });
+        const { antes, cambios } = await aplicarTerminosAlContrato(contrato, v.terminos, t);
 
         // El trabajo con un solo lugar comparte las fechas con su único contrato: si no se mueven juntas, los avisos
-        // y la auto-selección siguen mirando las viejas. Con varios lugares las fechas son de todos: no se tocan.
+        // y la auto-selección siguen mirando las viejas. Con varios lugares las fechas son de todos: no se tocan
+        // (un cambio de todo el equipo, con su propia solicitud, sí las mueve).
         const job: any = contrato.job;
         const unSoloLugar = job && Number(job.maxWorkers || 1) <= 1;
-        if (unSoloLugar && (v.terminos.startDate || v.terminos.endDate)) {
-          if (v.terminos.startDate) {
-            job.startDate = new Date(v.terminos.startDate);
-            job.reminder12hSent = false; job.reminder6hSent = false; job.reminder2hSent = false;
-          }
-          if (v.terminos.endDate) job.endDate = new Date(v.terminos.endDate);
-          await job.save({ transaction: t });
-        }
+        if (unSoloLugar) await moverFechasDelTrabajo(job, v.terminos, t);
         cambiosAplicados = cambios;
         await logEvento({
           action: 'CONTRACT_TERMS_CHANGED',
@@ -486,6 +677,205 @@ export async function responderSolicitud(args: {
   }
 }
 
+/**
+ * Responder una solicitud «para todo el equipo». Cada persona responde la suya:
+ *  - ACEPTAR anota su respuesta (`respondedBy`) y la solicitud sigue «pending» hasta que acepten todas; la última dispara `cerrarElGrupo`, que aplica el cambio a todos juntos.
+ *  - RECHAZAR rechaza la suya y la de todo el grupo: el cambio no se aplica a nadie.
+ * La respuesta propia se guarda con los permisos de quien responde; lo que toca solicitudes y contratos de las demás personas va con permisos de sistema (cada trabajador ve solo lo suyo).
+ */
+async function responderSolicitudDeEquipo(args: { id: string; userId: string; accept: boolean }): Promise<RespuestaDelServicio<{ solicitud: any; cambiosAplicados?: Record<string, unknown>; esperandoAlEquipo?: boolean }>> {
+  const t = await sequelize.transaction();
+  let grupoId = '';
+  let pidio: any;
+  let respondio: any;
+  let trabajo = 'Contrato';
+  let contratoId = '';
+  try {
+    const solicitud: any = await ContractChangeRequest.findByPk(args.id, { transaction: t, lock: t.LOCK.UPDATE });
+    if (!solicitud) { await t.rollback(); return { ok: false, status: 404, mensaje: 'Solicitud no encontrada' }; }
+    if (solicitud.status !== 'pending') { await t.rollback(); return { ok: false, status: 400, mensaje: 'Esta solicitud ya fue procesada' }; }
+    if (solicitud.respondedBy) { await t.rollback(); return { ok: false, status: 400, mensaje: 'Ya respondiste: falta que respondan las demás personas del equipo.' }; }
+
+    const contrato: any = await Contract.findByPk(solicitud.contractId, {
+      include: [
+        { model: User, as: 'client', attributes: ['id', 'name', 'email'] },
+        { model: User, as: 'doer', attributes: ['id', 'name', 'email'] },
+        { model: Job, as: 'job', attributes: ['id', 'title'] },
+      ],
+      transaction: t,
+      lock: { level: t.LOCK.UPDATE, of: Contract },
+    } as any);
+    if (!contrato) { await t.rollback(); return { ok: false, status: 404, mensaje: 'Contrato no encontrado' }; }
+
+    const yo = String(args.userId);
+    if (String(solicitud.requestedBy) === yo) { await t.rollback(); return { ok: false, status: 400, mensaje: 'No podés responder tu propia solicitud' }; }
+    if (String(contrato.doerId) !== yo) { await t.rollback(); return { ok: false, status: 403, mensaje: 'No tenés permiso para responder esta solicitud' }; }
+
+    if (args.accept) {
+      if (!admiteCambios(contrato.status)) {
+        await t.rollback();
+        return { ok: false, status: 409, mensaje: 'El contrato cambió de estado mientras tanto y ya no admite este cambio. Pedí una solicitud nueva si todavía hace falta.' };
+      }
+      const v = validarNuevosTerminos(solicitud.newTerms, contrato);
+      if (v.ok === false) { await t.rollback(); return { ok: false, status: 409, mensaje: v.mensaje }; }
+    }
+
+    solicitud.respondedBy = yo;
+    solicitud.respondedAt = new Date();
+    if (!args.accept) solicitud.status = 'rejected';
+    await solicitud.save({ transaction: t });
+    await t.commit();
+
+    grupoId = String(solicitud.teamGroupId);
+    pidio = contrato.client;
+    respondio = contrato.doer;
+    trabajo = contrato.job?.title || 'Contrato';
+    contratoId = String(contrato.id);
+  } catch (e) {
+    try { await t.rollback(); } catch { /* ya estaba cerrada */ }
+    throw e;
+  }
+
+  await logEvento({
+    action: args.accept ? 'CONTRACT_CHANGE_ACCEPTED' : 'CONTRACT_CHANGE_REJECTED',
+    actor: `user:${args.userId}`,
+    performedBy: args.userId,
+    category: 'contract',
+    severity: 'medium',
+    description: `${args.accept ? 'Aceptó' : 'Rechazó'} el cambio para todo el equipo del contrato ${contratoId}`,
+    targetModel: 'Contract',
+    targetId: contratoId,
+    metadata: { solicitudId: args.id, grupo: grupoId, tipo: 'modify' },
+  });
+
+  if (!args.accept) {
+    await rechazarElGrupo(grupoId, args.id);
+    await avisarAlGrupo(grupoId, `Se rechazó el cambio para todo el equipo`, `${respondio.name} rechazó el cambio de "${trabajo}" para todo el equipo: no se aplicó a nadie.`, { excepto: String(respondio.id) });
+    const final: any = await ContractChangeRequest.findByPk(args.id);
+    return { ok: true, solicitud: final };
+  }
+
+  const cierre = await cerrarElGrupo(grupoId);
+  const final: any = await ContractChangeRequest.findByPk(args.id);
+  if (cierre.aplicado) {
+    await avisarAlGrupo(grupoId, 'Cambio aplicado para todo el equipo', `Aceptaron todas las personas: el cambio de "${trabajo}" ya está aplicado a todo el equipo.`, {});
+    return { ok: true, solicitud: final, cambiosAplicados: cierre.cambios };
+  }
+  if (cierre.fallo) {
+    await avisarAlGrupo(grupoId, 'No se pudo aplicar el cambio para todo el equipo', cierre.fallo, {});
+    return { ok: true, solicitud: final };
+  }
+  // Faltan las demás: se le avisa a quien pidió que alguien aceptó.
+  await avisar(String(pidio.id), 'Una persona del equipo aceptó el cambio', `${respondio.name} aceptó el cambio de "${trabajo}" para todo el equipo. Falta la respuesta de las demás personas.`, contratoId, args.id, { to: pidio.email, asunto: `Aceptaron el cambio para todo el equipo (parcial) - ${trabajo}`, html: `<h2>Una persona del equipo aceptó el cambio</h2><p><strong>${escaparHtml(respondio.name)}</strong> aceptó el cambio de <strong>${escaparHtml(trabajo)}</strong> para todo el equipo. El cambio se aplica cuando acepten todas las personas.</p>${boton(`${clienteUrl()}/contracts/${contratoId}`, 'Ver contrato')}` });
+  return { ok: true, solicitud: final, esperandoAlEquipo: true };
+}
+
+/** Una persona rechazó: todas las demás solicitudes del grupo se cierran como rechazadas (sin responsable: no fueron ellas). */
+async function rechazarElGrupo(grupoId: string, exceptoId: string): Promise<void> {
+  await conSistema(() =>
+    ContractChangeRequest.update(
+      { status: 'rejected', respondedBy: null, respondedAt: new Date() } as never,
+      { where: { teamGroupId: grupoId, status: 'pending', id: { [Op.ne]: exceptoId } } as never },
+    ),
+  );
+}
+
+/**
+ * Aplica el cambio a todo el equipo si ya aceptaron TODAS las personas. Se llama después de cada aceptación y es idempotente: las solicitudes se bloquean, así que si dos personas aceptan
+ * a la vez el cambio se aplica una sola vez. Si en el medio un contrato cambió y ya no admite el cambio, no se aplica a nadie y se cierra el grupo.
+ */
+export async function cerrarElGrupo(grupoId: string): Promise<{ aplicado: boolean; cambios?: Record<string, unknown>; fallo?: string }> {
+  return conSistema(async () => {
+    const t = await sequelize.transaction();
+    try {
+      const filas: any[] = await ContractChangeRequest.findAll({ where: { teamGroupId: grupoId }, transaction: t, lock: t.LOCK.UPDATE });
+      const pendientes = filas.filter((f) => f.status === 'pending');
+      if (pendientes.length === 0 || pendientes.some((f) => !f.respondedBy)) { await t.rollback(); return { aplicado: false }; }
+
+      const contratos: any[] = [];
+      for (const f of pendientes) {
+        contratos.push(
+          await Contract.findByPk(f.contractId, {
+            include: [{ model: Job, as: 'job' }],
+            transaction: t,
+            lock: { level: t.LOCK.UPDATE, of: Contract },
+          } as any),
+        );
+      }
+      // Si algo dejó de servir, el cambio no se aplica a nadie y el grupo se cierra con el motivo.
+      let fallo = '';
+      for (const [i, c] of contratos.entries()) {
+        if (!c || !admiteCambios(c.status)) { fallo = 'Un contrato del equipo cambió de estado mientras tanto y ya no admite el cambio: no se aplicó a nadie. Pedilo de nuevo si todavía hace falta.'; break; }
+        const v = validarNuevosTerminos(pendientes[i].newTerms, c);
+        if (v.ok === false) { fallo = `${v.mensaje} El cambio no se aplicó a nadie: pedilo de nuevo si todavía hace falta.`; break; }
+      }
+      if (fallo) {
+        await ContractChangeRequest.update({ status: 'rejected', respondedBy: null, respondedAt: new Date() } as never, { where: { teamGroupId: grupoId, status: 'pending' } as never, transaction: t });
+        await t.commit();
+        return { aplicado: false, fallo };
+      }
+
+      const terminos = validarNuevosTerminos(pendientes[0].newTerms, contratos[0]);
+      const cambiosPorContrato: Array<{ contractId: string; antes: Record<string, unknown>; cambios: Record<string, unknown> }> = [];
+      for (const [i, c] of contratos.entries()) {
+        const v = validarNuevosTerminos(pendientes[i].newTerms, c);
+        if (v.ok === false) continue; // ya validado arriba
+        const { antes, cambios } = await aplicarTerminosAlContrato(c, v.terminos, t);
+        cambiosPorContrato.push({ contractId: String(c.id), antes, cambios });
+      }
+      // El equipo comparte las fechas del trabajo: se mueven UNA vez, junto con los contratos.
+      const job: any = contratos[0]?.job;
+      if (terminos.ok === true && job && Number(job.maxWorkers || 1) > 1) await moverFechasDelTrabajo(job, terminos.terminos, t);
+
+      for (const f of pendientes) {
+        f.status = 'accepted';
+        await f.save({ transaction: t });
+      }
+      await t.commit();
+
+      await logEvento({
+        action: 'CONTRACT_TERMS_CHANGED',
+        actor: 'sistema:cambio-para-todo-el-equipo',
+        category: 'contract',
+        severity: 'medium',
+        description: `Se aplicaron los cambios acordados a los ${contratos.length} contratos del equipo del trabajo ${job?.id ?? ''}`,
+        targetModel: 'Job',
+        targetId: String(job?.id ?? ''),
+        metadata: { grupo: grupoId, contratos: cambiosPorContrato },
+      });
+      return { aplicado: true, cambios: cambiosPorContrato[0]?.cambios };
+    } catch (e) {
+      try { await t.rollback(); } catch { /* ya estaba cerrada */ }
+      throw e;
+    }
+  });
+}
+
+/** Aviso (campana) a las personas del grupo: a cada trabajador y a quien contrató. `excepto` = quien ya sabe (porque fue quien respondió). Solo la campana: el correo ya salió al pedir. */
+async function avisarAlGrupo(grupoId: string, titulo: string, mensaje: string, opciones: { excepto?: string }): Promise<void> {
+  try {
+    const filas: any[] = await conSistema(() =>
+      ContractChangeRequest.findAll({
+        where: { teamGroupId: grupoId },
+        include: [{ model: Contract, as: 'contract', attributes: ['id', 'clientId', 'doerId'] }],
+      }),
+    );
+    const destinos = new Map<string, { contractId: string; solicitudId: string }>();
+    for (const f of filas) {
+      const c = f.contract;
+      if (!c) continue;
+      for (const persona of [String(c.doerId), String(c.clientId)]) {
+        if (persona !== opciones.excepto && !destinos.has(persona)) destinos.set(persona, { contractId: String(c.id), solicitudId: String(f.id) });
+      }
+    }
+    for (const [persona, d] of destinos) {
+      await avisar(persona, titulo, mensaje, d.contractId, d.solicitudId, { html: '', asunto: titulo });
+    }
+  } catch (e: any) {
+    console.error('[solicitudes de cambio] no se pudo avisar al equipo:', e?.message);
+  }
+}
+
 async function avisarAAdministradores(contrato: any, cancelacionId: string, trabajo: string) {
   try {
     const admins = await User.findAll({ where: { ...DONDE_ES_ADMIN }, attributes: ['id'] });
@@ -525,6 +915,8 @@ export async function escalarSolicitudesVencidas(ahora: Date = new Date()): Prom
     try {
       const sol: any = await ContractChangeRequest.findByPk(id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!sol || sol.status !== 'pending') { await t.rollback(); continue; }
+      // Quien ya aceptó un cambio de todo el equipo no es «sin respuesta»: la que está sin responder es la de otra persona, y esa pasa a soporte con todo el grupo.
+      if (sol.teamGroupId && sol.respondedBy) { await t.rollback(); continue; }
 
       const contrato: any = await Contract.findByPk(sol.contractId, {
         include: [
@@ -574,6 +966,13 @@ export async function escalarSolicitudesVencidas(ahora: Date = new Date()): Prom
       sol.escalatedAt = ahora;
       sol.supportTicketId = ticket.id;
       await sol.save({ transaction: t });
+      // Un cambio de todo el equipo pasa a soporte entero (con un solo ticket): las demás solicitudes del grupo no quedan «pendientes» para siempre frenando sus contratos.
+      if (sol.teamGroupId) {
+        await ContractChangeRequest.update(
+          { status: 'escalated_to_support', escalatedAt: ahora, supportTicketId: ticket.id } as never,
+          { where: { teamGroupId: sol.teamGroupId, status: 'pending', id: { [Op.ne]: sol.id } } as never, transaction: t },
+        );
+      }
       await t.commit();
       escaladas++;
 

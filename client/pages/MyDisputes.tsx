@@ -1,4 +1,4 @@
-import { cierreDeReclamo } from '../../shared/disputes/estadoDeCierre';
+import { cierreDeReclamo, reclamoResuelto } from '../../shared/disputes/estadoDeCierre';
 import { useState, useEffect } from 'react';
 import InfoIcono from "../components/ui/InfoIcono";
 import { useTranslation, Trans } from 'react-i18next';
@@ -121,6 +121,7 @@ export default function MyDisputes() {
     if (activeTab === 'other' && isContractDispute(d)) return false;
 
     // Status filter
+    if (statusFilter === 'resueltas') return reclamoResuelto(d.status, (d as any).resolution);
     if (statusFilter !== 'all' && d.status !== statusFilter) return false;
 
     return true;
@@ -190,6 +191,7 @@ export default function MyDisputes() {
                 <option value="open">{t('myDisputes.filterOpen', 'Abiertas')}</option>
                 <option value="in_review">{t('myDisputes.filterInReview', 'En revisión')}</option>
                 <option value="awaiting_info">{t('myDisputes.filterAwaitingInfo', 'Esperando información')}</option>
+                <option value="resueltas">{t('myDisputes.filterResolved', 'Todas las resueltas')}</option>
                 <option value="resolved_released">{t('myDisputes.filterResolvedReleased', 'Resueltas - Liberado')}</option>
                 <option value="resolved_refunded">{t('myDisputes.filterResolvedRefunded', 'Resueltas - Reembolsado')}</option>
                 <option value="resolved_partial">{t('myDisputes.filterResolvedPartial', 'Resueltas - Parcial')}</option>

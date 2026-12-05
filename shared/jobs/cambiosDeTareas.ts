@@ -15,7 +15,7 @@ import { diaArgentino } from '../fechas/zonaArgentina.js';
  * Cambiar el ESTADO de una tarea (pendiente → hecha) no es un cambio de alcance: sigue como siempre.
  */
 export type TipoDeCambio = 'edit' | 'delete';
-export type EstadoDelCambio = 'pending' | 'applied' | 'rejected' | 'cancelled' | 'direct';
+export type EstadoDelCambio = 'pending' | 'applied' | 'rejected' | 'cancelled' | 'direct' | 'expired';
 export type RolEnElCambio = 'client' | 'worker';
 
 export const LARGO_MAXIMO_DEL_TITULO = 200;
@@ -32,9 +32,10 @@ export type CambiosPedidos = Partial<DatosDeLaTarea>;
 
 export type ModoDeCambio = 'directo' | 'con_aceptacion' | 'cerrado';
 
-export function modoDeCambioDeTareas(s: { estadoDelTrabajo: string; elegidos: number }): { modo: ModoDeCambio; motivo: string | null } {
+export function modoDeCambioDeTareas(s: { estadoDelTrabajo: string; elegidos: number; contratoTerminado?: boolean }): { modo: ModoDeCambio; motivo: string | null } {
   if (s.estadoDelTrabajo === 'cancelled') return { modo: 'cerrado', motivo: 'El trabajo está cancelado: sus tareas ya no se modifican.' };
   if (s.estadoDelTrabajo === 'completed') return { modo: 'cerrado', motivo: 'El trabajo ya terminó: sus tareas quedan como evidencia de lo que se hizo.' };
+  if (s.elegidos > 0 && s.contratoTerminado) return { modo: 'cerrado', motivo: 'El contrato ya llegó a su fin: sus tareas quedan como evidencia de lo que se hizo.' };
   if (s.elegidos > 0) return { modo: 'con_aceptacion', motivo: null };
   return { modo: 'directo', motivo: null };
 }
@@ -108,6 +109,7 @@ export const ROTULO_DEL_ESTADO_DEL_CAMBIO: Record<EstadoDelCambio, string> = {
   rejected: 'Rechazado',
   cancelled: 'Retirado',
   direct: 'Hecho antes de contratar',
+  expired: 'Venció al terminar el contrato',
 };
 
 const ROTULO_DEL_ROL: Record<RolEnElCambio, string> = { client: 'quien contrató', worker: 'quien trabaja' };
@@ -127,12 +129,13 @@ export function lineasDelCambio(c: CambioDeTarea): string[] {
 }
 
 /** Cómo va un pedido: «Aceptó Luis · Falta Marta», «Rechazó Luis», etc. Para lo que no está pendiente devuelve el desenlace. */
-export function avanceDelPedido(c: CambioDeTarea): string {
+export function avanceDelPedido(c: Pick<CambioDeTarea, 'estado' | 'respuestas' | 'deben'>): string {
   if (c.estado === 'direct') return ROTULO_DEL_ESTADO_DEL_CAMBIO.direct;
   const acepto = c.respuestas.filter((r) => r.acepta).map((r) => r.nombre);
   const rechazo = c.respuestas.filter((r) => !r.acepta).map((r) => r.nombre);
   if (c.estado === 'rejected') return rechazo.length > 0 ? `Rechazó ${rechazo.join(', ')}` : ROTULO_DEL_ESTADO_DEL_CAMBIO.rejected;
   if (c.estado === 'cancelled') return ROTULO_DEL_ESTADO_DEL_CAMBIO.cancelled;
+  if (c.estado === 'expired') return ROTULO_DEL_ESTADO_DEL_CAMBIO.expired;
   if (c.estado === 'applied') return acepto.length > 0 ? `Aceptó ${acepto.join(', ')}: ya se aplicó` : ROTULO_DEL_ESTADO_DEL_CAMBIO.applied;
   const faltan = c.deben.filter((p) => !c.respuestas.some((r) => r.id === p.id)).map((p) => p.nombre);
   return [acepto.length > 0 ? `Aceptó ${acepto.join(', ')}` : '', faltan.length > 0 ? `Falta ${faltan.join(', ')}` : ''].filter(Boolean).join(' · ') || ROTULO_DEL_ESTADO_DEL_CAMBIO.pending;

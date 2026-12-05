@@ -1,5 +1,6 @@
 import DetalleDeCotizacion from "../components/proposals/DetalleDeCotizacion";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA } from "../../shared/contratos/inicioYFinDelContrato";
 import { useEffect, useState } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useTranslation } from 'react-i18next';
@@ -600,7 +601,7 @@ export default function ProposalDetail() {
           (proposal && proposal.proposedPrice < proposal.job.price
             ? ` ${t('proposals.saldoAFavorAviso', 'Como el precio acordado es menor a lo que pagaste por la publicación, la diferencia te queda a favor en tu saldo.')}`
             : '') +
-          ` ${AVISO_DE_FOTOS_AL_CONTRATAR}`
+          ` ${AVISO_DE_FOTOS_AL_CONTRATAR} ${AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA}`
         }
         confirmLabel={t('common.accept', 'Aceptar')}
         loading={actionLoading}

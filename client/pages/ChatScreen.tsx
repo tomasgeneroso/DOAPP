@@ -37,6 +37,9 @@ import { mezclarMensajes } from '../utils/mensajesDelChat';
 import SelectorDeEmojis from '../components/chat/SelectorDeEmojis';
 import ConfirmModal from '../components/ui/ConfirmModal';
 import { enlaceInterno } from "../../shared/chat/enlacesDeDoapp";
+import { presentacionDelRemitente } from "../../shared/chat/remitente";
+import { esPedidoDeComprobante } from "../../shared/chat/pedidoDeArchivo";
+import PedidoDeComprobante from "../components/chat/PedidoDeComprobante";
 import { PestanasDeChats, ExplicacionDeCerrados, AvisoDeChatCerrado, type ChatCerrado } from '../components/chat/ChatsCerrados';
 
 interface ConversationPreview {
@@ -1504,13 +1507,18 @@ export default function ChatScreen() {
                           : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <p className={`text-sm font-medium mb-1 ${(message.sender as any).adminRole ? 'text-sky-600 dark:text-sky-400 flex items-center gap-1' : 'opacity-75'}`}>
-                      {(message.sender as any).adminRole && <span aria-hidden>🛡️</span>}
-                      {(message.sender as any).adminRole
-                        ? `${(message.sender.name || '').split(' ')[0]} (Soporte DOAPP)`
-                        : message.sender.name}
-                    </p>
+                    {(() => {
+                      const quien = presentacionDelRemitente(message.sender as any);
+                      return (
+                        <p className={`text-sm font-medium mb-1 ${quien.esEquipo ? 'text-sky-600 dark:text-sky-400 flex flex-wrap items-center gap-1' : 'opacity-75'}`} data-testid={quien.esEquipo ? 'mensaje-del-equipo' : undefined}>
+                          {quien.esEquipo && <span aria-hidden>🛡️</span>}
+                          {quien.nombre}
+                          {quien.etiqueta && <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[11px] font-semibold text-white">{quien.etiqueta}</span>}
+                        </p>
+                      );
+                    })()}
                     <p className="whitespace-pre-wrap">{linkifyText(messageText)}</p>
+                    {(message.sender.id) !== user?.id && esPedidoDeComprobante((message as any).metadata) && <PedidoDeComprobante paymentId={String((message as any).metadata.paymentId)} />}
                     <p
                       className={`text-xs mt-2 ${
                         (message.sender.id) === user?.id
