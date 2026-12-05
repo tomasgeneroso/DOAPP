@@ -456,6 +456,43 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/resultadosDeEncuesta.test.ts', 'tests/administracionEnVivo.test.ts'],
   },
   {
+    id: 'comprobante-recibido-avisa-a-quien-pago',
+    regla:
+      'Al subir el comprobante de un pago, quien pagó recibe en DOAPP el aviso «Recibimos tu comprobante»: con el plazo y la indicación de esperar la confirmación de un administrador (antes solo se avisaba al equipo). El cartel de la pantalla de pago dice lo mismo, con el mismo plazo, y los carteles flotantes tienen el fondo SÓLIDO en modo oscuro.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/pagos/comprobanteRecibido.ts', marca: 'export function avisoDelComprobanteRecibido' },
+    puertas: [{ archivo: 'server/routes/payments.ts', marca: 'avisoDelComprobanteRecibido(' }],
+    pantallas: [
+      { archivo: 'client/pages/JobPayment.tsx', marca: 'tiempoDeVerificacion(' },
+      { archivo: 'client/components/ui/Toast.tsx', marca: 'dark:bg-green-950' },
+    ],
+    pruebas: ['tests/integration/avisoDelComprobanteYDelPagoPendiente.test.ts', 'tests/avisosFlotantesSolidos.test.ts'],
+  },
+  {
+    id: 'publicacion-sin-pagar-se-recuerda-una-vez',
+    regla:
+      'Una publicación guardada que quedó sin pagar se recuerda UNA vez, en DOAPP, a las 3 horas de la última vez que se tocó (hasta 3 días): con el enlace para pagarla, o, si ya había elegido transferencia, diciendo que falta el comprobante. Una por persona por día, nada a quien todavía no puede pagar (correo sin confirmar) ni a quien apagó los avisos de pagos; cuenta para el tope semanal de avisos pero no lo espera.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/jobs/avisoPublicacionSinPagar.ts', marca: 'export async function avisarPublicacionesSinPagar' },
+    puertas: [
+      { archivo: 'server/index.ts', marca: 'startAvisoPublicacionSinPagarJob()' },
+      { archivo: 'shared/momentos/momentos.ts', marca: "'sin_pagar:'" },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/avisoDelComprobanteYDelPagoPendiente.test.ts', 'tests/integration/avisosConContexto.test.ts'],
+  },
+  {
+    id: 'tope-de-pedidos-triple-en-staging',
+    regla:
+      'El tope general de pedidos por IP («Demasiadas solicitudes. Intenta nuevamente más tarde.», 500 cada 15 minutos en producción) vale el TRIPLE en staging (1500), por ahora. Los demás topes (ingreso, correos, códigos, formularios) no cambian.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'server/middleware/security.ts', marca: 'export const topeSegunElEntorno' },
+    puertas: [{ archivo: 'server/index.ts', marca: 'app.use("/api", apiLimiter)' }],
+    pantallas: [],
+    pruebas: ['tests/topesEnStaging.test.ts'],
+    pendiente: 'Es temporal («por ahora»): cuando el dueño lo decida, poner MULTIPLICADOR_DE_TOPES_EN_STAGING en 1.',
+  },
+  {
     id: 'tarjeta-cuenta-lo-que-lista',
     regla:
       'Cada tarjeta de números cuenta con la MISMA regla que la lista que abre: «Resueltos» de tickets incluye los cerrados, un reclamo cancelado por acuerdo o retiro está resuelto, y en «Mis trabajos» un borrador sin pagar es «Pago pendiente» y las tarjetas siempre suman el total.',

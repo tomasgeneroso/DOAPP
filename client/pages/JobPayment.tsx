@@ -11,6 +11,7 @@ import { COMMISSION_RATES } from "../../shared/constants/membershipPricing";
 import PaymentMethodSelector, { PaymentMethod, BinancePaymentData } from "@/components/payments/PaymentMethodSelector";
 import TransferenciaBancaria from "@/components/payments/TransferenciaBancaria";
 import { validarDatosDeTransferencia, documentoNormalizado, AVISO_PRIMERO_TRANSFERI, NO_SE_PUBLICA_HASTA_QUE_LLEGUE_EL_PAGO, type DatosDeTransferencia, type ErroresDeTransferencia } from "../../shared/pagos/transferencia";
+import { tiempoDeVerificacion } from "../../shared/pagos/comprobanteRecibido";
 import { diaArgentino } from "../../shared/fechas/zonaArgentina";
 import { senalarCampo } from "@/utils/senalarCampo";
 import Transicion from "@/components/ui/Transicion";
@@ -393,16 +394,17 @@ export default function JobPayment() {
           throw new Error(proofData.message || t('payments.errorUploadingProof', 'Error uploading proof'));
         }
 
-        const verificationTime = paymentMethod === 'binance' ? '5-15 minutos' : '24-48hs hábiles';
+        // El mismo plazo que le dice el aviso de la campana (que llega aparte, desde el servidor): `shared/pagos/comprobanteRecibido.ts`.
+        const verificationTime = tiempoDeVerificacion(paymentMethod);
 
         // Show appropriate message based on payment type
         if (isBudgetIncrease) {
           toast.success(
             'Comprobante recibido',
-            `Tu pago será verificado en ${verificationTime}. Una vez aprobado, el presupuesto se actualizará y tu trabajo se reactivará automáticamente.`
+            `Tu pago será verificado en ${verificationTime}. Una vez aprobado, el presupuesto se actualizará y tu trabajo se reactivará automáticamente. Te avisamos en tus notificaciones.`
           );
         } else {
-          toast.success('Comprobante recibido', `Tu pago será verificado en ${verificationTime}`);
+          toast.success('Comprobante recibido', `Un administrador va a verificar tu pago (${verificationTime}). Esperá su confirmación: te avisamos en tus notificaciones.`);
         }
         navigate("/my-jobs");
         return;

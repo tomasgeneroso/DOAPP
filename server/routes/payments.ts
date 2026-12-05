@@ -18,6 +18,7 @@ import { registrarCostoRealDeMp } from "../services/costoRealDeMp.js";
 import { TRANSFERENCIA_NO_DISPONIBLE } from "../services/datosBancarios.js";
 import { datosBancariosVigentes as datosBancarios, binanceVigente } from "../services/datosDeCobro.js";
 import { validarDatosDeTransferencia, documentoNormalizado, pagoAdmiteComprobante } from "../../shared/pagos/transferencia.js";
+import { avisoDelComprobanteRecibido } from "../../shared/pagos/comprobanteRecibido.js";
 import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCubierto.js";
 import currencyExchange from "../services/currencyExchange.js";
 import { config } from "../config/env.js";
@@ -1951,6 +1952,28 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
       } as any).catch((error: any) => {
         logger.silentError('payments', 'No se pudo avisar a un administrador del comprobante', error, { paymentId });
       });
+    }
+
+    // Quien pagó también se entera (pedido del dueño, 2026-12-05): su comprobante llegó y falta que lo apruebe un administrador. Antes el único aviso era un cartel que se va
+    // a los 5 segundos. Es la respuesta a algo que acaba de hacer, así que sale siempre (no depende de las preferencias de avisos). Avisar es secundario: si falla, el
+    // comprobante igual quedó subido.
+    try {
+      const trabajoDelPago: any = payment.jobId ? await Job.findByPk(payment.jobId, { attributes: ['id', 'title'] }) : null;
+      const aviso = avisoDelComprobanteRecibido({ metodo: payment.paymentMethod, tipo: payment.paymentType, trabajo: trabajoDelPago?.title });
+      await Notification.create({
+        recipientId: userId,
+        type: 'info',
+        category: 'payment',
+        title: aviso.titulo,
+        message: aviso.mensaje,
+        relatedModel: 'Payment',
+        relatedId: paymentId,
+        actionUrl: trabajoDelPago ? `/jobs/${trabajoDelPago.id}` : '/payments',
+        actionText: 'Ver',
+        sentVia: ['in_app'],
+      } as any);
+    } catch (error: any) {
+      logger.silentError('payments', 'No se pudo avisar a quien pagó que su comprobante llegó', error, { paymentId });
     }
 
     res.json({

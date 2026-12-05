@@ -195,6 +195,7 @@ import { limpiarRegalosViejos, reenviarRegalosPendientes } from "./services/encu
 import { fallaDeTarea as fallaDeTareaDeLaEncuesta } from "./services/avisarFalla.js";
 import momentosRoutes from "./routes/momentos.js";
 import { startAvisoSinPostulacionesJob } from "./jobs/avisoSinPostulaciones.js";
+import { startAvisoPublicacionSinPagarJob } from "./jobs/avisoPublicacionSinPagar.js";
 import { startAvisoPuntuacionPendienteJob } from "./jobs/avisoPuntuacionPendiente.js";
 import adminMetricasRoutes from "./routes/admin/metricas.js";
 import adminEncuestaRoutes from "./routes/admin/encuesta.js";
@@ -613,6 +614,7 @@ startVencerElProDeLanzamientoJob();
 startVencimientoDeAvisos();
 startCampanasDeCorreoJob();
 startAvisoSinPostulacionesJob();
+startAvisoPublicacionSinPagarJob();
 startAvisoPuntuacionPendienteJob();
 // El registro de uso se guarda 13 meses: lo más viejo se borra una vez por día.
 setInterval(() => { void borrarUsoViejo().catch((e) => console.error('Limpieza del registro de uso:', e?.message)); }, 24 * 60 * 60 * 1000);
