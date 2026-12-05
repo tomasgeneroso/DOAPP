@@ -10,6 +10,7 @@ import PedidosDeReembolso from '../../components/admin/PedidosDeReembolso';
 import { getImageUrl } from "@/utils/imageUrl";
 import IdBadge from "@/components/admin/IdBadge";
 import PaymentProcessTimeline from "@/components/admin/PaymentProcessTimeline";
+import SaldoDelPagoTarjeta from "@/components/admin/SaldoDelPagoTarjeta";
 import { TONOS, tonoDe, COLOR_DE_CONTRATO, COLOR_DE_PAGO } from "./PanelGeneralDePublicaciones";
 import { rotuloDelEstadoDeUnPago, elPagoRepiteElEstadoFinal } from '../../../shared/admin/resumenDePublicacion';
 import { IntentosAnteriores, IntentosSinPagar, type PagoSinPagar } from "@/components/admin/IntentosDePago";
@@ -1773,7 +1774,15 @@ export default function PendingPayments() {
                         <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                           <td className="px-4 py-4">
                             <div className="flex items-center gap-2">
-                              {payment.isMercadoPago ? (
+                              {payment.pagadoConSaldo ? (
+                                <span
+                                  className="px-2 py-1 text-xs font-medium rounded bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300"
+                                  data-testid="metodo-saldo"
+                                  title="Saldo de DOAPP: se pagó con el saldo que la persona tenía, sin comprobante ni pasarela."
+                                >
+                                  Saldo
+                                </span>
+                              ) : payment.isMercadoPago ? (
                                 <span className="px-2 py-1 text-xs font-medium rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
                                   MercadoPago
                                 </span>
@@ -1916,6 +1925,8 @@ export default function PendingPayments() {
                                   </span>
                                 )}
                               </div>
+                            ) : payment.pagadoConSaldo ? (
+                              <SaldoDelPagoTarjeta saldo={payment.saldoDelPago} />
                             ) : payment.isMercadoPago ? (
                               <span className="text-xs text-blue-500 dark:text-blue-400">
                                 MercadoPago

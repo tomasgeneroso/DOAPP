@@ -1,4 +1,5 @@
 import { rotuloDelEstadoDeUnPago } from '../admin/resumenDePublicacion';
+import { SALDO_SIN_ASIENTO, pagadoConSaldo, textoDelSaldoDelPago, type SaldoDelPago } from './saldoDelPago';
 
 /**
  * «Detalles del pago» de una publicación (pedido del dueño, 2026-11-15): lo ve el administrador y también la persona que publicó el trabajo, plegable, con
@@ -47,6 +48,8 @@ export interface EntradaDelDetalle {
     approvedAt?: Date | string | null;
     approvedByName?: string | null;
     createdAt?: Date | string | null;
+    /** Si se pagó con saldo: el saldo de antes y de después (`services/saldoDelPago.ts`). Sin asiento, null. */
+    saldo?: SaldoDelPago | null;
   };
   pagador?: string | null;
   /** Los comprobantes que tiene el pago (no las notas): los sube el cliente o el equipo. */
@@ -57,7 +60,7 @@ export interface EntradaDelDetalle {
 
 /** Un hecho de la historia del pago y del trabajo. */
 export interface EventoDeHistoria {
-  clave: 'pago_iniciado' | 'comprobante' | 'pago_aprobado' | 'trabajo_aprobado' | 'trabajo_no_aprobado' | 'trabajo_cancelado' | 'pendiente_pago' | 'pendiente_trabajo';
+  clave: 'saldo_descontado' | 'pago_iniciado' | 'comprobante' | 'pago_aprobado' | 'trabajo_aprobado' | 'trabajo_no_aprobado' | 'trabajo_cancelado' | 'pendiente_pago' | 'pendiente_trabajo';
   titulo: string;
   texto: string;
   /** Cuándo pasó (ISO). Los hechos que todavía no pasaron no tienen fecha. */
@@ -76,6 +79,10 @@ export interface DetalleDelPagoDeLaPublicacion {
   /** La TASA con que se calculó (en %): comisión ÷ precio. */
   tasaDeComision: number;
   metodo: string | null;
+  /** Se pagó con el saldo de DOAPP (no con una pasarela ni por transferencia): no tiene comprobante ni lo verifica nadie. */
+  pagadoConSaldo: boolean;
+  /** Si se pagó con saldo: cuánto había antes de pagar y cuánto quedó. Null si no se pagó con saldo o no se encontró el asiento. */
+  saldo: SaldoDelPago | null;
   pagador: string | null;
   pagoCreado: string | null;
   pagoAprobado: AprobacionDelDetalle;
@@ -124,6 +131,10 @@ function aprobacionDelPago(e: EntradaDelDetalle): AprobacionDelDetalle {
     return { modo: 'automatico', cuando: iso(p.mercadopagoVerifiedAt), quien: null, texto: 'Automático: Mercado Pago confirmó el pago.' };
   }
   const sinDinero = ['pending', 'processing', 'failed', 'cancelled', 'pending_verification', 'rejected'].includes(String(p.status));
+  // Con saldo no hay pasarela ni comprobante: la plata ya estaba adentro de DOAPP y el descuento del saldo ES la confirmación.
+  if (pagadoConSaldo(p.paymentMethod) && !sinDinero) {
+    return { modo: 'automatico', cuando: iso(p.createdAt), quien: null, texto: 'Automático: se pagó con el saldo de DOAPP (no hay comprobante ni pasarela).' };
+  }
   if (sinDinero) {
     return {
       modo: 'pendiente',
@@ -166,11 +177,21 @@ const RANGO_DE_LA_CADENA: Record<EventoDeHistoria['clave'], number> = {
   pago_aprobado: 4,
   comprobante: 3,
   pago_iniciado: 1,
+  saldo_descontado: 0,
 };
 
 function armarLaHistoria(e: EntradaDelDetalle, d: Omit<DetalleDelPagoDeLaPublicacion, 'historia'>): EventoDeHistoria[] {
   const hechos: EventoDeHistoria[] = [];
   if (d.pagoCreado) hechos.push({ clave: 'pago_iniciado', titulo: 'Pago iniciado', texto: `Se generó el pago${d.metodo ? ` (${d.metodo})` : ''}.`, cuando: d.pagoCreado });
+  // Pagado con saldo: cuánto había antes y cuánto quedó después (pedido del dueño, 2026-12-05). Sin el asiento, se dice que falta; no se inventa un número.
+  if (d.pagadoConSaldo) {
+    hechos.push({
+      clave: 'saldo_descontado',
+      titulo: 'Saldo descontado',
+      texto: d.saldo ? textoDelSaldoDelPago(d.saldo) : SALDO_SIN_ASIENTO,
+      cuando: d.saldo?.cuando ?? d.pagoCreado,
+    });
+  }
   for (const c of e.comprobantes ?? []) {
     hechos.push({ clave: 'comprobante', titulo: c.porElEquipo ? 'Comprobante subido por el equipo' : 'Comprobante subido', texto: c.porElEquipo ? 'Lo subió una persona del equipo.' : 'Lo subió quien pagó.', cuando: iso(c.cuando) });
   }
@@ -210,6 +231,8 @@ export function armarDetalleDelPagoDeLaPublicacion(e: EntradaDelDetalle): Detall
     comision,
     tasaDeComision: tasa,
     metodo: rotuloDelMetodo(p?.paymentMethod),
+    pagadoConSaldo: pagadoConSaldo(p?.paymentMethod),
+    saldo: pagadoConSaldo(p?.paymentMethod) ? p?.saldo ?? null : null,
     pagador: e.pagador ?? null,
     pagoCreado: iso(p?.createdAt),
     pagoAprobado: aprobacionDelPago(e),

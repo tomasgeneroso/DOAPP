@@ -482,6 +482,28 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/avisoDelComprobanteYDelPagoPendiente.test.ts', 'tests/integration/avisosConContexto.test.ts'],
   },
   {
+    id: 'pago-con-saldo-se-distingue-y-dice-el-saldo',
+    regla:
+      'Un pago hecho con el SALDO de DOAPP se distingue de una transferencia y de Mercado Pago en todo el panel («Saldo», sin comprobante ni verificación, aprobado solo) y su historia dice cuánto saldo había ANTES de pagar, cuánto se descontó y cuánto quedó DESPUÉS. Sin el asiento del libro (datos viejos) lo dice: nunca inventa un saldo. Un pago con saldo nunca se rotula «Transferencia».',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/pagos/saldoDelPago.ts', marca: 'export function emparejarSaldos' },
+    puertas: [
+      { archivo: 'server/services/saldoDelPago.ts', marca: 'export async function saldosDePagos' },
+      { archivo: 'server/routes/admin/payments.ts', marca: 'saldosDePagos(' },
+      { archivo: 'server/services/detalleDelPagoDeLaPublicacion.ts', marca: 'saldoDeUnPago(' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/PendingPayments.tsx', marca: 'SaldoDelPagoTarjeta' },
+      { archivo: 'client/components/admin/PaymentProcessTimeline.tsx', marca: 'stepsConSaldo' },
+      { archivo: 'client/components/jobs/DetallesDelPago.tsx', marca: 'dato-saldo-antes' },
+      { archivo: 'client/components/jobs/ComprobantesDelPagoEquipo.tsx', marca: 'pagadoConSaldo' },
+      { archivo: 'mobile/app/admin/payments.tsx', marca: 'item.pagadoConSaldo' },
+    ],
+    pruebas: ['tests/saldoDelPago.test.ts', 'tests/integration/pagoConSaldoEnElPanel.test.ts', 'tests/e2e-real/casos/pago-con-saldo-en-el-panel.spec.ts'],
+    pendiente:
+      'Un aumento de precio cubierto en parte con saldo y en parte por la pasarela figura en el panel de Pagos solo como de la pasarela (su descuento de saldo sí sale en «Mi saldo»). La app de usuario (`mobile/app/balance.tsx`) no muestra el saldo por movimiento.',
+  },
+  {
     id: 'tope-de-pedidos-triple-en-staging',
     regla:
       'El tope general de pedidos por IP («Demasiadas solicitudes. Intenta nuevamente más tarde.», 500 cada 15 minutos en producción) vale el TRIPLE en staging (1500), por ahora. Los demás topes (ingreso, correos, códigos, formularios) no cambian.',

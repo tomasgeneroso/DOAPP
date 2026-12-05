@@ -5,6 +5,7 @@ import { conSistema } from '../db/contextoRls.js';
 import { Op } from 'sequelize';
 import { User } from '../models/sql/User.model.js';
 import { armarDetalleDelPagoDeLaPublicacion, type DetalleDelPagoDeLaPublicacion } from '../../shared/pagos/detalleDelPagoDeLaPublicacion.js';
+import { saldoDeUnPago } from './saldoDelPago.js';
 
 /**
  * Los «Detalles del pago» de un trabajo publicado: el pago de su publicación, cuándo y cómo se aprobó el pago y el trabajo (automático o por un administrador).
@@ -17,6 +18,11 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
   const comprobantes: any[] = pago
     ? await conSistema(() => PaymentProof.findAll({ where: { paymentId: pago.id, kind: { [Op.ne]: 'note' } } as any, attributes: ['id', 'kind', 'uploadedAt'], raw: true }))
     : [];
+
+  // Pagado con saldo: cuánto había antes de pagar y cuánto quedó (solo mira el libro si el pago fue con saldo).
+  const saldo = pago
+    ? await saldoDeUnPago({ id: String(pago.id), payerId: pago.payerId, amount: (pago as any).amount, createdAt: pago.createdAt, paymentMethod: (pago as any).paymentMethod, jobId: String(job.id) })
+    : null;
 
   const idsDeNombres = [(pago as any)?.approvedBy, (job as any).reviewedBy, job.clientId].filter(Boolean).map(String);
   const usuarios = idsDeNombres.length ? await User.findAll({ where: { id: [...new Set(idsDeNombres)] } as any, attributes: ['id', 'name'] }) : [];
@@ -50,6 +56,7 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
           approvedAt: (pago as any).approvedAt,
           approvedByName: nombreDe((pago as any).approvedBy),
           createdAt: pago.createdAt,
+          saldo,
         }
       : null,
   });

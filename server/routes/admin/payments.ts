@@ -5,6 +5,8 @@ import { requireRole } from "../../middleware/permissions.js";
 import { Payment, RESOLVED_PAYMENT_STATUSES, needsVerification } from "../../models/sql/Payment.model.js";
 import { ESTADOS_SIN_PAGO, SQL_ES_UN_INTENTO_ANIDADO, SQL_SIN_SENAL_DE_DINERO, emparejarIntentos } from "../../../shared/pagos/intentosDePago.js";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion.js";
+import { pagadoConSaldo } from "../../../shared/pagos/saldoDelPago.js";
+import { saldosDePagos } from "../../services/saldoDelPago.js";
 import { PaymentProof } from "../../models/sql/PaymentProof.model.js";
 import { desgloseDelPago, opcionesDeDevolucion } from "../../../shared/pagos/opcionesDeDevolucion.js";
 import { BalanceTransaction } from "../../models/sql/BalanceTransaction.model.js";
@@ -1327,6 +1329,11 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
       }
     }
 
+    // Los pagos hechos con SALDO se distinguen de una transferencia y dicen cuánto saldo había antes de pagar y cuánto quedó (pedido del dueño, 2026-12-05).
+    const saldosDeLaPagina = await saldosDePagos(
+      (paymentsWithJobs as any[]).map((r) => ({ id: String(r.id), payerId: r.payerId, amount: r.amount, createdAt: r.createdAt, paymentMethod: r.paymentMethod, jobId: r.job?.id ?? r.jobId ?? null })),
+    );
+
     const conComprobantes = paymentsWithJobs.map((row: any) => {
       const adminProofs = delAdminPorPago.get(String(row.id)) ?? [];
       const idTrabajo = trabajoDeCadaPago.get(String(row.id)) ?? null;
@@ -1335,6 +1342,9 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
         ...row,
         adminProofs,
         hasProof: Boolean(row.hasProof) || adminProofs.length > 0,
+        // Con saldo no hay pasarela ni comprobante; `saldoDelPago` (antes / descontado / después) es null si el asiento no aparece (datos viejos).
+        pagadoConSaldo: pagadoConSaldo(row.paymentMethod),
+        saldoDelPago: saldosDeLaPagina.get(String(row.id)) ?? null,
         comprobanteDuplicado: repetidas.get(String(row.id)) ?? null,
         intentos: intentosPorPago.get(String(row.id)) ?? [],
         enlaces: enlacesDe(row, originalPorId.get(String(row.id)) ?? row),
@@ -1491,15 +1501,22 @@ router.get("/:paymentId", protect, requireRole('admin', 'super_admin', 'owner'),
       }
     }
 
-    // Add payment method info
-    paymentData.paymentMethod = payment.mercadopagoPaymentId ? 'MercadoPago' : 'Transferencia Bancaria';
-    paymentData.isMercadoPago = !!payment.mercadopagoPaymentId;
+    // Cómo se pagó: la MISMA cuenta que la lista (`metodoDelPago`). Antes acá todo pago sin id de Mercado Pago figuraba como «Transferencia Bancaria», también el
+    // que se pagó con saldo (pedido del dueño, 2026-12-05).
+    paymentData.paymentMethod = metodoDelPago(payment);
+    paymentData.isMercadoPago = metodoDelPago(payment) === 'MercadoPago';
+    paymentData.pagadoConSaldo = pagadoConSaldo(payment.paymentMethod);
+    paymentData.saldoDelPago = paymentData.pagadoConSaldo
+      ? (await saldosDePagos([{ id: String(payment.id), payerId: payment.payerId, amount: payment.amount, createdAt: payment.createdAt, paymentMethod: payment.paymentMethod, jobId: paymentData.job?.id ?? (payment as any).jobId ?? null }])).get(String(payment.id)) ?? null
+      : null;
     paymentData.hasProof = paymentData.proofs && paymentData.proofs.length > 0;
 
     // Add summary info for admin
     paymentData.adminSummary = {
       requiresAction: needsVerification(payment.status),
       paymentMethod: metodoDelPago(payment),
+      pagadoConSaldo: paymentData.pagadoConSaldo,
+      saldoDelPago: paymentData.saldoDelPago,
       mercadopagoId: payment.mercadopagoPaymentId,
       amount: payment.amount,
       currency: payment.currency,

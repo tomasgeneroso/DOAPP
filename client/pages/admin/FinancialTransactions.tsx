@@ -755,6 +755,7 @@ export default function FinancialTransactions() {
       cabal: { bg: 'bg-green-600', text: 'text-white', label: 'CAB' },
       mercadopago: { bg: 'bg-sky-500', text: 'text-white', label: 'MP' },
       account_money: { bg: 'bg-sky-500', text: 'text-white', label: 'MP' },
+      balance: { bg: 'bg-violet-600', text: 'text-white', label: 'SALDO' },
       debit: { bg: 'bg-gray-500', text: 'text-white', label: 'DEB' },
       credit: { bg: 'bg-purple-500', text: 'text-white', label: 'CRED' },
     };

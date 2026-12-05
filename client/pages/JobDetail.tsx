@@ -3057,7 +3057,7 @@ export default function JobDetail() {
                   <>
                 {/* Comprobantes: los del cliente y los del equipo (cada uno dice de quién es) y «Agregar comprobante». */}
                 {adminPayment.payment?.id ? (
-                  <ComprobantesDelPagoEquipo paymentId={String(adminPayment.payment.id)} />
+                  <ComprobantesDelPagoEquipo paymentId={String(adminPayment.payment.id)} pagadoConSaldo={Boolean(adminPayment.detalle?.pagadoConSaldo)} />
                 ) : (
                   <p className="mt-4 text-sm text-slate-500 dark:text-slate-400 italic">{t('jobs.adminPayment.noProof', 'Sin comprobante adjunto.')}</p>
                 )}

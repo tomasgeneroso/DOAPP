@@ -28,7 +28,7 @@ const ROTULO: Record<string, string> = { client_receipt: "Del cliente", admin_ve
 const cuando = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const esPdf = (c: Comprobante) => c.fileType === "pdf" || (c.fileUrl || "").toLowerCase().includes(".pdf");
 
-export default function ComprobantesDelPagoEquipo({ paymentId }: { paymentId: string }) {
+export default function ComprobantesDelPagoEquipo({ paymentId, pagadoConSaldo = false }: { paymentId: string; pagadoConSaldo?: boolean }) {
   const [lista, setLista] = useState<Comprobante[] | null>(null);
   const [agregando, setAgregando] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -104,7 +104,11 @@ export default function ComprobantesDelPagoEquipo({ paymentId }: { paymentId: st
         </button>
       </div>
 
-      {lista && lista.length === 0 && <p className="text-sm italic text-slate-500 dark:text-slate-400">Sin comprobante adjunto.</p>}
+      {lista && lista.length === 0 && (
+        <p className="text-sm italic text-slate-500 dark:text-slate-400" data-testid="sin-comprobante">
+          {pagadoConSaldo ? "Se pagó con el saldo de DOAPP: no hay comprobante que revisar." : "Sin comprobante adjunto."}
+        </p>
+      )}
 
       <ul className="space-y-3">
         {(lista || []).map((c) => (
