@@ -14,6 +14,7 @@ import { HistorialDeCambios } from "../../components/jobs/CambiosDeTareas";
 import type { CambioDeTarea } from "../../../shared/jobs/cambiosDeTareas";
 import { HistorialDeCambiosDelTrabajo } from "../../components/jobs/CambiosDelTrabajo";
 import type { CambioDelTrabajo } from "../../../shared/jobs/cambiosDelTrabajo";
+import { queHacerConElPagoAlTrabajador, enlaceAlPagoAlTrabajador } from "../../../shared/pagos/pagoAlTrabajadorDesdeLaPublicacion";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -238,6 +239,29 @@ function Alertas({ alertas, jobId, token, onCambio }: { alertas: Alerta[]; jobId
   );
 }
 
+/**
+ * Pagar al trabajador desde la publicación (pedido del dueño, 2026-12-05). Hasta acá el pago al trabajador se
+ * hacía sólo desde «Pagos», y desde el expediente no había cómo llegar al pago de ESE trabajador: con varios
+ * contratos en una publicación había que buscarlo a mano en la lista.
+ *
+ * El botón NO paga: lleva a «Pagos → Pagos a Trabajadores» ya puesto en ese contrato. Quién puede pagar y
+ * cuándo se decide en el servidor y no se toca: sin el pago del cliente confirmado no se le paga al trabajador,
+ * y la salida de emergencia sigue siendo sólo de owner y super_admin, con justificación y asiento de severidad
+ * alta. Acá sólo se elige a qué sub-pestaña llevar, porque el contrato ya pagado vive en «Pagados» y en
+ * «Pendiente» no aparecería.
+ */
+function PagoAlTrabajador({ c }: { c: { id: string; estado: string; pago: string } }) {
+  const que = queHacerConElPagoAlTrabajador(c);
+  if (que.tipo === "nada") {
+    return <span className="text-xs text-slate-500 dark:text-slate-400">{que.motivo}</span>;
+  }
+  return (
+    <Link to={enlaceAlPagoAlTrabajador(c.id, que.sub)} className={enlace}>
+      {que.rotulo}
+    </Link>
+  );
+}
+
 export default function ExpedienteDePublicacion() {
   const { jobId } = useParams<{ jobId: string }>();
   // Con otra publicación se vuelve a montar entera: el expediente anterior no queda a la vista mientras carga el nuevo.
@@ -446,7 +470,7 @@ function Pagina({ jobId }: { jobId: string }) {
           <Tarjeta titulo="Contratos de esta publicación">
             {e.contratos.length === 0 ? <Vacio texto="Todavía no hay contratos." /> : (
               <Tabla
-                columnas={["Trabajador", "Estado", "Cobra", "Comisión", "Total", "Pago / garantía", "Confirmaron", ""]}
+                columnas={["Trabajador", "Estado", "Cobra", "Comisión", "Total", "Pago / garantía", "Confirmaron", "Pago al trabajador", ""]}
                 filas={e.contratos.map((c) => [
                   <PersonaEnlace key="t" p={c.trabajador} />,
                   <span key="e">{estado(c.estado)}{c.canceladoPor && <span className="block text-xs text-slate-500">canceló: {c.canceladoPor.nombre}{c.motivoDeCancelacion ? ` · ${c.motivoDeCancelacion}` : ""}</span>}</span>,
@@ -455,6 +479,7 @@ function Pagina({ jobId }: { jobId: string }) {
                   <span key="to" className="tabular-nums font-semibold">{$(c.total)}</span>,
                   <span key="g" className="text-xs">{estado(c.pago)}<span className="block text-slate-500 dark:text-slate-400">{estado(c.garantia)}</span></span>,
                   <span key="co" className="text-xs">{c.confirmoElDueno ? "✔" : "✖"} dueño · {c.confirmoElTrabajador ? "✔" : "✖"} trabajador</span>,
+                  <PagoAlTrabajador key="pt" c={c} />,
                   <Link key="l" to={`/contracts/${c.id}/summary`} className={enlace}>Ver contrato</Link>,
                 ])}
               />
