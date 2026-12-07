@@ -5,9 +5,10 @@ import emailService from '../services/email.js';
 import { logAudit } from '../utils/auditLog.js';
 import type { AuthRequest } from '../types/index.js';
 import {
-  HORAS_QUE_DURA_EL_PASE, NOMBRE_DEL_PASE, claveCorrecta, claveDePanelExigida, codigoCorrecto, conIntentos, crearCodigo, emitirPase, estadoDeLaClave,
-  generarClaveDePanel, paseDelPedido, paseValido,
+  CODIGO_CLAVE_VENCIDA, HORAS_QUE_DURA_EL_PASE, NOMBRE_DEL_PASE, claveCorrecta, claveDePanelExigida, codigoCorrecto, conIntentos, crearCodigo, emitirPase,
+  estadoDeLaClave, generarClaveDePanel, paseDelPedido, paseValido,
 } from '../services/claveDePanel.js';
+import { DIAS_QUE_DURA_LA_CLAVE_DE_PANEL } from '../../shared/seguridad/clave.js';
 
 /** La clave de panel de quien tiene un rol: crearla, abrir y cerrar el panel, cambiarla y recuperarla. */
 const router = express.Router();
@@ -38,6 +39,8 @@ const rechazar = (res: Response, status: number, message: string) => {
 const rastro = (req: AuthRequest, action: string, description: string) =>
   logAudit({ req, action, category: 'role', severity: 'high', description, targetModel: 'User', targetId: String(req.user.id) });
 
+const VALE_POR = `Vale ${DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días: al vencer, la generás de nuevo poniendo la que tenías.`;
+
 /** La cuenta con su contraseña (`protect` la excluye). */
 const cuentaDe = (userId: string) => User.findByPk(userId);
 
@@ -51,9 +54,12 @@ async function avisarPorCorreo(destino: string | undefined, asunto: string, text
 }
 
 router.get('/estado', manejar('estado', async (req, res, userId) => {
-  const [{ creada, desde }, cuenta] = await Promise.all([estadoDeLaClave(userId), cuentaDe(userId)]);
+  const [{ creada, desde, vence, vencida, diasQueFaltan }, cuenta] = await Promise.all([estadoDeLaClave(userId), cuentaDe(userId)]);
   const abierta = !claveDePanelExigida() || (await paseValido(paseDelPedido(req as any), req.user as any));
-  res.json({ success: true, data: { exigida: claveDePanelExigida(), creada, desde, abierta, tieneContrasena: !!cuenta?.password, horas: HORAS_QUE_DURA_EL_PASE } });
+  res.json({
+    success: true,
+    data: { exigida: claveDePanelExigida(), creada, desde, vence, vencida, diasQueFaltan, diasQueDura: DIAS_QUE_DURA_LA_CLAVE_DE_PANEL, abierta, tieneContrasena: !!cuenta?.password, horas: HORAS_QUE_DURA_EL_PASE },
+  });
 }));
 
 /** Manda un código al correo de la cuenta. */
@@ -84,8 +90,8 @@ router.post('/crear', manejar('crear', async (req, res, userId) => {
   const clave = await generarClaveDePanel(userId, { soloSiNoHay: true });
   if (!clave) return rechazar(res, 409, 'Ya tenés una clave de panel.');
   await rastro(req, 'panel_key.created', 'Creó su clave de panel');
-  await avisarPorCorreo(cuenta?.email, 'Se creó tu clave de panel · DOAPP', 'Se creó la clave de panel de tu cuenta.');
-  res.json({ success: true, data: { clave } });
+  await avisarPorCorreo(cuenta?.email, 'Se creó tu clave de panel · DOAPP', `Se creó la clave de panel de tu cuenta. ${VALE_POR}`);
+  res.json({ success: true, data: { clave, diasQueDura: DIAS_QUE_DURA_LA_CLAVE_DE_PANEL } });
 }));
 
 router.post('/abrir', manejar('abrir', async (req, res, userId) => {
@@ -94,6 +100,18 @@ router.post('/abrir', manejar('abrir', async (req, res, userId) => {
   if (intento.ok === false) {
     if (intento.status === 429) await rastro(req, 'panel_key.locked', 'La clave de panel quedó trabada por intentos fallidos');
     return rechazar(res, intento.status, intento.message);
+  }
+  // La clave es la correcta pero venció (30 días): no abre el panel. Con ella misma se genera la nueva (`/cambiar`), así nadie queda afuera.
+  const { vencida, vence } = await estadoDeLaClave(userId);
+  if (vencida) {
+    await rastro(req, 'panel_key.expired_attempt', 'Puso su clave de panel vencida: se le pidió generar una nueva');
+    res.status(409).json({
+      success: false,
+      code: CODIGO_CLAVE_VENCIDA,
+      vence,
+      message: `Tu clave de panel venció${vence ? ` el ${vence.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}` : ''}: dura ${DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días. Generá una nueva con la que acabás de poner.`,
+    });
+    return;
   }
   const pase = emitirPase(userId, sello!);
   res.cookie(NOMBRE_DEL_PASE, pase, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: HORAS_QUE_DURA_EL_PASE * 3_600_000, path: '/' });
@@ -114,8 +132,8 @@ router.post('/cambiar', manejar('cambiar', async (req, res, userId) => {
   const clave = await generarClaveDePanel(userId);
   res.clearCookie(NOMBRE_DEL_PASE, { path: '/' });
   await rastro(req, 'panel_key.changed', 'Cambió su clave de panel');
-  await avisarPorCorreo((await cuentaDe(userId))?.email, 'Se cambió tu clave de panel · DOAPP', 'Se generó una clave de panel nueva para tu cuenta.');
-  res.json({ success: true, data: { clave } });
+  await avisarPorCorreo((await cuentaDe(userId))?.email, 'Se cambió tu clave de panel · DOAPP', `Se generó una clave de panel nueva para tu cuenta. ${VALE_POR}`);
+  res.json({ success: true, data: { clave, diasQueDura: DIAS_QUE_DURA_LA_CLAVE_DE_PANEL } });
 }));
 
 /** Recuperar (la anterior no se puede ver: se genera otra): código del correo y, si la cuenta tiene, la contraseña de la cuenta. */
@@ -129,8 +147,8 @@ router.post('/recuperar', manejar('recuperar', async (req, res, userId) => {
   const clave = await generarClaveDePanel(userId);
   res.clearCookie(NOMBRE_DEL_PASE, { path: '/' });
   await rastro(req, 'panel_key.recovered', 'Recuperó su clave de panel con un código por correo');
-  await avisarPorCorreo(cuenta?.email, 'Se recuperó tu clave de panel · DOAPP', 'Se generó una clave de panel nueva con un código enviado a este correo.');
-  res.json({ success: true, data: { clave } });
+  await avisarPorCorreo(cuenta?.email, 'Se recuperó tu clave de panel · DOAPP', `Se generó una clave de panel nueva con un código enviado a este correo. ${VALE_POR}`);
+  res.json({ success: true, data: { clave, diasQueDura: DIAS_QUE_DURA_LA_CLAVE_DE_PANEL } });
 }));
 
 export default router;

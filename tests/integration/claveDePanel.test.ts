@@ -167,6 +167,41 @@ describe('clave de panel', () => {
     expect([r.status, r.body.code]).toEqual([403, 'CLAVE_DE_PANEL_REQUERIDA']);
   });
 
+  it('vence a los 30 días (pedido del dueño, 2026-12-05): el pase abierto deja de valer, la clave correcta ya no abre y con ella misma se genera la nueva', async () => {
+    const { u, clave, cookie } = await conClaveAbierta();
+    const estado = async () => (await request(app).get('/api/clave-de-panel/estado').set(como(u))).body.data;
+
+    // Recién creada: vence dentro de 30 días.
+    const alCrear = await estado();
+    expect(alCrear).toMatchObject({ creada: true, vencida: false, diasQueFaltan: 30, diasQueDura: 30 });
+    expect(new Date(alCrear.vence).getTime() - new Date(alCrear.desde).getTime()).toBe(30 * 86_400_000);
+
+    // A los 29 días sigue sirviendo y avisa que le queda 1.
+    await AdminPanelKey.update({ keySetAt: new Date(Date.now() - 29 * 86_400_000) } as any, { where: { userId: u.id } });
+    expect((await estado()).diasQueFaltan).toBe(1);
+    expect((await panel(u, cookie)).status).toBe(200);
+
+    // Pasaron los 30 días: el pase que estaba abierto ya no vale y la clave correcta no abre (409 con su código, nunca 401).
+    await AdminPanelKey.update({ keySetAt: new Date(Date.now() - 30 * 86_400_000 - 60_000) } as any, { where: { userId: u.id } });
+    const conElPaseViejo = await panel(u, cookie);
+    expect([conElPaseViejo.status, conElPaseViejo.body.code]).toEqual([403, 'CLAVE_DE_PANEL_REQUERIDA']);
+    expect(await estado()).toMatchObject({ vencida: true, diasQueFaltan: 0, abierta: false });
+    const vencida = await abrir(u, clave);
+    expect([vencida.status, vencida.body.code]).toEqual([409, 'CLAVE_DE_PANEL_VENCIDA']);
+    expect(vencida.body.message).toMatch(/venció/);
+    expect(cookieDe(vencida)).toBe('');
+    // Una clave equivocada sigue siendo «no coincide»: el vencimiento no le cuenta nada a quien no la sabe.
+    expect((await abrir(u, 'mala')).body.code).toBeUndefined();
+
+    // Con la vencida se genera la nueva, que vale otros 30 días y abre el panel.
+    const renovada = await request(app).post('/api/clave-de-panel/cambiar').set(como(u)).send({ claveActual: clave });
+    expect([renovada.status, renovada.body.data.diasQueDura]).toEqual([200, 30]);
+    expect(await estado()).toMatchObject({ vencida: false, diasQueFaltan: 30 });
+    expect((await abrir(u, clave)).status).toBe(400);
+    const otraVez = cookieDe(await abrir(u, renovada.body.data.clave));
+    expect((await panel(u, otraVez)).status).toBe(200);
+  });
+
   it('recuperarla pide el código del correo Y la contraseña de la cuenta, y el código sirve una vez', async () => {
     const { u, clave, cookie } = await conClaveAbierta();
     correos.length = 0;

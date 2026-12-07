@@ -12,9 +12,10 @@ import { reconnect } from '../services/socket';
 export default function PuertaDelPanel({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { colors } = useTheme();
-  const [paso, setPaso] = useState<'revisando' | 'abierta' | 'pedir' | 'sin-clave' | 'sin-respuesta'>('revisando');
+  const [paso, setPaso] = useState<'revisando' | 'abierta' | 'pedir' | 'sin-clave' | 'vencida' | 'sin-respuesta'>('revisando');
   const [clave, setClave] = useState('');
   const [aviso, setAviso] = useState('');
+  const [vence, setVence] = useState('');
   const [enviando, setEnviando] = useState(false);
 
   const revisar = useCallback(async () => {
@@ -27,7 +28,11 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
       setAviso(r.message || 'No pudimos comprobar tu clave de panel.');
       setPaso('sin-respuesta');
     } else if (e.abierta || !e.exigida) setPaso('abierta');
-    else setPaso(e.creada ? 'pedir' : 'sin-clave');
+    else {
+      setVence(e.vence ? new Date(e.vence).toLocaleDateString('es-AR') : '');
+      // La clave vence cada mes (pedido del dueño, 2026-12-05): vencida se renueva en la web, con la misma clave.
+      setPaso(!e.creada ? 'sin-clave' : e.vencida ? 'vencida' : 'pedir');
+    }
   }, []);
   useEffect(() => { void revisar(); }, [revisar]);
 
@@ -41,6 +46,9 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
       setClave('');
       await reconnect();
       setPaso('abierta');
+    } else if ((r as { code?: string }).code === 'CLAVE_DE_PANEL_VENCIDA') {
+      setClave('');
+      setPaso('vencida');
     } else setAviso(r.message || 'La clave de panel no coincide.');
   };
 
@@ -54,6 +62,14 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
           <Text style={[styles.texto, { color: colors.text.secondary }]}>
             Para usar la administración necesitás tu clave de panel. Creala en la web: entrá a doapparg.com/admin, guardala y volvé acá.
           </Text>
+        )}
+        {paso === 'vencida' && (
+          <>
+            <Text style={[styles.titulo, { color: colors.text.primary }]}>Renová tu clave de panel</Text>
+            <Text style={[styles.texto, { color: colors.text.secondary }]} testID="clave-vencida">
+              Tu clave de panel venció{vence ? ` el ${vence}` : ''}: dura 30 días. Renovala en la web (doapparg.com/admin) poniendo la que tenías, y volvé acá con la nueva.
+            </Text>
+          </>
         )}
         {paso === 'pedir' && (
           <>
@@ -75,7 +91,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
           </>
         )}
         {!!aviso && <Text style={[styles.texto, { color: colors.text.primary }]}>{aviso}</Text>}
-        {(paso === 'sin-clave' || paso === 'sin-respuesta') && (
+        {(paso === 'sin-clave' || paso === 'vencida' || paso === 'sin-respuesta') && (
           <TouchableOpacity style={styles.boton} onPress={() => { setAviso(''); void revisar(); }}>
             <Text style={styles.textoDelBoton}>Probar de nuevo</Text>
           </TouchableOpacity>

@@ -642,22 +642,8 @@ export default function PostWorkRatingModal({
                   <p className="mb-3 text-sm font-medium text-white">
                     {t("review.postWork.recommendApp", "¿Recomendarías DoApp?")}
                   </p>
+                  {/* «No» a la izquierda y «Sí» a la derecha (pedido del dueño, 2026-12-05): el botón de avanzar de todos los pasos también va a la derecha. */}
                   <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        markDirty();
-                        setRecommendsApp(true);
-                      }}
-                      className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
-                        recommendsApp === true
-                          ? "border-green-500 bg-green-500/20 text-green-400"
-                          : "border-slate-700 text-slate-300 hover:border-slate-500"
-                      }`}
-                    >
-                      <ThumbsUp className="h-4 w-4" />
-                      {t("common.yes", "Sí")}
-                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -672,6 +658,21 @@ export default function PostWorkRatingModal({
                     >
                       <ThumbsDown className="h-4 w-4" />
                       {t("common.no", "No")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markDirty();
+                        setRecommendsApp(true);
+                      }}
+                      className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+                        recommendsApp === true
+                          ? "border-green-500 bg-green-500/20 text-green-400"
+                          : "border-slate-700 text-slate-300 hover:border-slate-500"
+                      }`}
+                    >
+                      <ThumbsUp className="h-4 w-4" />
+                      {t("common.yes", "Sí")}
                     </button>
                   </div>
                 </div>

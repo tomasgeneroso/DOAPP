@@ -73,6 +73,31 @@ export function motivoDeSmtp(error: { code?: unknown; responseCode?: unknown } |
   return 'El envío falló. El detalle queda en el registro del servidor.';
 }
 
+/**
+ * ¿Vale la pena volver a probar? Una conexión que se cortó, una respuesta que no llegó o un «probá más tarde» del servidor (códigos 4xx de SMTP, como el 421)
+ * suelen durar segundos. Antes se miraba solo el TEXTO del error y nodemailer dice «Connection timeout» (código ETIMEDOUT) o «Greeting never received»: no
+ * coincidía con nada y el correo se perdía al primer intento (2026-12-05: el correo para recuperar la clave de panel no llegó con el correo caído un minuto).
+ * Un usuario o contraseña rechazados (EAUTH, 535) o un 5xx no se reintentan: no cambian solos.
+ */
+const CODIGOS_PASAJEROS = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNRESET', 'ECONNREFUSED', 'EDNS', 'ENOTFOUND', 'EAI_AGAIN'];
+export function esFallaPasajeraDeSmtp(error: { code?: unknown; responseCode?: unknown; message?: unknown } | null | undefined): boolean {
+  const codigo = String(error?.code ?? '');
+  const respuesta = Number(error?.responseCode) || 0;
+  if (codigo === 'EAUTH' || respuesta === 535) return false;
+  if (CODIGOS_PASAJEROS.includes(codigo)) return true;
+  if (respuesta >= 400 && respuesta < 500) return true;
+  const texto = String(error?.message ?? '');
+  return /EDNS|queryA|getaddrinfo|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|timeout|greeting never received/i.test(texto);
+}
+
+/** Cuánto se espera antes de cada reintento: 2 s y después 5 s. */
+export const ESPERAS_ENTRE_REINTENTOS_DE_SMTP_MS = [2000, 5000];
+/**
+ * No se reintenta pasados estos segundos desde el primer intento: quien espera es una pantalla (el servidor corta todo pedido a los 45 s), y una conexión que
+ * cuelga puede tardar hasta 30 s en fallar.
+ */
+export const TIEMPO_MAXIMO_PARA_REINTENTAR_SMTP_MS = 25_000;
+
 class EmailService {
   private sendgridInitialized = false;
   private mailgunInitialized = false;
@@ -253,6 +278,9 @@ class EmailService {
       } else if (config.emailProvider === "smtp" && this.smtpInitialized) {
         return await this.sendViaSMTP(options);
       }
+      // EMAIL_PROVIDER pide un proveedor que no arrancó (por ejemplo «sendgrid» sin su clave): sin esto la pantalla decía «no pudimos» sin el motivo.
+      this.ultimoFallo = `El proveedor de correo elegido (${String(config.emailProvider || 'sin elegir')}) no está configurado en este servidor.`;
+      fallaDe("correos", this.ultimoFallo);
       return false;
     } catch (error) {
       console.error("Error sending email:", error);
@@ -312,7 +340,7 @@ class EmailService {
   /**
    * Send email via SMTP with retry logic for transient errors
    */
-  private async sendViaSMTP(options: EmailOptions, retries = 2): Promise<boolean> {
+  private async sendViaSMTP(options: EmailOptions, intento = 0, inicio = Date.now()): Promise<boolean> {
     try {
       const smtpFromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER;
       const smtpFromName = process.env.SMTP_FROM_NAME || 'DOAPP';
@@ -336,19 +364,13 @@ class EmailService {
     } catch (error: any) {
       const errorMessage = error.message || String(error);
 
-      // Check if it's a transient DNS/network error
-      const isTransientError =
-        errorMessage.includes('EDNS') ||
-        errorMessage.includes('queryA') ||
-        errorMessage.includes('getaddrinfo') ||
-        errorMessage.includes('ETIMEDOUT') ||
-        errorMessage.includes('ECONNRESET') ||
-        errorMessage.includes('ENOTFOUND');
-
-      if (isTransientError && retries > 0) {
-        console.warn(`⚠️  SMTP transient error, retrying in 2s... (${retries} retries left)`);
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        return this.sendViaSMTP(options, retries - 1);
+      // Falla pasajera (conexión, respuesta que no llega, «probá más tarde»): se vuelve a probar, por código y no solo por el texto.
+      const isTransientError = esFallaPasajeraDeSmtp(error);
+      const espera = ESPERAS_ENTRE_REINTENTOS_DE_SMTP_MS[intento];
+      if (isTransientError && espera !== undefined && Date.now() - inicio + espera < TIEMPO_MAXIMO_PARA_REINTENTAR_SMTP_MS) {
+        console.warn(`⚠️  SMTP falla pasajera (${String(error?.code || error?.responseCode || 'sin código')}): reintento ${intento + 1} de ${ESPERAS_ENTRE_REINTENTOS_DE_SMTP_MS.length} en ${espera / 1000} s`);
+        await new Promise(resolve => setTimeout(resolve, espera));
+        return this.sendViaSMTP(options, intento + 1, inicio);
       }
 
       // Log different error types appropriately

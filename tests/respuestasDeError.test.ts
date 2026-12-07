@@ -58,9 +58,25 @@ describe('servidor: toda respuesta de error trae message y deja registro', () =>
       throw new Error('boom');
     });
     a.post('/json', (_q, r) => void r.json({ ok: true }));
+    // Como tantas rutas: atrapan el error de la base y responden 500 con su texto.
+    a.get('/usuarios/:id', (q, r) => void r.status(500).json({ success: false, message: `invalid input syntax for type uuid: "${q.params.id}"` }));
+    a.get('/dato-roto', (_q, r) => void r.status(500).json({ success: false, message: 'invalid input syntax for type uuid: "abc"' }));
     a.use(errorHandler);
     return a;
   };
+
+  it('un id de la dirección que no es un id (GET /usuarios/*) es 404 sin texto técnico ni línea de error; un id roto que NO vino de la dirección sigue siendo 500', async () => {
+    for (const id of ['*', 'abc', '%20x']) {
+      const r = await request(app()).get(`/usuarios/${id}`);
+      expect([r.status, r.body.code]).toEqual([404, 'ID_NO_VALIDO']);
+      expect(r.body.message).not.toMatch(/invalid input/);
+    }
+    expect(error.mock.calls.filter((c) => String(c[0]).startsWith('[HTTP 500]'))).toHaveLength(0);
+    const roto = await request(app()).get('/dato-roto');
+    expect(roto.status).toBe(500);
+    expect(roto.body.message).not.toMatch(/invalid input/); // el texto técnico igual no sale
+    expect(String(error.mock.calls[error.mock.calls.length - 1]?.[0])).toMatch(/\[HTTP 500\] GET \/dato-roto/);
+  });
 
   it('una validación sin message recibe el motivo de la lista errors (y conserva errors)', async () => {
     const r = await request(app()).post('/validacion').send({});

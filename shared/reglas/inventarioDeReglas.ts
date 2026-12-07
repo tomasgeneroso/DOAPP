@@ -318,6 +318,23 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/claveDePanel.test.ts'],
   },
   {
+    id: 'clave-de-panel-vence-cada-mes',
+    regla:
+      'La clave de panel vence a los 30 días de generada. Vencida no abre el panel (los pases abiertos con ella dejan de valer y `/abrir` responde 409 CLAVE_DE_PANEL_VENCIDA solo si la clave es la correcta), pero sigue sirviendo para generar la nueva: nadie queda afuera por el vencimiento. La puerta avisa desde 7 días antes.',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'shared/seguridad/clave.ts', marca: 'DIAS_QUE_DURA_LA_CLAVE_DE_PANEL' },
+    puertas: [
+      { archivo: 'server/services/claveDePanel.ts', marca: '!claveDePanelVencida(desdeDeLaClave(clave))' },
+      { archivo: 'server/routes/claveDePanel.ts', marca: 'CODIGO_CLAVE_VENCIDA' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/admin/ClaveDePanel.tsx', marca: 'renovar-clave-de-panel' },
+      { archivo: 'client/components/admin/ClaveDePanel.tsx', marca: 'vence-la-clave' },
+      { archivo: 'mobile/components/PuertaDelPanel.tsx', marca: 'clave-vencida' },
+    ],
+    pruebas: ['tests/integration/claveDePanel.test.ts', 'tests/claveFuerte.test.ts', 'tests/e2e-real/casos/clave-de-panel-vence.spec.ts'],
+  },
+  {
     id: 'publicidad-primero-se-aprueba',
     regla: 'Un aviso primero se aprueba y DESPUÉS se paga; lo público pide aviso publicado Y pago completo.',
     decidio: 'dueño, 2026-11-29',
@@ -502,6 +519,39 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/saldoDelPago.test.ts', 'tests/integration/pagoConSaldoEnElPanel.test.ts', 'tests/e2e-real/casos/pago-con-saldo-en-el-panel.spec.ts'],
     pendiente:
       'Un aumento de precio cubierto en parte con saldo y en parte por la pasarela figura en el panel de Pagos solo como de la pasarela (su descuento de saldo sí sale en «Mi saldo»). La app de usuario (`mobile/app/balance.tsx`) no muestra el saldo por movimiento.',
+  },
+  {
+    id: 'el-contrato-se-ve-igual-en-todas-las-tarjetas',
+    regla:
+      'La pantalla del trabajo muestra el contrato en varios lugares (tarjeta lateral «Contrato del trabajo», aviso «Confirmar trabajo hecho» y «Estado del contrato» dentro del seguimiento) y TODOS dicen lo mismo, siempre: confirmar desde un lugar cambia los demás sin recargar y sin depender del tiempo real, y si el contrato cambia por otro lado el sondeo (20 s) actualiza todos. La pantalla pasa a la tarjeta de adentro una señal (`firma`) que cambia con cada novedad y la tarjeta le avisa a la pantalla lo que ve (`alVer`).',
+    decidio: 'dueño, 2026-12-05',
+    vive: { archivo: 'client/pages/ContractDetail.tsx', marca: 'firmaAnterior' },
+    puertas: [
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'const handleConfirmWork' },
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'const handleConfirmarContratoDe' },
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'const handleConfirmarTodos' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'firma={`' },
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'alVer={(visto)' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'alVerRef' },
+    ],
+    pruebas: ['tests/sincroniaDelContrato.test.ts', 'tests/e2e-real/casos/sincronia-del-contrato.spec.ts'],
+    pendiente:
+      'Las demás pantallas que muestran un contrato (Mis contratos, el chat) se actualizan por el aviso en vivo y su propia recarga; no tienen todavía una prueba como la de esta pantalla.',
+  },
+  {
+    id: 'puntuacion-tardia-no-es-un-error',
+    regla:
+      'Guardar el progreso de una puntuación (`POST /api/reviews/post-work/draft`) cuando la persona YA la terminó no es un error: se contesta 200 con el código ALREADY_RATED, sin tocar lo terminado. Terminarla dos veces sí es 400 ALREADY_RATED. Toda validación que falla dice POR QUÉ (`message`), no solo la lista.',
+    decidio: 'Claude, 2026-12-05 (por los 400 que vio el dueño en el navegador; a confirmar)',
+    vive: { archivo: 'server/routes/reviews.ts', marca: 'esBorrador' },
+    puertas: [
+      { archivo: 'server/routes/reviews.ts', marca: '"/post-work/draft"' },
+      { archivo: 'server/routes/reviews.ts', marca: '"/post-work",' },
+    ],
+    pantallas: [{ archivo: 'client/components/user/PostWorkRatingModal.tsx', marca: 'ALREADY_RATED' }],
+    pruebas: ['tests/integration/puntuacionPostTrabajoPuertas.test.ts'],
   },
   {
     id: 'tope-de-pedidos-triple-en-staging',

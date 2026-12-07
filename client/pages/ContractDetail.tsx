@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -64,7 +64,19 @@ import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABA
  * El contrato. Con `embebido` vive DENTRO de la vista del trabajo (pedido del dueño, 2026-11-22): no repite lo que el trabajo ya muestra (título, partes, detalles del pago, fechas)
  * y deja lo que se hace en el contrato: control diario, fotos de entrega, reclamar tareas, emergencia, compartir, confirmar, cambios y pagos.
  */
-export default function ContractDetail({ embebido = false, contratoId, alConfirmar }: { embebido?: boolean; contratoId?: string; /** Dentro de la vista del trabajo: ella dice QUÉ se confirmó y pide la puntuación. */ alConfirmar?: (info: { completado: boolean }) => void } = {}) {
+export default function ContractDetail({ embebido = false, contratoId, alConfirmar, firma, alVer }: {
+  embebido?: boolean;
+  contratoId?: string;
+  /** Dentro de la vista del trabajo: ella dice QUÉ se confirmó y pide la puntuación. */
+  alConfirmar?: (info: { completado: boolean }) => void;
+  /**
+   * Señal de la vista del trabajo: cuando CAMBIA (alguien confirmó desde otro botón de la pantalla, llegó una novedad, el sondeo vio otra cosa), el contrato se vuelve a pedir.
+   * Sin esto la tarjeta «Estado del contrato» quedaba en «Esperando confirmación» con el resto de la pantalla ya en «Completado» (pedido del dueño, 2026-12-05).
+   */
+  firma?: string;
+  /** Lo que ESTE contrato dice cada vez que se carga: la vista del trabajo lo compara con lo suyo y, si no coincide, también se actualiza. */
+  alVer?: (estado: { id: string; status: string; clientConfirmed: boolean; doerConfirmed: boolean }) => void;
+} = {}) {
   const { id: idDeLaRuta } = useParams<{ id: string }>();
   const id = contratoId ?? idDeLaRuta;
   const { t } = useTranslation();
@@ -98,12 +110,19 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
   const [showEvidenceModal, setShowEvidenceModal] = useState(false);
   const [allContracts, setAllContracts] = useState<any[]>([]);
   const [loadingAllContracts, setLoadingAllContracts] = useState(false);
+  // La función vive en una referencia para que cambiarla no vuelva a pedir el contrato.
+  const alVerRef = useRef(alVer);
+  alVerRef.current = alVer;
 
   const loadContract = useCallback(async () => {
     try {
       const response = await api.get(`/contracts/${id}`);
       // API returns { success: true, contract: {...} }
-      setContract(response.contract || response);
+      const cargado = response.contract || response;
+      setContract(cargado);
+      if (cargado?.id) {
+        alVerRef.current?.({ id: String(cargado.id), status: String(cargado.status), clientConfirmed: !!cargado.clientConfirmed, doerConfirmed: !!cargado.doerConfirmed });
+      }
     } catch (error) {
       console.error("Error loading contract:", error);
     } finally {
@@ -143,6 +162,18 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
       loadPayments();
     }
   }, [id, loadContract, loadPayments]);
+
+  // La vista del trabajo avisa que algo cambió (otra tarjeta confirmó, llegó una novedad, el sondeo vio otra cosa): se vuelve a pedir.
+  // La primera vez no cuenta: el contrato ya se pidió al montar.
+  const firmaAnterior = useRef(firma);
+  useEffect(() => {
+    if (firma === undefined || firma === firmaAnterior.current) return;
+    firmaAnterior.current = firma;
+    if (id) {
+      loadContract();
+      loadPayments();
+    }
+  }, [firma, id, loadContract, loadPayments]);
 
   // Load all contracts when contract is loaded (for multi-worker jobs)
   useEffect(() => {

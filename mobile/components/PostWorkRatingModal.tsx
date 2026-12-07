@@ -170,14 +170,15 @@ export default function PostWorkRatingModal({ pendiente, onDone }: { pendiente: 
 
                   <View style={styles.bloque}>
                     <Text style={styles.rotulo}>¿Recomendarías DoApp?</Text>
+                    {/* «No» a la izquierda y «Sí» a la derecha, igual que en la web (pedido del dueño, 2026-12-05). */}
                     <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TouchableOpacity style={[styles.opcion, recomienda === true && styles.opcionSi]} onPress={() => { marcar(); setRecomienda(true); }}>
-                        <ThumbsUp size={18} color={recomienda === true ? '#fff' : colors.slate[700]} />
-                        <Text style={[styles.opcionTexto, recomienda === true && { color: '#fff' }]}>Sí</Text>
-                      </TouchableOpacity>
                       <TouchableOpacity style={[styles.opcion, recomienda === false && styles.opcionNo]} onPress={() => { marcar(); setRecomienda(false); }}>
                         <ThumbsDown size={18} color={recomienda === false ? '#fff' : colors.slate[700]} />
                         <Text style={[styles.opcionTexto, recomienda === false && { color: '#fff' }]}>No</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.opcion, recomienda === true && styles.opcionSi]} onPress={() => { marcar(); setRecomienda(true); }}>
+                        <ThumbsUp size={18} color={recomienda === true ? '#fff' : colors.slate[700]} />
+                        <Text style={[styles.opcionTexto, recomienda === true && { color: '#fff' }]}>Sí</Text>
                       </TouchableOpacity>
                     </View>
                   </View>

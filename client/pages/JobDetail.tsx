@@ -249,6 +249,8 @@ export default function JobDetail() {
 
   // Refresca solo los contratos (sin recargar toda la página): confirmaciones de finalización, estado, código.
   const [pollKey, setPollKey] = useState(0);
+  // Lo último que el contrato de la tarjeta «Estado del contrato» dijo y esta pantalla ya fue a buscar (para no pedirlo dos veces por la misma diferencia).
+  const diferenciaYaPedida = useRef("");
 
   // Handle contract updates (for real-time confirmation updates)
   const handleContractUpdate = useCallback(
@@ -755,10 +757,10 @@ export default function JobDetail() {
               }
             : null,
         );
-        // Refresh all contracts data for team jobs
-        if (job?.maxWorkers && job.maxWorkers > 1) {
-          fetchAllContracts();
-        }
+        // Se vuelven a pedir los contratos SIEMPRE (no solo en equipos): las demás tarjetas del contrato (la de «Estado del contrato», «Seguimiento»)
+        // se actualizan con esa señal y no se quedan en «Esperando confirmación» con esta ya en «Completado».
+        fetchAllContracts();
+        setPollKey((k) => k + 1);
         // Show success modal instead of navigating
         setShowConfirmationSuccessModal(true);
         // Contrato completado → queda pendiente la puntuación post-trabajo
@@ -1667,6 +1669,25 @@ export default function JobDetail() {
         key={contratoDelSeguimiento.id}
         embebido
         contratoId={contratoDelSeguimiento.id}
+        // Lo que esta pantalla sabe del contrato: si cambia (confirmó otro botón, llegó una novedad, vino el sondeo), la tarjeta lo vuelve a pedir.
+        firma={`${pollKey}|${refreshKey}|${job?.status ?? ""}|${contratoDelSeguimiento.status}|${contratoDelSeguimiento.doerConfirmed}|${contratoDelSeguimiento.clientConfirmed}`}
+        // Y al revés: si la tarjeta ve algo distinto de lo que esta pantalla muestra, esta pantalla también se actualiza (una sola vez por diferencia).
+        alVer={(visto) => {
+          if (visto.id !== contratoDelSeguimiento.id) return;
+          if (
+            visto.status === contratoDelSeguimiento.status &&
+            visto.doerConfirmed === contratoDelSeguimiento.doerConfirmed &&
+            visto.clientConfirmed === contratoDelSeguimiento.clientConfirmed
+          ) {
+            diferenciaYaPedida.current = "";
+            return;
+          }
+          const diferencia = `${visto.id}|${visto.status}|${visto.doerConfirmed}|${visto.clientConfirmed}`;
+          if (diferenciaYaPedida.current === diferencia) return;
+          diferenciaYaPedida.current = diferencia;
+          fetchAllContracts();
+          setPollKey((k) => k + 1);
+        }}
         alConfirmar={({ completado }) => {
           setTextoDeConfirmacion(textoDeConfirmar(contratoDelSeguimiento.nombre, completado, Boolean(isOwnJob)));
           setShowConfirmationSuccessModal(true);

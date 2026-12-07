@@ -59,6 +59,30 @@ function ocultarTextoTecnico(cuerpo: unknown): unknown {
   return { ...resto, message: mensajeDeError(null, 500) };
 }
 
+/**
+ * Un id de la DIRECCIÓN que no es un id (`GET /api/users/*`, un enlace cortado): la base contesta «invalid input syntax for type uuid: "*"». Muchas rutas
+ * atrapan ese error y responden 500 con su texto, y cada uno le llegaba al dueño como «error del servidor» (2026-12-05). Es un pedido mal hecho, no una
+ * falla: se responde 404 como ya lo hace `errorHandler` con el mismo error cuando se lanza. Solo si el valor rechazado está en la dirección: si viene de
+ * otro lado (un dato guardado roto) sigue siendo un 500 de verdad y se avisa.
+ */
+const ID_RECHAZADO = /invalid input syntax for type uuid: "([^"]*)"/i;
+export function esIdInvalidoDeLaDireccion(direccion: string, cuerpo: unknown): boolean {
+  if (!cuerpo || typeof cuerpo !== 'object') return false;
+  const c = cuerpo as Record<string, unknown>;
+  const texto = [c.message, c.error].map((v) => String(v ?? '')).find((v) => ID_RECHAZADO.test(v));
+  const valor = texto?.match(ID_RECHAZADO)?.[1];
+  if (valor === undefined) return false;
+  let decodificada = direccion;
+  try {
+    decodificada = decodeURIComponent(direccion);
+  } catch {
+    // una dirección con un % suelto se compara tal cual
+  }
+  // Una sola parte de la ruta (o un valor de la consulta) igual al rechazado; el vacío solo si la ruta tiene una parte vacía («/users//x»).
+  const partes = decodificada.split(/[/?&=]/);
+  return partes.includes(valor);
+}
+
 export function respuestasDeError(req: Request, res: Response, next: NextFunction): void {
   const jsonOriginal = res.json.bind(res);
 
@@ -86,7 +110,12 @@ export function respuestasDeError(req: Request, res: Response, next: NextFunctio
     res.once('close', apagar);
   }
 
-  res.json = ((cuerpo?: unknown) => {
+  res.json = ((cuerpoOriginal?: unknown) => {
+    let cuerpo = cuerpoOriginal;
+    if (res.statusCode >= 500 && esIdInvalidoDeLaDireccion(req.originalUrl || req.url || '', cuerpo)) {
+      res.status(404);
+      cuerpo = { success: false, code: 'ID_NO_VALIDO', message: 'Recurso no encontrado: el identificador de la dirección no es válido.' };
+    }
     const status = res.statusCode;
     if (status >= 400) {
       let salida = cuerpo;

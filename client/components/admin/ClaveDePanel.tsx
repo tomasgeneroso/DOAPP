@@ -3,11 +3,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import Transicion from '@/components/ui/Transicion';
-import { generarClaveFuerte } from '../../../shared/seguridad/clave';
+import { DIAS_DE_AVISO_ANTES_DE_VENCER, DIAS_QUE_DURA_LA_CLAVE_DE_PANEL, generarClaveFuerte } from '../../../shared/seguridad/clave';
 
 /**
  * La clave de panel (pedido del dueño, 2026-11-26): además de la contraseña de su cuenta, cada persona con un rol pone su clave para usar la administración.
  * La genera el sistema, se ve una sola vez y se puede copiar. Quien la pierde genera otra con un código que llega a su correo.
+ * Vence cada mes (pedido del dueño, 2026-12-05): vencida, la puerta pide la misma clave y genera la nueva.
  */
 
 export interface EstadoDeLaClave {
@@ -15,11 +16,17 @@ export interface EstadoDeLaClave {
   creada: boolean;
   abierta: boolean;
   desde: string | null;
+  vence?: string | null;
+  vencida?: boolean;
+  diasQueFaltan?: number | null;
   tieneContrasena: boolean;
   horas: number;
 }
 
-async function pedir(ruta: string, cuerpo?: unknown): Promise<{ ok: boolean; message?: string; data?: any }> {
+const CODIGO_CLAVE_VENCIDA = 'CLAVE_DE_PANEL_VENCIDA';
+const fecha = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('es-AR') : '');
+
+async function pedir(ruta: string, cuerpo?: unknown): Promise<{ ok: boolean; message?: string; code?: string; data?: any }> {
   try {
     const r = await fetch(`/api/clave-de-panel/${ruta}`, {
       method: cuerpo === undefined ? 'GET' : 'POST',
@@ -28,7 +35,7 @@ async function pedir(ruta: string, cuerpo?: unknown): Promise<{ ok: boolean; mes
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });
     const d = await r.json().catch(() => null);
-    return { ok: !!d?.success, message: d?.message, data: d?.data };
+    return { ok: !!d?.success, message: d?.message, code: typeof d?.code === 'string' ? d.code : undefined, data: d?.data };
   } catch {
     return { ok: false, message: 'No pudimos conectar con DOAPP. Revisá tu conexión y probá de nuevo.' };
   }
@@ -61,6 +68,7 @@ export function ClaveGenerada({ clave, onGuardada, textoDelBoton }: { clave: str
   return (
     <div className="space-y-3" data-testid="clave-generada">
       <p className="text-sm text-slate-700 dark:text-slate-200">Esta es tu clave. <strong>Se muestra una sola vez</strong>: copiala y guardala en un administrador de contraseñas o en otro lugar seguro.</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">Vale {DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días. Al vencer, DOAPP te pide esta misma clave y te da una nueva.</p>
       <code className="block select-all break-all rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 p-3 text-center font-mono text-base text-slate-900 dark:text-white">{clave}</code>
       <button type="button" onClick={() => { void copiar(); }} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky-600 px-4 py-2.5 text-sm font-semibold text-sky-700 dark:text-sky-300">
         {copiada ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
@@ -75,7 +83,7 @@ export function ClaveGenerada({ clave, onGuardada, textoDelBoton }: { clave: str
   );
 }
 
-type Paso = 'crear' | 'entrar' | 'recuperar';
+type Paso = 'crear' | 'entrar' | 'renovar' | 'recuperar';
 
 /** Envuelve el panel: mientras la clave no esté puesta, no se dibuja nada de la administración. */
 export default function PuertaDelPanel({ children }: { children: ReactNode }) {
@@ -114,7 +122,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
   if (!conRol) return <>{children}</>;
   if (estado && (estado.abierta || !estado.exigida)) return <>{children}</>;
 
-  const actual: Paso = paso || (estado?.creada ? 'entrar' : 'crear');
+  const actual: Paso = paso || (estado?.creada ? (estado.vencida ? 'renovar' : 'entrar') : 'crear');
   const enviar = async (e: FormEvent, ruta: string, cuerpo: unknown, alLograrlo: (data: any) => void) => {
     e.preventDefault();
     setEnviando(true);
@@ -122,8 +130,17 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
     const r = await pedir(ruta, cuerpo);
     setEnviando(false);
     if (r.ok) alLograrlo(r.data);
-    else setAviso(r.message || 'No pudimos completar eso.');
+    else {
+      // Clave correcta pero vencida: se pasa a generar la nueva con la misma clave, que queda escrita (el paso ya explica por qué).
+      if (r.code === CODIGO_CLAVE_VENCIDA) {
+        setPaso('renovar');
+        setEstado((e) => (e ? { ...e, vencida: true } : e));
+        return;
+      }
+      setAviso(r.message || 'No pudimos completar eso.');
+    }
   };
+  const porVencer = !!estado?.creada && !estado.vencida && typeof estado.diasQueFaltan === 'number' && estado.diasQueFaltan <= DIAS_DE_AVISO_ANTES_DE_VENCER;
   const pedirCodigo = async () => {
     setEnviando(true);
     const r = await pedir('pedir-codigo', {});
@@ -155,7 +172,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-900/40"><KeyRound className="h-5 w-5 text-sky-700 dark:text-sky-300" aria-hidden="true" /></span>
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-            {claveNueva ? 'Guardá tu clave de panel' : actual === 'crear' ? 'Creá tu clave de panel' : actual === 'recuperar' ? 'Generar una clave nueva' : 'Ingresá tu clave de panel'}
+            {claveNueva ? 'Guardá tu clave de panel' : actual === 'crear' ? 'Creá tu clave de panel' : actual === 'recuperar' ? 'Generar una clave nueva' : actual === 'renovar' ? 'Renová tu clave de panel' : 'Ingresá tu clave de panel'}
           </h1>
         </div>
 
@@ -168,7 +185,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
         )}
 
         {estado && claveNueva && (
-          <ClaveGenerada clave={claveNueva} textoDelBoton="Continuar" onGuardada={() => { setClaveNueva(''); setPaso('entrar'); setAviso(''); setEstado({ ...estado, creada: true }); }} />
+          <ClaveGenerada clave={claveNueva} textoDelBoton="Continuar" onGuardada={() => { setClaveNueva(''); setPaso('entrar'); setAviso(''); setEstado({ ...estado, creada: true, vencida: false, diasQueFaltan: DIAS_QUE_DURA_LA_CLAVE_DE_PANEL }); }} />
         )}
 
         {estado && !claveNueva && actual === 'crear' && (
@@ -182,6 +199,11 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
         {estado && !claveNueva && actual === 'entrar' && (
           <form className="space-y-3" onSubmit={(e) => { void enviar(e, 'abrir', { clave }, () => window.location.reload()); }}>
             <p className="text-sm text-slate-600 dark:text-slate-300">El panel queda abierto {estado.horas} horas en este navegador.</p>
+            {porVencer && (
+              <p data-testid="clave-por-vencer" className="rounded-lg bg-sky-50 dark:bg-sky-950 p-3 text-sm text-sky-900 dark:text-sky-100">
+                Tu clave vence {estado.diasQueFaltan === 1 ? 'mañana' : `en ${estado.diasQueFaltan} días`} ({fecha(estado.vence)}). Al vencer, la generás de nuevo poniendo esta misma.
+              </p>
+            )}
             <label className="block text-sm text-slate-700 dark:text-slate-200">
               Tu clave de panel
               <input type="password" name="clave-de-panel" autoComplete="off" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus className={`mt-1 font-mono ${CAMPO}`} />
@@ -191,13 +213,28 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
           </form>
         )}
 
+        {estado && !claveNueva && actual === 'renovar' && (
+          <form className="space-y-3" data-testid="renovar-clave-de-panel" onSubmit={(e) => { void enviar(e, 'cambiar', { claveActual: clave }, mostrarClave); }}>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Tu clave de panel venció{estado.vence ? ` el ${fecha(estado.vence)}` : ''}: dura {DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días. Poné la que tenías y DOAPP te da una nueva.
+            </p>
+            <label className="block text-sm text-slate-700 dark:text-slate-200">
+              Tu clave de panel (la que venció)
+              <input type="password" name="clave-de-panel" autoComplete="off" value={clave} onChange={(e) => setClave(e.target.value)} autoFocus className={`mt-1 font-mono ${CAMPO}`} />
+            </label>
+            <button type="submit" disabled={enviando || !clave} className={PRINCIPAL}>{enviando ? spinner : 'Generar mi clave nueva'}</button>
+            <button type="button" onClick={() => { setPaso('recuperar'); setAviso(''); }} className={ENLACE}>Perdí mi clave</button>
+          </form>
+        )}
+
         {estado && !claveNueva && actual === 'recuperar' && (
           <form className="space-y-3" onSubmit={(e) => { void enviar(e, 'recuperar', { contrasena, codigo }, mostrarClave); }}>
             <p className="text-sm text-slate-600 dark:text-slate-300">La clave anterior no se puede ver: DOAPP no la guarda. Con el código de tu correo{estado.tieneContrasena ? ' y la contraseña de tu cuenta' : ''} generás una nueva y la anterior deja de servir.</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Si el código no llega en unos minutos, revisá la carpeta de spam o pedile al owner que te reinicie la clave (Roles → «Reiniciar clave de panel»).</p>
             {campoDeCodigo}
             {estado.tieneContrasena && campoDeContrasena}
             <button type="submit" disabled={enviando || !codigo || (estado.tieneContrasena && !contrasena)} className={PRINCIPAL}>{enviando ? spinner : 'Generar una clave nueva'}</button>
-            <button type="button" onClick={() => { setPaso('entrar'); setAviso(''); }} className={ENLACE}>Volver</button>
+            <button type="button" onClick={() => { setPaso(null); setAviso(''); }} className={ENLACE}>Volver</button>
           </form>
         )}
 
@@ -215,6 +252,12 @@ export function TarjetaDeTuClaveDePanel() {
   const [claveNueva, setClaveNueva] = useState('');
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [estado, setEstado] = useState<EstadoDeLaClave | null>(null);
+  useEffect(() => {
+    let vigente = true;
+    void pedir('estado').then((r) => { if (vigente && r.ok && r.data) setEstado(r.data); });
+    return () => { vigente = false; };
+  }, []);
 
   const cambiar = async (e: FormEvent) => {
     e.preventDefault();
@@ -233,7 +276,12 @@ export function TarjetaDeTuClaveDePanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-semibold text-slate-900 dark:text-white">Tu clave de panel</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">La segunda clave, solo tuya, para usar la administración. La genera DOAPP.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">La segunda clave, solo tuya, para usar la administración. La genera DOAPP y vale {DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días.</p>
+          {estado?.creada && estado.vence && (
+            <p data-testid="vence-la-clave" className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+              {estado.vencida ? `Venció el ${fecha(estado.vence)}` : `Vence el ${fecha(estado.vence)}${typeof estado.diasQueFaltan === 'number' ? ` (${estado.diasQueFaltan === 1 ? 'falta 1 día' : `faltan ${estado.diasQueFaltan} días`})` : ''}`}
+            </p>
+          )}
         </div>
         {!claveNueva && (
           <button type="button" onClick={() => { setAbierta((v) => !v); setAviso(''); }} className="rounded-lg bg-slate-100 dark:bg-slate-700 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">

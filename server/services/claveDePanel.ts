@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { Op, literal } from 'sequelize';
 import { config } from '../config/env.js';
 import { AdminPanelKey } from '../models/sql/AdminPanelKey.model.js';
-import { generarClaveFuerte } from '../../shared/seguridad/clave.js';
+import { claveDePanelVencida, diasQueLeQuedanALaClave, generarClaveFuerte, venceLaClaveDePanel } from '../../shared/seguridad/clave.js';
 
 /**
  * Clave de panel (pedido del dueño, 2026-11-26): para ejercer CUALQUIER rol hace falta, además de la sesión de la cuenta, una clave propia generada por el
@@ -20,6 +20,8 @@ const MINUTOS_DEL_CODIGO = 30;
 const PROPOSITO = 'panel';
 
 export const CODIGO_FALTA_LA_CLAVE = 'CLAVE_DE_PANEL_REQUERIDA';
+/** La clave es la correcta pero pasaron los 30 días: se genera una nueva con ella («Generar mi clave nueva»). */
+export const CODIGO_CLAVE_VENCIDA = 'CLAVE_DE_PANEL_VENCIDA';
 
 /** Solo las pruebas pueden correr sin ella (para no repetir el paso en cada una). En cualquier servidor es obligatoria y no hay variable que la apague. */
 export const claveDePanelExigida = (): boolean => !(process.env.NODE_ENV === 'test' && process.env.CLAVE_DE_PANEL_EN_PRUEBAS !== 'si');
@@ -44,9 +46,13 @@ export async function paseValido(pase: unknown, usuario: { id: string; tokensVal
   if (datos?.proposito !== PROPOSITO || String(datos.id) !== String(usuario.id) || !datos.sello) return false;
   const desde = usuario.tokensValidAfter ? new Date(usuario.tokensValidAfter).getTime() : 0;
   if (desde && !Number.isNaN(desde) && Number(datos.iat || 0) < Math.floor(desde / 1000)) return false;
-  const clave = await AdminPanelKey.findByPk(usuario.id, { attributes: ['stamp', 'keyHash'] });
-  return !!clave?.keyHash && clave.stamp === datos.sello;
+  const clave = await AdminPanelKey.findByPk(usuario.id, { attributes: ['stamp', 'keyHash', 'keySetAt', 'createdAt'] });
+  // Una clave vencida (30 días) ya no sostiene el pase: se abre de nuevo con la clave nueva.
+  return !!clave?.keyHash && clave.stamp === datos.sello && !claveDePanelVencida(desdeDeLaClave(clave));
 }
+
+/** Desde cuándo vale la clave. Toda clave generada guarda `keySetAt`; si faltara, cuenta desde que existe la fila (nunca «sin vencimiento»). */
+const desdeDeLaClave = (f: Pick<AdminPanelKey, 'keySetAt' | 'createdAt'>): Date | null => f.keySetAt ?? f.createdAt ?? null;
 
 export function paseDelPedido(req: { cookies?: Record<string, any>; headers: Record<string, any> }): string | null {
   const dePrueba = [req.cookies?.[NOMBRE_DEL_PASE], req.headers?.[CABECERA_DEL_PASE]];
@@ -108,9 +114,20 @@ export async function conIntentos(userId: string, comprobar: () => Promise<boole
 
 // ───── La clave ─────
 
-export async function estadoDeLaClave(userId: string): Promise<{ creada: boolean; desde: Date | null }> {
-  const f = await AdminPanelKey.findByPk(userId, { attributes: ['keyHash', 'keySetAt'] });
-  return { creada: !!f?.keyHash, desde: f?.keySetAt ?? null };
+export interface EstadoDeLaClaveGuardada {
+  creada: boolean;
+  desde: Date | null;
+  /** Cuándo vence (30 días después de generada). */
+  vence: Date | null;
+  vencida: boolean;
+  diasQueFaltan: number | null;
+}
+
+export async function estadoDeLaClave(userId: string, ahora: Date = new Date()): Promise<EstadoDeLaClaveGuardada> {
+  const f = await AdminPanelKey.findByPk(userId, { attributes: ['keyHash', 'keySetAt', 'createdAt'] });
+  if (!f?.keyHash) return { creada: false, desde: null, vence: null, vencida: false, diasQueFaltan: null };
+  const desde = desdeDeLaClave(f);
+  return { creada: true, desde, vence: venceLaClaveDePanel(desde), vencida: claveDePanelVencida(desde, ahora), diasQueFaltan: diasQueLeQuedanALaClave(desde, ahora) };
 }
 
 /**

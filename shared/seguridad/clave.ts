@@ -40,6 +40,35 @@ export function generarClaveFuerte(largo: number = LARGO_DE_UNA_CLAVE_GENERADA):
   return letras.join('');
 }
 
+/**
+ * La clave de panel vence cada mes (pedido del dueño, 2026-12-05: «poner vencimiento cada mes»): a los 30 días de generada. Vencida ya no abre el panel
+ * (los pases abiertos con ella dejan de valer), pero sigue sirviendo para generar la nueva: nadie queda afuera por el vencimiento. La usan el servidor, la
+ * web y la app, para que digan la misma fecha.
+ */
+export const DIAS_QUE_DURA_LA_CLAVE_DE_PANEL = 30;
+/** Desde cuántos días antes del vencimiento se avisa en la puerta del panel. */
+export const DIAS_DE_AVISO_ANTES_DE_VENCER = 7;
+const UN_DIA_MS = 86_400_000;
+
+/** Cuándo vence una clave generada en `desde` (`null` si no se sabe cuándo se generó). */
+export function venceLaClaveDePanel(desde: Date | string | null | undefined): Date | null {
+  if (!desde) return null;
+  const inicio = new Date(desde).getTime();
+  return Number.isNaN(inicio) ? null : new Date(inicio + DIAS_QUE_DURA_LA_CLAVE_DE_PANEL * UN_DIA_MS);
+}
+
+export function claveDePanelVencida(desde: Date | string | null | undefined, ahora: Date = new Date()): boolean {
+  const vence = venceLaClaveDePanel(desde);
+  return !!vence && vence.getTime() <= ahora.getTime();
+}
+
+/** Días enteros que le quedan (redondeado hacia arriba: «vence en 1 día» hasta el último minuto); 0 si ya venció; `null` si no se sabe. */
+export function diasQueLeQuedanALaClave(desde: Date | string | null | undefined, ahora: Date = new Date()): number | null {
+  const vence = venceLaClaveDePanel(desde);
+  if (!vence) return null;
+  return Math.max(0, Math.ceil((vence.getTime() - ahora.getTime()) / UN_DIA_MS));
+}
+
 /** Por qué una contraseña nueva no sirve, o `null` si sirve. */
 export function motivoDeClaveDebil(clave: unknown): string | null {
   if (typeof clave !== 'string' || clave.length < LARGO_MINIMO_DE_CLAVE) return 'La contraseña debe tener al menos 6 caracteres.';

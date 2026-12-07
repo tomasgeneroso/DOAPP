@@ -185,7 +185,7 @@ const DIMENSION_FIELDS = [
 ] as const;
 
 const dimensionValidators = DIMENSION_FIELDS.map((field) =>
-  body(field).optional({ nullable: true }).isInt({ min: 1, max: 5 })
+  body(field).optional({ nullable: true }).isInt({ min: 1, max: 5 }).withMessage("Cada puntaje tiene que ser un número entero entre 1 y 5")
 );
 
 const postWorkValidators = [
@@ -202,6 +202,10 @@ const postWorkValidators = [
     .withMessage("La nota privada no puede superar los 1000 caracteres"),
   ...dimensionValidators,
 ];
+
+/** Lo que no cumple, dicho en una frase: antes la validación devolvía solo la lista y la pantalla mostraba un «No pudimos guardar» sin decir por qué. */
+const mensajeDeValidacion = (errores: Array<{ msg?: unknown }>): string =>
+  errores.map((e) => String(e.msg ?? "")).filter((v, i, a) => v && v !== "Invalid value" && a.indexOf(v) === i).join(". ") || "Revisá los datos de la puntuación.";
 
 /** La reseña publica es obligatoria y tiene que decir algo: 10 caracteres. */
 const NOTA_PUBLICA_MIN = 10;
@@ -253,7 +257,8 @@ const readPostWorkPayload = (body: any): PostWorkPayload => {
  */
 async function resolvePostWorkContract(
   req: AuthRequest,
-  res: Response
+  res: Response,
+  opciones: { esBorrador?: boolean } = {}
 ): Promise<{
   contract: Contract;
   reviewedId: string;
@@ -290,6 +295,17 @@ async function resolvePostWorkContract(
   const existing = await Review.findOne({ where: { contractId, reviewerId } });
 
   if (existing && existing.source !== POST_WORK_DRAFT) {
+    // Un borrador que llega DESPUÉS de terminar (el guardado automático de la pantalla corre a los 2,5 s y la persona ya había enviado) no es una falla de nadie:
+    // no se toca la puntuación terminada y se contesta bien, con el código para quien quiera saberlo. Terminar dos veces sí es un error (400).
+    if (opciones.esBorrador) {
+      res.status(200).json({
+        success: true,
+        code: "ALREADY_RATED",
+        message: "Ya dejaste tu puntuación para este contrato: no se cambió nada.",
+        data: existing,
+      });
+      return null;
+    }
     res.status(400).json({
       success: false,
       code: "ALREADY_RATED",
@@ -318,11 +334,11 @@ router.post(
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        res.status(400).json({ success: false, errors: errors.array() });
+        res.status(400).json({ success: false, message: mensajeDeValidacion(errors.array()), errors: errors.array() });
         return;
       }
 
-      const resolved = await resolvePostWorkContract(req, res);
+      const resolved = await resolvePostWorkContract(req, res, { esBorrador: true });
       if (!resolved) return;
 
       const { contract, reviewedId, reviewedRole, existing } = resolved;
@@ -391,7 +407,7 @@ router.post(
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        res.status(400).json({ success: false, errors: errors.array() });
+        res.status(400).json({ success: false, message: mensajeDeValidacion(errors.array()), errors: errors.array() });
         return;
       }
 
