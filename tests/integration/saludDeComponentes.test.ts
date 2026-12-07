@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll, jest } from '@jest/globals';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, jest } from '@jest/globals';
 import request from 'supertest';
 import express, { Express } from 'express';
 import fs from 'fs';
@@ -40,7 +40,7 @@ import {
   reportarFalla, reportarExito, anotarChequeo, reportarDesdeElNavegador, olvidarLasCalmadas, componentesCaidos, __reiniciarSalud,
   FALLAS_PARA_AVISAR, VENTANA_DE_FALLAS_MS, CONEXIONES_PARA_AVISAR, CALMA_PARA_OLVIDAR_MS, ENTRE_INTENTOS_MS,
 } from '../../server/services/saludDeComponentes.js';
-import { chequearLasFotos, chequearLaBase, CHEQUEOS } from '../../server/services/chequeosDeSalud.js';
+import { chequearLasDirecciones, chequearLasFotos, chequearLaBase, CHEQUEOS } from '../../server/services/chequeosDeSalud.js';
 import { COMPONENTES, REPORTABLES_DESDE_EL_NAVEGADOR } from '../../shared/salud/componentes.js';
 import { crearUsuario } from '../helpers/fixtures.js';
 
@@ -197,6 +197,56 @@ describe('avisos de componentes caídos', () => {
 
     it('cada chequeo es de una parte que existe', () => {
       for (const c of CHEQUEOS) expect(Object.keys(COMPONENTES)).toContain(c.id);
+    });
+
+    describe('direcciones: avisa SOLO si fallan todas las opciones (pedido del dueño, 2026-12-07)', () => {
+      const redDeAntes = global.fetch;
+      const claveDeAntes = process.env.LOCATIONIQ_API_KEY;
+      let pedidos: string[] = [];
+      const red = (estados: { georef: number; photon: number; locationiq?: number }) => {
+        pedidos = [];
+        global.fetch = (async (url: any) => {
+          const u = String(url);
+          pedidos.push(u);
+          const estado = u.includes('datos.gob.ar') ? estados.georef : u.includes('photon') ? estados.photon : estados.locationiq ?? 200;
+          if (estado === 0) throw new TypeError('fetch failed');
+          return { ok: estado < 300, status: estado, arrayBuffer: async () => new ArrayBuffer(0) } as unknown as Response;
+        }) as typeof fetch;
+      };
+      afterEach(() => {
+        global.fetch = redDeAntes;
+        if (claveDeAntes === undefined) delete process.env.LOCATIONIQ_API_KEY;
+        else process.env.LOCATIONIQ_API_KEY = claveDeAntes;
+      });
+
+      it('con una sola opción caída no avisa, y a LocationIQ no se le gasta el plan', async () => {
+        process.env.LOCATIONIQ_API_KEY = 'clave-de-prueba';
+        red({ georef: 503, photon: 200 });
+        expect(await chequearLasDirecciones()).toBeNull();
+        red({ georef: 200, photon: 0 });
+        expect(await chequearLasDirecciones()).toBeNull();
+        expect(pedidos.some((u) => u.includes('locationiq'))).toBe(false);
+      });
+
+      it('Georef y Photon caídos pero LocationIQ contesta (también «no encontré», 404): no avisa', async () => {
+        process.env.LOCATIONIQ_API_KEY = 'clave-de-prueba';
+        red({ georef: 503, photon: 0, locationiq: 200 });
+        expect(await chequearLasDirecciones()).toBeNull();
+        red({ georef: 503, photon: 0, locationiq: 404 });
+        expect(await chequearLasDirecciones()).toBeNull();
+      });
+
+      it('las tres caídas (o sin tercero): avisa, nombra a cada una y nunca la clave', async () => {
+        process.env.LOCATIONIQ_API_KEY = 'clave-de-prueba';
+        red({ georef: 503, photon: 0, locationiq: 401 });
+        const motivo = String(await chequearLasDirecciones());
+        expect(motivo).toMatch(/Fallaron todas las opciones/);
+        for (const nombre of ['Georef', 'Photon', 'LocationIQ']) expect(motivo).toContain(nombre);
+        expect(motivo).not.toContain('clave-de-prueba');
+        delete process.env.LOCATIONIQ_API_KEY;
+        red({ georef: 503, photon: 0 });
+        expect(await chequearLasDirecciones()).toMatch(/falta LOCATIONIQ_API_KEY/);
+      });
     });
   });
 

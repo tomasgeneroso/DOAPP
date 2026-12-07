@@ -9,6 +9,7 @@ import {
   estadoDeLaClave, generarClaveDePanel, paseDelPedido, paseValido,
 } from '../services/claveDePanel.js';
 import { DIAS_QUE_DURA_LA_CLAVE_DE_PANEL } from '../../shared/seguridad/clave.js';
+import { enmascararCorreo } from '../../shared/seguridad/datosPersonales.js';
 
 /** La clave de panel de quien tiene un rol: crearla, abrir y cerrar el panel, cambiarla y recuperarla. */
 const router = express.Router();
@@ -75,7 +76,8 @@ router.post('/pedir-codigo', manejar('pedir código', async (req, res, userId) =
   // 424 y no 502: Cloudflare reemplaza las respuestas 502 por su propia página.
   if (!salio) return rechazar(res, 424, `No pudimos mandar el código. ${emailService.motivoDelUltimoFallo?.() || ''}`.trim());
   await rastro(req, 'panel_key.code_requested', 'Pidió un código por correo para su clave de panel');
-  res.json({ success: true, message: 'Te mandamos un código al correo de tu cuenta. Vence en 30 minutos.' });
+  // A qué casilla fue (enmascarada): si la cuenta de este sitio tiene otro correo, o si el correo de este servidor es de prueba (staging), la persona lo ve acá.
+  res.json({ success: true, message: `Te mandamos un código a ${enmascararCorreo(cuenta.email)} (el correo de tu cuenta en este sitio). Vence en 30 minutos. Si no llega en unos minutos, revisá spam.` });
 }));
 
 /** La primera clave. Se comprueba la contraseña de la cuenta (o, en cuentas sin contraseña, el código del correo). */

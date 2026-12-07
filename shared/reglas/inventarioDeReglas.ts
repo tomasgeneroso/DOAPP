@@ -335,6 +335,33 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/claveDePanel.test.ts', 'tests/claveFuerte.test.ts', 'tests/e2e-real/casos/clave-de-panel-vence.spec.ts'],
   },
   {
+    id: 'codigo-de-la-clave-de-panel-dice-a-donde-fue',
+    regla:
+      'Al pedir el código para recuperar la clave de panel, la pantalla dice a qué casilla se mandó (enmascarada: primera letra y dominio) y que se mire el spam; si el correo no sale, dice por qué (424). En la versión de texto de todo correo cada párrafo va en su propia línea (el código ya no queda pegado a la palabra siguiente).',
+    decidio: 'Claude, 2026-12-07 (por «no me envía el correo para cambiar la clave del panel»; a confirmar)',
+    vive: { archivo: 'server/routes/claveDePanel.ts', marca: 'enmascararCorreo(cuenta.email)' },
+    puertas: [
+      { archivo: 'server/routes/claveDePanel.ts', marca: "'/pedir-codigo'" },
+      { archivo: 'server/services/email.ts', marca: 'export function textoDelCorreo' },
+    ],
+    pantallas: [{ archivo: 'client/components/admin/ClaveDePanel.tsx', marca: 'Mandarme un código' }],
+    pruebas: ['tests/e2e-real/casos/clave-de-panel-vence.spec.ts', 'tests/claveFuerte.test.ts'],
+  },
+  {
+    id: 'direcciones-avisa-solo-si-fallan-todas',
+    regla:
+      'La búsqueda de direcciones le avisa al dueño SOLO cuando fallaron todas las opciones: Georef caído con Photon respondiendo, o Photon caído con LocationIQ respondiendo, no avisa. Avisa el último eslabón: el navegador si no hay tercer buscador o el servidor de DOAPP no contesta; el servidor si LocationIQ falla, no tiene clave o no tiene cupo; y el chequeo de cada 10 minutos solo si no contesta ninguno de los tres.',
+    decidio: 'dueño, 2026-12-07',
+    vive: { archivo: 'shared/geo/direcciones.ts', marca: 'anotar = false' },
+    puertas: [
+      { archivo: 'shared/geo/direcciones.ts', marca: 'export async function pedirAPhoton' },
+      { archivo: 'server/services/buscadorDeRespaldo.ts', marca: 'Fallaron todas las opciones' },
+      { archivo: 'server/services/chequeosDeSalud.ts', marca: 'chequearLasDirecciones' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/tercerBuscador.test.ts', 'tests/direccionesAlturas.test.ts', 'tests/integration/saludDeComponentes.test.ts'],
+  },
+  {
     id: 'publicidad-primero-se-aprueba',
     regla: 'Un aviso primero se aprueba y DESPUÉS se paga; lo público pide aviso publicado Y pago completo.',
     decidio: 'dueño, 2026-11-29',

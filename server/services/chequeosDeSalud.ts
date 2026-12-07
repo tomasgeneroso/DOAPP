@@ -3,6 +3,7 @@ import path from 'path';
 import { sequelize } from '../config/database.js';
 import emailService from './email.js';
 import { URL_PHOTON_BUSQUEDA } from '../../shared/geo/direcciones.js';
+import { URL_LOCATIONIQ, hayLugarEnElPlan, hayTercerBuscador } from './buscadorDeRespaldo.js';
 import type { ComponenteId } from '../../shared/salud/componentes.js';
 
 /**
@@ -32,6 +33,27 @@ async function responde(url: string, nombre: string, headers: Record<string, str
 }
 
 const juntar = (motivos: Array<string | null>): string | null => motivos.filter(Boolean).join(' ') || null;
+
+/**
+ * Búsqueda de direcciones: avisa SOLO si no contesta ninguna opción (pedido del dueño, 2026-12-07: «solo enviarme si fallan todas las opciones»). Antes avisaba
+ * con que cayera Georef o Photon, aunque el otro (o LocationIQ) estuviera dando las sugerencias. A LocationIQ se le pregunta solo si fallan los dos primeros:
+ * cada consulta gasta de su plan gratis (por eso pasa por `hayLugarEnElPlan`). Su clave va en la dirección del pedido y nunca en el motivo.
+ */
+export async function chequearLasDirecciones(): Promise<string | null> {
+  const [georef, photon] = await Promise.all([
+    responde('https://apis.datos.gob.ar/georef/api/provincias?max=1', 'Georef'),
+    responde(`${URL_PHOTON_BUSQUEDA}?q=Corrientes&limit=1&countrycode=AR`, 'Photon'),
+  ]);
+  if (georef === null || photon === null) return null;
+  const encabezado = 'Fallaron todas las opciones de búsqueda de direcciones.';
+  if (!hayTercerBuscador()) return juntar([encabezado, georef, photon, 'No hay tercer buscador (falta LOCATIONIQ_API_KEY).']);
+  if (!hayLugarEnElPlan()) return juntar([encabezado, georef, photon, 'LocationIQ llegó al tope de su plan gratis.']);
+  const parametros = new URLSearchParams({ key: process.env.LOCATIONIQ_API_KEY!.trim(), q: 'Corrientes', countrycodes: 'ar', limit: '1' });
+  const tercero = await responde(`${URL_LOCATIONIQ}/autocomplete?${parametros}`, 'LocationIQ');
+  // 404 es su manera de decir «no encontré nada»: contestó.
+  if (tercero === null || /respondió 404\./.test(tercero)) return null;
+  return juntar([encabezado, georef, photon, tercero]);
+}
 
 export async function chequearLaBase(): Promise<string | null> {
   try {
@@ -68,13 +90,7 @@ export const CHEQUEOS: Chequeo[] = [
   { id: 'base_de_datos', cadaMinutos: 2, probar: chequearLaBase },
   { id: 'fotos', cadaMinutos: 5, probar: () => chequearLasFotos() },
   { id: 'correos', cadaMinutos: 10, probar: () => emailService.verificar() },
-  {
-    id: 'direcciones', cadaMinutos: 10,
-    probar: async () => juntar(await Promise.all([
-      responde('https://apis.datos.gob.ar/georef/api/provincias?max=1', 'Georef'),
-      responde(`${URL_PHOTON_BUSQUEDA}?q=Corrientes&limit=1&countrycode=AR`, 'Photon'),
-    ])),
-  },
+  { id: 'direcciones', cadaMinutos: 10, probar: () => chequearLasDirecciones() },
   {
     id: 'mapas', cadaMinutos: 30,
     probar: async () => juntar(await Promise.all([

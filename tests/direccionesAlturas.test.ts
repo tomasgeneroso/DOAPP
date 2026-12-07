@@ -160,7 +160,7 @@ describe('cuando Georef no contesta, las sugerencias salen de Photon', () => {
     expect(r.direcciones.map((d) => d.etiqueta)).toEqual(['San Martín 867, Goya, Corrientes', 'San Martín 867, Corrientes']);
     expect(r.direcciones.every((d) => d.lat === undefined)).toBe(true);
     expect([r.calles, r.alturaInexistente]).toEqual([[], undefined]);
-    expect(fallas).toBeGreaterThan(0); // la falla de Georef se sigue avisando
+    expect(fallas).toBe(0); // Photon contestó: la persona tuvo sus sugerencias y no se avisa (solo se avisa si fallan todas las opciones, 2026-12-07)
     expect(pedidos).toHaveLength(2); // Georef una vez y Photon una vez: no se insiste con el que está caído
     expect(pedidos[1]).toContain('countrycode=AR');
   });
@@ -182,7 +182,7 @@ describe('cuando Georef no contesta, las sugerencias salen de Photon', () => {
     const pedido = buscarSugerencias('San Martin 20');
     await jest.advanceTimersByTimeAsync(ESPERA_MAXIMA_DEL_BUSCADOR_MS + 50);
     expect((await pedido).direcciones.length).toBeGreaterThan(0);
-    expect(fallas).toBe(1);
+    expect(fallas).toBe(0); // Photon cubrió a Georef: no fallaron todas las opciones
   });
 
   it('si la persona siguió escribiendo (pedido cancelado) no se avisa ninguna falla ni se pregunta a Photon', async () => {

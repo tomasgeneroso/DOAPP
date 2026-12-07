@@ -1228,8 +1228,33 @@ ${ctaBlock}
   }
 
   private stripHtml(html: string): string {
-    return html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+    return textoDelCorreo(html);
   }
+}
+
+/**
+ * La versión en texto del correo (la que muestran la vista previa del celular y los programas que no dibujan HTML). Antes se borraban las etiquetas y se juntaba
+ * todo en una línea: «Tu código para la clave de panel es:7A5C237C6FVence en 30 minutos» (2026-12-07) — el código quedaba pegado a la palabra siguiente y no se
+ * sabía dónde terminaba. Ahora cada párrafo, título, fila o salto es su propia línea, y un enlace conserva su dirección («Confirmar (https://…)»).
+ */
+export function textoDelCorreo(html: string): string {
+  const entidades: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" };
+  return String(html ?? '')
+    .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_t, href: string, adentro: string) => {
+      const texto = adentro.replace(/<[^>]*>/g, '').trim();
+      return /^https?:/i.test(href) && texto && !texto.includes(href) ? `${texto} (${href})` : texto || href;
+    })
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n- ')
+    .replace(/<\/(p|div|h[1-6]|li|tr|table|blockquote|section|header|footer)>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/g, (_t, e: string) => entidades[e])
+    .split('\n')
+    .map((linea) => linea.replace(/[ \t\r\f\v]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 // El texto de las personas se escapa por nombre de parámetro (utils/escaparHtml.ts); sendEmail y sendToUser reciben HTML ya armado y no se tocan.

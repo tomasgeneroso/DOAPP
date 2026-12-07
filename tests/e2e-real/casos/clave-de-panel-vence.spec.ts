@@ -1,6 +1,7 @@
 import { test, expect } from '../ayudas/base';
 import { Persona } from '../ayudas/personas';
 import { consulta } from '../ayudas/base-de-datos';
+import { correo } from '../ayudas/gemelos-cliente';
 
 /**
  * La clave de panel vence cada mes (pedido del dueño, 2026-12-05: «¿puede ser que venza? Poner vencimiento cada mes»). Como lo vive alguien del equipo en la
@@ -56,6 +57,38 @@ test('la clave de panel vence a los 30 días: se avisa antes, se renueva con la 
   await puerta.getByRole('button', { name: 'Entrar al panel' }).click();
   await expect(page.getByTestId('puerta-del-panel')).toHaveCount(0, { timeout: 20_000 });
   await expect(page).toHaveURL(/\/admin/);
+});
+
+test('«Perdí mi clave»: el código llega al correo de la cuenta, la pantalla dice a qué casilla fue, y con el código y la contraseña se entra con una clave nueva', async ({ page }) => {
+  // 2026-12-07: el dueño pidió el código y dijo que no le llegaba. Acá se recorre entero, con el servidor de correo (gemelo) de verdad.
+  const persona = Persona.nueva(page, 'olvidadiza');
+  await persona.darseDeAlta();
+  persona.darRol('support');
+  await persona.reingresar();
+  await page.goto('/admin');
+  const puerta = page.getByTestId('puerta-del-panel');
+  await puerta.getByLabel('Contraseña de tu cuenta').fill(persona.datos.clave);
+  await puerta.getByRole('button', { name: 'Generar mi clave' }).click();
+  const perdida = await generadaEnLaPantalla(page);
+
+  await puerta.getByRole('button', { name: 'Perdí mi clave' }).click();
+  await expect(puerta.getByRole('heading', { name: 'Generar una clave nueva' })).toBeVisible();
+  await puerta.getByRole('button', { name: 'Mandarme un código' }).click();
+  // La pantalla dice a qué casilla fue, enmascarada: la primera letra y el dominio.
+  await expect(puerta.getByRole('status')).toContainText(`${persona.correo[0]}***@e2e.doapp.test`);
+  const mail = await correo.esperar(persona.correo, /Código para tu clave de panel/);
+  // En la versión de texto el código va en su propia línea (antes quedaba pegado: «es:7A5C237C6FVence»).
+  const codigo = mail.texto.match(/^([0-9A-F]{10})$/m)?.[1];
+  expect(codigo, `el código va solo en su línea: ${mail.texto}`).toBeTruthy();
+
+  await puerta.getByLabel('Código que llegó a tu correo').fill(codigo!);
+  await puerta.getByLabel('Contraseña de tu cuenta').fill(persona.datos.clave);
+  await puerta.getByRole('button', { name: 'Generar una clave nueva' }).click();
+  const nueva = await generadaEnLaPantalla(page);
+  expect(nueva).not.toBe(perdida);
+  await puerta.getByLabel('Tu clave de panel').fill(nueva);
+  await puerta.getByRole('button', { name: 'Entrar al panel' }).click();
+  await expect(page.getByTestId('puerta-del-panel')).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('si la puerta no sabía que venció (estaba abierta de antes), al poner la clave pasa a renovarla sin perder lo escrito', async ({ page }) => {

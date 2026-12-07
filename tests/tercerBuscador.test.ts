@@ -12,7 +12,7 @@ import express from 'express';
 const fallaDe = jest.fn<(componente: string, motivo: unknown) => void>();
 jest.unstable_mockModule('../server/services/avisarFalla.js', () => ({ fallaDe: (c: string, m: unknown) => fallaDe(c, m), exitoDe: () => undefined }));
 
-import { buscarSugerencias, buscarCodigoPostal, configurarTercerBuscador } from '../shared/geo/direcciones.js';
+import { alFallarElBuscador, buscarSugerencias, buscarCodigoPostal, configurarTercerBuscador } from '../shared/geo/direcciones.js';
 import { buscarLugares, detallesDeUbicacion } from '../shared/geo/lugares.js';
 
 const { buscarEnElTercero, comoPhoton, hayLugarEnElPlan, olvidarElTercerBuscador, ubicarEnElTercero } = await import('../server/services/buscadorDeRespaldo.js');
@@ -113,13 +113,64 @@ describe('el tercer buscador se usa SOLO si Photon está caído', () => {
   });
 });
 
+describe('se avisa SOLO si fallan todas las opciones (pedido del dueño, 2026-12-07)', () => {
+  let avisos = 0;
+  beforeEach(() => {
+    avisos = 0;
+    alFallarElBuscador(() => avisos++);
+  });
+  afterEach(() => alFallarElBuscador(null));
+
+  it.each([
+    ['Georef caído y Photon contesta', { georef: { estado: 503 }, photon: { json: { features: [figura()] } } }],
+    ['Georef sin red y Photon contesta', { georef: { corte: true }, photon: { json: { features: [figura()] } } }],
+    ['Georef y Photon caídos, LocationIQ (por el servidor) contesta', { georef: { estado: 503 }, photon: { corte: true }, tercero: DE_LOCATIONIQ }],
+  ])('%s: la persona tiene sugerencias y no se avisa nada', async (_caso, red) => {
+    redCon(red);
+    expect((await buscarSugerencias('Junín 1234')).direcciones.length).toBeGreaterThan(0);
+    expect(avisos).toBe(0);
+    expect(fallaDe).not.toHaveBeenCalled();
+  });
+
+  it('Photon caído y el servidor de DOAPP tampoco contesta: un aviso (es el último eslabón)', async () => {
+    redCon({ georef: { estado: 503 }, photon: { corte: true }, tercero: { corte: true } });
+    expect(await buscarSugerencias('Junín 1234')).toEqual({ direcciones: [], calles: [] });
+    expect(avisos).toBe(1);
+  });
+
+  it('Photon caído y este cliente sin tercer buscador: un aviso', async () => {
+    configurarTercerBuscador(null);
+    redCon({ photon: { estado: 503 } });
+    expect(await buscarLugares('Junín 1234')).toEqual([]);
+    expect(avisos).toBe(1);
+  });
+
+  it('Photon caído y el servidor contesta (vacío): el navegador no avisa; si LocationIQ falló, lo avisó el servidor', async () => {
+    redCon({ photon: { estado: 502 }, tercero: { json: { features: [] } } });
+    expect(await buscarLugares('Junín 1234')).toEqual([]);
+    expect(avisos).toBe(0);
+  });
+});
+
 describe('el servidor habla con LocationIQ', () => {
   const DE_ELLOS = { lat: '-27.47', lon: '-58.83', class: 'place', type: 'house', display_name: '1234 Junín, Corrientes', address: { road: 'Junín', house_number: '1234', city: 'Corrientes', state: 'Corrientes', postcode: '3400', country_code: 'ar' } };
 
-  it('sin clave está apagado: ni un pedido', async () => {
+  it('sin clave está apagado: ni un pedido, y como Photon ya había caído, se avisa que fallaron todas las opciones', async () => {
     redCon({});
     expect((await buscarEnElTercero('Junín 1234')).features).toEqual([]);
     expect(pedidos).toEqual([]);
+    expect(fallaDe).toHaveBeenCalledTimes(1);
+    expect(String(fallaDe.mock.calls[0][1])).toMatch(/Fallaron todas las opciones.*LOCATIONIQ_API_KEY/);
+  });
+
+  it('sin cupo en el plan gratis también es «fallaron todas las opciones»', async () => {
+    process.env.LOCATIONIQ_API_KEY = 'clave-de-prueba';
+    redCon({ locationiq: { json: [DE_ELLOS] } });
+    const ahora = Date.now();
+    while (hayLugarEnElPlan(ahora)) { /* se llena el segundo */ }
+    expect((await buscarEnElTercero('Otra calle 1')).features).toEqual([]);
+    expect(pedidos).toEqual([]);
+    expect(String(fallaDe.mock.calls[fallaDe.mock.calls.length - 1]?.[1])).toMatch(/Fallaron todas las opciones.*tope/);
   });
 
   it('con clave pide solo Argentina y contesta con la forma de Photon; lo repetido sale de la memoria', async () => {

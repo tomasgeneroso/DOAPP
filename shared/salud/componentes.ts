@@ -31,7 +31,7 @@ export const COMPONENTES = {
   direcciones: {
     nombre: 'Búsqueda de direcciones',
     afecta: 'Sugerencias de calle, ubicación, barrio y código postal al publicar.',
-    queHacer: 'Suele ser del proveedor (Georef o Photon) y se arregla solo. Si falla Georef, las sugerencias salen de Photon (sin los rangos de números); si también falla Photon, de LocationIQ (necesita LOCATIONIQ_API_KEY en el .env), y siempre se puede escribir a mano. Si el motivo nombra a LocationIQ, revisá la clave y el uso del plan en locationiq.com. Si Photon limitó a DOAPP por el uso, hay que pasar a uno propio o pago.',
+    queHacer: 'Este aviso sale SOLO cuando fallaron todas las opciones (pedido del dueño, 2026-12-07): si cae Georef, las sugerencias salen de Photon (sin los rangos de números); si también cae Photon, de LocationIQ (necesita LOCATIONIQ_API_KEY en el .env); recién si ninguno contesta llega este correo. Mientras tanto se puede escribir la dirección a mano. Suele ser de los proveedores y se arregla solo. Si el motivo nombra a LocationIQ, revisá la clave y el uso del plan en locationiq.com. Si Photon limitó a DOAPP por el uso, hay que pasar a uno propio o pago.',
   },
   pagos: {
     nombre: 'Pagos (Mercado Pago y otros)',

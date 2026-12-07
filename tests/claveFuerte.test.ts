@@ -2,7 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import {
   generarClaveFuerte, motivoDeClaveDebil, LARGO_DE_UNA_CLAVE_GENERADA, claveDePanelVencida, diasQueLeQuedanALaClave, venceLaClaveDePanel,
 } from '../shared/seguridad/clave.js';
-import { ESPERAS_ENTRE_REINTENTOS_DE_SMTP_MS, TIEMPO_MAXIMO_PARA_REINTENTAR_SMTP_MS, esFallaPasajeraDeSmtp, motivoDeSmtp } from '../server/services/email.js';
+import { ESPERAS_ENTRE_REINTENTOS_DE_SMTP_MS, TIEMPO_MAXIMO_PARA_REINTENTAR_SMTP_MS, esFallaPasajeraDeSmtp, motivoDeSmtp, textoDelCorreo } from '../server/services/email.js';
 
 /** «La contraseña segura debe ser extremadamente segura» (pedido del dueño, 2026-11-26). */
 describe('clave generada por el sistema', () => {
@@ -33,6 +33,22 @@ describe('la clave de panel vence cada mes (pedido del dueño, 2026-12-05)', () 
     expect(venceLaClaveDePanel(null)).toBeNull();
     expect(venceLaClaveDePanel('no es una fecha')).toBeNull();
     expect(claveDePanelVencida(undefined)).toBe(false);
+  });
+});
+
+describe('la versión en texto del correo', () => {
+  it('cada párrafo en su línea: el código no queda pegado a la palabra siguiente (2026-12-07)', () => {
+    const html = '<p>Tu código para la clave de panel es:</p><p style="font-size:24px">7A5C237C6F</p><p>Vence en 30 minutos.</p>';
+    expect(textoDelCorreo(html)).toBe('Tu código para la clave de panel es:\n7A5C237C6F\nVence en 30 minutos.');
+  });
+  it('los enlaces conservan su dirección, los saltos y las listas se respetan, y no quedan estilos ni entidades', () => {
+    const html = '<head><style>p{color:red}</style></head><h1>Hola&nbsp;Ana</h1>Línea 1<br>Línea 2<ul><li>uno</li><li>dos</li></ul><a href="https://doapparg.com/x?t=1&amp;y=2">Confirmar</a> &amp; listo';
+    const texto = textoDelCorreo(html);
+    expect(texto).toContain('Hola Ana\nLínea 1\nLínea 2');
+    expect(texto).toContain('- uno\n');
+    expect(texto).toContain('- dos');
+    expect(texto).toContain('Confirmar (https://doapparg.com/x?t=1&y=2) & listo');
+    expect(texto).not.toMatch(/color:red|<|&nbsp;/);
   });
 });
 

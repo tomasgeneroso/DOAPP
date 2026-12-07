@@ -87,7 +87,13 @@ export function alFallarElBuscador(fn: (() => void) | null): void {
 /** Un error del propio servidor del buscador (o que nos limitó). Un texto que no entendió no es una falla suya. */
 const esErrorDelServidor = (estado: number): boolean => estado >= 500 || estado === 403 || estado === 429;
 
-/** Es una falla del buscador un corte de red o una respuesta de error suya (no un pedido cancelado, ni un texto que no entendió). */
+/**
+ * Se avisa SOLO cuando fallaron todas las opciones (pedido del dueño, 2026-12-07: «dejar de mandarme correos cada vez que falla lo de geolocalización, solo
+ * enviarme si fallan todas las opciones»). Que Georef no conteste y Photon sí, o que Photon no conteste y LocationIQ sí, no es una falla para la persona: ella
+ * recibió sus sugerencias. Por eso `pedir` no avisa nada y el aviso sale del ÚLTIMO eslabón:
+ *  - Photon caído y este cliente sin tercer buscador, o el servidor de DOAPP que no contesta: lo avisa el navegador (`pedirAPhoton`);
+ *  - Photon caído y LocationIQ que falla, sin clave o sin cupo: lo avisa el servidor, que es quien habla con LocationIQ (`services/buscadorDeRespaldo.ts`).
+ */
 export function anotarFallaDelBuscador(que: { estado?: number; error?: unknown }): void {
   if ((que.error as { name?: string } | undefined)?.name === 'AbortError') return;
   if (que.estado !== undefined && !esErrorDelServidor(que.estado)) return;
@@ -103,7 +109,7 @@ export const ESPERA_MAXIMA_DEL_BUSCADOR_MS = 4000;
  * Pide a un buscador con tiempo máximo. `caido` es verdadero solo si falló él (sin red, demora o error de su servidor): no si la persona siguió escribiendo y se
  * canceló el pedido, ni si el buscador no entendió el texto. Nunca lanza.
  */
-async function pedir(url: string | null, signal?: AbortSignal, { headers, anotar = true, cuerpo }: { headers?: Record<string, string>; anotar?: boolean; cuerpo?: object } = {}): Promise<{ json: unknown; caido: boolean }> {
+async function pedir(url: string | null, signal?: AbortSignal, { headers, anotar = false, cuerpo }: { headers?: Record<string, string>; anotar?: boolean; cuerpo?: object } = {}): Promise<{ json: unknown; caido: boolean }> {
   if (!url || signal?.aborted) return { json: null, caido: false };
   const corte = new AbortController();
   const cancelar = () => corte.abort();
@@ -280,10 +286,15 @@ export type ConsultaAlTercero = { q: string } | { lat: number; lon: number };
  */
 export async function pedirAPhoton(urlDePhoton: string, consulta: ConsultaAlTercero, signal?: AbortSignal, headers?: Record<string, string>): Promise<unknown> {
   const photon = await pedir(urlDePhoton, signal, { headers });
-  if (!photon.caido || !urlDelTercero) return photon.json;
+  if (!photon.caido) return photon.json;
+  // Photon caído y no hay a quién más preguntar: fallaron todas las opciones.
+  if (!urlDelTercero) {
+    anotarFallaDelBuscador({ estado: 503 });
+    return photon.json;
+  }
   const destino = 'q' in consulta ? urlDelTercero : `${urlDelTercero}/inverso`;
-  // Las fallas del tercero las anota el servidor, que es quien habla con él.
-  return (await pedir(destino, signal, { anotar: false, cuerpo: consulta })).json;
+  // Si el servidor de DOAPP contesta, las fallas de LocationIQ (o que no haya clave o cupo) las anota él; si no contesta, este es el último eslabón.
+  return (await pedir(destino, signal, { anotar: true, cuerpo: consulta })).json;
 }
 
 const deQueBuscador = (p: Record<string, unknown>): { fuente?: 'locationiq' } => (p.fuente === 'locationiq' ? { fuente: 'locationiq' } : {});

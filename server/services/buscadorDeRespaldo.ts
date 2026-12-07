@@ -85,14 +85,23 @@ export function olvidarElTercerBuscador(): void {
 async function consultar(clave: string, ruta: string, parametros: Record<string, string>, esperado404: boolean): Promise<RespuestaComoPhoton> {
   const guardado = memoria.get(clave);
   if (guardado && guardado.hasta > Date.now()) return guardado.dato;
-  if (!hayTercerBuscador() || !hayLugarEnElPlan()) return vacia();
+  // Acá se llega solo con Photon caído (y, en las sugerencias de calle, también Georef): si LocationIQ no puede contestar, fallaron TODAS las opciones y eso sí se
+  // avisa (pedido del dueño, 2026-12-07: «solo enviarme si fallan todas las opciones»). Las caídas de una sola opción no avisan: la persona tuvo sus sugerencias.
+  if (!hayTercerBuscador()) {
+    fallaDe('direcciones', 'Fallaron todas las opciones: Photon no responde y no hay tercer buscador (falta LOCATIONIQ_API_KEY en el .env).');
+    return vacia();
+  }
+  if (!hayLugarEnElPlan()) {
+    fallaDe('direcciones', 'Fallaron todas las opciones: Photon no responde y LocationIQ llegó al tope de su plan gratis.');
+    return vacia();
+  }
   const url = `${URL_LOCATIONIQ}/${ruta}?${new URLSearchParams({ key: process.env.LOCATIONIQ_API_KEY!.trim(), ...parametros })}`;
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(ESPERA_MAXIMA_MS) });
     // 404 es su manera de decir «no encontré nada»: no es una falla.
     if (r.status === 404 && esperado404) return vacia();
     if (!r.ok) {
-      fallaDe('direcciones', `LocationIQ contestó ${r.status}`);
+      fallaDe('direcciones', `Fallaron todas las opciones: Photon no responde y LocationIQ contestó ${r.status}.`);
       return vacia();
     }
     const json: any = await r.json();
@@ -103,7 +112,7 @@ async function consultar(clave: string, ruta: string, parametros: Record<string,
     return dato;
   } catch (e) {
     // Solo el nombre del error: el mensaje puede traer la dirección del pedido, con la clave y lo que se buscó.
-    fallaDe('direcciones', `LocationIQ no responde (${(e as Error)?.name || 'error'})`);
+    fallaDe('direcciones', `Fallaron todas las opciones: Photon no responde y LocationIQ tampoco (${(e as Error)?.name || 'error'}).`);
     return vacia();
   }
 }
