@@ -295,7 +295,7 @@ export default function ContractsScreen() {
           <>
             <div className="space-y-4">
               {filteredContracts.map((contract) => {
-                const isClient = contract.client.id === user?.id;
+                const isClient = String((contract as any).clientId ?? contract.client?.id ?? '') === String(user?.id ?? '');
                 const otherParty = isClient ? contract.doer : contract.client;
 
                 /**

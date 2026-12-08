@@ -55,6 +55,34 @@ export function textoDeTerminar(soyQuienTrabaja: boolean, antes: boolean): strin
   return soyQuienTrabaja ? 'Completé el trabajo' : 'El trabajo está terminado: confirmar';
 }
 
+/**
+ * La confirmación del fin del trabajo, dicha según quién la toca y qué pasa con la plata (informe UX 2026-12-05, hallazgo 13).
+ * Antes la misma ficha mostraba «Confirmar y liberar el pago» a las dos partes y además «Confirmar mi trabajo» o «Confirmar trabajo hecho»:
+ * no se sabía quién confirmaba qué ni cuándo se movía el dinero. El pago se libera recién con las DOS confirmaciones.
+ */
+export function confirmacionDelFin(p: { soyQuienTrabaja: boolean; laOtraParteConfirmo: boolean }): { boton: string; efecto: string; titulo: string } {
+  if (p.soyQuienTrabaja) {
+    return {
+      boton: 'Completé el trabajo',
+      titulo: 'Confirmar que completaste el trabajo',
+      efecto: p.laOtraParteConfirmo
+        ? 'Quien contrató ya confirmó: con tu confirmación el contrato se completa y se libera el pago.'
+        : 'El pago sigue en custodia: se libera cuando quien contrató también confirme.',
+    };
+  }
+  return p.laOtraParteConfirmo
+    ? {
+        boton: 'Confirmar y liberar el pago',
+        titulo: 'Confirmar el trabajo y liberar el pago',
+        efecto: 'El trabajador ya confirmó: con tu confirmación el contrato se completa y el pago se libera al trabajador.',
+      }
+    : {
+        boton: 'El trabajo está terminado: confirmar',
+        titulo: 'Confirmar que el trabajo está terminado',
+        efecto: 'Falta que confirme el trabajador: el pago sigue en custodia hasta entonces.',
+      };
+}
+
 /** ¿La hora de inicio ya pasó? Entonces ya no se puede contratar: se reprograma el trabajo y se vuelve a elegir. */
 export function laHoraDeInicioYaPaso(inicio: Momento | null | undefined, ahora: Momento = new Date()): boolean {
   if (inicio === null || inicio === undefined || inicio === '') return false;
@@ -63,6 +91,10 @@ export function laHoraDeInicioYaPaso(inicio: Momento | null | undefined, ahora: 
 
 export const MOTIVO_DE_HORA_DE_INICIO_PASADA =
   'La hora de inicio de este trabajo ya pasó, y un contrato se crea desde la hora actual en adelante. Reprogramá el trabajo con una fecha de inicio futura y elegí de nuevo.';
+
+/** Lo que se le dice a quien quiere postularse (o cotizar) cuando la hora de inicio ya pasó. */
+export const MOTIVO_DE_POSTULACION_FUERA_DE_HORA =
+  'La hora de inicio de este trabajo ya pasó: no recibe postulaciones nuevas. Si quien lo publicó lo reprograma, vas a poder postularte otra vez.';
 
 const MINUTOS = `${MINUTOS_DE_ESPERA_PARA_EMPEZAR} minutos`;
 const ANTES = `${MINUTOS_PARA_EMPEZAR_ANTES} minutos`;

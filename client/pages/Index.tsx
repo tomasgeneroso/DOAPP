@@ -80,7 +80,7 @@ export default function Index() {
         const response = await fetch(`/api/jobs?${params.toString()}`);
         const responseData = await response.json();
         if (responseData.success) {
-          setJobs(responseData.jobs);
+          setJobs(Array.isArray(responseData.jobs) ? responseData.jobs : []);
         }
       } catch (error) {
         console.error("Error refreshing jobs:", error);
@@ -199,7 +199,7 @@ export default function Index() {
       if (!text) return;
       const data = JSON.parse(text);
       if (data.success) {
-        setJobs(data.jobs);
+        setJobs(Array.isArray(data.jobs) ? data.jobs : []);
       }
     } catch (error) {
       console.error("Error al cargar trabajos:", error);

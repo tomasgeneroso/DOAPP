@@ -298,7 +298,14 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
             className="w-fit"
             ariaLabel="Qué buscar"
             valor={searchType}
-            onCambiar={(id) => { setSearchType(id); analytics.filterApply('search_type', id, 'search_bar'); }}
+            onCambiar={(id) => {
+              setSearchType(id);
+              analytics.filterApply('search_type', id, 'search_bar');
+              // La pestaña, el título y el estado de la lista cambian juntos: antes el panel seguía diciendo «Trabajos
+              // Disponibles» hasta tocar «Buscar» (informe UX 2026-12-05, hallazgo 6). Se avisa sin esperar el debounce.
+              if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+              onSearch({ ...armarFiltros(), searchType: id, location: id === 'users' ? userLocation : location });
+            }}
             opciones={[
               { id: 'jobs' as const, texto: t('home.jobsTab'), icono: <Briefcase className="h-3.5 w-3.5" />, titulo: t('search.jobsTooltip', 'Search available jobs by category, location or description') },
               { id: 'users' as const, texto: t('home.profilesTab'), icono: <Users className="h-3.5 w-3.5 shrink-0" />, titulo: t('search.usersTooltip', 'Search professionals by username or skills') },

@@ -2,6 +2,7 @@ import { noEsAnteriorAHoy } from '../../shared/fechas/limites.js';
 import { sePuedeVolverAPostular } from '../../shared/jobs/cambioDePresupuesto.js';
 import express, { Response } from 'express';
 import { Op } from 'sequelize';
+import { laHoraDeInicioYaPaso, MOTIVO_DE_POSTULACION_FUERA_DE_HORA } from '../../shared/contratos/inicioYFinDelContrato.js';
 import { Quote } from '../models/sql/Quote.model.js';
 import { User } from '../models/sql/User.model.js';
 import { Job } from '../models/sql/Job.model.js';
@@ -222,6 +223,11 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
       }
       if (status !== 'draft' && trabajo.status !== 'open') {
         res.status(400).json({ success: false, message: 'Este trabajo ya no está abierto: no se puede enviar una cotización.' });
+        return;
+      }
+      // Igual que una postulación: con la hora de inicio pasada no se puede contratar, así que no se cotiza (informe UX 2026-12-05, hallazgo 17).
+      if (status !== 'draft' && laHoraDeInicioYaPaso(trabajo.startDate)) {
+        res.status(409).json({ success: false, code: 'HORA_DE_INICIO_PASADA', message: MOTIVO_DE_POSTULACION_FUERA_DE_HORA });
         return;
       }
     }
@@ -780,6 +786,24 @@ router.post('/:id/pay', protect, async (req: AuthRequest, res: Response): Promis
     if (!['sent', 'pending_payment'].includes(quote.status)) {
       res.status(400).json({ success: false, message: 'Esta cotización no está disponible para pago' });
       return;
+    }
+
+    // Una plaza que ya tiene contrato no se vuelve a cobrar: ni otra preferencia de pago ni otro contrato por la misma
+    // asignación (informe UX 2026-12-05, hallazgo 19).
+    if (quote.jobId) {
+      const yaContratado = await Contract.findOne({
+        where: { jobId: quote.jobId, doerId: quote.senderId, status: { [Op.notIn]: ['cancelled', 'rejected'] } } as any,
+        attributes: ['id'],
+      });
+      if (yaContratado) {
+        res.status(409).json({
+          success: false,
+          code: 'CONTRATO_YA_EXISTE',
+          message: 'Esta plaza ya tiene un contrato: no hace falta pagar esta cotización.',
+          contractId: String((yaContratado as any).id),
+        });
+        return;
+      }
     }
 
     // La misma cuenta que el resto de los cobros (calculateCommission + splitFees).

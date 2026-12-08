@@ -85,12 +85,21 @@ export function ClaveGenerada({ clave, onGuardada, textoDelBoton }: { clave: str
 
 type Paso = 'crear' | 'entrar' | 'renovar' | 'recuperar';
 
+/**
+ * El último estado conocido en esta pestaña. Cada pantalla del panel vuelve a montar la puerta y, mientras preguntaba, se veía
+ * «Creá tu clave de panel» en una sesión ya habilitada (informe UX 2026-12-05, hallazgo 23). Con esto la pantalla arranca con lo
+ * último que se supo y lo confirma con el servidor; el servidor sigue exigiendo la clave en cada pedido.
+ */
+let ultimoEstadoConocido: EstadoDeLaClave | null = null;
+let duenoDelUltimoEstado: string | null = null;
+
 /** Envuelve el panel: mientras la clave no esté puesta, no se dibuja nada de la administración. */
 export default function PuertaDelPanel({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const conRol = !!(user as any)?.adminRole;
   const { pathname } = useLocation();
-  const [estado, setEstado] = useState<EstadoDeLaClave | null>(null);
+  const idDeQuienMira = String((user as any)?.id ?? '');
+  const [estado, setEstado] = useState<EstadoDeLaClave | null>(() => (duenoDelUltimoEstado === idDeQuienMira ? ultimoEstadoConocido : null));
   const [sinRespuesta, setSinRespuesta] = useState('');
   const [paso, setPaso] = useState<Paso | null>(null);
   const [claveNueva, setClaveNueva] = useState('');
@@ -103,10 +112,12 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
   const revisar = useCallback(async () => {
     const r = await pedir('estado');
     if (r.ok && r.data) {
+      ultimoEstadoConocido = r.data;
+      duenoDelUltimoEstado = idDeQuienMira;
       setEstado(r.data);
       setSinRespuesta('');
     } else setSinRespuesta(r.message || 'No pudimos comprobar tu clave de panel.');
-  }, []);
+  }, [idDeQuienMira]);
 
   // El pase vence solo: se vuelve a mirar al cambiar de pantalla, al volver a la pestaña y cada 5 minutos.
   useEffect(() => { if (conRol) void revisar(); }, [conRol, pathname, revisar]);
@@ -172,7 +183,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-900/40"><KeyRound className="h-5 w-5 text-sky-700 dark:text-sky-300" aria-hidden="true" /></span>
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-            {claveNueva ? 'Guardá tu clave de panel' : actual === 'crear' ? 'Creá tu clave de panel' : actual === 'recuperar' ? 'Generar una clave nueva' : actual === 'renovar' ? 'Renová tu clave de panel' : 'Ingresá tu clave de panel'}
+            {!estado ? 'Comprobando el acceso al panel' : claveNueva ? 'Guardá tu clave de panel' : actual === 'crear' ? 'Creá tu clave de panel' : actual === 'recuperar' ? 'Generar una clave nueva' : actual === 'renovar' ? 'Renová tu clave de panel' : 'Ingresá tu clave de panel'}
           </h1>
         </div>
 

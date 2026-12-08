@@ -340,9 +340,8 @@ export default function NotificationDropdown() {
       {/* Dropdown */}
       {isOpen && (
         <div
-          className="absolute right-0 mt-2 w-80 sm:w-96 origin-top-right rounded-xl bg-white dark:bg-slate-800 shadow-xl ring-1 ring-black ring-opacity-5 z-[100] overflow-hidden animate-dropdownIn"
-          role="menu"
-          aria-orientation="vertical"
+          className="fixed inset-x-2 top-16 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-96 origin-top-right rounded-xl bg-white dark:bg-slate-800 shadow-xl ring-1 ring-black ring-opacity-5 z-[100] overflow-hidden animate-dropdownIn"
+          role="dialog"
           aria-label={t('nav.notifications')}
         >
           {/* Header */}
@@ -417,13 +416,25 @@ export default function NotificationDropdown() {
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
                         {notification.message}
                       </p>
+                      {/* Enlace enfocable con Tab: la tarjeta sola no era alcanzable por teclado (informe UX 2026-12-05, hallazgo 10). */}
                       {getNotificationUrl(notification) && (
-                        <span className="inline-flex items-center gap-1 text-xs text-sky-600 dark:text-sky-400 mt-1">
+                        <Link
+                          to={getNotificationUrl(notification)!}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!notification.read) markAsRead(notification.id);
+                            setIsOpen(false);
+                          }}
+                          aria-label={`${notification.data?.requiresBankingInfo
+                            ? t('notifications.configureBanking', 'Configure banking info')
+                            : (notification.actionText || t('notifications.viewDetails', 'View details'))}: ${notification.title}`}
+                          className="inline-flex items-center gap-1 rounded text-xs text-sky-600 dark:text-sky-400 mt-1 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        >
                           {notification.data?.requiresBankingInfo
                             ? t('notifications.configureBanking', 'Configure banking info')
                             : (notification.actionText || t('notifications.viewDetails', 'View details'))}
-                          <ExternalLink className="h-3 w-3" />
-                        </span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </Link>
                       )}
                     </div>
 

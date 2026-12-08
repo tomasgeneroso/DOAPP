@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import { confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
 import InfoIcono from "../components/ui/InfoIcono";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -1293,7 +1294,7 @@ export default function MyJobsScreen() {
                           ) : (
                             <>
                               <CheckCircle className="h-4 w-4" />
-                              {t('jobs.confirmWorkDone', 'Confirmar trabajo realizado')}
+                              {confirmacionDelFin({ soyQuienTrabaja: false, laOtraParteConfirmo: !!jobContracts[job.id]?.doerConfirmed }).boton}
                             </>
                           )}
                         </button>
@@ -1486,7 +1487,7 @@ export default function MyJobsScreen() {
                           ) : (
                             <>
                               <CheckCircle className="h-4 w-4" />
-                              {t('jobs.confirmMyWork', 'Confirmar mi trabajo')}
+                              {confirmacionDelFin({ soyQuienTrabaja: true, laOtraParteConfirmo: !!proposalContracts[proposal.job.id]?.clientConfirmed }).boton}
                             </>
                           )}
                         </button>

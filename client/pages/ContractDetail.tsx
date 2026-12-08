@@ -58,7 +58,7 @@ import { instanteDeLoEscrito, valorDelCampoLocal } from "../../shared/fechas/hor
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { textoDeAceptacion } from "../../shared/contratos/aceptacion";
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
-import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, AVISO_DE_EMPEZAR_ANTES, AVISO_DE_FINALIZAR_ANTES, DESCRIPCION_DEL_EMPAREJAMIENTO, MINUTOS_DE_ESPERA_PARA_EMPEZAR, sePuedeEmpezarAntes, terminaAntesDeLaHora, textoDeTerminar } from "../../shared/contratos/inicioYFinDelContrato";
+import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, AVISO_DE_EMPEZAR_ANTES, AVISO_DE_FINALIZAR_ANTES, DESCRIPCION_DEL_EMPAREJAMIENTO, MINUTOS_DE_ESPERA_PARA_EMPEZAR, sePuedeEmpezarAntes, terminaAntesDeLaHora, textoDeTerminar, confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
 
 /**
  * El contrato. Con `embebido` vive DENTRO de la vista del trabajo (pedido del dueño, 2026-11-22): no repite lo que el trabajo ya muestra (título, partes, detalles del pago, fechas)
@@ -286,6 +286,12 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
     }
   };
 
+  /** Lo que dice el indicador de quien no escribió el código: «Pendiente» solo mientras el contrato todavía puede emparejarse. */
+  const estadoSinEmparejar = (estado?: string) =>
+    ['pending', 'ready', 'accepted'].includes(String(estado))
+      ? t('contracts.pending', 'Pendiente')
+      : 'Sin código (el trabajo empezó solo)';
+
   const handleConfirmPairing = async () => {
     if (!id || !pairingCode) return;
 
@@ -296,7 +302,13 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
         code: pairingCode.toUpperCase()
       });
       if (response.success) {
-        setPairingMessage(t('contracts.pairingCodeConfirmed', 'Code confirmed successfully!'));
+        // Con el contrato ya iniciado el servidor no registra nada: decir «¡Código confirmado!» dejaba los dos indicadores en
+        // «Pendiente» sin explicación (informe UX 2026-12-05, hallazgo 20). Se dice lo que de verdad pasó.
+        if ((response as any).alreadyStarted) {
+          setPairingMessage('El trabajo ya está en curso: empezó solo a la hora pactada, así que el código no hacía falta y no se registró como emparejamiento.');
+        } else {
+          setPairingMessage((response as any).message || t('contracts.pairingCodeConfirmed', 'Code confirmed successfully!'));
+        }
         setPairingCode("");
         loadContract();
       }
@@ -411,11 +423,13 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
 
   const handleConfirmCompletion = () => {
     if (!id) return;
+    const textos = confirmacionDelFin({ soyQuienTrabaja: !!isDoer, laOtraParteConfirmo: isDoer ? !!contract?.clientConfirmed : !!contract?.doerConfirmed });
+    const monto = Number(contract?.price) || 0;
     setDialog({
       tone: 'success',
-      title: t('contracts.confirmHours', 'Confirmar horas'),
-      message: t('contracts.confirmHoursCorrect', 'Do you confirm that the reported hours are correct and the work was completed?'),
-      confirmLabel: t('common.confirm', 'Confirmar'),
+      title: textos.titulo,
+      message: `${t('contracts.confirmHoursCorrect', 'Do you confirm that the reported hours are correct and the work was completed?')} ${textos.efecto}${!isDoer && contract?.doerConfirmed && monto > 0 ? ` Monto que se libera: $${monto.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.` : ''}`,
+      confirmLabel: textos.boton,
       onConfirm: doConfirmCompletion,
     });
   };
@@ -1013,7 +1027,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                             ? <CheckCircle className="h-4 w-4 text-green-500" />
                             : <AlertCircle className="h-4 w-4 text-amber-500" />}
                           <span className="text-xs text-gray-600 dark:text-gray-400">
-                            {contract.client?.name || t('contracts.client', 'Cliente')}: {contract.clientConfirmedPairing ? t('contracts.confirmed', 'Confirmado') : t('contracts.pending', 'Pendiente')}
+                            {contract.client?.name || t('contracts.client', 'Cliente')}: {contract.clientConfirmedPairing ? t('contracts.confirmed', 'Confirmado') : estadoSinEmparejar(contract.status)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1021,7 +1035,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                             ? <CheckCircle className="h-4 w-4 text-green-500" />
                             : <AlertCircle className="h-4 w-4 text-amber-500" />}
                           <span className="text-xs text-gray-600 dark:text-gray-400">
-                            {contract.doer?.name || t('contracts.worker', 'Trabajador')}: {contract.doerConfirmedPairing ? t('contracts.confirmed', 'Confirmado') : t('contracts.pending', 'Pendiente')}
+                            {contract.doer?.name || t('contracts.worker', 'Trabajador')}: {contract.doerConfirmedPairing ? t('contracts.confirmed', 'Confirmado') : estadoSinEmparejar(contract.status)}
                           </span>
                         </div>
                       </div>
@@ -1169,10 +1183,23 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                         {/* Soy quien debe revisar → botones confirmar/rechazar */}
                         {contract.confirmationProposedBy !== user?.id && (isClient || isDoer) && (
                           <div className="space-y-2">
-                            <button data-testid="terminar-el-trabajo" onClick={handleConfirmCompletion} disabled={confirmingWork} className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
-                              {confirmingWork ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CheckCircle className="h-5 w-5" />}
-                              {t('contracts.confirmAndRelease', 'Confirm and Release Payment')}
-                            </button>
+                            {/* Embebido en la ficha del trabajo, el botón de confirmar ya está ahí con el mismo rótulo: no se repite. */}
+                            {!(embebido && (isDoer ? !contract.doerConfirmed : !contract.clientConfirmed)) && !(isDoer ? contract.doerConfirmed : contract.clientConfirmed) && (
+                              <>
+                                <button data-testid="terminar-el-trabajo" onClick={handleConfirmCompletion} disabled={confirmingWork} className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+                                  {confirmingWork ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CheckCircle className="h-5 w-5" />}
+                                  {confirmacionDelFin({ soyQuienTrabaja: !!isDoer, laOtraParteConfirmo: isDoer ? !!contract.clientConfirmed : !!contract.doerConfirmed }).boton}
+                                </button>
+                                <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="efecto-de-confirmar">
+                                  {confirmacionDelFin({ soyQuienTrabaja: !!isDoer, laOtraParteConfirmo: isDoer ? !!contract.clientConfirmed : !!contract.doerConfirmed }).efecto}
+                                </p>
+                              </>
+                            )}
+                            {(isDoer ? contract.doerConfirmed : contract.clientConfirmed) && (
+                              <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800 dark:border-sky-800 dark:bg-sky-900/20 dark:text-sky-200" data-testid="ya-confirmaste">
+                                Ya confirmaste. {isDoer ? 'Falta que confirme quien contrató' : 'Falta que confirme el trabajador'}: el pago sigue en custodia hasta entonces.
+                              </p>
+                            )}
                             <button onClick={() => setShowRejectModal(true)} disabled={confirmingWork} className="w-full bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
                               <AlertCircle className="h-5 w-5" />
                               {t('contracts.rejectAndOpenDispute', 'Reject and Open Dispute')}
@@ -1480,7 +1507,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                             {contract.client?.name || t('contracts.client', 'Client')}
                           </p>
                           <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {contract.clientConfirmedPairing ? t('contracts.confirmed', 'Confirmed') : t('contracts.pending', 'Pending')}
+                            {contract.clientConfirmedPairing ? t('contracts.confirmed', 'Confirmed') : estadoSinEmparejar(contract.status)}
                           </p>
                           {contract.clientPairingConfirmedAt && (
                             <p className="text-xs text-gray-500 mt-1">
@@ -1507,7 +1534,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                             {contract.doer?.name || t('contracts.provider', 'Provider')}
                           </p>
                           <p className="text-sm text-gray-600 dark:text-gray-400">
-                            {contract.doerConfirmedPairing ? t('contracts.confirmed', 'Confirmed') : t('contracts.pending', 'Pending')}
+                            {contract.doerConfirmedPairing ? t('contracts.confirmed', 'Confirmed') : estadoSinEmparejar(contract.status)}
                           </p>
                           {contract.doerPairingConfirmedAt && (
                             <p className="text-xs text-gray-500 mt-1">

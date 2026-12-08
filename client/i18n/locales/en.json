@@ -2299,7 +2299,7 @@
     "disputes": "Dispute Resolution",
     "contactInfo": "Contact",
     "location": "Buenos Aires, Argentina",
-    "sitemap": "Sitemap",
+    "sitemap": "Job map",
     "accessibility": "Accessibility",
     "allRightsReserved": "All rights reserved."
   },
@@ -3220,5 +3220,23 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "reset": "Reset"
+  },
+  "accessibilityPage": {
+    "metaTitle": "Accessibility - DOAPP",
+    "metaDescription": "How DOAPP approaches accessibility, the barriers we know about and how to report one.",
+    "back": "Back to home",
+    "title": "Accessibility",
+    "lastUpdated": "Last updated: December 8, 2026",
+    "s1Title": "Our goal",
+    "s1p1": "We want anyone to be able to post a job, apply, chat and get paid on DOAPP, including people who use a keyboard, a screen reader, zoom or a small-screen phone. We use the Web Content Accessibility Guidelines (WCAG) 2.2, level AA, as our reference.",
+    "s1p2": "DOAPP is in beta. We have not run a formal conformance audit yet, so we do not claim to meet those guidelines: we review the platform piece by piece and fix what we find.",
+    "s2Title": "What we are fixing",
+    "s2li1": "Controls in some forms and in chat that do not announce their name to screen readers.",
+    "s2li2": "Screens that clip content or scroll sideways at 320 px widths.",
+    "s2li3": "Cards that open on tap but cannot be reached with the keyboard.",
+    "s3Title": "Report a barrier",
+    "s3p1": "If something keeps you from using DOAPP, tell us which screen you were on, what you were trying to do and which device or assistive technology you use. We reply through the same channel and, if needed, help you finish the task while we fix it.",
+    "contact": "Contact DOAPP",
+    "help": "Go to the Help Center"
   }
 }

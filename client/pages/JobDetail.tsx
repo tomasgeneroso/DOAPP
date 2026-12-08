@@ -92,7 +92,7 @@ import AvisoSaldoAFavor from "../components/proposals/AvisoSaldoAFavor";
 import { OfertaDeCompartir, useTrabajosCompartidos } from "../components/jobs/TrabajosCompartidos";
 import Etiqueta from "../components/Etiqueta";
 import { bloqueoDelPresupuesto } from "../../shared/jobs/cambioDePresupuesto";
-import { yaSeDaPorIniciado } from "../../shared/contratos/inicioYFinDelContrato";
+import { yaSeDaPorIniciado, laHoraDeInicioYaPaso, MOTIVO_DE_POSTULACION_FUERA_DE_HORA, confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { useToast } from "../components/ui/Toast";
 import { DestinoDelTrabajo } from "../components/jobs/DireccionDeDestino";
@@ -572,12 +572,13 @@ export default function JobDetail() {
   // Fetch all contracts for team jobs - extracted as callback for reuse
   const fetchAllContracts = useCallback(async () => {
     if (!job || !token) return;
-    // Jobs without contracts yet
+    // Jobs without contracts yet. «open» NO va acá: un equipo sigue abierto mientras se eligen los demás lugares y
+    // ya tiene contratos; saltear la consulta dejaba «Equipo completo» con «Lugar 1 · libre» y «Lugar 2 · libre»
+    // (informe UX 2026-12-05, hallazgo 15). Lo que decide es si hay trabajadores elegidos (abajo).
     const jobStatusWithoutContract = [
       "draft",
       "pending_payment",
       "pending_approval",
-      "open",
     ];
     if (jobStatusWithoutContract.includes(job.status)) return;
     // Only fetch for team jobs that have selected workers
@@ -1420,6 +1421,24 @@ export default function JobDetail() {
     setSelectingWorker(proposal.id);
     setError(null);
 
+    // Trae el trabajo y las postulaciones de nuevo (con sesión) y dice si el trabajador ya quedó elegido.
+    const recargarYVerSiQuedoElegido = async (): Promise<boolean> => {
+      try {
+        const [jobResponse, proposalsResponse] = await Promise.all([
+          fetch(`/api/jobs/${id}`),
+          fetch(`/api/proposals/job/${id}`, { headers: { Authorization: `Bearer ${token}` } }),
+        ]);
+        const jobData = await jobResponse.json().catch(() => null);
+        const proposalsData = await proposalsResponse.json().catch(() => null);
+        if (jobData?.success) setJob(jobData.job);
+        if (proposalsData?.success) setProposals(proposalsData.proposals || []);
+        const elegidos: string[] = (jobData?.job?.selectedWorkers || []).map(String);
+        return elegidos.includes(String(proposal.freelancerId ?? proposal.freelancer?.id ?? ""));
+      } catch {
+        return false;
+      }
+    };
+
     try {
       const response = await fetch(`/api/proposals/${proposal.id}/approve`, {
         method: "PUT",
@@ -1430,30 +1449,40 @@ export default function JobDetail() {
         credentials: "include",
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ success: false }));
 
-      if (data.success) {
+      // «Ya tiene un contrato vigente» también es el resultado buscado: el contrato existe (lo creó un intento anterior).
+      if (data.success || data.code === "CONTRATO_YA_EXISTE") {
         setSaldoAFavor(Number(data.saldoAFavor) || 0);
         setSaldoAFavorDesde(data.saldoAFavorDesde || null);
         setShowSelectConfirmModal(false);
         setSelectedProposal(null);
-        // Refresh job data
-        const jobResponse = await fetch(`/api/jobs/${id}`);
-        const jobData = await jobResponse.json();
-        if (jobData.success) {
-          setJob(jobData.job);
-          setProposals([]);
-        }
-      } else {
-        setError(
-          data.message ||
-            t("jobs.errorSelectingWorker", "Error selecting worker"),
-        );
+        await recargarYVerSiQuedoElegido();
+        setPollKey((k) => k + 1);
+        aviso.success("Trabajador elegido", data.contractId ? "Se creó el contrato. Lo ves en esta ficha y en «Mis Contratos»." : "Quedó elegido.");
+        return;
       }
+
+      // La respuesta dice que falló, pero la elección pudo haberse guardado igual (por ejemplo, falló algo después de crear el
+      // contrato): antes de mostrar un error se mira el estado real (informe UX 2026-12-05, hallazgo 12).
+      if (await recargarYVerSiQuedoElegido()) {
+        setShowSelectConfirmModal(false);
+        setSelectedProposal(null);
+        setPollKey((k) => k + 1);
+        aviso.success("Trabajador elegido", "El contrato quedó creado.");
+        return;
+      }
+      // El error se muestra como aviso: la ficha no se reemplaza por una pantalla de error.
+      aviso.error("No se pudo elegir", data.message || t("jobs.errorSelectingWorker", "Error selecting worker"));
     } catch (err: any) {
-      setError(
-        err.message || t("jobs.errorSelectingWorker", "Error selecting worker"),
-      );
+      if (await recargarYVerSiQuedoElegido()) {
+        setShowSelectConfirmModal(false);
+        setSelectedProposal(null);
+        setPollKey((k) => k + 1);
+        aviso.success("Trabajador elegido", "El contrato quedó creado.");
+        return;
+      }
+      aviso.error("No se pudo elegir", err?.message || t("jobs.errorSelectingWorker", "Error selecting worker"));
     } finally {
       setSelectingWorker(null);
     }
@@ -2184,12 +2213,13 @@ export default function JobDetail() {
                         <div className="space-y-2">
                           <div className="flex justify-between">
                             <span className="text-sm text-gray-600 dark:text-gray-400">
-                              {t("common.price", "Price")}:
+                              {(job.maxWorkers || 1) > 1 ? "Total del trabajo" : t("common.price", "Price")}:
                             </span>
                             <span className="font-semibold text-gray-900 dark:text-white">
                               $
                               {Number(
-                                contractData?.price || job.price || 0,
+                                // En un equipo el total es el del trabajo; el contrato de cada uno se ve en su fila.
+                                (job.maxWorkers || 1) > 1 ? (job.price || 0) : (contractData?.price || job.price || 0),
                               ).toLocaleString("es-AR", {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,
@@ -2200,7 +2230,9 @@ export default function JobDetail() {
                           {(job.maxWorkers || 1) > 1 && (
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-700/40 p-2 text-sm">
                               {Array.from({ length: job.maxWorkers || 1 }, (_, i) => {
-                                const c = allContractsData?.contracts?.[i];
+                                // Los lugares salen de los contratos vigentes (uno cancelado ya no ocupa un lugar).
+                                const vigentes = (allContractsData?.contracts || []).filter((x) => !["cancelled", "rejected"].includes(String(x.status)));
+                                const c = vigentes[i];
                                 // Sin trabajador elegido el lugar muestra su parte AUTOMÁTICA (el total en partes iguales), no $0 (pedido del dueño, 2026-11-21).
                                 const automatico = precioDeUnLugar(job as any);
                                 return (
@@ -2215,6 +2247,17 @@ export default function JobDetail() {
                                   </div>
                                 );
                               })}
+                              {(() => {
+                                const vigentes = (allContractsData?.contracts || []).filter((x) => !["cancelled", "rejected"].includes(String(x.status)));
+                                if (vigentes.length === 0) return null;
+                                const suma = vigentes.reduce((acc, x) => acc + (Number(x.price) || 0), 0);
+                                return (
+                                  <div className="mt-1 flex justify-between gap-3 border-t border-slate-200 pt-1 dark:border-slate-600" data-testid="reparto-suma-contratos">
+                                    <span className="text-gray-600 dark:text-gray-400">Suma de {vigentes.length} {vigentes.length === 1 ? "contrato" : "contratos"}</span>
+                                    <span className="shrink-0 font-semibold text-gray-900 dark:text-white">${suma.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                  </div>
+                                );
+                              })()}
                               <p className="mt-1 border-t border-slate-200 pt-1 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400" data-testid="reparto-automatico-ayuda">
                                 El total se reparte en partes iguales entre los {job.maxWorkers} lugares. Si un trabajador se postula con otro monto, se muestra el suyo.
                               </p>
@@ -3484,6 +3527,12 @@ export default function JobDetail() {
                     // Suspendido por la escalera de cancelaciones: se entera acá,
                     // no con un 403 después de escribir la propuesta.
                     <SuspendedNotice until={(user as any).suspendedFromApplyingUntil} />
+                  ) : laHoraDeInicioYaPaso(job.startDate) ? (
+                    // Pasada la hora de inicio no se puede contratar: no se ofrece postularse y se dice qué sigue
+                    // (informe UX 2026-12-05, hallazgo 17). El servidor lo frena igual.
+                    <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200" data-testid="postulacion-fuera-de-hora">
+                      {MOTIVO_DE_POSTULACION_FUERA_DE_HORA}
+                    </div>
                   ) : (
                     <button
                       onClick={handleApply}
@@ -3723,7 +3772,7 @@ export default function JobDetail() {
                               ) : (
                                 <>
                                   <CheckCircle className="h-4 w-4" />
-                                  {t("jobs.confirmMyWork", "Confirmar mi trabajo")}
+                                  {confirmacionDelFin({ soyQuienTrabaja: true, laOtraParteConfirmo: !!contractData?.clientConfirmed }).boton}
                                 </>
                               )}
                             </button>
@@ -4013,7 +4062,7 @@ export default function JobDetail() {
                                 ) : (
                                   <>
                                     <CheckCircle className="h-4 w-4" />
-                                    {t("jobs.confirmMyWork", "Confirm my work")}
+                                    {confirmacionDelFin({ soyQuienTrabaja: true, laOtraParteConfirmo: !!contractData?.clientConfirmed }).boton}
                                   </>
                                 )}
                               </button>
@@ -4878,7 +4927,7 @@ export default function JobDetail() {
                       ) : (
                         <>
                           <CheckCircle className="h-4 w-4" />
-                          {t("jobs.confirmWorkDone", "Confirm work done")}
+                          {confirmacionDelFin({ soyQuienTrabaja: false, laOtraParteConfirmo: !!contractData?.doerConfirmed }).boton}
                         </>
                       )}
                     </button>

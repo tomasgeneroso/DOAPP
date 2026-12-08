@@ -157,15 +157,17 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
           as: 'job',
           attributes: ['id', 'title', 'summary', 'location', 'neighborhood', 'postalCode']
         },
+        // Con `id`: la tarjeta decide «Como Cliente» o «Como Trabajador» comparando con quien mira; sin él, todas decían
+        // «Como Trabajador» (informe UX 2026-12-05, hallazgo 18).
         {
           model: User,
           as: 'client',
-          attributes: ['name', 'avatar', 'rating', 'reviewsCount']
+          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount']
         },
         {
           model: User,
           as: 'doer',
-          attributes: ['name', 'avatar', 'rating', 'reviewsCount']
+          attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount']
         }
       ],
       order: [['createdAt', 'DESC']],

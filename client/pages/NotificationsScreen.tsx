@@ -421,6 +421,8 @@ export default function NotificationsScreen() {
                       : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                   }`}
                   onClick={() => handleNotificationClick(notification)}
+                  aria-labelledby={`notif-${notification.id}-titulo`}
+                  role="article"
                 >
                   <div className="p-4">
                     <div className="flex gap-4">
@@ -438,10 +440,13 @@ export default function NotificationsScreen() {
                                 {getCategoryLabel(notification.category)}
                               </span>
                               {!notification.read && (
-                                <span className="w-2 h-2 rounded-full bg-sky-500" />
+                                <>
+                                  <span className="w-2 h-2 rounded-full bg-sky-500" aria-hidden="true" />
+                                  <span className="sr-only">Sin leer</span>
+                                </>
                               )}
                             </div>
-                            <h3 className={`text-base font-semibold ${!notification.read ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}`}>
+                            <h3 id={`notif-${notification.id}-titulo`} className={`text-base font-semibold ${!notification.read ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}`}>
                               {notification.title}
                             </h3>
                           </div>
@@ -455,28 +460,40 @@ export default function NotificationsScreen() {
                         </p>
 
                         <div className="flex items-center justify-between mt-3">
+                          {/* La acción principal es un enlace de verdad: la tarjeta era un div sin rol ni foco y no se
+                              alcanzaba con Tab (informe UX 2026-12-05, hallazgo 10). Enter abre lo mismo que el clic. */}
                           {getNotificationUrl(notification) ? (
-                            <span className="inline-flex items-center gap-1 text-sm text-sky-600 dark:text-sky-400 font-medium">
+                            <Link
+                              to={getNotificationUrl(notification)!}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!notification.read) markAsRead(notification.id);
+                              }}
+                              aria-label={`${notification.data?.requiresBankingInfo ? 'Configurar datos bancarios' : (notification.actionText || 'Ver detalles')}: ${notification.title}`}
+                              className="inline-flex items-center gap-1 rounded text-sm text-sky-600 dark:text-sky-400 font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
+                            >
                               {notification.data?.requiresBankingInfo
                                 ? 'Configurar datos bancarios'
                                 : (notification.actionText || 'Ver detalles')}
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </span>
+                              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
                           ) : (
                             <span />
                           )}
 
-                          <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center gap-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
                             {!notification.read && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   markAsRead(notification.id);
                                 }}
-                                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400"
+                                type="button"
+                                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                                 title="Marcar como leída"
+                                aria-label={`Marcar como leída: ${notification.title}`}
                               >
-                                <Check className="h-4 w-4" />
+                                <Check className="h-4 w-4" aria-hidden="true" />
                               </button>
                             )}
                             <button
@@ -484,10 +501,12 @@ export default function NotificationsScreen() {
                                 e.stopPropagation();
                                 deleteNotification(notification.id);
                               }}
-                              className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-500 dark:text-slate-400 hover:text-red-500"
+                              type="button"
+                              className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-500 dark:text-slate-400 hover:text-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                               title={t('common.delete', 'Delete')}
+                              aria-label={`${t('common.delete', 'Delete')}: ${notification.title}`}
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </div>
                         </div>

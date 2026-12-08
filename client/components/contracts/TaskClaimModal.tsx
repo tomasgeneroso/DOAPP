@@ -247,6 +247,7 @@ export default function TaskClaimModal({
             ) : sinLista ? (
               <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600 dark:bg-gray-700/50 dark:text-gray-300" data-testid="trabajo-sin-lista-de-tareas">
                 Este trabajo no tiene una lista de tareas. Contá abajo qué quedó sin hacer y la fecha en que debería entregarse.
+                {' '}Si preferís que lo revise una persona, <a href="/tickets/new" className="font-semibold underline">escribí a soporte</a>.
               </p>
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-3">
@@ -257,8 +258,18 @@ export default function TaskClaimModal({
                   return (
                     <div
                       key={taskId}
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      tabIndex={0}
+                      data-testid="tarea-reclamable"
                       onClick={() => handleToggleTask(taskId)}
-                      className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition ${
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          handleToggleTask(taskId);
+                        }
+                      }}
+                      className={`flex items-start gap-3 p-3 rounded-lg cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                         isSelected
                           ? 'bg-sky-50 dark:bg-sky-900/30 border-2 border-sky-500'
                           : 'bg-gray-50 dark:bg-gray-700 border-2 border-transparent hover:border-gray-300 dark:hover:border-gray-600'

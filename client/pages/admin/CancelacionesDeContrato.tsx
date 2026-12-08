@@ -143,7 +143,7 @@ export default function CancelacionesDeContrato() {
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div>
       </Transicion>
 
-      <div className="overflow-x-auto rounded-lg bg-white shadow dark:bg-slate-800">
+      <div className="relative overflow-x-auto rounded-lg bg-white shadow dark:bg-slate-800">
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-700/50 dark:text-slate-400">
             <tr>

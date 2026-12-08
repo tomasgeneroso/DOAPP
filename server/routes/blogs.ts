@@ -10,6 +10,8 @@ import { uploadBlogCover, verifyMagicBytes } from "../middleware/upload.js";
 import { sanitizeHTML } from "../utils/sanitizer.js";
 import { contenidoParaMostrar } from "../utils/markdownToHtml.js";
 import { algunaEtiquetaContiene } from "../services/etiquetas.js";
+import { betaPost, BETA_POST_SLUG } from "../../shared/content/betaPost.js";
+import { markdownToHtml } from "../utils/markdownToHtml.js";
 
 const router = express.Router();
 
@@ -685,6 +687,38 @@ router.get("/:id/seo-analysis", protect, async (req: AuthRequest, res: Response)
   }
 });
 
+/** La nota de la beta armada desde shared/, con la forma que espera la ficha del blog. */
+export function articuloDeLaBeta() {
+  const content = markdownToHtml(betaPost.content);
+  const palabras = content.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length;
+  return {
+    id: BETA_POST_SLUG,
+    title: betaPost.title,
+    subtitle: betaPost.subtitle,
+    slug: BETA_POST_SLUG,
+    excerpt: betaPost.excerpt,
+    content,
+    coverImage: null,
+    tags: betaPost.tags,
+    category: betaPost.category,
+    author: 'DoApp',
+    views: 0,
+    readingTime: Math.max(1, Math.ceil(palabras / 200)),
+    metaTitle: betaPost.metaTitle.slice(0, 70),
+    metaDescription: betaPost.metaDescription.slice(0, 160),
+    keyTakeaways: betaPost.keyTakeaways,
+    faq: betaPost.faq,
+    featured: false,
+    status: 'published',
+    postType: 'official',
+    // Fecha de la nota tal como figura en el comentario de markdownToHtml (2026-11-09).
+    createdAt: '2026-11-09T12:00:00.000Z',
+    publishedAt: '2026-11-09T12:00:00.000Z',
+    creator: null,
+    source: 'shared',
+  };
+}
+
 // @route   GET /api/blogs/:slug
 // @desc    Get single blog post by slug (supports both blog_posts and posts tables)
 // @access  Public
@@ -768,6 +802,14 @@ router.get("/:slug", async (req: Request, res: Response): Promise<void> => {
     });
 
     if (!post) {
+      // El aviso de la beta enlaza a este slug desde la portada y la cabecera. Si la
+      // nota no se sembró en la base (server/scripts/seedBetaPost.ts), se sirve el
+      // texto de shared/content/betaPost.ts en vez de un «Artículo no encontrado»
+      // (informe UX 2026-12-05, hallazgo 3).
+      if (slug === BETA_POST_SLUG) {
+        res.json({ success: true, post: articuloDeLaBeta() });
+        return;
+      }
       res.status(404).json({
         success: false,
         message: "Artículo no encontrado",

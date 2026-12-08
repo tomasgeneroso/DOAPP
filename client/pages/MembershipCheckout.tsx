@@ -26,6 +26,9 @@ export default function MembershipCheckout() {
   const [error, setError] = useState<string | null>(null);
   const [pricing, setPricing] = useState<any>(null);
   const [cotizacion, setCotizacion] = useState<Cotizacion | null>(null);
+  // Mientras no hay un importe válido no se muestra un cero ni se deja avanzar al pago: tras recargar, el resumen decía
+  // $0 ARS con «Proceder al pago» habilitado (informe UX 2026-12-05, hallazgo 11).
+  const [estadoDelPrecio, setEstadoDelPrecio] = useState<'cargando' | 'listo' | 'error'>('cargando');
 
   console.log('🔄 MembershipCheckout renderizando...');
   console.log('👤 Usuario actual:', user);
@@ -37,6 +40,7 @@ export default function MembershipCheckout() {
   }, []);
 
   const loadPricing = async () => {
+    setEstadoDelPrecio('cargando');
     try {
       console.log('💰 Cargando precios...');
       const token = localStorage.getItem('token');
@@ -47,17 +51,24 @@ export default function MembershipCheckout() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json();
-      if (data.success) {
+      const importe = Number(data?.pricing?.pro?.priceARS);
+      if (data.success && Number.isFinite(importe) && importe > 0) {
         setPricing(data.pricing);
         setCotizacion(data.cotizacion || null);
+        setEstadoDelPrecio('listo');
+      } else {
+        setEstadoDelPrecio('error');
       }
     } catch (err: any) {
       console.error('❌ Error cargando precios:', err);
-      setError('Error al cargar precios');
+      setEstadoDelPrecio('error');
     }
   };
 
+  const precioListo = estadoDelPrecio === 'listo' && (pricing?.pro?.priceARS ?? 0) > 0;
+
   const handleProceedToPayment = async () => {
+    if (!precioListo) return;
     console.log('💳 Iniciando pago para plan:', PLAN);
     setLoading(true);
     setError(null);
@@ -247,6 +258,30 @@ export default function MembershipCheckout() {
                 {t('membership.paymentSummary', 'Resumen de Pago')}
               </h2>
 
+              {estadoDelPrecio === 'cargando' && (
+                <div role="status" aria-live="polite" className="mb-6 space-y-3" data-testid="precio-cargando">
+                  <span className="sr-only">{t('membership.loadingPrice', 'Calculando el importe en pesos…')}</span>
+                  <div className="h-7 w-2/3 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" aria-hidden="true" />
+                  <div className="h-5 w-1/2 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" aria-hidden="true" />
+                  <div className="h-9 w-3/4 rounded bg-gray-200 dark:bg-gray-700 animate-pulse" aria-hidden="true" />
+                  <p className="text-xs text-gray-500 dark:text-gray-400" aria-hidden="true">
+                    {t('membership.loadingPrice', 'Calculando el importe en pesos…')}
+                  </p>
+                </div>
+              )}
+              {estadoDelPrecio === 'error' && (
+                <div role="alert" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200" data-testid="precio-error">
+                  <p>{t('membership.priceError', 'No pudimos calcular el importe en pesos. No se cobra nada hasta que lo veas.')}</p>
+                  <button
+                    type="button"
+                    onClick={loadPricing}
+                    className="mt-2 font-semibold underline underline-offset-2 hover:no-underline"
+                  >
+                    {t('common.retry', 'Reintentar')}
+                  </button>
+                </div>
+              )}
+              {precioListo && (
               <div className="space-y-4 mb-6">
                 <div className="flex justify-between items-start">
                   <div>
@@ -288,11 +323,13 @@ export default function MembershipCheckout() {
                   <OrigenDeLaCotizacion cotizacion={cotizacion} moneda="EUR" className="mt-2 text-right" />
                 </div>
               </div>
+              )}
 
               <Button
                 variant="primary"
                 onClick={handleProceedToPayment}
-                disabled={loading}
+                disabled={loading || !precioListo}
+                aria-disabled={loading || !precioListo}
                 className="w-full bg-gradient-to-r from-sky-600 to-sky-500 hover:from-sky-700 hover:to-sky-600 text-lg py-3 flex items-center justify-center"
               >
                 {loading ? (
@@ -330,7 +367,14 @@ export default function MembershipCheckout() {
               <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
                 <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
                   {t('membership.termsAgree', 'Al continuar, aceptas nuestros')}{' '}
-                  <a href="/legal/terms" className="text-sky-600 hover:text-sky-700">
+                  {/* La membresía PRO se rige por el punto 8 de los términos generales (no hay un
+                      documento propio); /legal/terms daba 404 (informe UX 2026-12-05, hallazgo 2). */}
+                  <a
+                    href="/legal/terminos-y-condiciones#s8p1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sky-600 hover:text-sky-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-600 rounded"
+                  >
                     {t('membership.termsAndConditions', 'Términos y Condiciones')}
                   </a>
                 </p>

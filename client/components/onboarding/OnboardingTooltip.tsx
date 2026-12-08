@@ -55,7 +55,7 @@ export default function OnboardingTooltip() {
         // If target not found, show tooltip in center
         setPosition({
           top: window.innerHeight / 2 - 100,
-          left: window.innerWidth / 2 - 175,
+          left: Math.max(16, window.innerWidth / 2 - 175),
           arrowPosition: 'top',
         });
         setTargetElement(null);
@@ -79,7 +79,8 @@ export default function OnboardingTooltip() {
       };
       // Use zoom-compensated rect for the highlight box (also fixed-positioned)
       setTargetRect(rect as unknown as DOMRect);
-      const tooltipWidth = 350;
+      // En un celular de 320 px no entran 350: se achica a la pantalla menos el margen (informe UX 2026-12-05, verificación del hallazgo 1).
+      const tooltipWidth = Math.min(350, window.innerWidth / zoom - 32);
       const tooltipHeight = 200;
       const padding = 16;
       const arrowOffset = 12;
@@ -193,7 +194,7 @@ export default function OnboardingTooltip() {
       {/* Tooltip */}
       <div
         ref={tooltipRef}
-        className="fixed z-[10000] w-[350px] bg-white dark:bg-slate-900 rounded-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
+        className="fixed z-[10000] w-[350px] max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 rounded-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-300"
         style={{
           top: position.top,
           left: position.left,

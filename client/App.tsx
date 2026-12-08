@@ -75,6 +75,7 @@ const MembershipCheckout = lazy(() => import("./pages/MembershipCheckout"));
 const TermsAndConditions = lazy(() => import("./pages/legal/TermsAndConditions"));
 const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy"));
 const CookiesPolicy = lazy(() => import("./pages/legal/CookiesPolicy"));
+const AccessibilityPage = lazy(() => import("./pages/legal/AccessibilityPage"));
 const DisputeResolution = lazy(() => import("./pages/legal/DisputeResolution"));
 const DataDeletionStatus = lazy(() => import("./pages/legal/DataDeletionStatus"));
 const PaymentSuccess = lazy(() => import("./pages/PaymentSuccess"));
@@ -596,6 +597,10 @@ export default function App() {
               <Route path="/legal/privacidad" element={<PrivacyPolicy />} />
               <Route path="/legal/cookies" element={<CookiesPolicy />} />
               <Route path="/legal/disputas" element={<DisputeResolution />} />
+              {/* /legal/terms se repartió desde la compra de PRO y daba 404 (informe UX 2026-12-05). */}
+              <Route path="/legal/terms" element={<Navigate to="/legal/terminos-y-condiciones#s8p1" replace />} />
+              <Route path="/accessibility" element={<AccessibilityPage />} />
+              <Route path="/accesibilidad" element={<Navigate to="/accessibility" replace />} />
             </Route>
             <Route path="/login" element={<LoginScreen />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useId, useRef, useEffect } from "react";
 import { useTranslation } from 'react-i18next';
 import { X, Upload, Image as ImageIcon, Video, DollarSign, Tag, Info } from "lucide-react";
 import ReactQuill from 'react-quill';
@@ -39,6 +39,20 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
   const [error, setError] = useState("");
 
   // Quill modules for rich text editor
+  // Nombres accesibles: los rótulos visibles no estaban asociados a sus controles y el área editable de Quill no tenía
+  // nombre ni rol (informe UX 2026-12-05, hallazgo 8).
+  const uid = useId();
+  const ids = {
+    title: `${uid}-title`,
+    description: `${uid}-description`,
+    descriptionLabel: `${uid}-description-label`,
+    currency: `${uid}-currency`,
+    price: `${uid}-price`,
+    priceLabel: `${uid}-price-label`,
+    tag: `${uid}-tag`,
+  };
+  const quillRef = useRef<ReactQuill | null>(null);
+
   const modules = useMemo(() => ({
     toolbar: [
       [{ 'header': [1, 2, 3, false] }],
@@ -191,6 +205,48 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
 
   const isArticle = formData.type === 'article';
 
+  // Quill dibuja su propio DOM: se le da nombre, rol y estado obligatorio al área editable y nombre a cada control de la
+  // barra (los dos selectores —encabezado y alineación— y los botones solo con ícono).
+  useEffect(() => {
+    if (!isArticle) return;
+    const editor = quillRef.current?.getEditor?.();
+    const root = editor?.root as HTMLElement | undefined;
+    if (!root) return;
+    root.setAttribute('role', 'textbox');
+    root.setAttribute('aria-multiline', 'true');
+    root.setAttribute('aria-required', 'true');
+    root.setAttribute('aria-labelledby', ids.descriptionLabel);
+    const toolbar = root.closest('.quill')?.querySelector('.ql-toolbar');
+    if (!toolbar) return;
+    const nombres: Record<string, string> = {
+      'ql-bold': 'Negrita',
+      'ql-italic': 'Cursiva',
+      'ql-underline': 'Subrayado',
+      'ql-strike': 'Tachado',
+      'ql-link': 'Insertar enlace',
+      'ql-clean': 'Quitar formato',
+    };
+    toolbar.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      if (b.getAttribute('aria-label')) return;
+      const cls = Array.from(b.classList).find((c) => c.startsWith('ql-'));
+      const valor = b.value;
+      let nombre = cls ? nombres[cls] : undefined;
+      if (cls === 'ql-list') nombre = valor === 'ordered' ? 'Lista numerada' : 'Lista con viñetas';
+      if (cls === 'ql-indent') nombre = valor === '-1' ? 'Reducir sangría' : 'Aumentar sangría';
+      if (nombre) b.setAttribute('aria-label', nombre);
+    });
+    const selectores: Array<[string, string]> = [
+      ['.ql-header .ql-picker-label', 'Tipo de texto (encabezado)'],
+      ['.ql-align .ql-picker-label', 'Alineación'],
+    ];
+    for (const [sel, nombre] of selectores) {
+      const el = toolbar.querySelector<HTMLElement>(sel);
+      if (!el) continue;
+      el.setAttribute('aria-label', nombre);
+      if (!el.getAttribute('role')) el.setAttribute('role', 'button');
+    }
+  }, [isArticle, ids.descriptionLabel]);
+
   const content = (
     <>
       {/* Header - only show in modal mode */}
@@ -200,6 +256,8 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
             {isArticle ? t('posts.newArticle', 'New Article') : t('posts.newPost', 'New Post')} <InfoIcono ayuda={isArticle ? 'Artículos' : 'Publicaciones del perfil'} className="ml-1" />
           </h2>
           <button
+            type="button"
+            aria-label={t('common.close', 'Cerrar')}
             onClick={onClose}
             className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
           >
@@ -220,10 +278,12 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
 
           {/* Title */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              {t('posts.title', 'Title')} *
+            <label htmlFor={ids.title} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              {t('posts.title', 'Title')} <span aria-hidden="true">*</span>
             </label>
             <input
+              id={ids.title}
+              aria-required="true"
               type="text"
               value={formData.title}
               onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -235,12 +295,13 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
 
           {/* Description - Textarea for Posts, Rich Editor for Articles */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              {isArticle ? t('posts.articleContent', 'Article Content') + ' *' : t('posts.description', 'Description') + ' *'}
+            <label id={ids.descriptionLabel} htmlFor={isArticle ? undefined : ids.description} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              {isArticle ? t('posts.articleContent', 'Article Content') : t('posts.description', 'Description')} <span aria-hidden="true">*</span>
             </label>
             {isArticle ? (
               <div className="prose-editor">
                 <ReactQuill
+                  ref={quillRef}
                   theme="snow"
                   value={formData.description}
                   onChange={(value) => setFormData({ ...formData, description: value })}
@@ -252,6 +313,8 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
               </div>
             ) : (
               <textarea
+                id={ids.description}
+                aria-required="true"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={5}
@@ -265,12 +328,14 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
           {/* Price (Only for Posts) */}
           {!isArticle && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                <DollarSign className="h-4 w-4 inline mr-1" />
+              <label id={ids.priceLabel} htmlFor={ids.price} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                <DollarSign className="h-4 w-4 inline mr-1" aria-hidden="true" />
                 {t('posts.priceOptional', 'Price (Optional)')}
               </label>
               <div className="flex gap-3">
                 <select
+                  id={ids.currency}
+                  aria-label={t('posts.currency', 'Moneda')}
                   value={formData.currency}
                   onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500"
@@ -279,6 +344,7 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
                   <option value="USD">USD</option>
                 </select>
                 <input
+                  id={ids.price}
                   type="number"
                   value={formData.price}
                   onChange={(e) => setFormData({ ...formData, price: e.target.value })}
@@ -293,12 +359,13 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
 
           {/* Tags */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              <Tag className="h-4 w-4 inline mr-1" />
+            <label htmlFor={ids.tag} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <Tag className="h-4 w-4 inline mr-1" aria-hidden="true" />
               {t('posts.tags', 'Tags')}
             </label>
             <div className="flex gap-2 mb-2">
               <input
+                id={ids.tag}
                 type="text"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
@@ -377,6 +444,7 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
                         )}
                         <button
                           type="button"
+                          aria-label={`${t('posts.removeFile', 'Quitar archivo')} ${index + 1}`}
                           onClick={() => removeFile(index)}
                           className="absolute top-2 right-2 p-1 bg-red-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
                         >
@@ -391,6 +459,7 @@ export default function CreatePost({ initialType = 'post', onClose, onSuccess, e
                         </label>
                         <input
                           type="text"
+                          aria-label={`${t('posts.imageDescription', 'Image description')} ${index + 1}`}
                           value={item.caption}
                           onChange={(e) => updateCaption(index, e.target.value)}
                           placeholder={t('posts.addDescription', 'Add a description...')}

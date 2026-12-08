@@ -1,5 +1,5 @@
 import { Fragment, ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation, Trans } from 'react-i18next';
 import { Helmet } from "react-helmet-async";
 import { ArrowLeft, Home, FileText } from "lucide-react";
@@ -163,6 +163,25 @@ function renderBody(
 export default function TermsAndConditions() {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { hash } = useLocation();
+
+  /**
+   * Un enlace a una cláusula (p. ej. «#s8p1» desde la compra de PRO) llega antes de que
+   * la página perezosa esté dibujada, así que el navegador no encuentra el ancla. Se
+   * busca al montar y se enfoca para que el lector de pantalla empiece ahí.
+   */
+  useEffect(() => {
+    if (!hash) return;
+    const id = decodeURIComponent(hash.slice(1));
+    const t0 = window.setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ block: 'start' });
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      el.focus({ preventScroll: true });
+    }, 50);
+    return () => window.clearTimeout(t0);
+  }, [hash]);
 
   /**
    * La sección 19 —trabajos sin protección de pago— existe sólo mientras el

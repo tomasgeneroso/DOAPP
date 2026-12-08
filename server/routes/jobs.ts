@@ -958,6 +958,28 @@ router.get("/:id",
       return;
     }
 
+    // Mientras la publicación no está publicada (borrador, pago pendiente o comprobante en revisión) la ve solo quien la publicó, el
+    // equipo y quien ya tiene una postulación o un contrato en ella (una reprogramación vuelve a revisión con las postulaciones
+    // vigentes). El pago por transferencia promete que «nadie podrá ver el trabajo» mientras se verifica, y un trabajador ajeno lo
+    // abría por la URL directa (informe UX 2026-12-05, hallazgo 16). Se responde lo mismo que si no existiera.
+    if (['draft', 'pending_payment', 'pending_approval'].includes(String(job.status))) {
+      const quien = req.user ? String((req.user as any).id) : null;
+      const esDueno = !!quien && quien === String(job.clientId);
+      const esEquipo = !!(req.user as any)?.adminRole;
+      let tieneRelacion = false;
+      if (quien && !esDueno && !esEquipo) {
+        const [propuesta, contrato] = await Promise.all([
+          Proposal.findOne({ where: { jobId: job.id, freelancerId: quien }, attributes: ['id'] }),
+          Contract.findOne({ where: { jobId: job.id, doerId: quien }, attributes: ['id'] }),
+        ]);
+        tieneRelacion = !!propuesta || !!contrato;
+      }
+      if (!esDueno && !esEquipo && !tieneRelacion) {
+        res.status(404).json({ success: false, code: 'TRABAJO_NO_PUBLICADO', message: "Trabajo no encontrado" });
+        return;
+      }
+    }
+
     // La direccion exacta solo para el dueño, un admin, o el trabajador
     // contratado desde 48 h antes del inicio. El resto ve barrio y zona.
     const jobData = paraQuienMira(job.toJSON() as any, req.user as any);

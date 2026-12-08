@@ -25,9 +25,17 @@ export default function BetaBanner() {
   const [ahora] = useState(() => Date.now());
   // Plegable (pedido del dueño, 2026-11-12): el título queda siempre a la vista (la promesa y su fecha no desaparecen), el detalle se pliega.
   // Se recuerda en este navegador; sin almacenamiento, arranca desplegado.
+  // En pantallas angostas (sin preferencia guardada) arranca plegado: el título con la promesa sigue a la vista, pero el
+  // detalle ya no empuja el contenido debajo del primer pantallazo (informe UX 2026-12-05, hallazgo 4).
   const [plegado, setPlegado] = useState(() => {
     try {
-      return localStorage.getItem("doapp:beta-banner-plegado") === "1";
+      const guardado = localStorage.getItem("doapp:beta-banner-plegado");
+      if (guardado !== null) return guardado === "1";
+    } catch {
+      /* sin almacenamiento */
+    }
+    try {
+      return typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches === true;
     } catch {
       return false;
     }

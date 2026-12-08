@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, lazy, Suspense, useId, isValidElement, cloneElement, type ReactElement } from "react";
 import { borrarBorrador, guardarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
 import { senalarCampo, sinEnviarConEnter } from "../utils/senalarCampo";
 import ComoFuncionaElPago from "@/components/pagos/ComoFuncionaElPago";
@@ -64,17 +64,30 @@ function FormField({
   description,
   children,
 }: FormFieldProps) {
+  // La etiqueta se asocia al control (htmlFor + id) y la descripción queda como ayuda (aria-describedby):
+  // antes el lector anunciaba el ejemplo del placeholder como nombre del campo (informe UX 2026-12-05, hallazgo 8).
+  const base = useId();
+  const hijo = isValidElement(children) ? (children as ReactElement<Record<string, unknown>>) : null;
+  const esControl = !!hijo && typeof hijo.type === 'string' && ['input', 'select', 'textarea'].includes(hijo.type);
+  const idDelControl = esControl ? ((hijo!.props.id as string | undefined) ?? `${base}-control`) : undefined;
+  const idDeAyuda = description ? `${base}-ayuda` : undefined;
+  const contenido = esControl
+    ? cloneElement(hijo!, {
+        id: idDelControl,
+        'aria-describedby': [hijo!.props['aria-describedby'], idDeAyuda].filter(Boolean).join(' ') || undefined,
+      })
+    : children;
   return (
     <div>
-      <label className="block text-sm font-medium leading-6 text-gray-900 dark:text-slate-200 mb-2">
-        <div className="flex items-center gap-2">
+      <label htmlFor={idDelControl} className="block text-sm font-medium leading-6 text-gray-900 dark:text-slate-200 mb-2">
+        <span className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           {label}
-        </div>
+        </span>
       </label>
-      {children}
+      {contenido}
       {description && (
-        <p className="mt-2 text-xs text-gray-500 dark:text-slate-400">{description}</p>
+        <p id={idDeAyuda} className="mt-2 text-xs text-gray-500 dark:text-slate-400">{description}</p>
       )}
     </div>
   );
@@ -565,8 +578,11 @@ export default function CreateContractScreen() {
     const formDataFromForm = new FormData(event.currentTarget);
     const submitData = buildFormData(formDataFromForm);
 
-    // If user doesn't have banking info and hasn't opted out, show the modal
-    if (!hasBankingInfo && !dontAskBankingInfo) {
+    // Los datos bancarios son para COBRAR como profesional: quien publica (cliente) no los necesita, y el aviso
+    // aparecía en medio de «Publicar trabajo» con un texto dirigido a quien cobra (informe UX 2026-12-05, sexta pasada).
+    // Se pide donde corresponde: al postularse o al retirar saldo. Queda apagado acá.
+    const pedirDatosBancariosAlPublicar = false;
+    if (pedirDatosBancariosAlPublicar && !hasBankingInfo && !dontAskBankingInfo) {
       setPendingFormData(submitData);
       setShowBankingModal(true);
       setIsSubmitting(false);
@@ -586,8 +602,9 @@ export default function CreateContractScreen() {
           content={t('contracts.createMetaDescription', 'Post a new job or service on DoApp.')}
         />
       </Helmet>
-      <div className="container mx-auto max-w-4xl py-8 px-4">
-        <div className="mb-6">
+      {/* Compacto en móvil: a 320 × 720 el primer campo empezaba en y=817 (informe UX 2026-12-05, hallazgo 4). */}
+      <div className="container mx-auto max-w-4xl py-4 sm:py-8 px-4">
+        <div className="mb-3 sm:mb-6">
           <Link
             to="/"
             className="inline-flex items-center gap-2 text-sm font-medium text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white"
@@ -598,22 +615,22 @@ export default function CreateContractScreen() {
 
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
+            <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
               {t('contracts.publishNewJob', 'Publicar un trabajo')} <InfoIcono ayuda="Publicar un trabajo" className="ml-1" />
             </h1>
-            <p className="mt-2 text-lg leading-8 text-gray-600 dark:text-slate-400">
+            <p className="mt-1 sm:mt-2 text-sm sm:text-lg leading-6 sm:leading-8 text-gray-600 dark:text-slate-400">
               {t('contracts.publishDescription', 'Describe el servicio que necesitás para que los profesionales puedan aplicar.')}
             </p>
           </div>
           {/* Publicaciones sin comisión disponibles. En la beta también se muestran (regla del dueño, 2026-11-11), con un texto que explica que ahora no se cobra. */}
           <div
             title={(user as any)?.platform?.isBeta ? 'Ahora, en la beta, no se cobra comisión. Esto es lo que tenés para cuando termine.' : undefined}
-            className={`flex-shrink-0 rounded-xl px-4 py-3 text-center border-2 ${
+            className={`flex-shrink-0 rounded-xl px-2 py-1.5 sm:px-4 sm:py-3 text-center border-2 ${
             (user?.freeContractsRemaining ?? 0) > 0
               ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-700'
               : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
           }`}>
-            <p className={`text-2xl font-extrabold leading-none ${
+            <p className={`text-xl sm:text-2xl font-extrabold leading-none ${
               (user?.freeContractsRemaining ?? 0) > 0 ? 'text-green-600 dark:text-green-400' : 'text-slate-400'
             }`}>{user?.freeContractsRemaining ?? 0}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-tight"><Trans i18nKey="contracts.freePostingsLabel" components={{ br: <br /> }} defaults="publicaciones<br/>sin comisión" /></p>
@@ -640,11 +657,11 @@ export default function CreateContractScreen() {
         )}
 
         {/* onChange y NO onInput: con onInput el formulario se redibujaba en el «input» del selector, antes de su «change», y React le devolvía la categoría vieja (no dejaba elegir). */}
-        <div className="mt-8">
+        <div className="mt-4 sm:mt-8">
           <Ocasiones onElegir={completarDesdeOcasion} />
         </div>
-        <form ref={formRef} onSubmit={handleSubmit} onKeyDown={sinEnviarConEnter} onChange={() => setCambiosDelFormulario((n) => n + 1)} className="mt-10 space-y-8">
-          <div className="space-y-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 p-6 shadow-sm">
+        <form ref={formRef} onSubmit={handleSubmit} onKeyDown={sinEnviarConEnter} onChange={() => setCambiosDelFormulario((n) => n + 1)} className="mt-4 sm:mt-10 space-y-8">
+          <div className="space-y-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 p-4 sm:p-6 shadow-sm">
             <FormField
               label={t('jobs.titleLabel', 'Job title')}
               icon={FileText}
@@ -1372,6 +1389,11 @@ export default function CreateContractScreen() {
               Borrador guardado en este navegador a las {new Date(guardadoEl).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}. Podés salir y seguir después.
             </p>
           )}
+
+          {/* El registro se guarda al tocar «Publicar», pero no se ve hasta pagar: se anticipa (informe UX 2026-12-05, sexta pasada). */}
+          <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-right">
+            {t('contracts.publishNeedsPayment', 'Al continuar guardamos el trabajo y te llevamos al pago: se publica y lo ven los profesionales cuando el pago se acredita.')}
+          </p>
 
           <div className="flex items-center justify-end gap-x-6">
             <Link

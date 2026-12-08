@@ -19,6 +19,7 @@ import { ATRIBUTOS_DE_PUNTUACION } from "../services/userRatings.js";
 import { config } from "../config/env.js";
 import { socketService } from "../index.js";
 import { Op, Sequelize } from 'sequelize';
+import { laHoraDeInicioYaPaso, MOTIVO_DE_POSTULACION_FUERA_DE_HORA } from '../../shared/contratos/inicioYFinDelContrato.js';
 import cacheService from "../services/cacheService.js";
 import { sequelize } from "../config/database.js";
 import { logger } from "../services/logger.js";
@@ -463,6 +464,13 @@ router.post(
         return;
       }
 
+      // Con la hora de inicio ya pasada no se puede contratar (services/contratacion.ts), así que tampoco se recibe una postulación: el
+      // trabajo aceptaba propuestas pasada su hora de fin y se cancelaba solo minutos después (informe UX 2026-12-05, hallazgo 17).
+      if (laHoraDeInicioYaPaso(job.startDate)) {
+        res.status(409).json({ success: false, code: "HORA_DE_INICIO_PASADA", message: MOTIVO_DE_POSTULACION_FUERA_DE_HORA });
+        return;
+      }
+
       // Verificar que no haya enviado una propuesta previamente
       const existingProposal = await Proposal.findOne({
         where: {
@@ -738,6 +746,10 @@ router.post(
  * El cuerpo es exactamente el que estaba en la ruta, sin cambios.
  */
 export const approveProposalHandler = async (req: AuthRequest, res: Response): Promise<void> => {
+  // Una vez guardada la contratación, lo que sigue (chat del equipo, avisos, correo, eventos en vivo) no puede convertir
+  // la respuesta en un error: el cliente veía «Algo salió mal» con el contrato ya creado y, al reintentar, podía pedirlo
+  // otra vez (informe UX 2026-12-05, hallazgo 12). Si algo de eso falla se responde el contrato real.
+  let contratoCreado: { id: string } | null = null;
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -990,6 +1002,7 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
       }],
     });
     const contract = contratacion.contratos[0];
+    contratoCreado = { id: String(contract.id) };
     await proposal.reload();
     await job.reload();
 
@@ -1004,6 +1017,31 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
     const devolucion = await intentarDevolverPresupuesto(String(job.id));
     const saldoAFavor = devolucion.devuelto;
     const avisoDelSaldo = devolucion.aviso;
+
+    // Las tarjetas de cotización en el chat muestran el estado que dejó la contratación (aceptada o cancelada), no «Aceptar y pagar»
+    // para una plaza que ya tiene contrato (informe UX 2026-12-05, hallazgo 19).
+    try {
+      const cotizaciones = await Quote.findAll({
+        where: { jobId: job.id, senderId: proposal.freelancerId, conversationId: { [Op.ne]: null } } as any,
+        attributes: ['id', 'status', 'conversationId'],
+      });
+      for (const q of cotizaciones as any[]) {
+        const mensajes = await ChatMessage.findAll({ where: { conversationId: q.conversationId } });
+        for (const m of mensajes as any[]) {
+          if (m.metadata?.quoteId !== q.id || m.metadata?.quoteStatus === q.status) continue;
+          const metadata = { ...m.metadata, quoteStatus: q.status, contractId: contract.id };
+          await m.update({ metadata });
+          (socketService as any).io?.to([`conversation:${q.conversationId}`, `user:${proposal.freelancerId}`, `user:${req.user.id}`]).emit('message:updated', {
+            id: m.id,
+            messageId: m.id,
+            conversationId: q.conversationId,
+            metadata,
+          });
+        }
+      }
+    } catch (e) {
+      console.error('⚠️ No se pudo actualizar la tarjeta de la cotización en el chat (no crítico):', (e as Error)?.message);
+    }
 
     // Update the chat message metadata to reflect approved status
     try {
@@ -1140,6 +1178,18 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
       message: avisoDelSaldo ? `Propuesta aprobada y contrato creado. ${avisoDelSaldo}` : "Propuesta aprobada y contrato creado",
     });
   } catch (error: any) {
+    if (contratoCreado) {
+      console.error('[proposals/approve] la contratación quedó guardada pero falló un paso posterior:', error?.message);
+      if (!res.headersSent) {
+        res.json({
+          success: true,
+          contractId: contratoCreado.id,
+          pasoPosteriorFallido: true,
+          message: 'Propuesta aprobada y contrato creado. Algunos avisos pueden demorar.',
+        });
+      }
+      return;
+    }
     if (error instanceof ContratacionFrenada) {
       res.status(error.status).json({ success: false, code: error.code, message: error.message, ...error.datos });
       return;

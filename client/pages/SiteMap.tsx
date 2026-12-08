@@ -366,7 +366,7 @@ export default function SiteMap() {
   return (
     <>
       <Helmet>
-        <title>Mapa de Trabajos - DoApp</title>
+        <title>Mapa de trabajos - DoApp</title>
         <meta name="description" content="Explora todos los trabajos disponibles en Argentina en nuestro mapa interactivo" />
       </Helmet>
 
@@ -378,7 +378,7 @@ export default function SiteMap() {
               <div>
                 <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <MapPin className="h-6 w-6 text-sky-500" />
-                  Mapa de Trabajos
+                  Mapa de trabajos
                 </h1>
                 <p className="text-slate-600 dark:text-slate-400 mt-1">
                   {loading ? 'Cargando trabajos...' : `${jobs.length} trabajos disponibles en Argentina`}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../hooks/useAuth';
@@ -38,6 +38,8 @@ interface JobData {
 export default function CreatePortfolioPost() {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  // Rótulos asociados a sus campos: el lector anunciaba el ejemplo como nombre (informe UX 2026-12-05, hallazgo 8).
+  const uidCampos = useId();
   const [searchParams] = useSearchParams();
   const { token, user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -333,10 +335,12 @@ export default function CreatePortfolioPost() {
 
             {/* Title */}
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                {t('portfolio.postTitle', 'Post title')} *
+              <label htmlFor={`${uidCampos}-title`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                {t('portfolio.postTitle', 'Post title')} <span aria-hidden="true">*</span>
               </label>
               <input
+                id={`${uidCampos}-title`}
+                aria-required="true"
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -348,10 +352,12 @@ export default function CreatePortfolioPost() {
 
             {/* Description */}
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                {t('portfolio.description', 'Description')} *
+              <label htmlFor={`${uidCampos}-description`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                {t('portfolio.description', 'Description')} <span aria-hidden="true">*</span>
               </label>
               <textarea
+                id={`${uidCampos}-description`}
+                aria-required="true"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 required
@@ -363,8 +369,8 @@ export default function CreatePortfolioPost() {
 
             {/* Category: la del trabajo, más una opcional */}
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                {t('portfolio.category', 'Category')} *
+              <label htmlFor={jobId && jobData?.category ? undefined : `${uidCampos}-category`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                {t('portfolio.category', 'Category')} <span aria-hidden="true">*</span>
               </label>
               {jobId && jobData?.category ? (
                 <div className="flex flex-wrap items-center gap-2" data-testid="categoria-del-trabajo">
@@ -393,6 +399,7 @@ export default function CreatePortfolioPost() {
                 </div>
               ) : (
                 <select
+                  id={`${uidCampos}-category`}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   required
@@ -416,10 +423,11 @@ export default function CreatePortfolioPost() {
 
             {/* Tags */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              <label htmlFor={`${uidCampos}-tags`} className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                 {t('portfolio.tags', 'Tags (comma separated)')}
               </label>
               <input
+                id={`${uidCampos}-tags`}
                 type="text"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
@@ -457,6 +465,7 @@ export default function CreatePortfolioPost() {
                     />
                     <button
                       type="button"
+                      aria-label={`Quitar imagen ${index + 1}`}
                       onClick={() => removeImage(index)}
                       className="absolute top-2 right-2 p-1 bg-red-500 rounded-full text-white hover:bg-red-600 transition-colors"
                     >

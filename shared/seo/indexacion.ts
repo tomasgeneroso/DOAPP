@@ -26,6 +26,7 @@ export const RUTAS_INDEXABLES = [
   '/legal/privacidad',
   '/legal/cookies',
   '/legal/disputas',
+  '/accessibility',
 ] as const;
 
 /**

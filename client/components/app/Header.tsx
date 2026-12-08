@@ -20,7 +20,7 @@ import {
   Heart,
   Network,
 } from "lucide-react";
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTheme } from "../../hooks/useTheme";
 import { Sun, Moon, Globe } from "lucide-react";
 import InvitationCodesModal from "../InvitationCodesModal";
@@ -43,6 +43,8 @@ export default function Header() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showInvitationModal, setShowInvitationModal] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuListRef = useRef<HTMLDivElement>(null);
 
   const handleLogout = useCallback(async () => {
     await logout();
@@ -134,6 +136,8 @@ export default function Header() {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && isMenuOpen) {
         setIsMenuOpen(false);
+        // Al cerrar con teclado el foco vuelve al botón que abrió el menú (informe UX 2026-12-05, hallazgo 1).
+        menuButtonRef.current?.focus();
       }
     };
 
@@ -144,6 +148,31 @@ export default function Header() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [isMenuOpen]);
+
+  // Al abrir, el foco entra al primer ítem; las flechas recorren el menú.
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const primero = menuListRef.current?.querySelector<HTMLElement>('[role="menuitem"]');
+    primero?.focus();
+  }, [isMenuOpen]);
+
+  const onMenuKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End", "Tab"].includes(e.key)) return;
+    const items = Array.from(menuListRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    if (items.length === 0) return;
+    if (e.key === "Tab") {
+      // Salir del menú con Tab lo cierra, como un menú nativo.
+      setIsMenuOpen(false);
+      return;
+    }
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    let j = 0;
+    if (e.key === "ArrowDown") j = i < 0 ? 0 : (i + 1) % items.length;
+    else if (e.key === "ArrowUp") j = i <= 0 ? items.length - 1 : i - 1;
+    else if (e.key === "End") j = items.length - 1;
+    items[j]?.focus();
+  }, []);
 
   // Memoize free contracts badge calculation
   const contractsBadge = useMemo(() => {
@@ -203,7 +232,10 @@ export default function Header() {
         ? 'border-slate-800/60 bg-[#070d1a]/90 backdrop-blur-xl'
         : 'border-slate-200/70 dark:border-slate-700/60 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl shadow-sm shadow-slate-200/40 dark:shadow-slate-900/40'
     }`}>
-      <div className="w-full max-w-[100vw] mx-auto flex h-16 items-center justify-between px-3 sm:px-4">
+      {/* A 320 px el menú de usuario quedaba fuera de pantalla (x=319–391 con 314 útiles): el grupo de la
+          derecha puede encogerse y en pantallas angostas «Publicar» queda en ícono, el acceso al panel pasa
+          al menú y se oculta la flecha (informe UX 2026-12-05, hallazgo 1). */}
+      <div className="w-full max-w-[100vw] mx-auto flex h-16 items-center justify-between gap-2 px-3 sm:px-4">
         <Link
           to="/"
           className="flex items-center gap-2 sm:gap-3 group flex-shrink-0"
@@ -227,7 +259,7 @@ export default function Header() {
 
 
 
-        <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2">
           {user ? (
             <>
               {/* Free Contracts Counter - memoized calculation. En la beta también se ve (con un texto que explica que ahora no se cobra comisión). */}
@@ -299,11 +331,12 @@ export default function Header() {
               <Link
                 to="/contracts/create"
                 onClick={() => analytics.navClick('/contracts/create', 'header')}
-                className="inline-flex items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition-all hover:from-sky-400 hover:to-blue-500 hover:shadow-sky-500/40 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 dark:focus:ring-offset-slate-900 whitespace-nowrap"
+                aria-label={t('nav.publishJob')}
+                className="inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-2.5 min-[400px]:px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition-all hover:from-sky-400 hover:to-blue-500 hover:shadow-sky-500/40 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 dark:focus:ring-offset-slate-900 whitespace-nowrap"
                 data-onboarding="create-job"
               >
-                <PlusCircle className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-                <span>{t('nav.publishJob')}</span>
+                <PlusCircle className="h-4 w-4 sm:h-[18px] sm:w-[18px] flex-shrink-0" aria-hidden="true" />
+                <span className="hidden min-[400px]:inline">{t('nav.publishJob')}</span>
               </Link>
 
               {/*
@@ -314,7 +347,8 @@ export default function Header() {
               {user.adminRole && (
                 <Link
                   to="/admin"
-                  className="inline-flex items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-slate-800/80 px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                  aria-label={t('nav.adminPanel')}
+                  className="hidden sm:inline-flex items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-slate-800/80 px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
                   title="Panel de Administración"
                 >
                   <Shield className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -329,7 +363,7 @@ export default function Header() {
             <Link
               to="/messages"
               onClick={() => analytics.navClick('/messages', 'header')}
-              className="relative flex items-center justify-center w-11 h-11 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              className="relative flex flex-shrink-0 items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
               aria-label={t('nav.messages')}
               data-onboarding="messages"
             >
@@ -346,13 +380,16 @@ export default function Header() {
 
           {user ? (
             <div
-              className="relative"
+              className="relative flex-shrink-0"
               ref={menuRef}
               data-onboarding="profile-menu"
             >
               <button
+                ref={menuButtonRef}
+                id="user-menu-button"
+                type="button"
                 onClick={toggleMenu}
-                className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 p-2 text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 p-1 sm:p-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                 aria-label="Menú de usuario"
                 data-guia="menu-usuario"
                 aria-expanded={isMenuOpen}
@@ -381,7 +418,7 @@ export default function Header() {
                   {user.name}
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 text-slate-500 transition-transform ${
+                  className={`hidden sm:block h-4 w-4 text-slate-500 transition-transform ${
                     isMenuOpen ? "rotate-180" : ""
                   }`}
                   aria-hidden="true"
@@ -405,7 +442,9 @@ export default function Header() {
               {/* Menú desplegable */}
               {isMenuOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-56 origin-top-right rounded-xl bg-white dark:bg-slate-800 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none overflow-hidden z-[100] animate-dropdownIn"
+                  ref={menuListRef}
+                  onKeyDown={onMenuKeyDown}
+                  className="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5rem)] overflow-y-auto origin-top-right rounded-xl bg-white dark:bg-slate-800 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-[100] animate-dropdownIn"
                   role="menu"
                   aria-orientation="vertical"
                   aria-labelledby="user-menu-button"
@@ -476,7 +515,7 @@ export default function Header() {
                       role="menuitem"
                     >
                       <Network className="h-4 w-4" aria-hidden="true" />
-                      Sitemap
+                      {t('footer.sitemap', 'Mapa de trabajos')}
                     </Link>
                     <Link
                       to="/referrals"
