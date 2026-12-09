@@ -221,6 +221,72 @@ interface CompletedSummary {
   totalNetPaid: number;
 }
 
+/**
+ * Por qué un contrato no aparece en esta lista (pedido del dueño, 2026-12-05).
+ *
+ * Desde el expediente de una publicación se llega acá con `?search=<id del contrato>`. Si ese contrato no está
+ * en la lista, la tabla quedaba EN BLANCO: con la lista vacía se veía «No hay pagos pendientes», pero con la
+ * lista llena y la búsqueda sin coincidencias no se dibujaba ninguna fila ni ningún mensaje, y no había forma
+ * de saber si el contrato no existía, si ya estaba pagado o si le faltaba el pago del cliente.
+ *
+ * El servidor ya sabe contestarlo (`GET /api/admin/pending-payments/explicar/:id`, de
+ * services/pagosAlTrabajador.ts): la regla de quién entra a la lista vive ahí y en un solo lugar, así que acá
+ * se le pregunta en vez de repetirla.
+ */
+function PorQueNoApareceEsteContrato({ texto }: { texto: string }) {
+  // Si lo buscado no es un id de contrato (un nombre, un monto) no hay nada que preguntarle al servidor: se
+  // resuelve en el render, sin estado, para no tocar estado dentro del efecto.
+  const id = texto.trim().replace(/^#/, "");
+  const pareceId = /^[0-9a-fA-F-]{6,36}$/.test(id);
+  const [motivos, setMotivos] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!pareceId) return;
+    let vivo = true;
+    void (async () => {
+      try {
+        const token = localStorage.getItem("token");
+        const r = await fetch(`/api/admin/pending-payments/explicar/${encodeURIComponent(id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const j = await r.json();
+        if (!vivo) return;
+        if (j?.success && j.data) setMotivos(Array.isArray(j.data.motivos) ? j.data.motivos : []);
+        else setError(j?.message || "No se pudo revisar ese contrato.");
+      } catch {
+        if (vivo) setError("No se pudo revisar ese contrato.");
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [id, pareceId]);
+
+  const revisando = pareceId && motivos === null && !error;
+  const sinMotivos = !pareceId || (motivos !== null && motivos.length === 0);
+
+  return (
+    <div className="mx-auto max-w-xl text-left">
+      <p className="font-medium text-gray-900 dark:text-white">
+        {pareceId ? "Este contrato no está en esta lista." : "Nada de esta lista coincide con lo que buscás."}
+      </p>
+      {revisando && <p className="mt-1 text-sm">Revisando por qué…</p>}
+      {error && <p className="mt-1 text-sm">{error}</p>}
+      {motivos && motivos.length > 0 && (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          {motivos.map((m, i) => (
+            <li key={i}>{m}</li>
+          ))}
+        </ul>
+      )}
+      {sinMotivos && !error && (
+        <p className="mt-1 text-sm">Probá en «Pagados» o «En disputa», o quitá la búsqueda para ver toda la lista.</p>
+      )}
+    </div>
+  );
+}
+
 export default function PendingPayments() {
   // Main tab state: "app" = Pagos a la App, "workers" = Pagos a Trabajadores
   const { t } = useTranslation();
@@ -249,7 +315,13 @@ export default function PendingPayments() {
   // Sub-filter state for each tab
   // Con `?search=<id>` (se llega desde otra pantalla a UN pago) se busca en TODOS los estados: en «Pendiente» no aparecería un pago que ya está verificado o devuelto.
   const [appSubFilter, setAppSubFilter] = useState<"all" | "pending" | "verified" | "escrow" | "confirmed" | "disputed" | "rejected" | "devueltos">(() => (new URLSearchParams(window.location.search).get("search") ? "all" : "pending"));
-  const [workersSubFilter, setWorkersSubFilter] = useState<"pending" | "paid" | "disputed">("pending");
+  // Con `?sub=` se abre directamente esa sub-pestaña. Se llega así desde el expediente de una publicación,
+  // a UN contrato: el pago a quien ya se le pagó vive en «Pagados» y en «Pendiente» no aparecería, igual que
+  // pasaba en la pestaña de pagos a la app antes de que `?search=` abriera todos los estados.
+  const [workersSubFilter, setWorkersSubFilter] = useState<"pending" | "paid" | "disputed">(() => {
+    const sub = new URLSearchParams(window.location.search).get("sub");
+    return sub === "paid" || sub === "disputed" ? sub : "pending";
+  });
 
   const [payments, setPayments] = useState<ContractPaymentRow[]>([]);
   const [summary, setSummary] = useState<ReportSummary | null>(null);
@@ -2340,6 +2412,12 @@ export default function PendingPayments() {
                 <tr>
                   <td colSpan={9} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
                     No hay pagos pendientes en este período
+                  </td>
+                </tr>
+              ) : payments.filter(matchesQuery).length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
+                    <PorQueNoApareceEsteContrato texto={searchQuery} />
                   </td>
                 </tr>
               ) : (

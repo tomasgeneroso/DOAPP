@@ -12,11 +12,20 @@ import { join } from 'path';
 describe('descarga del APK', () => {
   let app: Express;
   let carpeta = '';
+  let previas: { DB_NAME?: string; DATABASE_URL?: string } = {};
 
   beforeAll(async () => {
     carpeta = mkdtempSync(join(tmpdir(), 'apk-'));
     process.env.APK_DIR = carpeta;
     process.env.APP_ENV = 'staging';
+    // Con APP_ENV=staging, la ruta arrastra server/config/database.ts, que al cargarse corre la
+    // guarda de staging: si DB_NAME falta, toma «doapp» (la base de producción) y corta. Esa guarda
+    // está bien y no se toca; lo que faltaba era que esta prueba se valiera por sí sola, sin un .env
+    // en la máquina. Se nombra una base de staging (y la misma en DATABASE_URL, que la guarda
+    // compara) y se restituye lo que había al terminar.
+    previas = { DB_NAME: process.env.DB_NAME, DATABASE_URL: process.env.DATABASE_URL };
+    process.env.DB_NAME = 'doapp_staging';
+    process.env.DATABASE_URL = 'postgres://doapp:doapp@127.0.0.1:5432/doapp_staging';
     app = express();
     app.use('/api/app', (await import('../server/routes/appAndroid.js')).default);
   });
@@ -24,6 +33,10 @@ describe('descarga del APK', () => {
   afterAll(() => {
     delete process.env.APK_DIR;
     delete process.env.APP_ENV;
+    for (const [clave, valor] of Object.entries(previas)) {
+      if (valor === undefined) delete process.env[clave];
+      else process.env[clave] = valor;
+    }
     rmSync(carpeta, { recursive: true, force: true });
   });
 
