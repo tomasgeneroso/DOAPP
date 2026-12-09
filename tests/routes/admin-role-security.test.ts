@@ -80,6 +80,11 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
   const putPassword = (token: string, body: Record<string, unknown>) =>
     request(app).put('/api/admin/roles/security/passwords').set('Authorization', `Bearer ${token}`).send(body);
 
+  // Rejections use 400, not 401: the web client (client/utils/fetchWithAuth.ts) treats any 401 as an
+  // expired session and logs the owner out, so a mistyped password must not answer 401 (see e2697cf).
+  // To prove it is the credential check rejecting (not body validation), assert requiresVerification /
+  // the absence of validation `errors`, and that the stored secret did not change.
+
   it('blocks non-owner admins from configuring role passwords', async () => {
     const res = await putPassword(adminToken, { role: 'owner', newPassword: 'whatever123', confirmPassword: 'whatever123' });
     expect(res.status).toBe(403);
@@ -100,15 +105,18 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
 
   it('rejects changing an existing role password with no verification', async () => {
     const res = await putPassword(ownerToken, { role: 'owner', newPassword: 'newOwnerPass2', confirmPassword: 'newOwnerPass2' });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
     expect(res.body.requiresVerification).toBe(true);
+    expect(res.body.errors).toBeUndefined();
   });
 
   it('rejects changing with a wrong current password', async () => {
     const res = await putPassword(ownerToken, {
       role: 'owner', newPassword: 'newOwnerPass2', confirmPassword: 'newOwnerPass2', currentPassword: 'totally-wrong',
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
+    expect(res.body.requiresVerification).toBe(true);
+    expect(res.body.errors).toBeUndefined();
   });
 
   it('accepts changing with the correct current password', async () => {
@@ -124,7 +132,13 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
       .put('/api/admin/roles/security/emergency-password')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ newPassword: 'emergencyPass9', confirmPassword: 'emergencyPass9', ownerAccountPassword: 'nope-nope' });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.errors).toBeUndefined();
+
+    // Nothing was stored
+    const status = await request(app).get('/api/admin/roles/security/status').set('Authorization', `Bearer ${ownerToken}`);
+    expect(status.body.data.emergencyPasswordSet).toBe(false);
   });
 
   it('sets the emergency password with the correct owner account password', async () => {
@@ -181,6 +195,7 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
     const replay = await putPassword(ownerToken, {
       role: 'admin', newPassword: 'adminReplay789', confirmPassword: 'adminReplay789', resetToken: code2,
     });
-    expect(replay.status).toBe(401);
+    expect(replay.status).toBe(400);
+    expect(replay.body.requiresVerification).toBe(true);
   });
 });
