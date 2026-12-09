@@ -470,7 +470,9 @@
     "updateSend": "Update and send",
     "applySend": "Apply with this quote",
     "send": "Send quote",
-    "errorStartingPayment": "Error starting the payment"
+    "errorStartingPayment": "Error starting the payment",
+    "contractExistsTitle": "There is already a contract with this person",
+    "payAnyway": "Pay anyway"
   },
   "dashboard": {
     "completeProfile": {
@@ -3339,7 +3341,7 @@
     },
     "ventaja": {
       "titulo": "Start with an advantage.",
-      "beta": "Also, during the beta (until {{fin}}) DOAPP charges no commission and every account has the PRO features.",
+      "beta": "During the beta (until {{fin}}) DOAPP charges no commission and every account has the PRO features. This offer's commission-free contract and month of PRO start counting at launch, when the beta ends.",
       "detalle": "What's in the beta"
     },
     "preguntas": {

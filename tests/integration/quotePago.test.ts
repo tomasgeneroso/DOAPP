@@ -36,6 +36,7 @@ import { MINIMUM_COMMISSION_ARS } from '../../shared/pricing/minimums.js';
 import { splitFees } from '../../shared/pricing/processingCost.js';
 
 import { ESTADO_PARA_UN_AJENO } from '../helpers/ajeno.js';
+import { crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 describe('POST /api/quotes/:id/pay', () => {
   let app: Express;
@@ -146,5 +147,25 @@ describe('POST /api/quotes/:id/pay', () => {
     const r = await request(app).post(`/api/quotes/${id}/pay`).set('Authorization', `Bearer ${ajeno.token}`).send({});
     expect(r.status).toBe(ESTADO_PARA_UN_AJENO);
     await User.destroy({ where: { id: ajeno.id } });
+  });
+
+  // Decisión del dueño (2026-12-09): si ya hay un contrato con esa persona en el trabajo, se avisa pero se puede pagar igual.
+  it('con un contrato vigente en el trabajo avisa (409 sin crear pago) y, si el cliente confirma, cobra igual', async () => {
+    mockEsBeta.mockResolvedValue(false);
+    const trabajo: any = await crearTrabajo(pagador.id, { status: 'in_progress', price: 36000, publicationPaid: true });
+    await crearContrato({ jobId: trabajo.id, clientId: pagador.id, doerId: emisor.id });
+    const id = await crearCotizacion(5000);
+    await Quote.update({ jobId: trabajo.id } as any, { where: { id } });
+
+    const aviso = await pagar(id);
+    expect([aviso.status, aviso.body.code, aviso.body.requiereConfirmacion]).toEqual([409, 'CONTRATO_YA_EXISTE', true]);
+    expect(aviso.body.message).toMatch(/pago aparte/);
+    expect(await Payment.count({ where: { quoteId: id } })).toBe(0);
+    expect(mockCrearPago).not.toHaveBeenCalled();
+
+    const confirmado = await request(app).post(`/api/quotes/${id}/pay`).set('Authorization', `Bearer ${pagador.token}`).send({ confirmarConContratoExistente: true });
+    expect(confirmado.status).toBe(200);
+    expect(confirmado.body.paymentUrl).toBe('https://mp.test/checkout');
+    expect(await Payment.count({ where: { quoteId: id } })).toBe(1);
   });
 });

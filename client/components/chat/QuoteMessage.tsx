@@ -68,6 +68,7 @@ export default function QuoteMessage({ message, onRefresh, token }: Props) {
   const [proposalId, setProposalId] = useState<string | null>(meta.proposalId || null);
   // Replaces native alert()
   const [notice, setNotice] = useState<string | null>(null);
+  const [avisoContratoExistente, setAvisoContratoExistente] = useState<string | null>(null);
   const [confirmarPago, setConfirmarPago] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [texto, setTexto] = useState('');
@@ -146,14 +147,17 @@ export default function QuoteMessage({ message, onRefresh, token }: Props) {
     }
   };
 
-  const handlePay = async () => {
+  const handlePay = async (confirmarConContratoExistente = false) => {
     if (!quoteId || acting) return;
     setActing(true);
     try {
-      const res = await fetch(`${API_URL}/quotes/${quoteId}/pay`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_URL}/quotes/${quoteId}/pay`, { method: 'POST', headers: cabeceras, body: JSON.stringify({ confirmarConContratoExistente }) });
       const data = await res.json();
       if (data.success && data.paymentUrl) {
         window.location.href = data.paymentUrl;
+      } else if (data.code === 'CONTRATO_YA_EXISTE' && data.requiereConfirmacion) {
+        // Ya hay un contrato con esta persona: se avisa y el cliente decide si paga igual.
+        setAvisoContratoExistente(data.message);
       } else {
         setNotice(data.message || t('quote.errorStartingPayment', 'Error al iniciar el pago'));
       }
@@ -403,7 +407,7 @@ export default function QuoteMessage({ message, onRefresh, token }: Props) {
                 </button>
               ) : (
                 <button
-                  onClick={handlePay}
+                  onClick={() => handlePay()}
                   disabled={acting}
                   className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-lg"
                 >
@@ -430,6 +434,16 @@ export default function QuoteMessage({ message, onRefresh, token }: Props) {
         confirmLabel="Aceptar y pagar"
         onConfirm={aceptarYPagar}
         onClose={() => setConfirmarPago(false)}
+      />
+
+      <ConfirmModal
+        open={!!avisoContratoExistente}
+        tone="warning"
+        title={t('quote.contractExistsTitle', 'Ya hay un contrato con esta persona')}
+        message={avisoContratoExistente || ''}
+        confirmLabel={t('quote.payAnyway', 'Pagar igual')}
+        onConfirm={() => { setAvisoContratoExistente(null); void handlePay(true); }}
+        onClose={() => setAvisoContratoExistente(null)}
       />
 
       <ConfirmModal

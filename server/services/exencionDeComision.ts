@@ -5,6 +5,18 @@ import { User } from '../models/sql/User.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
 import { calculateCommission, type CommissionResult } from './commissionService.js';
 import { verificacionConDiditActiva } from './didit.js';
+import { fechasDeFase } from './platformPhase.js';
+
+/**
+ * Cuándo EMPIEZA el mes de PRO del beneficio de lanzamiento: el lanzamiento a producción (inicio de la fase estable) o, si
+ * se otorga después, el momento en que se otorga. Regla del dueño (2026-12-09): «es 1 mes PRO para los primeros 2.000
+ * usuarios. Este beneficio se activará luego del lanzamiento a producción». Durante la beta todas las cuentas ya tienen PRO,
+ * así que un mes que corriera en la beta no le daría nada a nadie.
+ */
+export function inicioDelProDeLanzamiento(otorgadoEl: Date | string, inicioEstable: Date = fechasDeFase().liveStartsAt): Date {
+  const otorgado = new Date(otorgadoEl);
+  return otorgado.getTime() > inicioEstable.getTime() ? otorgado : new Date(inicioEstable);
+}
 
 /**
  * Contratos LIBRES DE COMISIÓN (no gratuitos).
@@ -76,7 +88,7 @@ export function tieneProVigente(cuenta: CuentaParaExencion, ahora: Date = new Da
  */
 export function enElPeriodoSinCostoDelLanzamiento(cuenta: CuentaParaExencion): boolean {
   if (!cuenta.launchBenefitGrantedAt || !cuenta.membershipExpiresAt) return false;
-  const fin = new Date(cuenta.launchBenefitGrantedAt);
+  const fin = inicioDelProDeLanzamiento(cuenta.launchBenefitGrantedAt);
   fin.setMonth(fin.getMonth() + POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO);
   return new Date(cuenta.membershipExpiresAt).getTime() <= fin.getTime() + MARGEN_DEL_MES_DE_LANZAMIENTO_MS;
 }
@@ -150,11 +162,11 @@ export async function reclamarCupoDeLaMembresia(userId: string, ahora: Date = ne
         -- el mismo criterio que enElPeriodoSinCostoDelLanzamiento: en el mes de PRO sin costo del lanzamiento no hay contrato libre mensual
         AND NOT (
           launch_benefit_granted_at IS NOT NULL AND membership_expires_at IS NOT NULL
-          AND membership_expires_at <= launch_benefit_granted_at + make_interval(months => :mesesDePro) + interval '4 days'
+          AND membership_expires_at <= GREATEST(launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :mesesDePro) + interval '4 days'
         )
     RETURNING id`,
     {
-      replacements: { id: userId, ahora: ahora.toISOString(), inicioDelMes: inicioDelMes(ahora).toISOString(), mesesDePro: POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO },
+      replacements: { id: userId, ahora: ahora.toISOString(), inicioDelMes: inicioDelMes(ahora).toISOString(), mesesDePro: POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO, inicioEstable: fechasDeFase().liveStartsAt.toISOString() },
       type: QueryTypes.SELECT,
       transaction,
     },
@@ -248,7 +260,8 @@ export async function otorgarContratosLibres(userId: string, ahora: Date = new D
                 free_contracts_remaining = COALESCE(free_contracts_remaining, 0) + :contratos,
                 membership_tier = CASE WHEN ${proVigente} THEN membership_tier ELSE 'pro' END,
                 has_membership = CASE WHEN ${proVigente} THEN has_membership ELSE true END,
-                membership_expires_at = CASE WHEN ${proVigente} THEN membership_expires_at ELSE CAST(:ahora AS timestamptz) + make_interval(months => :mesesDePro) END
+                -- El mes de PRO empieza con el lanzamiento a producción (inicioDelProDeLanzamiento), no durante la beta.
+                membership_expires_at = CASE WHEN ${proVigente} THEN membership_expires_at ELSE GREATEST(CAST(:ahora AS timestamptz), CAST(:inicioEstable AS timestamptz)) + make_interval(months => :mesesDePro) END
           WHERE id = :id
             AND launch_benefit_granted_at IS NULL
             AND registration_pending = false
@@ -277,6 +290,7 @@ export async function otorgarContratosLibres(userId: string, ahora: Date = new D
             ahora: ahora.toISOString(),
             contratos: POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO,
             mesesDePro: POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO,
+            inicioEstable: fechasDeFase().liveStartsAt.toISOString(),
             tope: POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES,
             // Con Didit apagado (etapa beta) alcanza el DNI declarado: se confía en la buena fe (T&C 4.7).
             dniDeclarado: !verificacionConDiditActiva(),
@@ -296,7 +310,11 @@ export async function otorgarContratosLibres(userId: string, ahora: Date = new D
           type: 'success',
           category: 'user',
           title: `¡Sos una de las primeras ${POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES} cuentas!`,
-          message: `Tenés ${POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato libre de comisión (se usa una sola vez; después pagás la comisión de siempre) y la membresía PRO gratis por ${POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes.`,
+          message:
+            `Tenés ${POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato libre de comisión (se usa una sola vez; después pagás la comisión de siempre) y la membresía PRO gratis por ${POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes.` +
+            (fechasDeFase().liveStartsAt.getTime() > ahora.getTime()
+              ? ' Los dos empiezan a contar con el lanzamiento, cuando termina la beta: mientras tanto no se cobra comisión y tu cuenta ya tiene las funciones de PRO.'
+              : ''),
           relatedModel: 'User',
           relatedId: userId,
           read: false,

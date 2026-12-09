@@ -18,6 +18,9 @@ import { fallaDeTarea } from '../services/avisarFalla.js';
  *
  * Mientras siga pausada por este motivo no se cancela sola: espera a que el cliente actualice la fecha o la cancele él.
  * Reanudarla sin cambiar la fecha no se permite (ver PATCH /api/jobs/:id/resume): volvería a la misma situación.
+ *
+ * Si nunca se reprograma, queda pausada y el pago sigue a favor del cliente hasta que lo reclame (cancelando la publicación):
+ * ninguna tarea la cancela ni la devuelve sola (decisión del dueño, 2026-12-09).
  */
 
 export const TITULO_DEL_AVISO = 'Actualizá la fecha de tu publicación';
@@ -25,8 +28,8 @@ export const TITULO_DEL_AVISO = 'Actualizá la fecha de tu publicación';
 export function mensajeDelAviso(titulo: string): string {
   return (
     `Llegó la fecha que propusiste para «${titulo}» y nadie se postuló, así que la pausamos. ` +
-    'Actualizá la fecha para volver a publicarla: el pago de la publicación sigue con ella y no tenés que pagar de nuevo. ' +
-    'Si ya no lo necesitás, podés cancelarla desde la publicación.'
+    'Actualizá la fecha para volver a publicarla: el pago sigue a tu favor en la publicación, sin vencimiento, y con el mismo precio no pagás de nuevo ' +
+    '(si subís el precio, pagás sólo la diferencia). Si ya no lo necesitás, podés cancelarla desde la publicación y lo que corresponde devolver pasa a tu saldo.'
   );
 }
 

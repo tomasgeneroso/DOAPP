@@ -4,6 +4,8 @@ import { sequelize } from '../config/database.js';
 import { conSistema } from '../db/contextoRls.js';
 import { logEvento } from '../utils/auditLog.js';
 import { fallaDeTarea } from '../services/avisarFalla.js';
+import { fechasDeFase } from '../services/platformPhase.js';
+import { POLITICAS } from '../../shared/constants/policies.js';
 
 /**
  * Cuando se termina el mes de PRO gratis del beneficio de lanzamiento (`otorgarContratosLibres`), la cuenta vuelve a su plan.
@@ -14,7 +16,50 @@ import { fallaDeTarea } from '../services/avisarFalla.js';
  *
  * Se ejecuta cada hora. Cada cuenta que vuelve a su plan queda anotada en el registro de auditoría (qué valía y por qué).
  */
+/**
+ * El mes de PRO del lanzamiento empieza con el lanzamiento a producción (regla del dueño, 2026-12-09; ver
+ * `inicioDelProDeLanzamiento`). Las cuentas que lo recibieron durante la beta tienen un vencimiento calculado desde el día en
+ * que se otorgó: se corre al inicio de la fase estable más el mes. Si la beta ya les había hecho vencer el mes (volvieron a
+ * FREE), se les devuelve. Solo extiende, nunca acorta, y no toca a nadie que haya pagado una membresía (tabla `memberships`):
+ * esa cuenta sigue su plan pago. Si el fin de la beta se corre desde el panel, el próximo barrido acompaña la fecha nueva.
+ */
+export async function correrElProDeLanzamientoAlLanzamiento(ahora: Date = new Date()): Promise<number> {
+  return conSistema(async () => {
+    const filas = (await sequelize.query(
+      `UPDATE users u
+          SET membership_tier = 'pro', has_membership = true,
+              membership_expires_at = GREATEST(u.launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :meses)
+        WHERE u.launch_benefit_granted_at IS NOT NULL
+          AND u.merged_into_id IS NULL
+          AND u.membership_tier IN ('free', 'pro')
+          AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
+          AND GREATEST(u.launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :meses) > CAST(:ahora AS timestamptz)
+          AND (u.membership_expires_at IS NULL
+               OR u.membership_expires_at < GREATEST(u.launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :meses))
+      RETURNING u.id, u.membership_expires_at AS "venceEl"`,
+      {
+        replacements: { ahora: ahora.toISOString(), inicioEstable: fechasDeFase().liveStartsAt.toISOString(), meses: POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO },
+        type: QueryTypes.SELECT,
+      },
+    )) as Array<{ id: string; venceEl: Date }>;
+    for (const f of filas) {
+      await logEvento({
+        action: 'PRO_DE_LANZAMIENTO_AL_LANZAMIENTO',
+        actor: 'cron:vencerElProDeLanzamiento',
+        category: 'user',
+        severity: 'low',
+        description: `El mes de PRO del lanzamiento de la cuenta ${f.id} empieza con el lanzamiento a producción.`,
+        targetModel: 'User',
+        targetId: String(f.id),
+        metadata: { venceEl: new Date(f.venceEl).toISOString() },
+      });
+    }
+    return filas.length;
+  });
+}
+
 export async function vencerElProDeLanzamiento(ahora: Date = new Date()): Promise<number> {
+  await correrElProDeLanzamientoAlLanzamiento(ahora);
   return conSistema(async () => {
     const filas = (await sequelize.query(
       `UPDATE users u

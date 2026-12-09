@@ -191,6 +191,8 @@
     "statusUnavailable": "Este trabajo no está disponible para aplicaciones"
   },
   "quote": {
+    "contractExistsTitle": "Ya hay un contrato con esta persona",
+    "payAnyway": "Pagar igual",
     "rejectReasonPlaceholder": "Explica por qué rechazas esta cotización...",
     "newTitle": "Nueva cotización",
     "editTitle": "Editar cotización",

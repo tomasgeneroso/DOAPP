@@ -33,7 +33,7 @@ export default function VentajaDeLanzamiento({ mensaje }: { mensaje: string }) {
         </p>
         {phase?.isBeta && (
           <p className="mx-auto mt-3 max-w-xl text-sm text-slate-300">
-            {t('portada.ventaja.beta', 'Además, durante la beta (hasta el {{fin}}) DOAPP no cobra comisión y todas las cuentas tienen las funciones de PRO.', {
+            {t('portada.ventaja.beta', 'Durante la beta (hasta el {{fin}}) DOAPP no cobra comisión y todas las cuentas tienen las funciones de PRO. El contrato sin comisión y el mes de PRO de esta oferta empiezan a contar con el lanzamiento, cuando termina la beta.', {
               fin: formatBetaEnd(phase.betaEndsAt),
             })}{' '}
             <Link to="/blog/que-incluye-la-beta-de-doapp" className="font-semibold text-marca-cielo underline underline-offset-2">

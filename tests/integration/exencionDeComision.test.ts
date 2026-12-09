@@ -13,8 +13,12 @@ import { Op } from 'sequelize';
  * contador. La membresía PRO también tiene 1 contrato libre por mes y paga una comisión menor en los demás (regla del dueño, 2026-10-25; T&C 8.1).
  */
 
+// Por defecto la plataforma ya está en producción (el lanzamiento fue hace un año). Los casos de la beta lo mueven al futuro:
+// el mes de PRO del lanzamiento empieza con el lanzamiento a producción (regla del dueño, 2026-12-09).
+const fase = { inicioEstable: new Date(Date.now() - 365 * 86_400_000) };
 jest.mock('../../server/services/platformPhase.js', () => ({
   __esModule: true,
+  fechasDeFase: () => ({ betaEndsAt: fase.inicioEstable, liveStartsAt: fase.inicioEstable }),
   isBetaPhase: async () => false,
   getEffectiveTier: async (tier: string | null | undefined) => tier || 'free',
   getPhaseInfo: async () => ({ phase: 'real', isBeta: false }),
@@ -575,4 +579,53 @@ describe('el mes de PRO sin costo del lanzamiento no suma un segundo contrato li
     expect(cupoDeLaMembresiaDisponible(r)).toBe(true);
     expect(await reclamarCupoDeLaMembresia(u.id)).toBe(true);
   });
+
+describe('el mes de PRO del lanzamiento empieza con el lanzamiento a producción (dueño, 2026-12-09)', () => {
+  const DIA_ = 86_400_000;
+  const conLanzamientoEn = async (dias: number, fn: (lanzamiento: Date) => Promise<void>) => {
+    const antes = fase.inicioEstable;
+    fase.inicioEstable = new Date(Date.now() + dias * DIA_);
+    try { await fn(fase.inicioEstable); } finally { fase.inicioEstable = antes; }
+  };
+
+  it('otorgado durante la beta: vence un mes después del lanzamiento, no un mes después de otorgarlo', async () => {
+    await conLanzamientoEn(20, async (lanzamiento) => {
+      const u: any = await crearUsuario({ dniVerified: true, isVerified: true, email: `beta${Date.now()}@lanz.test` });
+      const r = await otorgarContratosLibres(u.id);
+      if (!r.otorgado) return; // el cupo de 2000 ya está lleno en esta base: lo cubre el test del barrido
+      const ua: any = await User.findByPk(u.id);
+      const dias = (new Date(ua.membershipExpiresAt).getTime() - lanzamiento.getTime()) / DIA_;
+      expect(dias).toBeGreaterThan(27);
+      expect(dias).toBeLessThan(32);
+      const aviso: any = await Notification.findOne({ where: { recipientId: u.id } as any });
+      expect(aviso.message).toMatch(/empiezan a contar con el lanzamiento/);
+    });
+  });
+
+  it('el barrido corre al lanzamiento el mes de quien lo recibió en la beta, devuelve el que la beta hizo vencer y no toca a quien paga', async () => {
+    await conLanzamientoEn(20, async (lanzamiento) => {
+      const hace40 = new Date(Date.now() - 40 * DIA_);
+      const vigenteEnLaBeta = await crearUsuario({ membershipTier: 'pro', hasMembership: true, launchBenefitGrantedAt: new Date(Date.now() - 5 * DIA_), membershipExpiresAt: new Date(Date.now() + 25 * DIA_) });
+      const vencidaEnLaBeta = await crearUsuario({ membershipTier: 'free', hasMembership: false, launchBenefitGrantedAt: hace40, membershipExpiresAt: new Date(Date.now() - 10 * DIA_) });
+      const quePaga = await crearUsuario({ membershipTier: 'pro', hasMembership: true, launchBenefitGrantedAt: hace40, membershipExpiresAt: new Date(Date.now() + 5 * DIA_) });
+      await Membership.create({
+        userId: quePaga.id, plan: 'PRO', status: 'active', startDate: new Date(Date.now() - 10 * DIA_), endDate: new Date(Date.now() + 5 * DIA_),
+        priceUSD: 1, priceARS: 1, exchangeRateAtPurchase: 1,
+      } as any);
+
+      await vencerElProDeLanzamiento();
+
+      const [a, b, c]: any[] = [await User.findByPk(vigenteEnLaBeta.id), await User.findByPk(vencidaEnLaBeta.id), await User.findByPk(quePaga.id)];
+      for (const x of [a, b]) {
+        expect([x.membershipTier, x.hasMembership]).toEqual(['pro', true]);
+        const dias = (new Date(x.membershipExpiresAt).getTime() - lanzamiento.getTime()) / DIA_;
+        expect(dias).toBeGreaterThan(27);
+        expect(dias).toBeLessThan(32);
+      }
+      expect(new Date(c.membershipExpiresAt).getTime()).toBeLessThan(lanzamiento.getTime());
+      // en su mes sin costo (corrido al lanzamiento) no hay contrato libre mensual
+      expect(enElPeriodoSinCostoDelLanzamiento(a)).toBe(true);
+    });
+  });
+});
 });

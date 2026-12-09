@@ -788,9 +788,11 @@ router.post('/:id/pay', protect, async (req: AuthRequest, res: Response): Promis
       return;
     }
 
-    // Una plaza que ya tiene contrato no se vuelve a cobrar: ni otra preferencia de pago ni otro contrato por la misma
-    // asignación (informe UX 2026-12-05, hallazgo 19).
-    if (quote.jobId) {
+    // Si esa persona ya tiene un contrato vigente en el trabajo, se avisa antes de cobrar, pero el cliente puede pagar
+    // igual si lo confirma (decisión del dueño, 2026-12-09: «dar una advertencia pero puede pagar de nuevo»). Pagar la
+    // cotización no crea otro contrato: es un pago aparte a quien la envió. Sin `confirmarConContratoExistente` responde
+    // 409 con `requiereConfirmacion` y no crea ningún pago.
+    if (quote.jobId && req.body?.confirmarConContratoExistente !== true) {
       const yaContratado = await Contract.findOne({
         where: { jobId: quote.jobId, doerId: quote.senderId, status: { [Op.notIn]: ['cancelled', 'rejected'] } } as any,
         attributes: ['id'],
@@ -799,7 +801,8 @@ router.post('/:id/pay', protect, async (req: AuthRequest, res: Response): Promis
         res.status(409).json({
           success: false,
           code: 'CONTRATO_YA_EXISTE',
-          message: 'Esta plaza ya tiene un contrato: no hace falta pagar esta cotización.',
+          requiereConfirmacion: true,
+          message: 'Esta persona ya tiene un contrato en este trabajo. Si pagás esta cotización, es un pago aparte, además de lo que ya está en el contrato. ¿Querés pagarla igual?',
           contractId: String((yaContratado as any).id),
         });
         return;
