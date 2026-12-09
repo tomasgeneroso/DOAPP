@@ -9,6 +9,21 @@ export default {
   theme: {
     extend: {
       colors: {
+        // ── Marca DOAPP (marketing/BRAND_GUIDELINES.md) ──────────
+        // Tres colores de identidad, cada uno con una función. Contrastes medidos (WCAG 2.2 AA, 4.5:1 en texto):
+        //   accion con texto noche 6.85:1 (el texto blanco sobre naranja daba 2.69–2.80: no se usa);
+        //   cielo sobre noche 8.03:1; cielo NO va como texto sobre fondo claro (2.30): ahí va cielo-texto (5.50:1);
+        //   texto-secundario sobre fondo 5.07:1 (el #64748B de la propuesta daba 4.43).
+        marca: {
+          noche: '#0B1423',          // identidad institucional: fondo de la portada y textos sobre naranja
+          superficie: '#152238',     // tarjetas y menús sobre noche
+          cielo: '#38B8E4',          // identidad: acentos, íconos y textos destacados SOBRE FONDO OSCURO
+          'cielo-texto': '#036C91',  // enlaces e información sobre fondo claro
+          accion: '#F77B19',         // la acción principal de cada pantalla (no decorar con él)
+          'accion-hover': '#FB923C',
+          fondo: '#F5F7FA',          // fondo claro de las pantallas operativas
+          'texto-secundario': '#5B6B80',
+        },
         // ── Brand overrides matching design system ──────────────
         // These complement Tailwind's built-in sky/blue/orange/violet.
         // Dark-mode slate variants match the app's dark surfaces.

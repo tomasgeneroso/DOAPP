@@ -407,8 +407,20 @@ export const analytics = {
     trackEvent(`funnel_${funnelName}_step_${step}`, "funnel", stepName);
   },
 
+  // Portada (marketing/CONVERSION_STRATEGY.md): qué camino elige quien llega y con qué mensaje. Sin datos de la persona: solo la intención,
+  // dónde tocó y la variante del mensaje. Como todo lo de este archivo, sale solo con el consentimiento de cookies.
+  portadaCamino: (intencion: 'contratar' | 'trabajar' | 'registro' | 'como_funciona' | 'publicar' | 'perfiles', ubicacion: string, mensaje: string) => {
+    gtagSeguro("event", "portada_camino", { intencion, ubicacion, mensaje });
+  },
+  portadaRubro: (rubro: string, mensaje: string) => {
+    gtagSeguro("event", "portada_rubro", { rubro, mensaje });
+  },
+  portadaPregunta: (pregunta: string) => {
+    gtagSeguro("event", "portada_pregunta", { pregunta });
+  },
+
   // Navigation click tracking
-  navClick: (destination: string, location: 'header' | 'footer' | 'sidebar' | 'mobile_tab') => {
+  navClick:(destination: string, location: 'header' | 'footer' | 'sidebar' | 'mobile_tab') => {
     gtagSeguro("event", "nav_click", {
       destination,
       nav_location: location,

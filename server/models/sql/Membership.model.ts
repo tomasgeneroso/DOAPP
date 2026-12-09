@@ -198,7 +198,7 @@ export class Membership extends Model {
 
   @Default(COMMISSION_RATES.pro)
   @Column(DataType.DECIMAL(5, 2))
-  reducedCommissionPercentage!: number; // Tasa del plan (COMMISSION_RATES); hoy igual para todos
+  reducedCommissionPercentage!: number; // Tasa del plan (COMMISSION_RATES.pro)
 
   // ============================================
   // CANCELLATION
@@ -236,7 +236,7 @@ export class Membership extends Model {
 
   @BeforeValidate
   static validateMembership(instance: Membership) {
-    // La comisión sale de COMMISSION_RATES: hoy es la misma para todos los planes
+    // La comisión sale de COMMISSION_RATES: PRO tiene su tasa reducida
     // (la membresía vende visibilidad, no descuento), pero se lee por plan para que
     // un cambio en esa tabla llegue acá solo.
     if (instance.plan === 'PRO') {

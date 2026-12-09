@@ -62,7 +62,9 @@ describe('postulación → mensaje → aceptación, como lo hace una persona', (
   });
 
   it('con la hora de inicio ya pasada no se acepta (se crea desde la hora actual en adelante) y la tarjeta sigue pendiente', async () => {
-    const { trabajo, propuesta } = await recorrer(new Date(Date.now() - 3_600_000), new Date(Date.now() + 3_600_000));
+    // Postularse después del inicio ya no se puede: se postula a tiempo y la hora pasa mientras espera.
+    const { trabajo, propuesta } = await recorrer(new Date(Date.now() + 2 * 3_600_000), new Date(Date.now() + 4 * 3_600_000));
+    await conSistema(() => Job.update({ startDate: new Date(Date.now() - 3_600_000), endDate: new Date(Date.now() + 3_600_000) } as any, { where: { id: trabajo.id } as any }));
     const aceptar = await request(app).put(`/api/proposals/${propuesta.id}/approve`).set(con(cliente)).send();
     expect([aceptar.status, aceptar.body.code, ((await conSistema(() => Job.findByPk(trabajo.id))) as any).status]).toEqual([409, 'HORA_DE_INICIO_PASADA', 'open']);
     expect(await conSistema(() => Contract.count({ where: { jobId: trabajo.id } as any }))).toBe(0);

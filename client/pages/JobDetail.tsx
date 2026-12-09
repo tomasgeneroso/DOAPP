@@ -1421,7 +1421,7 @@ export default function JobDetail() {
     setSelectingWorker(proposal.id);
     setError(null);
 
-    // Trae el trabajo y las postulaciones de nuevo (con sesión) y dice si el trabajador ya quedó elegido.
+    // Trae el trabajo y las postulaciones de nuevo (con sesión), para que la ficha muestre el estado real.
     const recargarYVerSiQuedoElegido = async (): Promise<boolean> => {
       try {
         const [jobResponse, proposalsResponse] = await Promise.all([
@@ -1451,8 +1451,7 @@ export default function JobDetail() {
 
       const data = await response.json().catch(() => ({ success: false }));
 
-      // «Ya tiene un contrato vigente» también es el resultado buscado: el contrato existe (lo creó un intento anterior).
-      if (data.success || data.code === "CONTRATO_YA_EXISTE") {
+      if (data.success) {
         setSaldoAFavor(Number(data.saldoAFavor) || 0);
         setSaldoAFavorDesde(data.saldoAFavorDesde || null);
         setShowSelectConfirmModal(false);
@@ -1463,25 +1462,12 @@ export default function JobDetail() {
         return;
       }
 
-      // La respuesta dice que falló, pero la elección pudo haberse guardado igual (por ejemplo, falló algo después de crear el
-      // contrato): antes de mostrar un error se mira el estado real (informe UX 2026-12-05, hallazgo 12).
-      if (await recargarYVerSiQuedoElegido()) {
-        setShowSelectConfirmModal(false);
-        setSelectedProposal(null);
-        setPollKey((k) => k + 1);
-        aviso.success("Trabajador elegido", "El contrato quedó creado.");
-        return;
-      }
-      // El error se muestra como aviso: la ficha no se reemplaza por una pantalla de error.
+      // Si falla, es un error (regla del dueño, 2026-12-09: «si falla no debería responder éxito»). Se muestra como aviso, sin
+      // reemplazar la ficha por una pantalla de error, y la ficha se recarga para que muestre lo que de verdad quedó guardado.
+      await recargarYVerSiQuedoElegido();
       aviso.error("No se pudo elegir", data.message || t("jobs.errorSelectingWorker", "Error selecting worker"));
     } catch (err: any) {
-      if (await recargarYVerSiQuedoElegido()) {
-        setShowSelectConfirmModal(false);
-        setSelectedProposal(null);
-        setPollKey((k) => k + 1);
-        aviso.success("Trabajador elegido", "El contrato quedó creado.");
-        return;
-      }
+      await recargarYVerSiQuedoElegido();
       aviso.error("No se pudo elegir", err?.message || t("jobs.errorSelectingWorker", "Error selecting worker"));
     } finally {
       setSelectingWorker(null);
@@ -4751,7 +4737,9 @@ export default function JobDetail() {
                         {t("jobs.listingPaused", "This listing is paused")}
                       </p>
                       <p className="text-xs text-amber-600 dark:text-amber-400">
-                        {(job as any).pausedByAdmin
+                        {laHoraDeInicioYaPaso(job.startDate) && !(job as any).pausedByAdmin
+                          ? "Llegó la fecha de inicio que propusiste y la publicación quedó pausada. Actualizá la fecha para volver a publicarla: el pago de la publicación sigue con ella."
+                          : (job as any).pausedByAdmin
                           ? `La pausó un administrador${(job as any).rejectedReason ? `. Motivo: ${(job as any).rejectedReason}` : ""}. Editala si hace falta y volvé a publicarla: un administrador la revisa antes de que se vea.`
                           : "Editala si hace falta y volvé a publicarla, o cancelala. Si la editás, un administrador la revisa antes de que se vea."}
                       </p>
@@ -4759,6 +4747,8 @@ export default function JobDetail() {
 
                     {/* Action Buttons for paused */}
                     <div className="flex gap-2">
+                      {/* Con la fecha de inicio pasada no se puede volver a publicar sin cambiarla (el servidor lo frena): el paso es editar. */}
+                      {!laHoraDeInicioYaPaso(job.startDate) && (
                       <button
                         onClick={handleResumeJob}
                         disabled={actionLoading}
@@ -4773,13 +4763,17 @@ export default function JobDetail() {
                           </>
                         )}
                       </button>
+                      )}
                       <button
                         onClick={handleEditJob}
                         disabled={actionLoading}
-                        className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
+                        data-testid={laHoraDeInicioYaPaso(job.startDate) ? "actualizar-la-fecha" : undefined}
+                        className={laHoraDeInicioYaPaso(job.startDate)
+                          ? "flex-1 flex items-center justify-center gap-2 rounded-xl bg-green-600 hover:bg-green-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
+                          : "flex-1 flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"}
                       >
                         <Edit className="h-4 w-4" />
-                        Editar
+                        {laHoraDeInicioYaPaso(job.startDate) ? "Actualizar la fecha" : "Editar"}
                       </button>
                       <button
                         onClick={() => setShowCancelModal(true)}

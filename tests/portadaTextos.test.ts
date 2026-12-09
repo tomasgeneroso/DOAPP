@@ -11,15 +11,54 @@ const es = JSON.parse(leer('client/i18n/locales/es.json')).home as Record<string
 const en = JSON.parse(leer('client/i18n/locales/en.json')).home as Record<string, string>;
 const index = leer('client/pages/Index.tsx');
 
-describe('textos de la portada', () => {
-  it('el subtítulo arranca con «Encontrá o publicá changas» y no promete «todo por escrito»', () => {
-    expect(es.subtitle).toBe('Encontrá o publicá changas, arreglos y trabajos de todo tipo.');
-    expect(es.subtitle).not.toMatch(/por escrito/i);
+const hero = leer('client/components/home/portada/HeroDeLaPortada.tsx');
+const mensajes = leer('client/components/home/portada/mensajesDeLaPortada.ts');
+
+/**
+ * Portada nueva (informe de marketing del dueño, 2026-12-09, con la captura aprobada): necesidad antes que mecanismo, dos caminos, la protección en
+ * sellos, el eslogan al final del primer pantallazo y la oferta de lanzamiento después de explicar el producto. Reemplaza el subtítulo del 2026-11-15.
+ */
+describe('primer pantallazo de la portada', () => {
+  it('el mensaje principal es el de la captura aprobada', () => {
+    expect(mensajes).toContain("linea1: 'Resolvé lo que necesitás.'");
+    expect(mensajes).toContain("linea2: 'Ganá haciendo lo que sabés.'");
+    expect(mensajes).toContain("bajada: 'Encontrá soluciones y oportunidades. Con acuerdos claros, pagos protegidos y sin vueltas.'");
+    expect(mensajes).toMatch(/MENSAJE_PRINCIPAL: ClaveDeMensaje = 'a'/);
   });
 
+  it('dos caminos (contratar y trabajar) que no piden crear la cuenta, tres sellos y el eslogan', () => {
+    expect(hero).toContain("'Necesito contratar'");
+    expect(hero).toContain("'Busco trabajo'");
+    expect(hero).not.toMatch(/to=["']\/register/);
+    for (const sello of ["'Pagos protegidos'", "'Acuerdos claros'", "'Sin vueltas'"]) expect(hero).toContain(sello);
+    expect(hero).toContain("'Lo que se acuerda,'");
+    expect(hero).toContain("'se cumple.'");
+  });
+
+  it('no promete un resultado que DOAPP no garantiza («el trabajo se termina y el pago llega», «pagos asegurados»)', () => {
+    for (const textos of [es, en]) expect(textos.subtitleSecond).toBeUndefined();
+    for (const f of [hero, mensajes, index]) {
+      expect(f).not.toMatch(/el pago llega/i);
+      expect(f).not.toMatch(/[Pp]agos asegurados/);
+    }
+    expect(leer('client/components/home/portada/TranquilidadDelAcuerdo.tsx')).toContain('lo-que-doapp-no-promete');
+  });
+
+  it('la oferta de lanzamiento no está en el primer pantallazo: va después de explicar el producto', () => {
+    expect(hero).not.toContain('home.oferta');
+    expect(leer('client/components/home/portada/VentajaDeLanzamiento.tsx')).toContain('oferta-de-lanzamiento');
+    expect(index.indexOf('<HeroDeLaPortada')).toBeLessThan(index.indexOf('<VentajaDeLanzamiento'));
+  });
+
+  it('el botón naranja lleva texto oscuro (el blanco sobre naranja no llega a 4.5:1)', () => {
+    expect(hero).toMatch(/bg-marca-accion[^'"]*text-marca-noche/);
+  });
+});
+
+describe('textos de la portada', () => {
   it('«Cómo funciona», no «Así funciona»', () => {
     expect(es.howItWorks).toBe('Cómo funciona');
-    expect(es.howItWorksCta).toBe('Cómo funciona');
+    expect(hero).toContain("'Cómo funciona DOAPP'");
   });
 
   it('se sacaron los sellos y las frases viejas (en español y en inglés)', () => {

@@ -27,9 +27,9 @@ export default function BetaNotice({
         <PartyPopper className="h-4 w-4 mt-0.5 flex-shrink-0 text-emerald-600 dark:text-emerald-400" />
         <p className="text-xs text-emerald-800 dark:text-emerald-300">
           <strong className="font-semibold">Ya salimos de la beta.</strong>{" "}
-          DOAPP está en su versión estable: se cobra una comisión del {COMMISSION_RATES.free}% a cargo
-          del cliente, igual para todos los planes, y la membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes)
-          está a la venta. Gracias por acompañarnos durante la prueba.
+          DOAPP está en su versión estable: se cobra una comisión a cargo del cliente del
+          {COMMISSION_RATES.free}% en el plan gratuito y del {COMMISSION_RATES.pro}% con PRO, que suma un contrato libre de comisión
+          por mes. La membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes) está a la venta. Gracias por acompañarnos durante la prueba.
         </p>
       </div>
     );

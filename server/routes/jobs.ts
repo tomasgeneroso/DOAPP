@@ -36,6 +36,7 @@ import { sanearCalle, validarCalleYNumero } from "../../shared/geo/lugares.js";
 import { leerTareasDeCreacion, type ResultadoDeTareas } from "../../shared/jobs/tareasDeCreacion.js";
 import tasksRoutes from "./tasks.js";
 import { checkAndProcessUserExpiredJobs } from "../jobs/autoCancelExpiredJobs.js";
+import { laHoraDeInicioYaPaso } from "../../shared/contratos/inicioYFinDelContrato.js";
 import { calculateCommission } from "../services/commissionService.js";
 import { publicacionDevuelta } from "../services/creditoDePublicacion.js";
 import { elegidosDelTrabajo, situacionDeLaLista } from "../services/listaDeTareas.js";
@@ -958,23 +959,12 @@ router.get("/:id",
       return;
     }
 
-    // Mientras la publicación no está publicada (borrador, pago pendiente o comprobante en revisión) la ve solo quien la publicó, el
-    // equipo y quien ya tiene una postulación o un contrato en ella (una reprogramación vuelve a revisión con las postulaciones
-    // vigentes). El pago por transferencia promete que «nadie podrá ver el trabajo» mientras se verifica, y un trabajador ajeno lo
-    // abría por la URL directa (informe UX 2026-12-05, hallazgo 16). Se responde lo mismo que si no existiera.
+    // Una publicación sin publicar (borrador, pago pendiente o comprobante en revisión) la ve SOLO quien la publicó, hasta que paga y se
+    // publica (regla del dueño, 2026-12-09; informe UX 2026-12-05, hallazgo 16). Ni otros usuarios ni el equipo por esta ruta: la
+    // administración revisa los pagos desde su propio panel. A cualquier otro se le responde lo mismo que si no existiera.
     if (['draft', 'pending_payment', 'pending_approval'].includes(String(job.status))) {
       const quien = req.user ? String((req.user as any).id) : null;
-      const esDueno = !!quien && quien === String(job.clientId);
-      const esEquipo = !!(req.user as any)?.adminRole;
-      let tieneRelacion = false;
-      if (quien && !esDueno && !esEquipo) {
-        const [propuesta, contrato] = await Promise.all([
-          Proposal.findOne({ where: { jobId: job.id, freelancerId: quien }, attributes: ['id'] }),
-          Contract.findOne({ where: { jobId: job.id, doerId: quien }, attributes: ['id'] }),
-        ]);
-        tieneRelacion = !!propuesta || !!contrato;
-      }
-      if (!esDueno && !esEquipo && !tieneRelacion) {
+      if (!quien || quien !== String(job.clientId)) {
         res.status(404).json({ success: false, code: 'TRABAJO_NO_PUBLICADO', message: "Trabajo no encontrado" });
         return;
       }
@@ -2772,6 +2762,17 @@ router.patch("/:id/resume", protect, async (req: AuthRequest, res: Response): Pr
       res.status(400).json({
         success: false,
         message: "Solo puedes reanudar trabajos pausados",
+      });
+      return;
+    }
+
+    // Con la hora de inicio ya pasada no se puede contratar (services/contratacion.ts): volver a publicarla así la dejaría otra vez sin poder
+    // recibir a nadie. Primero se actualiza la fecha (regla del dueño, 2026-12-09; ver jobs/pausaSinPostulados.ts).
+    if (laHoraDeInicioYaPaso(job.startDate)) {
+      res.status(409).json({
+        success: false,
+        code: "FECHA_DE_INICIO_PASADA",
+        message: "La fecha de inicio ya pasó: actualizá la fecha de la publicación antes de volver a publicarla.",
       });
       return;
     }

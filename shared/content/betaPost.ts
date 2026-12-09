@@ -81,7 +81,7 @@ export const betaPost = {
   keyTakeaways: [
     `Durante la beta DoApp no cobra ninguna comisión: si el trabajo vale ${pesos(TRABAJO)}, el trabajador recibe ${pesos(enBeta.workerReceives)} y el cliente paga ese precio más el costo de procesamiento del pago.`,
     'Todas las cuentas tienen las funciones de la membresía PRO sin costo mientras dure la beta.',
-    `La beta termina el 31 de diciembre de 2026. A partir del 1 de enero de 2027 se cobra una comisión del ${COMISION}%, a cargo del cliente y la misma para todos los planes, y la membresía PRO pasa a ser paga (€${PRECIO_PRO} por mes más IVA).`,
+    `La beta termina el 31 de diciembre de 2026. A partir del 1 de enero de 2027 se cobra una comisión a cargo del cliente: ${COMISION}% en el plan gratuito y ${COMISION_PRO}% con la membresía PRO, que además da un contrato libre de comisión por mes. La membresía PRO pasa a ser paga (€${PRECIO_PRO} por mes más IVA).`,
     'El dinero del trabajo va íntegro al trabajador, no a la plataforma: ni la comisión ni el costo de procesamiento se le descuentan.',
     'Los contratos hechos durante la beta conservan sus condiciones: al terminar la beta no se les aplica comisión de forma retroactiva.',
   ],
@@ -89,7 +89,7 @@ export const betaPost = {
   faq: [
     {
       question: '¿Qué significa que DoApp no cobra comisión durante la beta?',
-      answer: `Significa que la plataforma no retiene nada del monto del contrato. Si acordás un trabajo por ${pesos(TRABAJO)}, el trabajador cobra ${pesos(enBeta.workerReceives)} completos. Fuera de la beta, DoApp cobra una comisión del ${COMISION}% sobre el precio del trabajo, a cargo del cliente, con un piso de EUR ${PISO} (convertido a pesos al cambio del día) y IVA del 21% sobre esa comisión. Es la misma para todos los planes.`,
+      answer: `Significa que la plataforma no retiene nada del monto del contrato. Si acordás un trabajo por ${pesos(TRABAJO)}, el trabajador cobra ${pesos(enBeta.workerReceives)} completos. Fuera de la beta, DoApp cobra una comisión del ${COMISION}% sobre el precio del trabajo, a cargo del cliente, con un piso de EUR ${PISO} (convertido a pesos al cambio del día) y IVA del 21% sobre esa comisión. Con la membresía PRO la comisión baja al ${COMISION_PRO}% y hay un contrato libre de comisión por mes.`,
     },
     {
       question: 'Entonces, ¿qué se paga durante la beta?',
@@ -137,7 +137,7 @@ Abajo está el detalle completo: qué incluye, qué se sigue pagando, y qué cam
 
 ## ¿Qué significa "sin comisión"?
 
-Fuera de la beta, DoApp cobra una comisión del ${COMISION}% sobre el precio del trabajo. La paga el cliente, es la misma para todos los planes, tiene un piso de EUR ${PISO} (convertido a pesos al cambio del día) y lleva IVA del 21%.
+Fuera de la beta, DoApp cobra una comisión sobre el precio del trabajo: ${COMISION}% en el plan gratuito y ${COMISION_PRO}% con la membresía PRO, que además da un contrato libre de comisión por mes. La paga el cliente, tiene un piso de EUR ${PISO} (convertido a pesos al cambio del día) y lleva IVA del 21%.
 
 Durante la beta esa comisión es cero. La plataforma no retiene nada del monto acordado.
 

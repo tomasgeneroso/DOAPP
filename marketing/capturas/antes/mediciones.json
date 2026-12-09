@@ -1,0 +1,122 @@
+[
+ {
+  "w": 320,
+  "sw": 320,
+  "alto": 9367,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@612-668",
+   "Cómo funciona@684-744"
+  ]
+ },
+ {
+  "w": 360,
+  "sw": 360,
+  "alto": 9233,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@581-637",
+   "Cómo funciona@653-713"
+  ]
+ },
+ {
+  "w": 375,
+  "sw": 375,
+  "alto": 9135,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@581-637",
+   "Cómo funciona@653-713"
+  ]
+ },
+ {
+  "w": 390,
+  "sw": 390,
+  "alto": 9135,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@581-637",
+   "Cómo funciona@653-713"
+  ]
+ },
+ {
+  "w": 430,
+  "sw": 430,
+  "alto": 8850,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@581-637",
+   "Cómo funciona@653-713"
+  ]
+ },
+ {
+  "w": 768,
+  "sw": 768,
+  "alto": 6378,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@750-806",
+   "Cómo funciona@748-808"
+  ]
+ },
+ {
+  "w": 1024,
+  "sw": 1024,
+  "alto": 5211,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@762-818",
+   "Cómo funciona@760-820"
+  ]
+ },
+ {
+  "w": 1440,
+  "sw": 1440,
+  "alto": 5125,
+  "h1": {
+   "top": -1,
+   "bottom": 0,
+   "entra": true
+  },
+  "h1txt": "DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow",
+  "ctas": [
+   "Crear cuenta gratis@742-798",
+   "Cómo funciona@740-800"
+  ]
+ }
+]

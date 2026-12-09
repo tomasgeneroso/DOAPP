@@ -130,6 +130,10 @@ describe('pago de un contrato por Mercado Pago: la cadena completa', () => {
     // 1) Mercado Pago avisa
     expect((await avisarAprobado(p, '9000001', Number(p.amount))).status).toBe(200);
     expect(await esperar(async () => (await pagoDe(c.id)).status === 'pending_verification')).toBe(true);
+    // El webhook guarda el pago y DESPUÉS el contrato (dos escrituras separadas): se espera también al contrato, que es lo que se verifica. Leerlo
+    // apenas cambia el pago dependía de la velocidad de la máquina (falló al sumar módulos a otras rutas). Que las dos escrituras no vayan juntas
+    // es un pendiente de pagos: marketing/IMPLEMENTATION_REPORT.md.
+    expect(await esperar(async () => ((await Contract.findByPk(c.id)) as any).paymentStatus === 'pending_verification')).toBe(true);
     expect(((await Contract.findByPk(c.id)) as any).paymentStatus).toBe('pending_verification');
 
     // 2) el administrador aprueba: queda «verified» (todavía no está en garantía)

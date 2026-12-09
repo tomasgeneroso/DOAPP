@@ -3,6 +3,50 @@
 @tailwind utilities;
 
 @layer base {
+  /*
+   * Tokens semánticos de la marca (marketing/BRAND_GUIDELINES.md). Son los mismos valores que `marca.*` en tailwind.config.ts, para lo que no pasa por
+   * Tailwind (correos, estilos en línea, el flyer). Contrastes medidos contra WCAG 2.2 AA; ver la guía.
+   */
+  :root {
+    --brand-primary: #0B1423;
+    --brand-secondary: #38B8E4;
+    --brand-accent: #F77B19;
+    --background: #F5F7FA;
+    --surface: #FFFFFF;
+    --foreground: #0F172A;
+    --muted-foreground: #5B6B80;
+    --border: #E2E8F0;
+    --action-primary: #F77B19;
+    --action-primary-foreground: #0B1423;
+    --action-secondary: #036C91;
+    --focus-ring: #036C91;
+    --success: #15803D;
+    --success-background: #DCFCE7;
+    --warning: #92400E;
+    --warning-background: #FEF3C7;
+    --error: #DC2626;
+    --error-background: #FEE2E2;
+    --info: #036C91;
+    --info-background: #E0F2FE;
+  }
+  .dark {
+    --background: #0B1423;
+    --surface: #152238;
+    --foreground: #F8FAFC;
+    --muted-foreground: #94A3B8;
+    --border: #334155;
+    --action-secondary: #38B8E4;
+    --focus-ring: #38B8E4;
+    --success: #86EFAC;
+    --success-background: #14532D;
+    --warning: #FCD34D;
+    --warning-background: #451A03;
+    --error: #FCA5A5;
+    --error-background: #450A0A;
+    --info: #7DD3FC;
+    --info-background: #0C4A6E;
+  }
+
   * {
     @apply border-slate-200 dark:border-slate-700;
   }

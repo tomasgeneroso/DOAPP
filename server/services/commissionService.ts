@@ -138,7 +138,7 @@ export async function getUserMonthlyVolume(userId: string): Promise<number> {
 }
 
 /**
- * Get the commission rate (flat, the same for every plan)
+ * Tasa del plan gratuito (la de PRO es COMMISSION_RATES.pro; no depende del volumen)
  */
 export function getCommissionRateByVolume(_monthlyVolume: number): { rate: number; tierDescription: string } {
   // El porcentaje sale de la constante, no del texto: decia 8% mientras el

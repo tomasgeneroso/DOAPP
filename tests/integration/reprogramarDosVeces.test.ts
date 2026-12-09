@@ -3,7 +3,10 @@ import request from 'supertest';
 import express, { Express } from 'express';
 import jwt from 'jsonwebtoken';
 
-/** Una publicación sin postulantes vence, se reprograma, vuelve a vencer sin postulantes: se puede reprogramar otra vez. */
+/**
+ * Una publicación sin postulantes llega a su hora de inicio: se PAUSA y se le pide al cliente una fecha nueva (regla del dueño, 2026-12-09; antes se
+ * cancelaba y se devolvía el pago). Se reprograma, vuelve a llegar la hora sin postulantes: se pausa otra vez y se puede reprogramar otra vez.
+ */
 jest.mock('../../server/index.js', () => {
   const nada: any = new Proxy(function () {}, { get: () => nada, apply: () => nada });
   return { __esModule: true, socketService: nada };
@@ -43,26 +46,44 @@ describe('reprogramar una publicación sin postulantes, dos veces', () => {
     }
   });
 
+  const saldoDevuelto = async () => BalanceTransaction.count({ where: { userId: cliente.id } } as any);
+
   const vencerYReprogramar = async (vuelta: number) => {
+    const movimientosAntes = await saldoDevuelto();
     const { checkAndProcessUserExpiredJobs } = await import('../../server/jobs/autoCancelExpiredJobs.js');
     expect(await checkAndProcessUserExpiredJobs(cliente.id)).toBeGreaterThanOrEqual(1);
-    const cancelado = await leer();
-    expect(cancelado.status).toBe('cancelled');
-    expect(cancelado.cancellationReason).toContain('Ningún trabajador se postuló');
+    const pausada = await leer();
+    expect(pausada.status).toBe('paused');
+    // Pausa, no cancela: el pago sigue con la publicación, no se devuelve nada.
+    expect(await saldoDevuelto()).toBe(movimientosAntes);
+    const aviso: any = await Notification.findOne({ where: { recipientId: cliente.id, relatedId: trabajo.id, type: 'job_no_applicants' } as any, order: [['createdAt', 'DESC']] });
+    expect(aviso?.title).toBe('Actualizá la fecha de tu publicación');
+    expect(aviso?.message).toMatch(/nadie se postuló/);
+
+    // Una segunda corrida no la cancela mientras espera la fecha nueva.
+    await checkAndProcessUserExpiredJobs(cliente.id);
+    expect((await leer()).status).toBe('paused');
+
+    // Sin cambiar la fecha no se vuelve a publicar.
+    const sinFecha = await request(app).patch(`/api/jobs/${trabajo.id}/resume`).set(con(cliente));
+    expect([sinFecha.status, sinFecha.body.code]).toEqual([409, 'FECHA_DE_INICIO_PASADA']);
 
     const r = await request(app).put(`/api/jobs/${trabajo.id}`).set(con(cliente))
       .send({ startDate: dias(5 + vuelta).toISOString(), endDate: dias(6 + vuelta).toISOString() });
     if (r.status !== 200) console.log('RESP', vuelta, JSON.stringify(r.body));
     expect(r.status).toBe(200);
+    const publicar = await request(app).patch(`/api/jobs/${trabajo.id}/resume`).set(con(cliente));
+    if (publicar.status !== 200) console.log('RESUME', vuelta, JSON.stringify(publicar.body));
+    expect(publicar.status).toBe(200);
     const reprogramado = await leer();
-    expect(['pending_approval', 'pending_payment', 'open']).toContain(reprogramado.status);
+    expect(['pending_approval', 'open']).toContain(reprogramado.status);
   };
 
   it('primera reprogramación', async () => {
     await vencerYReprogramar(0);
   });
 
-  it('la publicación vuelve a vencer sin nadie: se puede reprogramar otra vez', async () => {
+  it('la publicación vuelve a llegar a su hora sin nadie: se pausa y se puede reprogramar otra vez', async () => {
     // el administrador la aprobó y pasó el tiempo otra vez
     await Job.update({ status: 'open', startDate: dias(-3), endDate: dias(-2) } as any, { where: { id: trabajo.id } });
     await vencerYReprogramar(1);

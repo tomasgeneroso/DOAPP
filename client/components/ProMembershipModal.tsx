@@ -135,8 +135,8 @@ export default function ProMembershipModal({ isOpen, onClose }: ProMembershipMod
                       <p className="text-xs text-gray-500 dark:text-gray-400">
                         {t(
                           'membership.commissionInfo',
-                          'The commission is {{comision}}% on every plan and the client pays it. The minimum is EUR {{piso}}, in pesos at the day\'s exchange rate.',
-                          { comision: COMMISSION_RATES.free, piso: MINIMUM_COMMISSION_EUR },
+                          'The client pays the commission: {{comision}}% on the free plan and {{comisionPro}}% with PRO, plus one commission-free contract per month. The minimum is EUR {{piso}}, in pesos at the day\'s exchange rate.',
+                          { comision: COMMISSION_RATES.free, comisionPro: COMMISSION_RATES.pro, piso: MINIMUM_COMMISSION_EUR },
                         )}
                       </p>
                     </div>

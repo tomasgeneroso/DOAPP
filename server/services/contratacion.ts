@@ -3,7 +3,6 @@ import { sequelize } from '../config/database.js';
 import { Contract } from '../models/sql/Contract.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Proposal } from '../models/sql/Proposal.model.js';
-import { Quote } from '../models/sql/Quote.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { CONTRATOS_QUE_NO_CUENTAN } from '../../shared/jobs/coherenciaDeEstados.js';
 import { iniciarContratosQueLlegaronASuHora } from './cicloDelContrato.js';
@@ -60,34 +59,6 @@ export interface ResultadoDeLaContratacion {
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-
-/**
- * Cierra las cotizaciones abiertas (enviadas o en borrador) de las personas que se acaban de contratar en este trabajo.
- * Una cotización por el mismo monto que el contrato queda «aceptada»; una por otro monto, «cancelada» con el motivo
- * (la plaza se cubrió por la postulación).
- */
-async function cerrarCotizacionesDeLosElegidos(jobId: string, propuestas: any[], elecciones: Eleccion[], t: any): Promise<void> {
-  for (const [i, propuesta] of propuestas.entries()) {
-    const monto = r2(Number(elecciones[i]?.monto) || 0);
-    const abiertas: any[] = await Quote.findAll({
-      where: {
-        jobId,
-        status: { [Op.in]: ['sent', 'draft'] },
-        [Op.or]: [{ proposalId: propuesta.id }, { senderId: propuesta.freelancerId }],
-      } as any,
-      transaction: t,
-    });
-    for (const q of abiertas) {
-      const mismoMonto = r2(Number(q.total) || 0) === monto;
-      await q.update(
-        mismoMonto
-          ? ({ status: 'accepted', proposalId: q.proposalId ?? propuesta.id } as any)
-          : ({ status: 'cancelled', rejectionReason: `La plaza se cubrió con la postulación por $${monto.toLocaleString('es-AR')}.` } as any),
-        { transaction: t },
-      );
-    }
-  }
-}
 const MOTIVO_POR_DEFECTO = (lugares: number) => `Se completaron los ${lugares} puesto${lugares > 1 ? 's' : ''} disponible${lugares > 1 ? 's' : ''}`;
 
 export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaContratacion> {
@@ -195,21 +166,11 @@ export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaC
       job.remainingBudget = presupuesto - asignado;
       await job.save({ transaction: t });
 
-      // La cotización de quien quedó elegido no puede seguir «pendiente» con «Aceptar y pagar» habilitado: la plaza ya tiene
-      // contrato (informe UX 2026-12-05, hallazgo 19). Si el monto coincide queda aceptada; si no, cancelada con el motivo.
-      await cerrarCotizacionesDeLosElegidos(p.jobId, propuestas, p.elecciones, t);
-
       const equipoCompleto = elegidos.length >= lugares;
       if (equipoCompleto) {
-        const motivo = (p.motivoParaElResto || MOTIVO_POR_DEFECTO)(lugares);
         await Proposal.update(
-          { status: 'rejected', rejectionReason: motivo } as any,
+          { status: 'rejected', rejectionReason: (p.motivoParaElResto || MOTIVO_POR_DEFECTO)(lugares) } as any,
           { where: { jobId: p.jobId, status: 'pending', id: { [Op.notIn]: propuestas.map((x) => x.id) } } as any, transaction: t },
-        );
-        // Las cotizaciones de quienes no quedaron siguen el destino de su postulación.
-        await Quote.update(
-          { status: 'rejected', rejectionReason: motivo } as any,
-          { where: { jobId: p.jobId, status: { [Op.in]: ['sent', 'draft'] }, senderId: { [Op.notIn]: elegidos } } as any, transaction: t },
         );
       }
       return { job, contratos, equipoCompleto };

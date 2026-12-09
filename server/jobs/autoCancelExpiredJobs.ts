@@ -8,6 +8,7 @@ import emailService from '../services/email.js';
 import { Op } from 'sequelize';
 import { publicacionDevueltaPorCancelacion } from '../services/creditoDePublicacion.js';
 import { fallaDeTarea } from '../services/avisarFalla.js';
+import { pausarPorFaltaDePostulados, pausadaEsperandoFechaNueva, pausarPublicacionesSinPostulados } from './pausaSinPostulados.js';
 
 /**
  * Process a single expired job - cancel it and notify the owner
@@ -15,6 +16,11 @@ import { fallaDeTarea } from '../services/avisarFalla.js';
  */
 async function processExpiredJob(job: Job, sendEmail: boolean = true): Promise<boolean> {
   try {
+    // Sin postulados no se cancela: se pausa y se le pide al cliente una fecha nueva (regla del dueño, 2026-12-09; ver pausaSinPostulados.ts).
+    // Una que ya está pausada por eso espera al cliente.
+    if (job.status === 'open' && (await pausarPorFaltaDePostulados(job, sendEmail))) return true;
+    if (await pausadaEsperandoFechaNueva(job)) return false;
+
     const previousStatus = job.status;
 
     // Check if job had any proposals
@@ -184,6 +190,8 @@ async function processExpiredJob(job: Job, sendEmail: boolean = true): Promise<b
 export async function checkAndProcessUserExpiredJobs(userId: string): Promise<number> {
   try {
     const now = new Date();
+    // Las suyas que llegaron a la hora de inicio sin postulados se pausan ya (no esperan a la fecha de fin).
+    const pausadas = await pausarPublicacionesSinPostulados(now, userId);
 
     // Find expired jobs for this user
     // IMPORTANTE: No cancelar trabajos que ya tienen trabajador asignado (doerId)
@@ -202,7 +210,7 @@ export async function checkAndProcessUserExpiredJobs(userId: string): Promise<nu
     });
 
     if (expiredJobs.length === 0) {
-      return 0;
+      return pausadas;
     }
 
     console.log(`⚠️ Found ${expiredJobs.length} expired jobs for user ${userId}`);
@@ -213,7 +221,7 @@ export async function checkAndProcessUserExpiredJobs(userId: string): Promise<nu
       if (success) cancelledCount++;
     }
 
-    return cancelledCount;
+    return cancelledCount + pausadas;
   } catch (error) {
     fallaDeTarea('autoCancelExpiredJobs', `❌ Error checking expired jobs for user ${userId}:`, error);
     return 0;
@@ -229,6 +237,10 @@ async function checkAndProcessAllExpiredJobs(): Promise<void> {
     console.log('🔍 [CRON] Verificando trabajos expirados para auto-cancelación...');
 
     const now = new Date();
+
+    // Llegó la hora de inicio y nadie se postuló: se pausa y se avisa al cliente que actualice la fecha (regla del dueño, 2026-12-09).
+    const pausadas = await pausarPublicacionesSinPostulados(now);
+    if (pausadas > 0) console.log(`⏸️  [CRON] ${pausadas} publicaciones pausadas: llegó su hora de inicio sin postulados`);
 
     // Buscar trabajos abiertos o pausados cuya fecha de FIN ya pasó
     // IMPORTANTE: No cancelar trabajos que ya tienen trabajador asignado (doerId)

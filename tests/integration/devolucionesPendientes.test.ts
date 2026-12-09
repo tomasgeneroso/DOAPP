@@ -276,7 +276,7 @@ describe('devoluciones al cliente: a favor pendiente mientras Mercado Pago no li
     expect(await saldo()).toBe(5000);
   });
 
-  it('«republicar por menos»: el trabajo sigue abierto, y si después vence sin postulantes la cancelación automática devuelve el resto (antes no lo devolvía)', async () => {
+  it('«republicar por menos»: el trabajo sigue abierto; si llega su hora sin postulantes se pausa sin devolver nada, y si el cliente la cancela se devuelve el resto (sin contar dos veces lo ya devuelto)', async () => {
     const { job, pago } = await publicacion({ approvedAt: new Date(Date.now() - 12 * DIA) }, { status: 'in_progress', selectedWorkers: [] });
     await Job.update({ selectedWorkers: [doer.id], maxWorkers: 1 } as any, { where: { id: job.id } });
     const contrato: any = await crearContrato({ jobId: job.id, clientId: cliente.id, doerId: doer.id }, { status: 'accepted', price: 36000 });
@@ -293,11 +293,22 @@ describe('devoluciones al cliente: a favor pendiente mientras Mercado Pago no li
     expect(await publicacionDevueltaPorCancelacion(abierto)).toBe(false);
     expect(await publicacionDevuelta(abierto)).toBe(true); // reprogramar una publicación cancelada con plata devuelta sigue pidiendo pagar de nuevo
 
-    // Vence sin postulantes: la cancelación automática devuelve el resto.
+    // Llega su hora sin postulantes: se pausa y se le pide una fecha nueva; no se devuelve nada (regla del dueño, 2026-12-09).
     await Job.update({ startDate: dias(-3), endDate: dias(-2) } as any, { where: { id: job.id } });
     const antes = await saldo();
+    const filasAntes = (await devoluciones()).length;
     const { checkAndProcessUserExpiredJobs } = await import('../../server/jobs/autoCancelExpiredJobs.js');
     expect(await checkAndProcessUserExpiredJobs(String(cliente.id))).toBeGreaterThanOrEqual(1);
+    const pausado: any = await Job.findByPk(job.id);
+    expect(pausado.status).toBe('paused');
+    expect((await devoluciones()).length).toBe(filasAntes);
+
+    // El cliente decide cancelarla: se liquida como cualquier cancelación sin trabajador y se devuelve el resto.
+    const { liquidarCancelacionDePublicacion } = await import('../../server/services/jobCancellation.js');
+    pausado.status = 'cancelled';
+    pausado.cancelledAt = new Date();
+    await pausado.save();
+    await liquidarCancelacionDePublicacion(pausado, { aprobada: true, horasHastaInicio: 0, actor: { id: String(cliente.id), tipo: 'cliente' }, motivo: 'Cancelada por el cliente' });
 
     const filas = await devoluciones();
     const delResto = filas.filter((f) => String(f.metadata?.reason || '').startsWith('job_cancelled_'));

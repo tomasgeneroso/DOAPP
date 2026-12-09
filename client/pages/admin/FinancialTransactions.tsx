@@ -1050,7 +1050,7 @@ export default function FinancialTransactions() {
                           Tasa de Comisión
                         </h3>
                         <p className="text-sm text-gray-600 dark:text-gray-300">
-                          {`La comisión es del ${COMMISSION_RATES.free}% en todos los planes (FREE y PRO), a cargo del cliente, con un piso de EUR ${MINIMUM_COMMISSION_EUR} en pesos al cambio del día. Durante la beta es 0% hasta la fecha de cierre.`}
+                          {`La comisión es del ${COMMISSION_RATES.free}% en FREE y del ${COMMISSION_RATES.pro}% en PRO (más un contrato libre de comisión por mes), a cargo del cliente, con un piso de EUR ${MINIMUM_COMMISSION_EUR} en pesos al cambio del día. Durante la beta es 0% hasta la fecha de cierre.`}
                         </p>
                       </div>
                     </>
@@ -1252,7 +1252,7 @@ export default function FinancialTransactions() {
                   <button
                     onClick={() => handleSort('commission')}
                     className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
-                    title={`Comisión aplicada al pago, tal como quedó registrada (${COMMISSION_RATES.free}% en todos los planes; 0% durante la beta)`}
+                    title={`Comisión aplicada al pago, tal como quedó registrada (${COMMISSION_RATES.free}% en FREE, ${COMMISSION_RATES.pro}% en PRO, 0% en un contrato libre y durante la beta)`}
                   >
                     Suscripción
                     <SortIcon field="commission" />

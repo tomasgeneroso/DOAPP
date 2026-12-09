@@ -142,8 +142,10 @@ describe('contratar y cambiar de estado: todo junto o nada', () => {
   });
 
   it('si la hora de inicio ya pasó NO se contrata (regla del dueño, 2026-12-05): 409 HORA_DE_INICIO_PASADA y no queda nada a medias', async () => {
-    const t = await trabajoPublicado({ startDate: new Date(Date.now() - HORA), endDate: new Date(Date.now() + HORA) });
-    await postularse(t.id, doer);
+    // La postulación llegó a tiempo; la hora de inicio pasó antes de que el cliente la aceptara.
+    const t = await trabajoPublicado({ startDate: new Date(Date.now() + 2 * HORA), endDate: new Date(Date.now() + 3 * HORA) });
+    expect((await postularse(t.id, doer)).status).toBeLessThan(300);
+    await Job.update({ startDate: new Date(Date.now() - HORA), endDate: new Date(Date.now() + HORA) } as any, { where: { id: t.id } });
     const propuesta = await postulacionDe(t.id, doer);
     const r = await aceptar(propuesta.id);
     expect([r.status, r.body.code]).toEqual([409, 'HORA_DE_INICIO_PASADA']);
@@ -153,6 +155,13 @@ describe('contratar y cambiar de estado: todo junto o nada', () => {
     expect(job.selectedWorkers || []).toEqual([]);
     expect(job.status).toBe('open');
     expect(await noCoincide(t.id)).toEqual([]);
+  });
+
+  it('pasada la hora de inicio tampoco se recibe una postulación nueva (informe UX 2026-12-05, hallazgo 17): 409 HORA_DE_INICIO_PASADA', async () => {
+    const t = await trabajoPublicado({ startDate: new Date(Date.now() - HORA), endDate: new Date(Date.now() + HORA) });
+    const r = await postularse(t.id, otro);
+    expect([r.status, r.body.code]).toEqual([409, 'HORA_DE_INICIO_PASADA']);
+    expect(await postulacionDe(t.id, otro)).toBeNull();
   });
 
   it('un trabajo que empieza dentro de un rato SÍ se contrata (la hora de inicio todavía no pasó)', async () => {

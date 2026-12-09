@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { Search, MapPin, Star, Loader2, Users } from 'lucide-react';
 import AvatarConInicial from '../components/ui/AvatarConInicial';
@@ -88,8 +88,11 @@ export function TarjetaDePerfil({ u }: { u: Tarjeta }) {
 }
 
 export default function Profesionales() {
+  // `?rubro=` en la dirección: la portada manda acá desde «¿Qué necesitás resolver hoy?» con el rubro ya elegido. Solo un rubro que existe.
+  const [parametros] = useSearchParams();
+  const rubroPedido = parametros.get('rubro') || '';
   const [q, setQ] = useState('');
-  const [rubro, setRubro] = useState('');
+  const [rubro, setRubro] = useState(() => (JOB_CATEGORIES.some((c) => c.id === rubroPedido) ? rubroPedido : ''));
   const [perfil, setPerfil] = useState<'worker' | 'client' | 'all'>('worker');
   const [minRating, setMinRating] = useState('');
   const [ubicacion, setUbicacion] = useState('');

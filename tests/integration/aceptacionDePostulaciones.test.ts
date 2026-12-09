@@ -74,7 +74,10 @@ describe('aceptar una postulación', () => {
   });
 
   it('con la hora de inicio ya pasada NO se contrata: un contrato se crea desde la hora actual en adelante (dueño, 2026-12-05)', async () => {
-    const { cliente, trabajo, propuesta } = await armar(enHoras(-1), enHoras(1));
+    // Postularse después de la hora de inicio ya no se puede (409 en POST /proposals):
+    // se postula con la fecha a futuro y la hora de inicio pasa mientras espera.
+    const { cliente, trabajo, propuesta } = await armar(enHoras(2), enHoras(4));
+    await conSistema(() => Job.update({ startDate: enHoras(-1), endDate: enHoras(1) } as any, { where: { id: trabajo.id } as any }));
     const r = await request(app).put(`/api/proposals/${propuesta.id}/approve`).set(con(cliente));
     expect([r.status, r.body.code]).toEqual([409, 'HORA_DE_INICIO_PASADA']);
     expect(r.body.message).toMatch(/desde la hora actual en adelante/);

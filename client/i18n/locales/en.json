@@ -885,9 +885,9 @@
     "demoRatingQuality": "Quality",
     "demoRatingTreatment": "Treatment",
     "demoRatingPunctuality": "Punctuality",
-    "paymentsBadge": "Secure payments",
+    "paymentsBadge": "Protected payments",
     "paymentsTitle": "Choose how to pay or get paid",
-    "paymentsSubtitle": "Your money stays in escrow until both parties confirm the job. No surprises.",
+    "paymentsSubtitle": "Your payment stays with DOAPP until the job is confirmed. Pick the method that suits you best.",
     "mpDesc": "Card, debit, or MP balance. Credited within 48 hours.",
     "mpBadge": "Popular",
     "bankTransfer": "Bank transfer",
@@ -895,20 +895,15 @@
     "bankBadge": "No bank fee",
     "cryptoDesc": "Decentralized payments. Coming soon.",
     "comingSoon": "Coming soon",
-    "title": "What's agreed,",
-    "titleHighlight": "gets done.",
-    "howItWorksCta": "How it works",
     "oferta": "First {{cupo}} people to complete registration: {{contratos}} commission-free contract and {{meses}} month of PRO free.",
-    "subtitle": "Find or post odd jobs, repairs and work of every kind.",
-    "subtitleSecond": "The job gets finished and the payment arrives.",
     "welcomeBack": "Welcome, {{name}}!",
     "welcomeSubtitle": "Find jobs or publish your own.",
     "registerFree": "Create a free account",
     "publishJob": "Post a Job",
     "exploreJobs": "Explore Jobs",
     "howItWorks": "How it works",
-    "tabNeedService": "I need a service",
-    "tabOfferSkills": "I offer services",
+    "tabNeedService": "I want to hire",
+    "tabOfferSkills": "I want to work",
     "needService": "I need a service",
     "offerServices": "I offer services",
     "step1Client": "Post what you need",
@@ -2079,7 +2074,7 @@
     "premiumVerificationDesc": "PRO badge visible on your profile",
     "searchPriority": "Priority in searches",
     "searchPriorityDesc": "Appear first in the results",
-    "commissionInfo": "The commission is {{comision}}% on every plan and the client pays it. The minimum is EUR {{piso}}, in pesos at the day's exchange rate.",
+    "commissionInfo": "The client pays the commission: {{comision}}% on the free plan and {{comisionPro}}% with PRO, plus one commission-free contract per month. The minimum is EUR {{piso}}, in pesos at the day's exchange rate.",
     "profilePromotion": "Profile promotion",
     "profilePromotionDesc": "{{dias}} days of promotion per month, the ones you choose",
     "invalidPlan": "Invalid plan",
@@ -2093,8 +2088,8 @@
     "autoRenewal": "Automatic monthly renewal",
     "termsAgree": "By continuing, you accept our",
     "termsAndConditions": "Terms and Conditions",
-    "commissionTitle": "The commission is the same on every plan",
-    "commissionSame": "The commission is {{comision}}% and the client pays it. PRO does not change it: what it adds is visibility for your profile."
+    "commissionTitle": "The commission depends on the plan",
+    "commissionSame": "The client pays the commission: {{comision}}% on the free plan and {{comisionPro}}% with PRO, plus one commission-free contract per month."
   },
   "tickets": {
     "title": "Create New Ticket",
@@ -3238,5 +3233,136 @@
     "s3p1": "If something keeps you from using DOAPP, tell us which screen you were on, what you were trying to do and which device or assistive technology you use. We reply through the same channel and, if needed, help you finish the task while we fix it.",
     "contact": "Contact DOAPP",
     "help": "Go to the Help Center"
+  },
+  "portada": {
+    "mensajes": {
+      "a": {
+        "linea1": "Get done what you need.",
+        "linea2": "Earn doing what you know.",
+        "bajada": "Find solutions and opportunities. With clear agreements, protected payments and no hassle."
+      },
+      "b": {
+        "linea1": "Hire with peace of mind.",
+        "linea2": "Work with confidence.",
+        "bajada": "Price, date and tasks are agreed before starting, and the payment stays with DOAPP until the job is confirmed."
+      },
+      "c": {
+        "linea1": "Need a hand?",
+        "linea2": "Have one to give?",
+        "bajada": "Odd jobs, trades and services between people, with the agreement in writing and the payment protected."
+      },
+      "d": {
+        "linea1": "Less hassle.",
+        "linea2": "More solutions.",
+        "bajada": "Post what you need or find work, agree on the terms and handle the payment in one place."
+      }
+    },
+    "sellos": {
+      "titulo": "What you get with DOAPP",
+      "pagos": "Protected payments",
+      "acuerdos": "Clear agreements",
+      "sinVueltas": "No hassle"
+    },
+    "ctaContratar": "I need to hire",
+    "ctaTrabajar": "I'm looking for work",
+    "esloganInicio": "What's agreed,",
+    "esloganFin": "gets done.",
+    "comoFuncionaDoapp": "How DOAPP works",
+    "verTrabajos": "See available jobs",
+    "ejemplosIlustrativos": "Illustrative examples: not real jobs or people.",
+    "queNecesitas": {
+      "titulo": "What do you need done today?",
+      "bajada": "Pick a category and see who does it, or describe what you need and get proposals with a price.",
+      "publicar": "Describe what I need",
+      "verPerfiles": "See profiles",
+      "notaCuenta": "Browsing profiles and jobs doesn't need an account. To post, we ask you to sign in and you come back to the form."
+    },
+    "tranquilidad": {
+      "titulo": "Your peace of mind is part of the deal.",
+      "siContratas": "If you hire",
+      "siTrabajas": "If you work",
+      "c1": "What if they change the agreed price?",
+      "c1r": "The price is in the contract. A change is requested there and only counts if both accept it.",
+      "c2": "What if the job is left unfinished?",
+      "c2r": "You don't confirm and you open a claim: the payment isn't released while it is resolved.",
+      "c3": "How do I know who to trust?",
+      "c3r": "You look at the profile, past jobs and ratings from other people who hired them.",
+      "t1": "What if I finish and don't get paid?",
+      "t1r": "The client pays before you start: the money is already held by DOAPP.",
+      "t2": "What if they change the terms?",
+      "t2r": "The agreement is in writing. Nothing changes unless you accept it.",
+      "t3": "How do I get clients?",
+      "t3r": "You browse posted jobs and apply with your price, or set up your profile so people find you.",
+      "m1": "The agreement, in writing",
+      "m1t": "Price, date, place and tasks are in the contract before starting. A change is requested and both accept it.",
+      "m2": "Protected payment",
+      "m2t": "The client pays when posting. DOAPP holds that money and releases it only when the job is confirmed.",
+      "m3": "Tracking in one place",
+      "m3t": "The contract shows what stage the job is at, and the chat and notices stay with it.",
+      "m4": "Confirmation with a deadline",
+      "m4t": "When the job is done, the client has {{horas}} hours to confirm or claim. If they do neither, the job is considered finished: nobody is left waiting.",
+      "m5": "A way forward if something goes wrong",
+      "m5t": "From the contract you open a claim and the money is frozen. You have {{horas}} hours to sort it out between you; if not, the DOAPP team steps in.",
+      "m6": "Reputation that is earned",
+      "m6t": "After each job both sides rate each other. Reputation comes from jobs done on DOAPP.",
+      "limite": "DOAPP doesn't guarantee the quality of a job or that it gets finished: it protects the payment, keeps a record of what was agreed and gives you a way to solve a problem.",
+      "verTerminos": "See the terms"
+    },
+    "comparacion": {
+      "titulo": "Why not just sort it out on WhatsApp?",
+      "bajada": "You can. The difference is what happens when something doesn’t go as discussed.",
+      "caption": "Arranging by word of mouth compared with arranging on DOAPP",
+      "informal": "By word of mouth",
+      "doapp": "On DOAPP",
+      "f1a": "Messages across several chats",
+      "f1b": "The post, the contract and the chat in one place",
+      "f2a": "What was said out loud",
+      "f2b": "Price, date and tasks in writing",
+      "f3a": "The price is argued at the end",
+      "f3b": "The price is agreed before starting",
+      "f4a": "Cash in hand, no backing",
+      "f4b": "The payment is held until confirmed",
+      "f5a": "If there is a problem, everyone on their own",
+      "f5b": "A claim with a deadline and, if needed, the DOAPP team",
+      "f6a": "A contact someone passed you",
+      "f6b": "Ratings from completed jobs"
+    },
+    "trabajos": {
+      "titulo": "Find your next opportunity",
+      "bajada": "Browse posted jobs without an account. To apply, we ask you to sign in."
+    },
+    "ventaja": {
+      "titulo": "Start with an advantage.",
+      "beta": "Also, during the beta (until {{fin}}) DOAPP charges no commission and every account has the PRO features.",
+      "detalle": "What's in the beta"
+    },
+    "preguntas": {
+      "titulo": "Frequently asked questions",
+      "sinTerminar": "What happens if my job isn't finished?",
+      "sinTerminarR": "When the worker marks it finished, you have {{horas}} hours to confirm or claim. If it isn't finished, you open a claim from the contract: the payment is frozen and you have {{reclamo}} hours to fix it (finish it, refund part of it or redo it). If you can't agree, the DOAPP team steps in. DOAPP can't force anyone to finish a job, but the payment isn't released while the claim is open.",
+      "noMePagan": "What if the person who hired me doesn't want to pay?",
+      "noMePaganR": "The payment is made before you start: the client pays when posting and DOAPP holds it. When you finish, if they neither confirm nor claim within {{horas}} hours, the job is considered finished automatically. If they claim, it is resolved through the claim and, if needed, by the DOAPP team. Then you request the payout from your balance.",
+      "dinero": "How is my money protected?",
+      "dineroR": "You pay with Mercado Pago or bank transfer. The money stays with DOAPP, not with the worker, until the job is confirmed, and if there is a claim it stays frozen until it's resolved. If you cancel, you can get your money back: how much depends on when you cancel and is in the terms.",
+      "costo": "How much does DOAPP cost?",
+      "costoR": "Creating an account is free. The client pays the job price, the DOAPP commission ({{comision}}%, or {{comisionPro}}% with PRO, with a minimum of EUR {{piso}}), the payment processing cost and VAT, and sees the total before paying. The worker receives the full price.",
+      "costoBeta": "During the beta (until {{fin}}) the commission is 0: you pay the price, processing and VAT.",
+      "profesional": "Do I need to be a professional?",
+      "profesionalR": "No. You can offer odd jobs, trades or professional services. What counts is what you show on your profile and what people who worked with you say.",
+      "matricula": "Can I offer services without a professional licence?",
+      "matriculaR": "For most jobs you don't need one. If the law requires it for your activity (for example, gas installations), it must be valid. You can add it to your profile. DOAPP doesn't verify it with the professional body: whoever hires you can see the file once you have a contract and verify it themselves.",
+      "inconveniente": "How is a problem resolved?",
+      "inconvenienteR": "First between you: a claim gives you {{reclamo}} hours to sort it out, with the money frozen. If there is no agreement, it becomes a dispute and the DOAPP team decides with what both sides provide. For anything that isn't about a contract, write to us from the",
+      "centroDeAyuda": "Help Center",
+      "mismaCuenta": "Can I hire and work with the same account?",
+      "mismaCuentaR": "Yes. With the same account you post what you need and apply to other people's jobs.",
+      "sinCuenta": "Do I need an account to browse?",
+      "sinCuentaR": "No. Posted jobs and profiles can be seen without an account. We ask for one to post, apply or message someone."
+    },
+    "cierre": {
+      "titulo": "Your next solution or your next opportunity can start here.",
+      "contratar": "Hire a service",
+      "trabajar": "Find jobs"
+    }
   }
 }

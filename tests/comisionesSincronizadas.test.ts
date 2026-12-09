@@ -5,8 +5,8 @@ import { join } from 'path';
 /**
  * Las pantallas no repiten la tabla de comisiones vieja (8% / 3% / 1%).
  *
- * El código cobra lo que dice shared/constants/membershipPricing.ts (10% para todos,
- * la paga el cliente) y los T&C ya están sincronizados con él
+ * El código cobra lo que dice shared/constants/membershipPricing.ts (una tasa para el
+ * plan gratuito y otra menor con PRO, la paga el cliente) y los T&C ya están sincronizados con él
  * (tests/legal/terminosSincronizados.test.ts). Quedaban copias sueltas: el Header le
  * mostraba al usuario 8/3/1 fuera de la beta, la descripción de la portada
  * prometía "comisiones desde 1%", una pantalla de membresía cotizaba un SUPER PRO
@@ -303,5 +303,77 @@ describe('la web ofrece un solo plan pago, y lo dice igual en español e inglés
     expect(modal).not.toContain("'membership.proFeat1'");
     expect(modal).not.toContain("'membership.proFeat2'");
     expect(modal).toContain('MEMBERSHIP_PRICES_EUR.pro');
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Una sola regla de comisión por plan: Términos, artículo y checkout
+ * ------------------------------------------------------------------ *
+ * Producto encontró que los Términos decían "PRO: un contrato libre de comisión por
+ * mes y 3% en los demás", el checkout lo mismo, y el artículo de la beta (más los
+ * avisos de fin de beta y el modal PRO) decían que la comisión "es la misma para
+ * todos los planes". El código cobra lo de los Términos (commissionService).
+ */
+import { termsEs } from '../shared/legal/terms.es.js';
+import { POLITICAS } from '../shared/constants/policies.js';
+
+describe('la comisión por plan es una sola regla en Términos, artículo y checkout', () => {
+  const MISMA_PARA_TODOS = [
+    /(igual|misma)s?\s+(para|en)\s+todos\s+los\s+planes/i,
+    /en\s+todos\s+los\s+planes\s*\(FREE\s+y\s+PRO\)/i,
+    /comisi[oó]n[^"\n]{0,60}en\s+todos\s+los\s+planes/i,
+    /(same|equal)\s+(on|for)\s+(every|all)\s+plans?/i,
+    /on\s+every\s+plan/i,
+    /PRO\s+does\s+not\s+change\s+it/i,
+    /\(igual para todos\)/i,
+  ];
+
+  const TEXTOS = [
+    'shared/content/betaPost.ts',
+    'client/components/BetaBanner.tsx',
+    'client/components/BetaNotice.tsx',
+    'client/components/ProMembershipModal.tsx',
+    'client/components/MembershipOfferModal.tsx',
+    'client/pages/MembershipCheckout.tsx',
+    'client/pages/admin/FinancialTransactions.tsx',
+    'client/i18n/locales/es.json',
+    'client/i18n/locales/en.json',
+  ];
+
+  it.each(TEXTOS)('%s no dice que la comisión es igual en todos los planes', (archivo) => {
+    const f = sinComentarios(leer(archivo));
+    for (const re of MISMA_PARA_TODOS) {
+      expect({ archivo, patron: String(re), aparece: re.test(f) }).toEqual({ archivo, patron: String(re), aparece: false });
+    }
+  });
+
+  it('los Términos dan la tasa de PRO y el contrato libre por mes', () => {
+    expect(termsEs.s7p3).toContain(`${COMMISSION_RATES.pro}%`);
+    expect(termsEs.s8p1).toContain(`${COMMISSION_RATES.pro}%`);
+    expect(termsEs.s8p1).toContain(`${POLITICAS.CONTRATOS_LIBRES_POR_MES} contrato libre de comisión por mes`);
+  });
+
+  it('el artículo de la beta dice las dos tasas y el contrato libre cada vez que habla de la comisión fuera de la beta', () => {
+    const resumen = JSON.stringify(betaPost.keyTakeaways);
+    for (const texto of [betaPost.content, resumen]) {
+      expect(texto).toContain(`${COMMISSION_RATES.free}% en el plan gratuito y ${COMMISSION_RATES.pro}% con la membresía PRO`);
+      expect(texto).toContain('contrato libre de comisión por mes');
+    }
+  });
+
+  it('el checkout y el modal PRO pasan la tasa de PRO a sus textos', () => {
+    expect(leer('client/pages/MembershipCheckout.tsx')).toContain('comisionPro: COMMISSION_RATES.pro');
+    expect(leer('client/components/ProMembershipModal.tsx')).toContain('comisionPro: COMMISSION_RATES.pro');
+    for (const idioma of ['es', 'en']) {
+      const json = JSON.parse(leer(`client/i18n/locales/${idioma}.json`));
+      expect(json.membership.commissionInfo).toContain('{{comisionPro}}');
+      expect(json.membership.commissionSame).toContain('{{comisionPro}}');
+    }
+  });
+
+  it('los avisos de fin de beta dicen la tasa de PRO', () => {
+    for (const archivo of ['client/components/BetaBanner.tsx', 'client/components/BetaNotice.tsx']) {
+      expect(leer(archivo)).toContain('COMMISSION_RATES.pro');
+    }
   });
 });
