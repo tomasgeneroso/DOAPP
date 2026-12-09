@@ -1,5 +1,5 @@
 import { test, expect } from '../ayudas/base';
-import { administradorEn, clienteQueLlegaAlPago, publicarYLlegarAlPago } from '../ayudas/flujos';
+import { administradorEn, aprobarPublicacion, clienteQueLlegaAlPago, publicarYLlegarAlPago } from '../ayudas/flujos';
 import { consulta } from '../ayudas/base-de-datos';
 
 /**
@@ -62,6 +62,9 @@ test('el pago con saldo se distingue de una transferencia en el panel y el histo
   await admin.evaluate(() => document.documentElement.classList.remove('dark'));
 
   // 2) «Detalles del pago» de la publicación, vistos por el administrador: método, aprobado solo y la historia con el saldo.
+  // Una publicación en revisión la ve SOLO quien la publicó, ni siquiera el equipo por esta ruta (regla del dueño, 2026-12-09: `TRABAJO_NO_PUBLICADO`, la
+  // administración la revisa desde su panel). Así que primero la aprueba desde el panel, como en la vida real, y recién publicada la abre.
+  await aprobarPublicacion(admin, trabajo.datos.titulo);
   await admin.goto(`/jobs/${trabajo.jobId}`);
   await admin.getByTestId('detalles-del-pago').getByRole('button', { name: /Detalles del pago/ }).click();
   const detalle = admin.getByTestId('detalles-del-pago');
