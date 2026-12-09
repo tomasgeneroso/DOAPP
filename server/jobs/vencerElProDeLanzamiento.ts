@@ -30,6 +30,8 @@ export async function correrElProDeLanzamientoAlLanzamiento(ahora: Date = new Da
           SET membership_tier = 'pro', has_membership = true,
               membership_expires_at = GREATEST(u.launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :meses)
         WHERE u.launch_benefit_granted_at IS NOT NULL
+          -- Solo lo otorgado ANTES del lanzamiento: lo de después ya nace con el vencimiento correcto (y si alguien lo acortó, no se pisa).
+          AND u.launch_benefit_granted_at < CAST(:inicioEstable AS timestamptz)
           AND u.merged_into_id IS NULL
           AND u.membership_tier IN ('free', 'pro')
           AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)

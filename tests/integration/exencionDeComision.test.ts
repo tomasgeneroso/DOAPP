@@ -589,17 +589,17 @@ describe('el mes de PRO del lanzamiento empieza con el lanzamiento a producción
   };
 
   it('otorgado durante la beta: vence un mes después del lanzamiento, no un mes después de otorgarlo', async () => {
-    await conLanzamientoEn(20, async (lanzamiento) => {
-      const u: any = await crearUsuario({ dniVerified: true, isVerified: true, email: `beta${Date.now()}@lanz.test` });
+    await conLanzamientoEn(20, async (lanzamiento) => conTope((await conBeneficio()) + 5, async () => {
+      const u: any = await crearUsuario({ role: 'client', dniVerified: true, registrationPending: false, freeContractsRemaining: 0 });
       const r = await otorgarContratosLibres(u.id);
-      if (!r.otorgado) return; // el cupo de 2000 ya está lleno en esta base: lo cubre el test del barrido
+      expect(r.otorgado).toBe(true);
       const ua: any = await User.findByPk(u.id);
       const dias = (new Date(ua.membershipExpiresAt).getTime() - lanzamiento.getTime()) / DIA_;
       expect(dias).toBeGreaterThan(27);
       expect(dias).toBeLessThan(32);
       const aviso: any = await Notification.findOne({ where: { recipientId: u.id } as any });
       expect(aviso.message).toMatch(/empiezan a contar con el lanzamiento/);
-    });
+    }));
   });
 
   it('el barrido corre al lanzamiento el mes de quien lo recibió en la beta, devuelve el que la beta hizo vencer y no toca a quien paga', async () => {
