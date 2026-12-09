@@ -29,6 +29,7 @@ import { sesionVigente } from '../services/vigenciaDeSesion.js';
  *   disputes                 quien inició el reclamo o contra quien es (los archivos de sus pruebas y mensajes), o un administrador
  *   tickets                  quien creó el ticket, o un administrador
  *   daily-log                las dos partes del contrato, o un administrador
+ *   cv                       nadie por dirección (salvo un administrador): el currículum se descarga por GET /api/users/:id/curriculum
  *   (auditoría de seguridad, 2026-11-24: eran públicas por dirección. Valen también para lo ya subido: la regla es por carpeta, no por fecha.)
  *   Excepción: un archivo de «disputes» que es una foto de una publicación del perfil YA PUBLICADA sigue público (hasta 2026-11-24 las publicaciones guardaban ahí
  *   sus fotos; el script server/scripts/moverFotosDePublicaciones.ts las pasa a su propia carpeta).
@@ -42,7 +43,7 @@ import { sesionVigente } from '../services/vigenciaDeSesion.js';
  * app (cookie httpOnly o Bearer): un <img> del navegador manda la cookie solo.
  */
 
-export const CARPETAS_PRIVADAS = ['dni', 'payment-proofs', 'worker-payment-proofs', 'invoices', 'receipts', 'delivery', 'license-docs', 'disputes', 'tickets', 'daily-log'] as const;
+export const CARPETAS_PRIVADAS = ['dni', 'payment-proofs', 'worker-payment-proofs', 'invoices', 'receipts', 'delivery', 'license-docs', 'disputes', 'tickets', 'daily-log', 'cv'] as const;
 export type CarpetaPrivada = (typeof CARPETAS_PRIVADAS)[number];
 
 export const ROLES_QUE_VEN_ARCHIVOS_PRIVADOS = ['owner', 'super_admin', 'admin', 'support', 'dpo'];
@@ -159,6 +160,10 @@ export async function esElDuenoDelArchivo(user: any, carpeta: CarpetaPrivada, ar
       return hayFila('SELECT 1 FROM tickets WHERE created_by = :u AND messages::text LIKE :p LIMIT 1', { u: user.id, p: `%/uploads/tickets/${escaparLike(archivo)}%` });
     case 'daily-log':
       return hayFila('SELECT 1 FROM contracts WHERE (client_id = :u OR doer_id = :u) AND daily_log::text LIKE :p LIMIT 1', { u: user.id, p: `%/uploads/daily-log/${escaparLike(archivo)}%` });
+    case 'cv':
+      // El currículum se descarga solo por GET /api/users/:id/curriculum (services/curriculum.ts), que decide quién puede bajarlo. Por la ruta de
+      // archivos sólo lo ve administración.
+      return false;
     case 'license-docs':
       // Los archivos de la matrícula están ENCRIPTADOS y se entregan por GET /api/users/:id/license-document/:lado
       // (services/matricula.ts), que decide el acceso y los desencripta. Por la ruta de archivos sólo los ve administración.

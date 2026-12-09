@@ -67,7 +67,8 @@ describe('textos de la portada', () => {
         expect(textos[clave]).toBeUndefined();
       }
     }
-    expect(es.showcaseSubtitle).toBe('Publicá lo que necesitás, elegí con quién trabajar.');
+    // «resolver» (pedido del dueño, 2026-12-08: «Publicá lo que necesitás» → «Publicá lo que necesitás resolver»).
+    expect(es.showcaseSubtitle).toBe('Publicá lo que necesitás resolver, elegí con quién trabajar.');
   });
 
   it('la página no dibuja los sellos ni el indicador «Scroll»', () => {

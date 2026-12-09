@@ -4,7 +4,7 @@ import { Advertisement } from '../../models/sql/Advertisement.model.js';
 import advertisementService, { olvidarAvisosEnCache } from '../../services/advertisementService.js';
 import { aprobarAviso, conSuEstado, rechazarAviso } from '../../services/publicidadPagada.js';
 import { panelDelEquipo } from '../../services/rendimientoDePromociones.js';
-import { ROTULO_DEL_ESTADO, accionesDelEquipo, type EstadoDelAviso } from '../../../shared/publicidad/avisos.js';
+import { FORMATOS_DE_AVISO, ROTULO_DEL_ESTADO, accionesDelEquipo, esPromocionDePerfil, rotuloDelAviso, type EstadoDelAviso } from '../../../shared/publicidad/avisos.js';
 import { Op } from 'sequelize';
 import { protect, authorize } from '../../middleware/auth.js';
 import type { AuthRequest } from '../../middleware/auth.js';
@@ -23,7 +23,7 @@ async function paraElEquipo(avisos: Advertisement[]) {
   return (await conSuEstado(avisos)).map(({ aviso, estado, estadoDelPago }) => ({
     ...aviso.toJSON(),
     estado,
-    rotulo: ROTULO_DEL_ESTADO[estado as EstadoDelAviso],
+    rotulo: rotuloDelAviso(aviso as any, estado as EstadoDelAviso),
     estadoDelPago,
     acciones: accionesDelEquipo(aviso as any, estado),
   }));
@@ -156,6 +156,13 @@ router.post(
         return res.status(404).json({ success: false, message: 'No encontramos ese aviso' });
       }
 
+      if (esPromocionDePerfil(advertisement as any)) {
+        return res.status(409).json({
+          success: false,
+          code: 'ACCION_NO_DISPONIBLE',
+          message: 'Una promoción de perfil no se aprueba: se activa sola cuando la persona la paga. Mientras tanto queda «Reservado, falta pagar» y no se muestra.',
+        });
+      }
       const estado = await aprobarAviso(advertisement, req.user!.id);
       if (!estado) {
         return res.status(409).json({ success: false, code: 'ACCION_NO_DISPONIBLE', message: 'Ese aviso ya no está esperando revisión. Actualizá la página.' });
@@ -331,7 +338,8 @@ router.get('/stats/platform', async (req: AuthRequest, res: Response) => {
     const [totalAds, activeAds, pendingAds, ingresos, vistas, clics] = await Promise.all([
       Advertisement.count(),
       Advertisement.count({ where: { status: 'active' } }),
-      Advertisement.count({ where: { status: 'pending', isApproved: false } }),
+      // Para revisar: solo los avisos (la promoción de perfil no se revisa; se activa al pagarse). Misma regla que «Aprobar» en la lista.
+      Advertisement.count({ where: { status: 'pending', isApproved: false, adType: { [Op.in]: [...FORMATOS_DE_AVISO] } } as any }),
       Advertisement.sum('totalPrice', { where: { paymentStatus: 'paid' } as any }),
       Advertisement.sum('impressions', { where: { id: { [Op.ne]: null } } as any }),
       Advertisement.sum('clicks', { where: { id: { [Op.ne]: null } } as any }),

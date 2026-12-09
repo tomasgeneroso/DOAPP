@@ -56,6 +56,20 @@ describe('guías paso a paso', () => {
     expect(fuentes).toContain('data-guia={name ? `campo-${name}` : undefined}');
   });
 
+  it('en el celular «Publicar trabajo» es solo el ícono y el menú de usuario no lleva la flecha (pedido del dueño, 2026-12-08)', () => {
+    // Con el texto y la flecha, a 320 px el menú de usuario quedaba fuera de la pantalla (informe UX del 5/12, hallazgo 1).
+    const cabecera = leer('client/components/app/Header.tsx');
+    const marca = cabecera.indexOf('data-testid="publicar-trabajo-cabecera"');
+    expect(marca).toBeGreaterThan(0);
+    const publicar = cabecera.slice(marca - 900, marca + 700);
+    // El texto se ve recién desde `sm` (no desde 400 px: un celular de 412 o 430 px también es «mobile»)…
+    expect(publicar).toContain(`<span className="hidden sm:inline">{t('nav.publishJob')}</span>`);
+    expect(publicar).not.toContain('min-[400px]');
+    // …y el nombre queda para los lectores de pantalla.
+    expect(publicar).toContain(`aria-label={t('nav.publishJob')}`);
+    expect(cabecera).toMatch(/<ChevronDown\s+className=\{`hidden sm:block /);
+  });
+
   it('la visita automática de bienvenida muestra solo publicar y el menú', () => {
     const f = leer('client/hooks/useOnboarding.tsx');
     expect(f).toContain("id: 'create-job'");

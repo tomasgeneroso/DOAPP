@@ -1,7 +1,10 @@
 import express, { Request, Response } from "express";
+import fs from "fs";
 import { getEffectiveTier } from '../services/platformPhase.js';
 import { telefonoCuentaParaLaCredibilidad } from '../services/verificacionDeTelefono.js';
 import { horarioParaElPerfilPublico } from '../../shared/perfil/horarioDisponible.js';
+import { experienciaParaElPerfilPublico, sanearExperiencia } from '../../shared/perfil/experiencia.js';
+import { borrarCurriculum, guardarCurriculum, motivoDelRechazo, nombreDeLaDescarga, rutaDelCurriculum, subirCurriculum } from '../services/curriculum.js';
 import { Op, fn, col, literal } from "sequelize";
 import { User } from "../models/sql/User.model.js";
 import { Contract } from "../models/sql/Contract.model.js";
@@ -279,6 +282,8 @@ router.get("/u/:username", async (req: Request, res: Response): Promise<void> =>
         cancellationMarkUntil: marcaVigente((user as any).cancellationMarkUntil),
         // El horario disponible, solo si la persona lo hizo público (y sin los motivos de sus excepciones).
         ...horarioParaElPerfilPublico(user as any),
+        // Experiencia y currículum: solo si la persona los muestra (engranaje del perfil); del currículum, solo si hay uno.
+        ...experienciaParaElPerfilPublico(user as any),
         profession: user.profession,
         licenseNumber: user.licenseNumber,
         licenseCategory: user.licenseCategory,
@@ -540,6 +545,120 @@ router.get("/:id/completed-by-category", async (req: Request, res: Response): Pr
   }
 });
 
+// ── Experiencia y currículum del perfil (pedido del dueño, 2026-12-08; regla: shared/perfil/experiencia.ts; Política de privacidad 1.7) ──
+
+/** Lo que la persona cargó, aunque lo tenga oculto (para editarlo desde el engranaje de su perfil). */
+router.get("/me/experiencia", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const u: any = await User.findByPk(req.user.id, { attributes: ["id", "showExperience", "profileExperience", "cvFile", "cvUploadedAt"] });
+    res.json({
+      success: true,
+      data: {
+        mostrar: !!u?.showExperience,
+        experiencia: sanearExperiencia(u?.profileExperience).experiencia,
+        curriculum: u?.cvFile ? { subidoEl: u.cvUploadedAt } : null,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: "No pudimos cargar tu experiencia." });
+  }
+});
+
+/** Guarda si se muestra y/o la lista de puestos. Una lista con un puesto mal cargado no se guarda a medias: se dice qué corregir. */
+router.put("/me/experiencia", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const cambios: Record<string, unknown> = {};
+    if (req.body?.mostrar !== undefined) cambios.showExperience = req.body.mostrar === true;
+    if (req.body?.experiencia !== undefined) {
+      if (!Array.isArray(req.body.experiencia)) {
+        res.status(400).json({ success: false, code: "EXPERIENCIA_INVALIDA", message: "La experiencia tiene que ser una lista de puestos." });
+        return;
+      }
+      const { experiencia, errores } = sanearExperiencia(req.body.experiencia);
+      if (errores.length > 0) {
+        res.status(400).json({ success: false, code: "EXPERIENCIA_INVALIDA", message: errores.join(" "), errores });
+        return;
+      }
+      cambios.profileExperience = experiencia;
+    }
+    if (Object.keys(cambios).length === 0) {
+      res.status(400).json({ success: false, code: "SIN_CAMBIOS", message: "No llegó nada para guardar." });
+      return;
+    }
+    await User.update(cambios as any, { where: { id: req.user.id } });
+    const u: any = await User.findByPk(req.user.id, { attributes: ["id", "showExperience", "profileExperience", "cvFile", "cvUploadedAt"] });
+    res.json({
+      success: true,
+      data: { mostrar: !!u?.showExperience, experiencia: sanearExperiencia(u?.profileExperience).experiencia, curriculum: u?.cvFile ? { subidoEl: u.cvUploadedAt } : null },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: "No pudimos guardar tu experiencia." });
+  }
+});
+
+/** Sube (o reemplaza) el currículum: un PDF de hasta 5 MB, comprobado por su contenido. */
+router.post("/me/curriculum", protect, (req: AuthRequest, res: Response): void => {
+  subirCurriculum(req as any, res as any, async (error?: unknown) => {
+    try {
+      if (error) {
+        res.status(400).json({ success: false, code: "CURRICULUM_INVALIDO", message: motivoDelRechazo(error) });
+        return;
+      }
+      const archivo = (req as any).file as Express.Multer.File | undefined;
+      if (!archivo?.buffer) {
+        res.status(400).json({ success: false, code: "CURRICULUM_INVALIDO", message: "Elegí un PDF para subir." });
+        return;
+      }
+      const r = await guardarCurriculum(String(req.user.id), archivo.buffer);
+      if (!r.ok) {
+        res.status(400).json({ success: false, code: "CURRICULUM_INVALIDO", message: (r as { mensaje: string }).mensaje });
+        return;
+      }
+      res.json({ success: true, data: { subidoEl: (r as { subidoEl: Date }).subidoEl } });
+    } catch {
+      res.status(500).json({ success: false, message: "No pudimos guardar el currículum." });
+    }
+  });
+});
+
+router.delete("/me/curriculum", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    await borrarCurriculum(String(req.user.id));
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ success: false, message: "No pudimos quitar el currículum." });
+  }
+});
+
+/**
+ * Descarga el currículum de una persona. Con sesión: lo baja cualquiera si la persona tiene la sección a la vista; si la tiene oculta, solo ella.
+ * Sale como descarga (nunca se abre dentro de DOAPP) y sin guardarse en cachés compartidas.
+ */
+router.get("/:id/curriculum", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      res.status(404).json({ success: false, code: "SIN_CURRICULUM", message: "Esta persona no tiene un currículum para descargar." });
+      return;
+    }
+    const persona: any = await conSistema(() => User.findByPk(id, { attributes: ["id", "name", "showExperience", "cvFile"] }));
+    const esPropio = String(req.user.id) === id;
+    const ruta = rutaDelCurriculum(persona?.cvFile);
+    if (!persona || !ruta || (!persona.showExperience && !esPropio) || !fs.existsSync(ruta)) {
+      res.status(404).json({ success: false, code: "SIN_CURRICULUM", message: "Esta persona no tiene un currículum para descargar." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${nombreDeLaDescarga(persona.name)}"`);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("Cache-Control", "private, no-store");
+    fs.createReadStream(ruta).pipe(res);
+  } catch {
+    res.status(500).json({ success: false, message: "No pudimos descargar el currículum." });
+  }
+});
+
 // @route   GET /api/users/:id/completed-jobs
 // @desc    Get user's completed jobs with details, optionally filtered by category
 // @access  Public
@@ -559,8 +678,13 @@ router.get("/:id/completed-jobs", async (req: Request, res: Response): Promise<v
     }
 
     // `publicados=1`: solo los trabajos que esta persona compartió en su perfil (lo que se muestra ahí). Cada uno trae su publicación.
-    const { trabajosYaCompartidos } = await import("../services/etiquetasDePublicaciones.js");
-    const compartidos = await trabajosYaCompartidos(String(userId));
+    // También los que compartió quien la contrató etiquetándola (pedido del dueño, 2026-12-08): el trabajo hecho va en «Trabajados» aunque la publicación
+    // sea de la otra parte. Si apagó «que me etiqueten», esos no cuentan (igual que en «Etiquetado»). Una publicación propia gana a la ajena.
+    const { trabajosYaCompartidos, trabajosDondeLoEtiquetaron, puedeSerEtiquetado } = await import("../services/etiquetasDePublicaciones.js");
+    const compartidos = {
+      ...(puedeSerEtiquetado((user as any).notificationPreferences) ? await trabajosDondeLoEtiquetaron(String(userId)) : {}),
+      ...(await trabajosYaCompartidos(String(userId))),
+    };
     const soloPublicados = req.query.publicados === '1';
 
     // Build job where clause for category filter
@@ -743,6 +867,10 @@ router.get("/:id", async (req: Request, res: Response): Promise<void> => {
         cancellationMarkUntil: marcaVigente((user as any).cancellationMarkUntil),
         // El horario disponible, solo si la persona lo hizo público (y sin los motivos de sus excepciones).
         ...horarioParaElPerfilPublico(user as any),
+        // Experiencia y currículum: solo si la persona los muestra (engranaje del perfil); del currículum, solo si hay uno.
+        ...experienciaParaElPerfilPublico(user as any),
+        // La profesión ya era pública en el buscador y en la tarjeta de promoción; el perfil la muestra junto a los rubros.
+        profession: user.profession,
       },
     });
   } catch (error: any) {

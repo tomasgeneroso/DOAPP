@@ -1,6 +1,7 @@
 import { Rocket, PartyPopper } from "lucide-react";
 import { usePlatformPhase, formatBetaEnd } from "@/hooks/usePlatformPhase";
 import { COMMISSION_RATES, MEMBERSHIP_PRICES_EUR } from "../../shared/constants/membershipPricing";
+import { POLITICAS } from "../../shared/constants/policies";
 
 /**
  * Inline beta notice, for the moments where the phase is worth restating:
@@ -29,7 +30,9 @@ export default function BetaNotice({
           <strong className="font-semibold">Ya salimos de la beta.</strong>{" "}
           DOAPP está en su versión estable: se cobra una comisión a cargo del cliente del
           {COMMISSION_RATES.free}% en el plan gratuito y del {COMMISSION_RATES.pro}% con PRO, que suma un contrato libre de comisión
-          por mes. La membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes) está a la venta. Gracias por acompañarnos durante la prueba.
+          por mes. La membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes) está a la venta. Las primeras{" "}
+          {POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES.toLocaleString("es-AR")} personas que completaron el registro ya tienen
+          su mes de PRO gratis y su contrato sin comisión. Gracias por acompañarnos durante la prueba.
         </p>
       </div>
     );
@@ -57,6 +60,9 @@ export default function BetaNotice({
         La beta va hasta el <strong className="font-semibold">{endsAt}</strong>
         {phase.betaDaysLeft > 0 ? ` (faltan ${phase.betaDaysLeft} días)` : ""}; después se cobra
         una comisión del {COMMISSION_RATES.free}% a cargo del cliente y la membresía PRO pasa a ser paga.
+        Las primeras {POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES.toLocaleString("es-AR")} personas que completan el registro
+        reciben {POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión (una sola vez) y {POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes
+        de PRO gratis, para usar a partir del fin de la beta: el mes de PRO empieza ese día.
       </p>
     </div>
   );

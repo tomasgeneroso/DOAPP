@@ -100,7 +100,8 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
 
   it('rejects changing an existing role password with no verification', async () => {
     const res = await putPassword(ownerToken, { role: 'owner', newPassword: 'newOwnerPass2', confirmPassword: 'newOwnerPass2' });
-    expect(res.status).toBe(401);
+    // 400 y no 401 (2026-11-27): la web toma un 401 como sesión vencida y mandaba al ingreso a quien escribía mal la contraseña.
+    expect(res.status).toBe(400);
     expect(res.body.requiresVerification).toBe(true);
   });
 
@@ -108,7 +109,7 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
     const res = await putPassword(ownerToken, {
       role: 'owner', newPassword: 'newOwnerPass2', confirmPassword: 'newOwnerPass2', currentPassword: 'totally-wrong',
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
   });
 
   it('accepts changing with the correct current password', async () => {
@@ -124,7 +125,7 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
       .put('/api/admin/roles/security/emergency-password')
       .set('Authorization', `Bearer ${ownerToken}`)
       .send({ newPassword: 'emergencyPass9', confirmPassword: 'emergencyPass9', ownerAccountPassword: 'nope-nope' });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(400);
   });
 
   it('sets the emergency password with the correct owner account password', async () => {
@@ -181,6 +182,6 @@ describe('Admin role security: /api/admin/roles/security/*', () => {
     const replay = await putPassword(ownerToken, {
       role: 'admin', newPassword: 'adminReplay789', confirmPassword: 'adminReplay789', resetToken: code2,
     });
-    expect(replay.status).toBe(401);
+    expect(replay.status).toBe(400);
   });
 });

@@ -610,6 +610,29 @@ export class User extends Model {
   @Column(DataType.DOUBLE)
   workLongitude?: number | null;
 
+  /**
+   * Experiencia laboral y currículum del perfil (pedido del dueño, 2026-12-08: «para IT u otros profesionales»). Es opcional y la persona decide mostrarlo
+   * desde el engranaje de su perfil (`showExperience`). Reglas y límites: shared/perfil/experiencia.ts. Política de privacidad 1.7.
+   */
+  @Default([])
+  @AllowNull(false)
+  @Column(DataType.JSONB)
+  profileExperience!: import("../../../shared/perfil/experiencia.js").PuestoDeExperiencia[];
+
+  @Default(false)
+  @AllowNull(false)
+  @Column(DataType.BOOLEAN)
+  showExperience!: boolean;
+
+  /** Nombre del PDF del currículum dentro de `uploads/cv` (carpeta privada: se descarga solo por GET /api/users/:id/curriculum). */
+  @AllowNull(true)
+  @Column(DataType.STRING(255))
+  cvFile?: string | null;
+
+  @AllowNull(true)
+  @Column(DataType.DATE)
+  cvUploadedAt?: Date | null;
+
   @Column(DataType.JSONB)
   bankingInfo?: BankingInfo;
 

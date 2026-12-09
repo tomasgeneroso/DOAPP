@@ -10,6 +10,7 @@ import { body, validationResult } from "express-validator";
 import { Op } from 'sequelize';
 import { ActivityDay } from "../models/sql/ActivityDay.model.js";
 import { UserMoment } from "../models/sql/UserMoment.model.js";
+import { borrarCurriculum } from "../services/curriculum.js";
 
 const router = express.Router();
 
@@ -182,6 +183,12 @@ router.get("/export", protect, async (req: AuthRequest, res: Response): Promise<
           trustScore: user?.trustScore,
         },
         preferences: user?.notificationPreferences,
+        // Experiencia y currículum del perfil (Política de privacidad 1.7). El PDF se baja aparte, desde el perfil.
+        professionalExperience: {
+          shownOnProfile: !!(user as any)?.showExperience,
+          experience: (user as any)?.profileExperience || [],
+          curriculumUploadedAt: (user as any)?.cvFile ? (user as any)?.cvUploadedAt : null,
+        },
       },
       contracts: contracts.map((c) => ({
         id: c.id,
@@ -283,6 +290,9 @@ router.post(
       await user.save();
       // El registro de uso no tiene obligación legal de conservarse: se borra en el momento (Política de Privacidad, 1.5).
       await ActivityDay.destroy({ where: { userId: req.user.id } });
+      // La experiencia y el currículum tampoco: se borran en el momento (Política de Privacidad, 1.7).
+      await borrarCurriculum(String(req.user.id));
+      await User.update({ profileExperience: [], showExperience: false } as any, { where: { id: req.user.id } });
 
       res.json({
         success: true,

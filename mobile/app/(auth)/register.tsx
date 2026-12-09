@@ -24,6 +24,7 @@ import SelectorDeTipoDeCuenta, { type TipoDeCuenta } from '../../components/Sele
 import MediosDePago from '../../components/ui/MediosDePago';
 import { mensajeDelRegistro, normalizarCodigo } from '../../services/invitaciones';
 import { motivoDeDniImposible } from '../../../shared/identidad/documentos';
+import { POLITICAS } from '../../../shared/constants/policies';
 import { motivoDeClaveDebil, TEXTO_DE_LA_REGLA_DE_CLAVE } from '../../../shared/seguridad/clave';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react-native';
 
@@ -174,7 +175,7 @@ export default function RegisterScreen() {
             {/* Promo Banner */}
             <View style={styles.promoBanner}>
               <Text style={styles.promoText}>
-                Las primeras 2000 cuentas tienen 1 contrato sin comisión (una sola vez) y PRO gratis por 1 mes 🎉
+                Las primeras {POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES} cuentas tienen {POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión (una sola vez) y PRO gratis por {POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes, a partir del fin de la beta 🎉
               </Text>
             </View>
 
@@ -450,7 +451,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
     textAlign: 'center',
-  },
+  },
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',

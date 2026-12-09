@@ -5499,15 +5499,7 @@ export default function JobDetail() {
                         </div>
                       </div>
                     </div>
-
-                    {/* Link to full contract */}
-                    <Link
-                      to={`/contracts/${contractData.id}`}
-                      className="mt-4 w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      {t("jobs.viewFullContract", "View full contract")}
-                    </Link>
+                    {/* Sin «Ver contrato completo» (pedido del dueño, 2026-12-07: «es irrelevante»): el contrato ya está entero dentro de esta página. */}
                   </div>
                 </div>
               )}

@@ -48,6 +48,9 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     const filter: any = { isPublished: true };
     if (type) filter.type = type;
     if (userId) filter.author = userId;
+    // `sinTrabajos=1` (pestaña «Publicaciones» del perfil, pedido del dueño 2026-12-08): sin las publicaciones de un trabajo compartido. Esas van en
+    // «Trabajos → Trabajados» de quien trabajó y en «Etiquetado» de quienes etiquetaron; el muro general las sigue mostrando.
+    if (req.query.sinTrabajos === '1') filter.linkedContract = null;
 
     const posts = await Post.findAll({
       where: filter,

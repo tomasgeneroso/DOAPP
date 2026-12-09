@@ -332,11 +332,14 @@ export default function Header() {
                 to="/contracts/create"
                 onClick={() => analytics.navClick('/contracts/create', 'header')}
                 aria-label={t('nav.publishJob')}
-                className="inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-2.5 min-[400px]:px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition-all hover:from-sky-400 hover:to-blue-500 hover:shadow-sky-500/40 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 dark:focus:ring-offset-slate-900 whitespace-nowrap"
+                className="inline-flex h-10 min-w-[2.5rem] items-center justify-center gap-1 sm:gap-2 rounded-lg sm:rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-2.5 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition-all hover:from-sky-400 hover:to-blue-500 hover:shadow-sky-500/40 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 dark:focus:ring-offset-slate-900 whitespace-nowrap"
                 data-onboarding="create-job"
+                data-testid="publicar-trabajo-cabecera"
+                title={t('nav.publishJob')}
               >
                 <PlusCircle className="h-4 w-4 sm:h-[18px] sm:w-[18px] flex-shrink-0" aria-hidden="true" />
-                <span className="hidden min-[400px]:inline">{t('nav.publishJob')}</span>
+                {/* En el celular va SOLO el ícono (pedido del dueño, 2026-12-08); el nombre queda en el `aria-label` y el texto vuelve desde `sm`. */}
+                <span className="hidden sm:inline">{t('nav.publishJob')}</span>
               </Link>
 
               {/*

@@ -44,7 +44,7 @@ export default function PrivacyPolicy() {
             </div>
 
             <p className="text-sm text-slate-500 dark:text-slate-400 mb-8">
-              {t('privacy.lastUpdated', 'Última actualización: 5 de Diciembre de 2026')}
+              {t('privacy.lastUpdated', 'Última actualización: 8 de Diciembre de 2026')}
             </p>
 
             <div className="prose prose-slate dark:prose-invert max-w-none">
@@ -112,6 +112,15 @@ export default function PrivacyPolicy() {
                   <li>{t('privacy.s1_6li2', 'El correo del último paso es opcional y lo usamos únicamente para enviarte el regalo (una publicación libre de comisión, con un código de un solo uso). Se guarda aparte de tus respuestas y sin unirse a ellas, no te anota en ninguna lista de correos y no se comparte con nadie, salvo con el servicio que envía los correos de DOAPP')}</li>
                   <li>{t('privacy.s1_6li3', 'El correo se borra cuando canjeás el regalo, cuando vence (a los 90 días) o, si no pudimos enviártelo, a los pocos días. Durante 400 días (unos 13 meses) conservamos solo una huella del correo y otra del código, que no permiten volver a leerlos, para no enviar dos regalos a la misma casilla y para que el código sirva una sola vez')}</li>
                   <li>{t('privacy.s1_6li4', 'Cuando canjeás el regalo con tu cuenta, anotamos qué cuenta lo canjeó y cuándo: es lo que hace que sea de un solo uso y lo que nos permite revisarlo si hubiera un problema')}</li>
+                </ul>
+
+                <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">
+                  {t('privacy.s1_7Title', '1.7 Experiencia y Currículum (opcional)')}
+                </h3>
+                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 mb-4 space-y-2">
+                  <li>{t('privacy.s1_7li1', 'Si encendés la sección desde el engranaje de tu perfil, guardamos los puestos que cargues (qué hacías, dónde, desde y hasta cuándo, y una descripción) y, si lo subís, tu currículum en PDF (hasta 5 MB). La sección nace apagada y es voluntaria')}</li>
+                  <li>{t('privacy.s1_7li2', 'Con la sección encendida, tu experiencia se ve en tu perfil público y tu currículum lo puede descargar cualquier persona con cuenta en DOAPP que mire tu perfil (sin cuenta no se descarga). Antes de subirlo, sacale lo que no quieras mostrar, como tu DNI, tu dirección o tu teléfono. Lo guardamos en una carpeta privada, no lo usamos para otra cosa y no lo compartimos con terceros')}</li>
+                  <li>{t('privacy.s1_7li3', 'Apagar la sección la oculta en el momento y queda guardada para cuando la vuelvas a encender. Quitar el currículum lo borra de DOAPP, y si pedís la eliminación de tu cuenta se borran la experiencia y el currículum. Tu experiencia y la fecha en que subiste el currículum salen en «descargar mis datos». Una copia que otra persona ya descargó queda en su poder y DOAPP no puede borrarla')}</li>
                 </ul>
               </section>
 

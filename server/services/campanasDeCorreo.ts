@@ -86,7 +86,7 @@ export async function sembrarLoDePartida(actorId?: string | null): Promise<void>
         body:
           `{{saludo}}:\n\nCreaste tu cuenta en DOAPP pero todavía no terminaste el registro. Te falta un solo paso: completar tus datos (nombre, número de DNI y nombre de usuario). Son un par de minutos.\n\n` +
           `Cuando lo termines vas a poder publicar trabajos, postularte a los de otras personas y cobrar. Además, las primeras ${POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES} cuentas con el registro completo reciben ` +
-          `${POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión (una sola vez) y ${POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes de PRO gratis.\n\nSi ya no querés usar DOAPP, no hace falta que hagas nada.`,
+          `${POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión (una sola vez) y ${POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes de PRO gratis, a partir del fin de la beta.\n\nSi ya no querés usar DOAPP, no hace falta que hagas nada.`,
         buttonLabel: 'Terminar mi registro',
         buttonUrl: '{{enlaceRegistro}}',
         createdById: actorId ?? null,

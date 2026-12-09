@@ -1,4 +1,6 @@
 import { QueryTypes, Transaction } from 'sequelize';
+import fs from 'fs';
+import { rutaDelCurriculum } from './curriculum.js';
 
 /**
  * Borrar una cuenta SIN dejar rastro (pedido del dueño, 2026-11-12: «eliminar este usuario desde la DB y no dejar ningún rastro»).
@@ -158,6 +160,8 @@ export async function borrarSinRastro(userId: string, email: string, datos: Dato
   const columnas = await columnasDeLaBase();
   const r = reemplazos(userId, email, datos);
   const resultado: ResultadoDelBorrado = { borradas: [], desvinculadas: [], aRevisarAMano: [] };
+  // El currículum vive en disco (uploads/cv): se anota qué archivo era para borrarlo recién cuando la base ya no tiene la cuenta.
+  const [conCurriculum] = (await sequelize.query('SELECT cv_file FROM users WHERE id = :id', { replacements: r, type: QueryTypes.SELECT })) as Array<{ cv_file: string | null }>;
 
   await sequelize.transaction(async (t) => {
     type Tarea = { tabla: string; columna: string; where: string; accion: 'borrar' | 'desvincular' };
@@ -211,6 +215,14 @@ export async function borrarSinRastro(userId: string, email: string, datos: Dato
     await sequelize.query('DELETE FROM users WHERE id = :id', { replacements: r, transaction: t });
   });
 
+  const archivo = rutaDelCurriculum(conCurriculum?.cv_file);
+  if (archivo) {
+    try {
+      fs.unlinkSync(archivo);
+    } catch {
+      /* ya no estaba */
+    }
+  }
   return resultado;
 }
 

@@ -122,3 +122,35 @@ test('publicidad: cargar, aprobar, pagar, publicar y sacar de la web', async ({ 
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await capturar(page, info.outputPath('10-celular-oscuro.png'));
 });
+
+test('promoción de perfil reservada sin pagar: no se aprueba en el panel y quien reservó ve qué le falta', async ({ page, otraPersona }, info) => {
+  // Pedido del dueño (2026-12-07): «puedo aceptar una publicidad a pesar de que no esté el pago realizado» y «no veo la publicidad de perfiles en el feed».
+  const reserva = Persona.nueva(page, 'reserva');
+  await reserva.darseDeAlta();
+  const [{ id }] = await consulta<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1)', [reserva.correo]);
+  // Lo mismo que deja «Reservar» (routes/profilePromotion.ts): un día pendiente, sin pagar y sin aprobar.
+  await consulta(
+    `INSERT INTO advertisements (id, advertiser_id, ad_type, title, description, status, payment_status, is_approved, price_per_day, total_price, start_date, end_date, impressions, clicks, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'profile', $2, 'Promoción de perfil', 'pending', 'pending', false, 1000, 1000, now() + interval '1 day', now() + interval '2 days', 0, 0, now(), now())`,
+    [id, reserva.datos.nombre],
+  );
+
+  // ── Quien reservó: el inicio le dice que falta pagar y adónde ir ──
+  await page.goto('/');
+  const aviso = page.getByTestId('promocion-sin-pagar');
+  await expect(aviso).toBeVisible({ timeout: 30_000 });
+  await expect(aviso).toContainText('Reservaste 1 día de promoción de tu perfil');
+  await expect(page.getByTestId('mi-promocion-en-el-muro')).toHaveCount(0);
+  await aviso.getByRole('link', { name: 'Pagar mis días' }).click();
+  await expect(page).toHaveURL(/\/settings\?tab=promotion/);
+  await capturar(page, info.outputPath('11-promocion-sin-pagar.png'));
+
+  // ── El dueño: «Reservado, falta pagar», sin «Aprobar» ──
+  const delDueno = await otraPersona();
+  await administradorEn(delDueno, 'owner');
+  await delDueno.goto('/admin/publicidad');
+  const fila = delDueno.getByTestId('aviso-publicitario').filter({ hasText: reserva.datos.nombre });
+  await expect(fila.getByTestId('estado-del-aviso')).toHaveText('Reservado, falta pagar', { timeout: 30_000 });
+  await expect(fila.getByRole('button', { name: 'Aprobar' })).toHaveCount(0);
+  await capturar(delDueno, info.outputPath('12-panel-reservado-sin-pagar.png'));
+});

@@ -98,6 +98,7 @@ describe('publicidad: cargar, aprobar, pagar y publicar', () => {
     app.use('/api/advertisements', (await import('../../server/routes/advertisements.js')).default);
     app.use('/api/admin/advertisements', (await import('../../server/routes/admin/advertisements.js')).default);
     app.use('/api/admin/payments', (await import('../../server/routes/admin/payments.js')).default);
+    app.use('/api/profile-promotion', (await import('../../server/routes/profilePromotion.js')).default);
     anunciante = await crearUsuario({ role: 'client', name: 'Persona Que Anuncia' });
     otra = await crearUsuario({ role: 'client' });
     sinCorreo = await crearUsuario({ role: 'client', isVerified: false } as any);
@@ -345,5 +346,48 @@ describe('publicidad: cargar, aprobar, pagar y publicar', () => {
 
   it('el aviso automático de Mercado Pago no procesa pagos de publicidad (los trataba como el de un contrato)', () => {
     expect(TIPOS_QUE_CONFIRMA_EL_RETORNO).toEqual(expect.arrayContaining(['advertisement', 'profile_promotion']));
+  });
+
+  /**
+   * Pedido del dueño (2026-12-07): «puedo aceptar una publicidad a pesar de que no esté el pago realizado» y «no veo la publicidad de perfiles en el feed». Las
+   * promociones de perfil reservadas y sin pagar aparecían en el panel como «En revisión» con «Aprobar»; aprobarlas no las publicaba (falta la plata), así que
+   * tampoco salían en el inicio. Una promoción de perfil no pasa por revisión: se activa sola al pagarse.
+   */
+  describe('promoción de perfil reservada sin pagar', () => {
+    const reservar = async (quien: any = anunciante) => {
+      const inicio = new Date(Date.now() + UN_DIA);
+      const a: any = await Advertisement.create({
+        advertiserId: quien.id, adType: 'profile', title: quien.name, description: `Perfil de ${quien.name}`,
+        status: 'pending', paymentStatus: 'pending', pricePerDay: 3000, totalPrice: 3000,
+        startDate: inicio, endDate: new Date(inicio.getTime() + UN_DIA - 1),
+      } as any);
+      return String(a.id);
+    };
+
+    it('el panel la muestra como «Reservado, falta pagar», sin «Aprobar», y no cuenta entre los avisos para revisar', async () => {
+      const antes = (await request(app).get('/api/admin/advertisements/stats/platform').set(con(marketing))).body.data.overview.pendingApproval;
+      const id = await reservar();
+      const lista = await request(app).get('/api/admin/advertisements?limit=100').set(con(marketing));
+      expect(lista.body.data.advertisements.find((a: any) => a.id === id)).toMatchObject({ estado: 'esperando_pago', rotulo: 'Reservado, falta pagar', acciones: { aprobar: false } });
+      const pendientes = await request(app).get('/api/admin/advertisements/pending').set(con(marketing));
+      expect(pendientes.body.data.map((a: any) => a.id)).not.toContain(id);
+      const despues = (await request(app).get('/api/admin/advertisements/stats/platform').set(con(marketing))).body.data.overview.pendingApproval;
+      expect(despues).toBe(antes);
+    });
+
+    it('no se puede aprobar sin pago: se activa sola cuando la persona paga', async () => {
+      const id = await reservar();
+      const r = await aprobar(id);
+      expect(r.status).toBe(409);
+      expect(r.body.message).toMatch(/se activa sola/);
+      expect((await fila(id)).isApproved).toBe(false);
+    });
+
+    it('quien la reservó ve en el inicio que le falta pagarla (antes no veía nada)', async () => {
+      await reservar();
+      const r = await request(app).get('/api/profile-promotion/mi-tarjeta').set(con(anunciante));
+      expect(r.status).toBe(200);
+      expect(r.body.data).toMatchObject({ tarjeta: null, diasSinPagar: 1 });
+    });
   });
 });

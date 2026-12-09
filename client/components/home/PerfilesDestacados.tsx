@@ -23,12 +23,15 @@ interface Perfil {
 }
 
 interface MiTarjeta {
-  tarjeta: Perfil;
-  seVeHoy: boolean;
-  proximoDia: string | null;
-  diasPagados: number;
-  vistasDeHoy: number;
-  clicsDeHoy: number;
+  /** null si solo tiene días reservados sin pagar. */
+  tarjeta: Perfil | null;
+  seVeHoy?: boolean;
+  proximoDia?: string | null;
+  diasPagados?: number;
+  vistasDeHoy?: number;
+  clicsDeHoy?: number;
+  /** Días reservados que todavía no se pagaron: no se muestran hasta pagarse (2026-12-07). */
+  diasSinPagar?: number;
 }
 
 const Tarjeta = ({ p }: { p: Perfil }) => (
@@ -60,7 +63,7 @@ export default function PerfilesDestacados({ excluirId }: { excluirId?: string }
       fetch('/api/profile-promotion/mi-tarjeta', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
         .then((r) => r.json())
         .then((d) => {
-          if (vigente && d?.success && d.data?.tarjeta) setMia(d.data as MiTarjeta);
+          if (vigente && d?.success && (d.data?.tarjeta || d.data?.diasSinPagar > 0)) setMia(d.data as MiTarjeta);
         })
         .catch(() => {
           /* sin la tarjeta propia: el muro se ve igual */
@@ -76,10 +79,23 @@ export default function PerfilesDestacados({ excluirId }: { excluirId?: string }
     if (mia && pidioVerLaSuya) laMia.current?.scrollIntoView({ block: 'center' });
   }, [mia, pidioVerLaSuya]);
 
+  const sinPagar = mia?.diasSinPagar ?? 0;
+
   return (
     <>
-      <Transicion mostrar={!!mia}>
-        {mia && (
+      {/* Reservó días y no los pagó: hasta pagarlos no se muestran (antes no había nada que lo dijera y parecía que la promoción no andaba). */}
+      <Transicion mostrar={sinPagar > 0}>
+        {sinPagar > 0 && (
+          <p data-testid="promocion-sin-pagar" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+            Reservaste {sinPagar} {sinPagar === 1 ? 'día' : 'días'} de promoción de tu perfil. Se muestran en el inicio cuando los pagues.{' '}
+            <Link to="/settings?tab=promotion" className="font-semibold underline">
+              Pagar mis días
+            </Link>
+          </p>
+        )}
+      </Transicion>
+      <Transicion mostrar={!!mia?.tarjeta}>
+        {mia?.tarjeta && (
           <section ref={laMia} aria-label="Tu promoción" className="mb-6" data-testid="mi-promocion-en-el-muro">
             <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-300">
               {mia.seVeHoy ? 'Tu promoción: así la ven hoy los demás' : `Tu promoción empieza el ${diaLargo(mia.proximoDia as string)}. Así se va a ver`}

@@ -26,6 +26,7 @@ import { Job } from '../../server/models/sql/Job.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
+import { Payment } from '../../server/models/sql/Payment.model.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 describe('terminar un contrato: una sola vez, y el trabajo termina con él', () => {
@@ -34,6 +35,7 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
   let cliente: any, trabajador: any, otroTrabajador: any;
   const jobs: string[] = [];
   const contratos: string[] = [];
+  const pagos: string[] = [];
   const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000);
   const como = (u: any) => ({ Authorization: `Bearer ${jwt.sign({ id: u.id, email: u.email }, process.env.JWT_SECRET || 'test-secret')}` });
   const confirmar = (id: string, quien: any) => request(app).post(`/api/contracts/${id}/confirm`).set(como(quien)).send({});
@@ -71,6 +73,7 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
     try {
       await BalanceTransaction.destroy({ where: { userId: ids } });
       await Notification.destroy({ where: { recipientId: ids } });
+      await Payment.destroy({ where: { id: pagos }, force: true } as any);
       await Contract.destroy({ where: { id: contratos }, force: true } as any);
       await Job.destroy({ where: { id: jobs }, force: true });
       await User.destroy({ where: { id: ids }, force: true });
@@ -103,6 +106,27 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
       expect(['CONTRACT_ALREADY_CONFIRMED', 'CONTRACT_NOT_CONFIRMABLE']).toContain(rechazado);
       expect(await BalanceTransaction.count({ where: { userId: trabajador.id, type: 'payment', status: 'completed', metadata: { contractId: c.id } } as any })).toBe(1);
       expect((await contratoDe(c.id)).status).toBe('completed');
+    });
+
+    // 2026-12-07 («ya pagué al trabajador y sigue diciendo que debo pagarle»): el cierre a mano pasaba el pago propio del contrato a «completed» ANTES de que el
+    // equipo le pagara al trabajador (el cierre automático no lo hace). El contrato salía de «Pagos a trabajadores» —que lista los pagos «confirmados para pagar»—,
+    // «Marcar como pagado» lo rechazaba y el panel decía «falta pagar al trabajador» para siempre. Además tomaba CUALQUIER pago del contrato, aunque estuviera devuelto.
+    it.each(['confirmed_for_payout', 'refunded'])('el pago propio del contrato (%s) queda como estaba al confirmar las dos partes', async (estado) => {
+      const t = await trabajo();
+      const c = await contrato(t.id, trabajador, { price: 5000 });
+      const pago: any = await Payment.create({
+        payerId: cliente.id, recipientId: trabajador.id, contractId: c.id, jobId: t.id, amount: 5000, currency: 'ARS', status: estado,
+        paymentType: 'contract_payment', paymentMethod: 'bank_transfer', platformFee: 0, platformFeePercentage: 0, isEscrow: true, approvedAt: hace(3),
+      } as any);
+      pagos.push(pago.id);
+      await confirmar(c.id, cliente);
+      expect((await confirmar(c.id, trabajador)).status).toBe(200);
+      expect((await contratoDe(c.id)).paymentStatus).toBe('pending_payout');
+      expect(((await Payment.findByPk(pago.id)) as any).status).toBe(estado);
+      if (estado === 'confirmed_for_payout') {
+        const { explicarPagoAlTrabajador } = await import('../../server/services/pagosAlTrabajador.js');
+        expect((await explicarPagoAlTrabajador(c.id)).enLaLista).toBe(true);
+      }
     });
 
     it('la primera parte también: dos toques seguidos a «terminó el trabajo» proponen una sola vez', async () => {

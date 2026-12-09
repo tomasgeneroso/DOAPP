@@ -182,6 +182,36 @@ export async function puntuacionesElegidas(autorId: string, trabajoId: string, p
 }
 
 /**
+ * Los trabajos que OTRA persona compartió (publicación ya publicada) etiquetando a `personaId`: trabajo → publicación (pedido del dueño, 2026-12-08: el trabajo
+ * compartido va en «Trabajos → Trabajados» de quien trabajó, también cuando lo compartió quien lo contrató y lo etiquetó). Quien apagó «que me etiqueten»
+ * no aparece en ninguna (mismo criterio que la pestaña «Etiquetado»): quien llama lo filtra con `puedeSerEtiquetado`.
+ */
+export async function trabajosDondeLoEtiquetaron(personaId: string): Promise<Record<string, string>> {
+  const { Post } = await import('../models/sql/Post.model.js');
+  const { sequelize } = await import('../config/database.js');
+  const { literal } = await import('sequelize');
+  const publicaciones = await Post.findAll({
+    where: {
+      isPublished: true,
+      linkedContract: { [Op.ne]: null },
+      [Op.and]: [literal(`"Post"."tagged_users" @> ${sequelize.escape(JSON.stringify([String(personaId)]))}::jsonb`)],
+    } as any,
+    attributes: ['id', 'linkedContract', 'createdAt'],
+    order: [['createdAt', 'DESC']],
+    limit: 500,
+  });
+  if (publicaciones.length === 0) return {};
+  const contratos = await conSistema(() => Contract.findAll({ where: { id: publicaciones.map((p) => p.linkedContract as string) }, attributes: ['id', 'jobId'], paranoid: false }));
+  const trabajoDe = new Map(contratos.map((c) => [String(c.id), String(c.jobId)]));
+  const salida: Record<string, string> = {};
+  for (const p of publicaciones) {
+    const trabajo = trabajoDe.get(String(p.linkedContract));
+    if (trabajo && !salida[trabajo]) salida[trabajo] = String(p.id);
+  }
+  return salida;
+}
+
+/**
  * Qué trabajos YA compartió esta persona, y en qué publicación: `{ idDelTrabajo: idDeLaPublicacion }`. Se mira antes de ofrecer «compartir» (para llevar a lo
  * que ya existe) y antes de crear (para que no quede dos veces). Si borra la publicación, el trabajo vuelve a figurar sin compartir.
  */

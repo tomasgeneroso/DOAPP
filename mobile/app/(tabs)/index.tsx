@@ -208,7 +208,7 @@ export default function HomeScreen() {
 
       {!user && (
         <Text style={[styles.heroSmallText, { color: themeColors.text.muted }]}>
-          Publicá lo que necesitás o encontrá trabajos: lo que se acuerda queda por escrito, tu pago queda guardado en DOAPP y se libera cuando el trabajo está terminado.
+          Publicá lo que necesitás resolver o encontrá trabajos: lo que se acuerda queda por escrito, tu pago queda guardado en DOAPP y se libera cuando el trabajo está terminado.
         </Text>
       )}
 
@@ -768,7 +768,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
   },
-  // Tabs
+  // Tabs
   buscarFila: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -780,7 +780,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.slate[600],
     fontWeight: fontWeight.medium,
-  },
+  },
   // Search & Filters
   searchSection: {
     paddingHorizontal: spacing.lg,

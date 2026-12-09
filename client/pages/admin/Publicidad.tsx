@@ -109,7 +109,7 @@ export default function Publicidad() {
       <Helmet><title>Publicidad · Administración</title></Helmet>
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Publicidad</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Primero se aprueba y después se paga: al aprobar, quien anuncia recibe el aviso para pagarlo. Los publicados se ven entre los trabajos del inicio, para quienes entraron con su cuenta.</p>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Primero se aprueba y después se paga: al aprobar, quien anuncia recibe el aviso para pagarlo. Los publicados se ven entre los trabajos del inicio, para quienes entraron con su cuenta. Las promociones de perfil no se aprueban: se activan solas cuando la persona las paga (hasta entonces dicen «Reservado, falta pagar»).</p>
       </div>
       <BarraDePestanas pestanas={pestanas} actual={vista} onCambiar={cambiarVista} etiqueta="Publicidad" />
       <Transicion mostrar={!!error}><div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">{error}</div></Transicion>

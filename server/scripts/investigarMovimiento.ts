@@ -7,7 +7,10 @@
  *   npx tsx server/scripts/investigarMovimiento.ts --movimiento=<id del asiento>
  *   npx tsx server/scripts/investigarMovimiento.ts --publicacion=<id de la publicación>
  *   npx tsx server/scripts/investigarMovimiento.ts --email=alguien@correo.com        (todos los movimientos de esa cuenta)
+ *   npx tsx server/scripts/investigarMovimiento.ts --pago-al-trabajador=<id de un pago, un contrato o una publicación>
+ *     (lo que mira el panel para decir «falta pagar al trabajador», SIN nombres ni correos: la salida se puede pegar en una conversación)
  */
+import { Op } from 'sequelize';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -75,8 +78,61 @@ async function mostrarMovimiento(m: any) {
   if (meta.jobId) await mostrarPublicacion(String(meta.jobId));
 }
 
+/**
+ * «Ya le pagué al trabajador y en Pagos sigue diciendo que falta» (pedido del dueño, 2026-12-07). Con cualquier id (pago, contrato o publicación) muestra lo que
+ * mira el panel: el estado de la publicación y de cada contrato, el cobro en el libro, si está en «Pagos a trabajadores» y por qué, y los pagos del trabajo.
+ * No imprime nombres, correos ni datos bancarios.
+ */
+async function mostrarPagoAlTrabajador(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Pegá el id completo (36 caracteres) de un pago, un contrato o una publicación.');
+  const { Contract } = await import('../models/sql/Contract.model.js');
+  const { resumenesDeTrabajos } = await import('../services/panelDePublicaciones.js');
+  const { explicarPagoAlTrabajador } = await import('../services/pagosAlTrabajador.js');
+  const corto = (x: unknown) => (x ? String(x).slice(0, 8) : '-');
+  const fecha = (x: unknown) => new Date(String(x)).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+
+  const pago: any = await Payment.findByPk(id, { attributes: ['id', 'jobId', 'contractId', 'metadata'] });
+  const contrato: any = await Contract.findByPk(String(pago?.contractId ?? id), { attributes: ['id', 'jobId'] });
+  const jobId = contrato?.jobId ?? pago?.jobId ?? pago?.metadata?.jobId ?? id;
+  const j: any = await Job.findByPk(String(jobId), { paranoid: false, attributes: ['id', 'status', 'maxWorkers', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt'] });
+  if (!j) throw new Error(`«${id}» no es un pago, un contrato ni una publicación (o no tiene publicación).`);
+
+  console.log(`\n== Pago al trabajador · publicación ${j.id} ==`);
+  console.log(`   lo buscado es ${pago ? 'un pago' : contrato && String(contrato.id) === id ? 'un contrato' : 'la publicación'}`);
+  console.log(`   publicación: estado ${j.status} · lugares ${Number(j.maxWorkers) || 1} · pagada ${j.publicationPaid ? 'sí' : 'no'} · su pago ${corto(j.publicationPaymentId)}`);
+  const resumen = (await resumenesDeTrabajos([j])).get(String(j.id));
+  if (resumen) console.log(`   el panel dice: «${resumen.estadoFinal.rotulo}» · contrato «${resumen.contrato.rotulo}» · pago «${resumen.pago.rotulo}»${resumen.alerta ? ` · alerta: ${resumen.alerta}` : ''}`);
+
+  const contratos: any[] = await Contract.findAll({ where: { jobId: j.id } as any, attributes: ['id', 'status', 'paymentStatus', 'paymentProcessedAt'], order: [['createdAt', 'ASC']] });
+  for (const c of contratos) {
+    console.log(`   contrato ${c.id}: estado ${c.status} · pago al trabajador «${c.paymentStatus}» · marcado como pagado: ${c.paymentProcessedAt ? fecha(c.paymentProcessedAt) : 'no'}`);
+    const asientos: any[] = await BalanceTransaction.findAll({ where: { relatedContractId: c.id, type: 'payment' } as any, attributes: ['status', 'amount', 'metadata'] });
+    for (const a of asientos) {
+      const como = a.metadata?.fueraDelSaldo ? 'transferido por el equipo (fuera del saldo)' : a.status === 'completed' ? 'acreditado a su saldo' : 'pendiente de transferir';
+      console.log(`      cobro en el libro: ${a.status} · ${pesos(a.amount)} · ${como}${a.metadata?.disponibleDesde ? ` · retirable desde ${fecha(a.metadata.disponibleDesde)}` : ''}`);
+    }
+    try {
+      const e = await explicarPagoAlTrabajador(String(c.id));
+      console.log(`      en «Pagos a trabajadores»: ${e.enLaLista ? 'SÍ' : 'no'}. ${e.motivos.join(' ')}${e.pagableDesde ? ` Se puede transferir desde ${fecha(e.pagableDesde)}.` : ''}`);
+    } catch (err: any) {
+      console.log(`      en «Pagos a trabajadores»: no se pudo explicar (${err?.message || err})`);
+    }
+  }
+
+  const pagos: any[] = await Payment.findAll({
+    where: { [Op.or]: [{ jobId: j.id }, ...(contratos.length ? [{ contractId: { [Op.in]: contratos.map((c) => c.id) } }] : []), ...(j.publicationPaymentId ? [{ id: j.publicationPaymentId }] : [])] } as any,
+    attributes: ['id', 'paymentType', 'status', 'contractId', 'amount', 'paymentMethod', 'moneyReleaseDate'],
+    order: [['createdAt', 'ASC']],
+  });
+  for (const p of pagos) {
+    console.log(`   pago ${p.id}: ${p.paymentType} · ${p.status} · ${pesos(p.amount)} · ${p.paymentMethod || '-'} · contrato ${corto(p.contractId)}${p.moneyReleaseDate ? ` · Mercado Pago lo libera ${fecha(p.moneyReleaseDate)}` : ''}`);
+  }
+}
+
 async function main() {
   await initDatabase();
+  const alTrabajador = arg('pago-al-trabajador');
+  if (alTrabajador) return mostrarPagoAlTrabajador(alTrabajador.trim());
   const movimiento = arg('movimiento');
   const publicacion = arg('publicacion') ? await idCompletoDePublicacion(arg('publicacion')!) : undefined;
   const email = arg('email');
@@ -95,7 +151,7 @@ async function main() {
     const filas: any[] = await BalanceTransaction.findAll({ where: { userId: u.id } as any, order: [['createdAt', 'ASC']] });
     for (const m of filas) await mostrarMovimiento(m);
   } else {
-    throw new Error('Usá --movimiento=<id>, --publicacion=<id> o --email=<correo>');
+    throw new Error('Usá --movimiento=<id>, --publicacion=<id>, --email=<correo> o --pago-al-trabajador=<id>');
   }
 }
 

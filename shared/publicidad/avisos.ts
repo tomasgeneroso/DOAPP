@@ -40,9 +40,18 @@ export interface DatosDelAviso {
   isApproved: boolean;
   startDate: Date | string;
   endDate: Date | string;
+  /** `profile` = promoción de perfil (ver `esPromocionDePerfil`). */
+  adType?: string | null;
 }
 
 export const avisoPagado = (a: Pick<DatosDelAviso, 'paymentStatus'>): boolean => a.paymentStatus === 'paid';
+
+/**
+ * Una promoción de perfil NO pasa por revisión: se activa sola cuando la persona la paga (`activarPublicidadDeUnPago`). Sin pagar está «reservada, falta pagar» y nadie
+ * del equipo la aprueba (pedido del dueño, 2026-12-07: el panel le ofrecía «Aprobar» a reservas sin pagar, y aprobarlas no las mostraba en el inicio).
+ */
+export const esPromocionDePerfil = (a: Pick<DatosDelAviso, 'adType'>): boolean => a.adType === 'profile';
+export const ROTULO_DE_PERFIL_SIN_PAGAR = 'Reservado, falta pagar';
 
 /**
  * `estadoDelPago` es el estado AHORA del pago ligado al aviso (o null si no tiene). Se mira al leer, así un pago devuelto o en disputa por cualquier camino
@@ -55,7 +64,7 @@ export function estadoDelAviso(a: DatosDelAviso, estadoDelPago?: string | null, 
   if (!pagado) {
     // Mercado Pago todavía no confirmó, o cobró distinto y lo mira una persona: no se ofrece pagar de nuevo.
     if (estadoDelPago === 'processing' || estadoDelPago === 'pending_verification' || estadoDelPago === 'completed') return 'pago_en_revision';
-    return a.isApproved ? 'esperando_pago' : 'en_revision';
+    return a.isApproved || esPromocionDePerfil(a) ? 'esperando_pago' : 'en_revision';
   }
   if (a.status === 'expired' || new Date(a.endDate).getTime() <= ahora.getTime()) return 'terminado';
   if (estadoDelPago && estadoDelPago !== 'completed') return 'pago_en_revision';
@@ -76,7 +85,12 @@ export const ROTULO_DEL_ESTADO: Record<EstadoDelAviso, string> = {
   pago_devuelto: 'Pago devuelto',
 };
 
-export const TEXTO_DE_LA_PAUSA = 'En pausa el aviso no se muestra y los días pagados siguen corriendo.';
+/** El rótulo que ve el equipo: el del estado, salvo la promoción de perfil sin pagar, que no fue «aprobada» por nadie. */
+export function rotuloDelAviso(a: Pick<DatosDelAviso, 'adType'>, estado: EstadoDelAviso): string {
+  return esPromocionDePerfil(a) && estado === 'esperando_pago' ? ROTULO_DE_PERFIL_SIN_PAGAR : ROTULO_DEL_ESTADO[estado];
+}
+
+export const TEXTO_DE_LA_PAUSA ='En pausa el aviso no se muestra y los días pagados siguen corriendo.';
 
 export const EXPLICACION_PARA_QUIEN_ANUNCIA: Record<EstadoDelAviso, string> = {
   en_revision: 'Lo está revisando el equipo. Te avisamos cuando lo apruebe; recién ahí se paga.',
@@ -105,7 +119,7 @@ export function accionesDelEquipo(a: DatosDelAviso, estado: EstadoDelAviso) {
   const pagado = avisoPagado(a);
   const cerrado = estado === 'terminado' || estado === 'rechazado' || estado === 'pago_devuelto';
   return {
-    aprobar: estado === 'en_revision',
+    aprobar: estado === 'en_revision' && !esPromocionDePerfil(a),
     /** En un aviso ya pagado es «sacar de la web»: la plata se decide aparte, desde «Pagos». */
     rechazar: !cerrado,
     prioridad: !cerrado,

@@ -35,6 +35,9 @@ import useImageViewer from '../hooks/useImageViewer';
 import { useAuth } from '../hooks/useAuth';
 import Button from '../components/ui/Button';
 import WorkerModeToggle from '../components/profile/WorkerModeToggle';
+import ExperienciaDelPerfil, { InterruptorDeExperiencia, type ExperienciaPropia } from '../components/profile/ExperienciaDelPerfil';
+import Transicion from '../components/ui/Transicion';
+import type { PuestoDeExperiencia } from '../../shared/perfil/experiencia';
 import CompartirResena from "../components/momentos/CompartirResena";
 import AccionesDeResena from "../components/reviews/AccionesDeResena";
 import {
@@ -70,6 +73,8 @@ import {
   Heart,
   Pencil,
   Trash2,
+  Settings,
+  Sparkles,
 } from 'lucide-react';
 
 export default function ProfilePage() {
@@ -141,6 +146,10 @@ export default function ProfilePage() {
   const [shareSending, setShareSending] = useState(false);
   // Replaces native alert()
   const [notice, setNotice] = useState<{ text: string; tone: 'danger' | 'success' } | null>(null);
+  // Engranaje del perfil propio y la experiencia/currículum (pedido del dueño, 2026-12-08). En el perfil propio se carga lo guardado aunque esté oculto.
+  const [ajustesAbiertos, setAjustesAbiertos] = useState(false);
+  const [experienciaPropia, setExperienciaPropia] = useState<ExperienciaPropia | null>(null);
+  const [errorDeExperiencia, setErrorDeExperiencia] = useState<string | null>(null);
   const { openImage, viewer } = useImageViewer();
 
   // Determine which identifier to use
@@ -175,6 +184,28 @@ export default function ProfilePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, user?.id, viewMode]);
 
+  // Perfil propio: lo que cargó de experiencia y currículum (aunque esté oculto), para el engranaje y el editor.
+  useEffect(() => {
+    if (!user?.id || !currentUser || String(currentUser.id) !== String(user.id)) {
+      setExperienciaPropia(null);
+      return;
+    }
+    let vigente = true;
+    setErrorDeExperiencia(null);
+    fetch('/api/users/me/experiencia', { credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : undefined })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!vigente) return;
+        if (r.ok && d?.success) setExperienciaPropia(d.data as ExperienciaPropia);
+        else setErrorDeExperiencia(d?.message || 'No pudimos cargar tu experiencia. Recargá la página para probar de nuevo.');
+      })
+      .catch(() => vigente && setErrorDeExperiencia('Sin conexión: no pudimos cargar tu experiencia. Recargá la página para probar de nuevo.'));
+    return () => {
+      vigente = false;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, currentUser?.id]);
+
   // Track profile view (logged-in viewer, not own profile) — feeds the Crecimiento funnel
   useEffect(() => {
     const viewedId = user?.id;
@@ -193,7 +224,8 @@ export default function ProfilePage() {
 
     try {
       setPostsLoading(true);
-      const response = await fetch(`/api/posts?userId=${userIdForPosts}&type=${viewMode === 'articles' ? 'article' : 'post'}`, {
+      // sinTrabajos=1: la publicación de un trabajo realizado no va en «Publicaciones»; se ve en Trabajos → Trabajados y en «Etiquetado» (pedido del dueño, 2026-12-08).
+      const response = await fetch(`/api/posts?userId=${userIdForPosts}&type=${viewMode === 'articles' ? 'article' : 'post'}&sinTrabajos=1`, {
         credentials: 'include',
       });
       const data = await response.json();
@@ -740,17 +772,44 @@ export default function ProfilePage() {
                         token={token}
                         alGuardar={(nueva) => setUser({ ...(user as any), bio: nueva })}
                       />
-                      {/* Rubros y zona de trabajo (solo quien ofrece servicios y los cargó) */}
-                      {(((user as any).workCategories?.length > 0) || (user as any).workAnyCategory || ((user as any).workZones?.length > 0)) && (
-                        <div className="mt-3 flex max-w-2xl flex-wrap items-center gap-1.5" data-testid="rubros-y-zona">
-                          {(user as any).workAnyCategory ? (
-                            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">Cualquier rubro</span>
-                          ) : (
-                            ((user as any).workCategories as string[] | undefined)?.map((id) => (
-                              <span key={id} className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{etiquetaDeRubro(id)}</span>
-                            ))
+                      {/* Rubros en los que trabaja, con su profesión, y dónde (pedido del dueño, 2026-12-08: «mostrar en perfil los rubros en los que trabajo»).
+                          Antes eran chips sin título y no se reconocían; en el perfil propio, si ofrece servicios y no eligió rubros, se le ofrece elegirlos. */}
+                      {(() => {
+                        const u = user as any;
+                        const rubros: string[] = u.workAnyCategory ? [] : ((u.workCategories as string[] | undefined) || []);
+                        const tieneRubros = !!u.workAnyCategory || rubros.length > 0;
+                        const propioSinRubros = isOwnProfile() && ofreceServicios(u.role) && !tieneRubros;
+                        const profesion = typeof u.profession === 'string' ? u.profession.trim() : '';
+                        const mostrarRubros = tieneRubros || propioSinRubros || (!!profesion && ofreceServicios(u.role));
+                        const mostrarZona = (tieneRubros || u.workZones?.length > 0) && !!(u.city || u.workRadiusKm || u.workZones?.length > 0);
+                        if (!mostrarRubros && !mostrarZona) return null;
+                        return (
+                        <div className="mt-3 max-w-2xl space-y-2" data-testid="rubros-y-zona">
+                          {mostrarRubros && (
+                            <div data-testid="rubros-del-perfil">
+                              <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">{isOwnProfile() ? 'Rubros en los que trabajás' : 'Rubros en los que trabaja'}</p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {profesion && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" data-testid="profesion-del-perfil">
+                                    <Briefcase className="h-3 w-3" aria-hidden="true" /> {profesion}
+                                  </span>
+                                )}
+                                {u.workAnyCategory ? (
+                                  <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300" data-testid="rubro-del-perfil">Cualquier rubro</span>
+                                ) : (
+                                  rubros.map((id) => (
+                                    <span key={id} className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300" data-testid="rubro-del-perfil">{etiquetaDeRubro(id)}</span>
+                                  ))
+                                )}
+                                {propioSinRubros && (
+                                  <Link to="/settings?tab=address" className="inline-flex items-center gap-1 rounded-full border border-dashed border-sky-400 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-50 dark:border-sky-600 dark:text-sky-300 dark:hover:bg-sky-900/30" data-testid="elegir-mis-rubros">
+                                    <Plus className="h-3 w-3" aria-hidden="true" /> Elegir mis rubros
+                                  </Link>
+                                )}
+                              </div>
+                            </div>
                           )}
-                          {((user as any).city || (user as any).workRadiusKm || (user as any).workZones?.length > 0) && (
+                          {mostrarZona && (
                             <div className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300" data-testid="donde-trabaja">
                               <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
                                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> Dónde trabaja
@@ -765,7 +824,8 @@ export default function ProfilePage() {
                             </div>
                           )}
                         </div>
-                      )}
+                        );
+                      })()}
                       {/* El horario disponible, si la persona lo hizo público (el servidor no lo manda si es privado) */}
                       {(user as any).isAvailabilityPublic && <HorarioDisponible tramos={(user as any).availabilitySchedule?.slots} nombre={user.name} />}
                     </div>
@@ -827,6 +887,29 @@ export default function ProfilePage() {
                           </div>
                         )}
                       </div>
+
+                      {/* Perfil propio: «Ofrezco mis servicios» (solo el botón y su «i») y el engranaje para configurar lo que muestra el perfil (pedido del dueño, 2026-12-08). */}
+                      {isOwnProfile() && (
+                        <>
+                          <WorkerModeToggle />
+                          <button
+                            type="button"
+                            onClick={() => setAjustesAbiertos((v) => !v)}
+                            aria-expanded={ajustesAbiertos}
+                            aria-controls="ajustes-del-perfil"
+                            aria-label="Configurar el perfil"
+                            title="Configurar el perfil"
+                            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-95 ${
+                              ajustesAbiertos
+                                ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-200'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                            }`}
+                            data-testid="engranaje-del-perfil"
+                          >
+                            <Settings className={`h-4 w-4 transition-transform motion-reduce:transition-none ${ajustesAbiertos ? 'rotate-45' : ''}`} aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
 
                       {/* Chat & Report Buttons (if not own profile) */}
                       {currentUser && !isOwnProfile() && (
@@ -901,16 +984,27 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Worker/Client Mode Toggle (own profile only) */}
+          {/* Panel del engranaje (perfil propio): qué secciones muestra el perfil y dónde se cambia el resto. */}
           {isOwnProfile() && (
-            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 mb-6">
-              <WorkerModeToggle />
-              {((user as any)?.role === 'doer' || (user as any)?.role === 'both') && (
-                <Link to="/mi-resumen" className="mt-3 inline-block text-sm font-medium text-sky-700 dark:text-sky-300 hover:underline">
-                  Ver lo que construiste este año
-                </Link>
+            <Transicion mostrar={ajustesAbiertos} className="mb-6">
+              {ajustesAbiertos && (
+                <section id="ajustes-del-perfil" aria-label="Configurar el perfil" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" data-testid="ajustes-del-perfil">
+                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                    <Settings className="h-4 w-4" aria-hidden="true" /> Configurar el perfil
+                  </h2>
+                  {errorDeExperiencia ? (
+                    <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errorDeExperiencia}</p>
+                  ) : (
+                    <InterruptorDeExperiencia propia={experienciaPropia} token={token} alCambiar={setExperienciaPropia} />
+                  )}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                    <Link to="/settings?tab=address" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Rubros y zona de trabajo →</Link>
+                    <Link to="/settings?tab=profession" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Profesión y matrícula →</Link>
+                    <Link to="/settings" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Datos y foto →</Link>
+                  </div>
+                </section>
               )}
-            </div>
+            </Transicion>
           )}
 
           {/* Credibility & verification (own profile only) */}
@@ -1007,66 +1101,8 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              {/* Referral Code Card - Only show on own profile */}
-              {isOwnProfile() && referralStats && (
-                <div className="bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl shadow-sm p-6 text-white">
-                  <div className="flex items-center gap-3 mb-4">
-                    <Gift className="h-6 w-6" />
-                    <h2 className="text-xl font-bold">
-                      {t('profile.invitationCode', 'Invitation Code')}
-                    </h2>
-                  </div>
-
-                  <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 mb-4">
-                    <p className="text-sm text-white/80 mb-2">{t('profile.yourCode', 'Your code:')}</p>
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-2xl font-bold tracking-wider">
-                        {referralStats.referralCode}
-                      </p>
-                      <button
-                        onClick={copyReferralCode}
-                        className="p-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors"
-                        title="Copiar código"
-                      >
-                        {copiedCode ? (
-                          <Check className="h-5 w-5" />
-                        ) : (
-                          <Copy className="h-5 w-5" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Users className="h-4 w-4" />
-                        <p className="text-sm text-white/80">{t('profile.totalReferrals', 'Total referrals')}</p>
-                      </div>
-                      <p className="text-2xl font-bold">{referralStats.totalReferrals || 0}</p>
-                    </div>
-                    <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Gift className="h-4 w-4" />
-                        <p className="text-sm text-white/80">{t('dashboard.freeContracts', 'Free contracts')}</p>
-                      </div>
-                      <p className="text-2xl font-bold">{referralStats.freeContractsRemaining || 0}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 text-center">
-                    <a
-                      href="/referrals"
-                      className="text-sm text-white/90 hover:text-white underline"
-                    >
-                      {t('profile.viewFullDetails', 'View full details')} →
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              {/* Completed Jobs by Category Section */}
-              <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6">
+              {/* Completed Jobs by Category Section (va antes que el código de invitación: pedido del dueño, 2026-12-08) */}
+              <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6" data-testid="tarjeta-por-categoria">
                 <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">
                   {t('profile.completedByCategory', 'Completed Jobs by Category')}
                 </h2>
@@ -1138,12 +1174,96 @@ export default function ProfilePage() {
                     ))}
                   </div>
                 )}
+                {/* «Ver lo que construiste este año» vive junto a lo que hizo (antes iba debajo del interruptor de servicios: pedido del dueño, 2026-12-08). */}
+                {isOwnProfile() && ofreceServicios((user as any)?.role) && (
+                  <Link
+                    to="/mi-resumen"
+                    className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200 dark:hover:bg-sky-900"
+                    data-testid="enlace-mi-resumen"
+                  >
+                    <Sparkles className="h-4 w-4" aria-hidden="true" /> Ver lo que construiste este año
+                  </Link>
+                )}
               </div>
+
+              {/* Referral Code Card - Only show on own profile */}
+              {isOwnProfile() && referralStats && (
+                <div className="bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl shadow-sm p-6 text-white" data-testid="tarjeta-codigo-de-invitacion">
+                  <div className="flex items-center gap-3 mb-4">
+                    <Gift className="h-6 w-6" />
+                    <h2 className="text-xl font-bold">
+                      {t('profile.invitationCode', 'Invitation Code')}
+                    </h2>
+                  </div>
+
+                  <div className="bg-white/10 backdrop-blur-sm rounded-lg p-4 mb-4">
+                    <p className="text-sm text-white/80 mb-2">{t('profile.yourCode', 'Your code:')}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-2xl font-bold tracking-wider">
+                        {referralStats.referralCode}
+                      </p>
+                      <button
+                        onClick={copyReferralCode}
+                        className="p-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors"
+                        title="Copiar código"
+                      >
+                        {copiedCode ? (
+                          <Check className="h-5 w-5" />
+                        ) : (
+                          <Copy className="h-5 w-5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Users className="h-4 w-4" />
+                        <p className="text-sm text-white/80">{t('profile.totalReferrals', 'Total referrals')}</p>
+                      </div>
+                      <p className="text-2xl font-bold">{referralStats.totalReferrals || 0}</p>
+                    </div>
+                    <div className="bg-white/10 backdrop-blur-sm rounded-lg p-3">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Gift className="h-4 w-4" />
+                        <p className="text-sm text-white/80">{t('dashboard.freeContracts', 'Free contracts')}</p>
+                      </div>
+                      <p className="text-2xl font-bold">{referralStats.freeContractsRemaining || 0}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 text-center">
+                    <a
+                      href="/referrals"
+                      className="text-sm text-white/90 hover:text-white underline"
+                    >
+                      {t('profile.viewFullDetails', 'View full details')} →
+                    </a>
+                  </div>
+                </div>
+              )}
 
             </div>
 
             {/* Right Column - Content with Tabs */}
             <div className="lg:col-span-2 space-y-6">
+              {/* Experiencia y currículum: opcional, se enciende desde el engranaje (pedido del dueño, 2026-12-08). Regla: shared/perfil/experiencia.ts. */}
+              {user?.id && (
+                isOwnProfile() ? (
+                  <ExperienciaDelPerfil userId={String(user.id)} nombre={user.name} token={token} conSesion propia={experienciaPropia} alCambiarPropia={setExperienciaPropia} />
+                ) : (
+                  <ExperienciaDelPerfil
+                    userId={String(user.id)}
+                    nombre={user.name}
+                    token={token}
+                    conSesion={!!currentUser}
+                    experiencia={(user as any).experiencia as PuestoDeExperiencia[] | undefined}
+                    tieneCurriculum={!!(user as any).tieneCurriculum}
+                  />
+                )
+              )}
+
               {/* Tabs */}
               <Pestanas
                 tamano="grande"
@@ -1218,7 +1338,7 @@ export default function ProfilePage() {
                   {/* Lo que todavía no compartió se administra en «Mis trabajos» → Realizados. */}
                   {isOwnProfile() && (
                     <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-400" data-testid="enlace-a-realizados">
-                      Acá se ven los que publicaste.
+                      Acá se ven los que publicaste y los que publicó quien te contrató etiquetándote.
                       <Link to="/my-jobs?tab=realizados" className="font-semibold text-sky-700 hover:underline dark:text-sky-300">Ver los no publicados en Mis trabajos →</Link>
                       <InfoIcono ayuda="Publicaciones del perfil" />
                     </p>
@@ -1283,6 +1403,7 @@ export default function ProfilePage() {
                         <Link
                           key={contract.id}
                           to={contract.publicacionId ? `/posts/${contract.publicacionId}` : `/jobs/${contract.job?.id}`}
+                          data-testid="trabajo-realizado"
                           className="block p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-sky-300 dark:hover:border-sky-600 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
                         >
                           <div className="flex gap-4">

@@ -290,19 +290,20 @@ test('el trabajo compartido se abre desde la publicación, y las fotos del pedid
   await expect(visita.page.getByRole('heading', { name: new RegExp(`\\[PRUEBA\\] Canilla ${sello}`) }).first()).toBeVisible({ timeout: 20_000 });
   await capturar(visita.page, info.outputPath('11-el-trabajo-realizado-visto-desde-la-publicacion.png'));
 
-  // En el perfil de quien trabajó, la tarjeta de la publicación también lo dice y lo enlaza.
+  // En el perfil de quien trabajó, el trabajo compartido va en Trabajos → Trabajados y NO en «Publicaciones» (pedido del dueño, 2026-12-08: «en
+  // publicaciones muestra el trabajo realizado cuando esto debe estar en etiquetados y en trabajos > trabajado»).
+  const publicacionesDelPerfil = visita.page.waitForResponse((r) => r.url().includes('/api/posts?') && r.url().includes('sinTrabajos=1'));
   await visita.page.goto(`/profile/${trabajadorId}`);
+  const cuerpo = await (await publicacionesDelPerfil).json();
+  expect((cuerpo.posts as Array<{ id: string }>).map((p) => p.id)).not.toContain(conFotos.postId);
+  const enTrabajados = visita.page.getByTestId('trabajo-realizado').filter({ hasText: `[PRUEBA] Canilla ${sello}` });
+  await expect(enTrabajados).toBeVisible({ timeout: 20_000 });
+  await capturar(visita.page, info.outputPath('12-el-trabajo-compartido-en-trabajados.png'));
   await visita.page.getByRole('tab', { name: 'Publicaciones' }).click();
-  const enElPerfil = visita.page.getByTestId('publicacion-del-perfil').filter({ hasText: `[PRUEBA] Canilla ${sello}` });
-  await expect(enElPerfil).toBeVisible({ timeout: 20_000 });
-  const enlaceDelPerfil = enElPerfil.getByTestId('ver-el-trabajo-realizado');
-  await expect(enlaceDelPerfil).toContainText('Trabajo realizado');
-  await expect(enlaceDelPerfil).toContainText(`[PRUEBA] Canilla ${sello}`);
-  // En la lista compacta va el enlace; las fotos del pedido quedan para la página de la publicación.
-  await expect(enElPerfil.getByTestId('fotos-del-pedido')).toHaveCount(0);
-  await capturar(visita.page, info.outputPath('12-tarjeta-de-la-publicacion-con-el-trabajo.png'));
-  await enlaceDelPerfil.click();
-  await expect(visita.page).toHaveURL(new RegExp(`/jobs/${conFotos.jobId}`));
+  await expect(visita.page.getByTestId('publicacion-del-perfil').filter({ hasText: `[PRUEBA] Canilla ${sello}` })).toHaveCount(0);
+  await visita.page.getByRole('tab', { name: 'Trabajos' }).click();
+  await enTrabajados.click();
+  await expect(visita.page).toHaveURL(new RegExp(`/posts/${conFotos.postId}`));
 
   // ── Contrato anterior a la cláusula 6.8 (sin la marca de consentimiento): las fotos del pedido salen igual, porque aceptar el contrato es aceptar que se publiquen ──
   const anterior = await compartir(`[PRUEBA] Grifo ${sello}`, false);
@@ -333,7 +334,21 @@ test('el horario disponible se ve en el perfil solo si es público', async ({ pa
   const bloque = visita.page.getByTestId('horario-disponible');
   await expect(bloque).toBeVisible({ timeout: 20_000 });
   await expect(bloque).toContainText('hora de Argentina');
+  // Desplegable (pedido del dueño, 2026-12-08): nace cerrado con cuántos días tiene.
+  const abrir = bloque.getByTestId('abrir-horario');
+  await expect(abrir).toHaveAttribute('aria-expanded', 'false');
+  await expect(abrir).toContainText('2 días');
+  await expect(bloque.getByTestId('horario-lunes')).toHaveCount(0);
+  await abrir.click();
+  await expect(abrir).toHaveAttribute('aria-expanded', 'true');
   await expect(bloque.getByTestId('horario-lunes')).toContainText('09:00 a 13:00 · 15:00 a 18:00');
+  // «¿Necesitás otro horario?» aparece al pasar el mouse por el horario.
+  const aviso = bloque.getByTestId('aviso-otro-horario');
+  await visita.page.mouse.move(0, 0);
+  await expect.poll(() => aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
+  await bloque.getByTestId('tramos-del-horario').hover();
+  await expect.poll(() => aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await expect(aviso).toContainText('¿Necesitás otro horario?');
   await expect(bloque.getByTestId('horario-sábado')).toContainText('09:00 a 11:00');
   await expect(bloque.getByTestId('horario-martes')).toHaveCount(0);
   await expect(bloque).not.toContainText('Motivo privado');

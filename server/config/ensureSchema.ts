@@ -75,6 +75,11 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   // --- cambio «para todo el equipo» (migración 20261205100000) ---
   { label: 'contract_change_requests.team_group_id', sql: `ALTER TABLE contract_change_requests ADD COLUMN IF NOT EXISTS team_group_id UUID` },
   { label: 'contract_change_requests.team_group_id index', sql: `CREATE INDEX IF NOT EXISTS contract_change_requests_team_group_id ON contract_change_requests (team_group_id) WHERE team_group_id IS NOT NULL` },
+  // --- experiencia y currículum del perfil (migración 20261208100000) ---
+  { label: 'users.profile_experience', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_experience JSONB NOT NULL DEFAULT '[]'::jsonb` },
+  { label: 'users.show_experience', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS show_experience BOOLEAN NOT NULL DEFAULT false` },
+  { label: 'users.cv_file', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_file VARCHAR(255)` },
+  { label: 'users.cv_uploaded_at', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_uploaded_at TIMESTAMPTZ` },
   // El DNI no se repite (si hoy hubiera repetidos, el índice no se crea y la corrida lo anota en el log; nada se borra)
   { label: 'users.dni unique', sql: `CREATE UNIQUE INDEX IF NOT EXISTS users_dni_unique ON users (dni) WHERE dni IS NOT NULL AND dni <> ''` },
   { label: 'influencer_invites.batch_id', sql: `CREATE INDEX IF NOT EXISTS influencer_invites_batch_id ON influencer_invites (batch_id)` },

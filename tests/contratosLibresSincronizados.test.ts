@@ -59,6 +59,37 @@ describe('contratos libres de comisión: una sola regla', () => {
     expect(culpables.map((f) => f.replace(RAIZ, ''))).toEqual([]);
   });
 
+  it('el beneficio dice CUÁNDO se usa (a partir del fin de la beta) en el aviso de la beta y en todo texto que lo cuenta (pedido del dueño, 2026-12-08)', () => {
+    for (const aviso of ['client/components/BetaBanner.tsx', 'client/components/BetaNotice.tsx']) {
+      expect([aviso, /PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES[\s\S]*fin de la\s+beta/.test(leer(aviso))]).toEqual([aviso, true]);
+    }
+    // Todo texto de las pantallas que cuenta el beneficio (el cupo y el mes de PRO) dice que es a partir del fin de la beta.
+    const sueltos: string[] = [];
+    const recorrer = (valor: unknown, ruta: string, idioma: RegExp) => {
+      if (typeof valor === 'string') {
+        // `home.oferta` es la línea de la sección de la portada: la aclaración va en el párrafo que la sigue (se comprueba abajo).
+        if (ruta.endsWith('.home.oferta')) return;
+        if (/\{\{(usuarios|cupo)\}\}/.test(valor) && /\bPRO\b/.test(valor) && !idioma.test(valor)) sueltos.push(ruta);
+      } else if (valor && typeof valor === 'object') {
+        for (const [k, v] of Object.entries(valor)) recorrer(v, `${ruta}.${k}`, idioma);
+      }
+    };
+    recorrer(JSON.parse(leer('client/i18n/locales/es.json')), 'es', /fin de la beta/);
+    recorrer(JSON.parse(leer('client/i18n/locales/en.json')), 'en', /end of the beta/);
+    for (const ruta of ['mobile/app/(auth)/login.tsx', 'mobile/app/(auth)/register.tsx', 'server/routes/membership.ts', 'server/services/campanasDeCorreo.ts', 'client/components/auth/AuthHero.tsx']) {
+      if (!/fin de la beta/.test(leer(ruta))) sueltos.push(ruta);
+    }
+    expect(sueltos).toEqual([]);
+    // La sección de la portada con la oferta aclara, en el párrafo que la sigue, que empieza con el lanzamiento.
+    expect(leer('client/components/home/portada/VentajaDeLanzamiento.tsx')).toMatch(/empiezan a contar con el lanzamiento/);
+  });
+
+  it('el mes de PRO del lanzamiento empieza con el lanzamiento: el barrido existe y lo corre el cron de cada hora', () => {
+    const tarea = leer('server/jobs/vencerElProDeLanzamiento.ts');
+    expect(tarea).toMatch(/export async function correrElProDeLanzamientoAlLanzamiento/);
+    expect(tarea).toMatch(/await correrElProDeLanzamientoAlLanzamiento\(ahora\)/);
+  });
+
   it('los textos que cuentan la regla la toman de la constante, no de un literal', () => {
     for (const ruta of ['server/routes/membership.ts', 'server/routes/referrals.ts', 'client/components/auth/AuthHero.tsx', 'client/components/MembershipOfferModal.tsx']) {
       expect([ruta, /POLITICAS\.(CONTRATOS_LIBRES_POR_MES|CONTRATOS_LIBRES_DE_LANZAMIENTO|MESES_DE_PRO_DE_LANZAMIENTO|PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES)/.test(leer(ruta))]).toEqual([ruta, true]);

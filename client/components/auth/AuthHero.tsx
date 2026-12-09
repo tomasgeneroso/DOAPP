@@ -83,7 +83,7 @@ export default function AuthHero({ className = "" }: { className?: string }) {
       }),
       cuerpo: t(
         "authHero.betaBody",
-        "Es un solo contrato: después pagás la comisión de siempre, que paga el cliente. En ese primer contrato pagás el trabajo y el costo de procesamiento del pago, nada más.",
+        "Se usan a partir del fin de la beta. Es un solo contrato: después pagás la comisión de siempre, que paga el cliente. En ese primer contrato pagás el trabajo y el costo de procesamiento del pago, nada más.",
       ),
     },
   ];

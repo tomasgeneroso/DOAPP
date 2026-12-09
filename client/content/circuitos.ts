@@ -203,7 +203,7 @@ export const CIRCUITOS: Circuito[] = [
       { id: 'confirmo', texto: '¿Confirmó el correo?', quien: 'plataforma', forma: 'decision' },
       { id: 'sin', texto: 'No puede ingresar, publicar ni trabajar', quien: 'plataforma', forma: 'espera' },
       { id: 'entra', texto: 'Ingresa y ya puede operar', quien: 'cliente' },
-      { id: 'beneficio', texto: `Beneficio de lanzamiento (primeras ${P.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES}): ${P.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión y ${P.MESES_DE_PRO_DE_LANZAMIENTO} mes de PRO`, quien: 'plataforma', forma: 'fin' },
+      { id: 'beneficio', texto: `Beneficio de lanzamiento (primeras ${P.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES}): ${P.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión y ${P.MESES_DE_PRO_DE_LANZAMIENTO} mes de PRO (en la beta, el mes de PRO empieza con la versión estable)`, quien: 'plataforma', forma: 'fin' },
     ],
     flechas: [
       { de: 'nueva', a: 'elige' },

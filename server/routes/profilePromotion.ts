@@ -122,7 +122,8 @@ const tarjetaDe = (u: any) => ({
 /**
  * @route   GET /api/profile-promotion/mi-tarjeta
  * @desc    La tarjeta propia, para que quien pagó la vea en el muro (pedido del dueño, 2026-11-30). Mirarla NO cuenta como vista: las vistas
- *          son las de otras personas y de ellas depende el precio de los días. `data: null` si no tiene días pagos por delante.
+ *          son las de otras personas y de ellas depende el precio de los días. `diasSinPagar`: días reservados sin pagar (no se muestran hasta pagarse).
+ *          `data: null` si no tiene días pagos ni reservados por delante; `tarjeta: null` si solo tiene reservados sin pagar.
  */
 router.get('/mi-tarjeta', protect, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -134,15 +135,20 @@ router.get('/mi-tarjeta', protect, async (req: AuthRequest, res: Response): Prom
     });
     // Un pago devuelto o en disputa no se muestra ni a quien lo pagó como si estuviera al aire.
     const vigentes = (await conSuEstado(mias)).filter((x) => x.estado === 'publicado' || x.estado === 'programado');
+    // Días reservados que todavía no se pagaron (2026-12-07: el dueño reservó, no la veía en el inicio y no había nada que dijera por qué). No se muestran hasta pagarse.
+    const diasSinPagar = await Advertisement.count({
+      where: { advertiserId: req.user!.id, adType: 'profile', status: 'pending', paymentStatus: 'pending', endDate: { [Op.gt]: ahora } } as any,
+    });
     const user = vigentes.length > 0 ? await User.findByPk(req.user!.id) : null;
     if (!user) {
-      res.json({ success: true, data: null });
+      res.json({ success: true, data: diasSinPagar > 0 ? { tarjeta: null, diasSinPagar } : null });
       return;
     }
     const deHoy = vigentes.filter((x) => x.estado === 'publicado');
     res.json({
       success: true,
       data: {
+        diasSinPagar,
         tarjeta: tarjetaDe(user),
         seVeHoy: deHoy.length > 0,
         proximoDia: deHoy.length > 0 ? null : new Date(vigentes[0].aviso.startDate).toISOString(),

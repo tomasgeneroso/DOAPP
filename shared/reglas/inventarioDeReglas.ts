@@ -374,13 +374,87 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/circuitoDePublicidad.test.ts', 'tests/e2e-real/casos/publicidad.spec.ts'],
   },
   {
-    id: 'beneficio-de-lanzamiento',
-    regla: 'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez (un DNI, un beneficio).',
-    decidio: 'dueño, 2026-11-06',
-    vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
-    puertas: [{ archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' }],
+    id: 'cerrar-el-contrato-no-da-por-pagado-al-trabajador',
+    regla:
+      'Terminar un contrato (a mano o solo a las 24 h) NO cambia el estado de su pago: lo da por completado «Marcar como pagado» cuando el equipo le transfiere al trabajador. Así el contrato sigue en «Pagos a trabajadores» y un pago devuelto nunca vuelve a figurar como completado.',
+    decidio: 'Claude, 2026-12-07 (por «ya pagué y sigue apareciendo que debo pagar al trabajador»; las dos puertas de cierre hacían distinto)',
+    vive: { archivo: 'server/routes/contracts.ts', marca: 'El estado del pago NO cambia acá' },
+    puertas: [
+      { archivo: 'server/routes/contracts.ts', marca: 'El estado del pago NO cambia acá' },
+      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'pagoDelCliente.save()' },
+      { archivo: 'server/routes/admin/pendingPayments.ts', marca: "router.post(\"/:contractId/mark-paid\"" },
+    ],
     pantallas: [],
-    pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/contratosLibresSincronizados.test.ts'],
+    pruebas: ['tests/integration/confirmarContratoUnaSolaVez.test.ts', 'tests/integration/pagoAlTrabajador.test.ts'],
+  },
+  {
+    id: 'promocion-de-perfil-se-activa-al-pagar',
+    regla:
+      'Una promoción de perfil no pasa por revisión: se activa sola al pagarse. Sin pagar dice «Reservado, falta pagar», nadie del equipo la aprueba (409), no cuenta entre los avisos para revisar, y quien la reservó ve en el inicio cuántos días le faltan pagar con el enlace para pagarlos.',
+    decidio: 'Claude, 2026-12-07 (por «puedo aceptar una publicidad a pesar de que no esté el pago realizado» y «no veo la publicidad de perfiles en el feed»; a confirmar)',
+    vive: { archivo: 'shared/publicidad/avisos.ts', marca: 'export const esPromocionDePerfil' },
+    puertas: [
+      { archivo: 'server/routes/admin/advertisements.ts', marca: 'Una promoción de perfil no se aprueba' },
+      { archivo: 'server/routes/admin/advertisements.ts', marca: 'FORMATOS_DE_AVISO] } } as any' },
+      { archivo: 'server/routes/profilePromotion.ts', marca: 'diasSinPagar' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/Publicidad.tsx', marca: 'Las promociones de perfil no se aprueban' },
+      { archivo: 'client/components/home/PerfilesDestacados.tsx', marca: 'promocion-sin-pagar' },
+    ],
+    pruebas: ['tests/integration/circuitoDePublicidad.test.ts'],
+  },
+  {
+    id: 'experiencia-y-curriculum-opcionales',
+    regla:
+      'La experiencia laboral y el currículum (un PDF de hasta 5 MB) son opcionales: la sección nace apagada y la enciende la persona desde el engranaje de su perfil. Apagada, el perfil público no manda nada de eso. El currículum vive en una carpeta privada y lo descarga solo una persona con sesión (o su dueño); se borra al quitarlo, al pedir la eliminación de la cuenta y al borrar la cuenta. Política de privacidad 1.7.',
+    decidio: 'dueño, 2026-12-08 («poder añadir experiencia y currículum descargable… configurarse desde un engranaje»); quién puede descargar (con sesión) lo decidió Claude, a confirmar',
+    vive: { archivo: 'shared/perfil/experiencia.ts', marca: 'export function experienciaParaElPerfilPublico' },
+    puertas: [
+      { archivo: 'server/routes/users.ts', marca: '...experienciaParaElPerfilPublico(user as any)' },
+      { archivo: 'server/routes/users.ts', marca: 'router.get("/:id/curriculum", protect' },
+      { archivo: 'server/middleware/archivosPrivados.ts', marca: "case 'cv':" },
+      { archivo: 'server/routes/privacy.ts', marca: 'await borrarCurriculum(' },
+      { archivo: 'server/services/borrarUsuarioSinRastro.ts', marca: 'rutaDelCurriculum(' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/profile/ExperienciaDelPerfil.tsx', marca: 'export function InterruptorDeExperiencia' },
+      { archivo: 'client/pages/ProfilePage.tsx', marca: 'engranaje-del-perfil' },
+    ],
+    pruebas: ['tests/experienciaDelPerfil.test.ts', 'tests/integration/experienciaYTrabajosDelPerfil.test.ts'],
+    pendiente: 'La app todavía no muestra ni edita la experiencia ni el currículum: por ahora es solo de la web.',
+  },
+  {
+    id: 'trabajo-compartido-va-en-trabajados-y-etiquetado',
+    regla:
+      'La publicación de un trabajo realizado no se lista en «Publicaciones» del perfil: se ve en Trabajos → Trabajados de quien trabajó (también cuando la publicó quien contrató y lo etiquetó, si la persona no apagó «que me etiqueten») y en «Etiquetado» de la persona etiquetada.',
+    decidio: 'dueño, 2026-12-08 («en publicaciones muestra el trabajo realizado cuando esto debe estar en etiquetados y en trabajos > trabajado»)',
+    vive: { archivo: 'server/routes/posts.ts', marca: "req.query.sinTrabajos === '1'" },
+    puertas: [
+      { archivo: 'server/routes/posts.ts', marca: "req.query.sinTrabajos === '1'" },
+      { archivo: 'server/routes/users.ts', marca: 'await trabajosDondeLoEtiquetaron(' },
+      { archivo: 'server/services/etiquetasDePublicaciones.ts', marca: 'export async function trabajosDondeLoEtiquetaron' },
+    ],
+    pantallas: [{ archivo: 'client/pages/ProfilePage.tsx', marca: '&sinTrabajos=1' }],
+    pruebas: ['tests/integration/experienciaYTrabajosDelPerfil.test.ts'],
+  },
+  {
+    id: 'beneficio-de-lanzamiento',
+    regla:
+      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). El beneficio se cuenta en el aviso de la beta y, aparte, en una sección de la portada que va después de explicar qué es DOAPP (pendiente de decisión del dueño: el 2026-12-08 pidió sacarlo de la portada y el 2026-12-09 se rediseñó la portada con esa sección).',
+    decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: ver la regla (a confirmar)',
+    vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
+    puertas: [
+      { archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' },
+      { archivo: 'server/jobs/vencerElProDeLanzamiento.ts', marca: 'export async function correrElProDeLanzamientoAlLanzamiento' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/BetaBanner.tsx', marca: 'beneficio-de-lanzamiento' },
+      { archivo: 'client/components/BetaNotice.tsx', marca: 'PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES' },
+      { archivo: 'client/components/home/portada/VentajaDeLanzamiento.tsx', marca: 'oferta-de-lanzamiento' },
+      { archivo: 'mobile/app/(auth)/register.tsx', marca: 'a partir del fin de la beta' },
+    ],
+    pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/portadaTextos.test.ts', 'tests/contratosLibresSincronizados.test.ts'],
   },
   {
     id: 'etiquetado-publico',

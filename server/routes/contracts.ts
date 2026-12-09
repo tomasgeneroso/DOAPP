@@ -1431,14 +1431,14 @@ router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Pr
     const monto = montoParaElTrabajador(contract as any, payment as any);
     const paymentAmount = monto.neto;
 
+    // El estado del pago NO cambia acá (igual que en el cierre automático, autoConfirmContracts.ts): lo da por completado «Marcar como pagado» cuando el equipo le
+    // transfiere al trabajador. Antes se pasaba a «completed» en este momento —aunque estuviera devuelto—: el contrato salía de «Pagos a trabajadores» (que lista
+    // los «confirmados para pagar»), no se podía marcar como pagado y el panel decía «falta pagar al trabajador» para siempre (pedido del dueño, 2026-12-07).
     if (payment) {
-      payment.status = 'completed';
-      payment.escrowReleasedAt = new Date();
       payment.payerConfirmed = contract.clientConfirmed;
       payment.recipientConfirmed = contract.doerConfirmed;
       payment.workerPaymentAmount = paymentAmount;
       await payment.save();
-      console.log(`💰 Liberando pago de $${paymentAmount.toLocaleString()} ARS al trabajador ${contract.doerId}`);
     }
 
     // Email de completado

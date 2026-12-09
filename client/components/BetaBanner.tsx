@@ -4,6 +4,7 @@ import { Rocket, PartyPopper, ChevronDown } from "lucide-react";
 import { formatBetaEnd, usePlatformPhase } from "@/hooks/usePlatformPhase";
 import { BETA_POST_SLUG } from "../../shared/content/betaPost";
 import { COMMISSION_RATES, MEMBERSHIP_PRICES_EUR } from "../../shared/constants/membershipPricing";
+import { POLITICAS } from "../../shared/constants/policies";
 
 /**
  * Standing notice that the platform is in its beta phase.
@@ -71,7 +72,9 @@ export default function BetaBanner() {
             <strong className="font-semibold">DOAPP salió de la beta.</strong>{" "}
             Ya estamos en la versión estable: desde ahora se cobra una comisión a cargo del cliente
             del {COMMISSION_RATES.free}% en el plan gratuito y del {COMMISSION_RATES.pro}% con PRO, que suma un contrato libre de
-            comisión por mes. La membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes) está a la venta. Gracias por haber sido parte de la prueba.
+            comisión por mes. La membresía PRO (€{MEMBERSHIP_PRICES_EUR.pro} por mes) está a la venta. Las primeras{" "}
+            {POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES.toLocaleString("es-AR")} personas que completaron el registro ya tienen
+            su mes de PRO gratis y su contrato sin comisión. Gracias por haber sido parte de la prueba.
           </p>
         </div>
       </div>
@@ -103,26 +106,36 @@ export default function BetaBanner() {
             className={`grid transition-all duration-200 ease-out ${plegado ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"}`}
             aria-hidden={plegado}
           >
-            <p className="overflow-hidden">
-              No cobramos comisión por los contratos. Todas las cuentas tienen las funciones de la
-              membresía <strong className="font-semibold">PRO</strong> disponibles
-              para que las pruebes. La versión beta está disponible hasta el{" "}
-              <strong className="font-semibold">{endsAt}</strong>
-              {typeof platform.betaDaysLeft === "number" && platform.betaDaysLeft > 0
-                ? ` (faltan ${platform.betaDaysLeft} días)`
-                : ""}
-              ; luego se cobra la comisión y la membresía PRO pasa a ser paga.{" "}
-              {/* The banner states the offer; the article states its limits. Anyone
-                  deciding based on "gratis" deserves one click to the detail. */}
-              <Link
-                to={`/blog/${BETA_POST_SLUG}`}
-                tabIndex={plegado ? -1 : 0}
-                className="underline font-semibold hover:no-underline"
-              >
-                Para más info hacé clic acá
-              </Link>
-              .
-            </p>
+            <div className="overflow-hidden">
+              <p>
+                No cobramos comisión por los contratos. Todas las cuentas tienen las funciones de la
+                membresía <strong className="font-semibold">PRO</strong> disponibles
+                para que las pruebes. La versión beta está disponible hasta el{" "}
+                <strong className="font-semibold">{endsAt}</strong>
+                {typeof platform.betaDaysLeft === "number" && platform.betaDaysLeft > 0
+                  ? ` (faltan ${platform.betaDaysLeft} días)`
+                  : ""}
+                ; luego se cobra la comisión y la membresía PRO pasa a ser paga.{" "}
+                {/* The banner states the offer; the article states its limits. Anyone
+                    deciding based on "gratis" deserves one click to the detail. */}
+                <Link
+                  to={`/blog/${BETA_POST_SLUG}`}
+                  tabIndex={plegado ? -1 : 0}
+                  className="underline font-semibold hover:no-underline"
+                >
+                  Para más info hacé clic acá
+                </Link>
+                .
+              </p>
+              {/* El beneficio de lanzamiento vive en este aviso (pedido del dueño, 2026-12-08: antes estaba en la portada) y dice CUÁNDO se usa: en la beta no hay
+                  comisión que eximir y todas las cuentas ya tienen PRO, así que el mes de PRO empieza con la versión estable (`correrElProDeLanzamientoAlLanzamiento`). */}
+              <p className="mt-1" data-testid="beneficio-de-lanzamiento">
+                Las primeras {POLITICAS.PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES.toLocaleString("es-AR")} personas que completan el registro
+                reciben además <strong className="font-semibold">{POLITICAS.CONTRATOS_LIBRES_DE_LANZAMIENTO} contrato sin comisión</strong> (una sola vez)
+                y <strong className="font-semibold">{POLITICAS.MESES_DE_PRO_DE_LANZAMIENTO} mes de PRO gratis</strong>, para usar a partir del fin de la
+                beta: el mes de PRO empieza ese día.
+              </p>
+            </div>
           </div>
         </div>
       </div>

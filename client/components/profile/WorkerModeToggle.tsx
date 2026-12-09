@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Briefcase, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { ofreceServicios, rolSegunOfrece } from '../../../shared/cuenta/capacidades';
+import InfoIcono from '../ui/InfoIcono';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -36,8 +37,9 @@ export default function WorkerModeToggle() {
     setLoading(false);
   };
 
+  // Solo el botón y una «i» con la explicación (pedido del dueño, 2026-12-08: «poner solo botón "Ofrezco mis servicios" y la explicación como una i»).
   return (
-    <div className="space-y-2" data-testid="ofrezco-mis-servicios">
+    <div className="inline-flex items-center gap-1.5" data-testid="ofrezco-mis-servicios">
       <button
         type="button"
         role="switch"
@@ -53,12 +55,7 @@ export default function WorkerModeToggle() {
         {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Briefcase className="h-4 w-4" />}
         {ofrece ? t('profile.offeringOn', 'Ofrezco mis servicios') : t('profile.offeringOff', 'Ofrecer mis servicios')}
       </button>
-      <p className="text-xs text-slate-400 dark:text-slate-500">
-        {t(
-          'profile.offeringDesc',
-          'Siempre podés publicar trabajos y postularte a los de otras personas. Esto solo decide si aparecés en el buscador de profesionales y si te recomendamos trabajos.',
-        )}
-      </p>
+      <InfoIcono ayuda="Ofrezco mis servicios" />
     </div>
   );
 }
