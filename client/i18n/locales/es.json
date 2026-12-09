@@ -2063,6 +2063,12 @@
     "contactInfo": "Contacto",
     "location": "Buenos Aires, Argentina",
     "sitemap": "Mapa de trabajos",
+    "sitemapLoading": "Cargando trabajos...",
+    "sitemapCount": "{{count}} trabajos disponibles en Argentina",
+    "sitemapViewJob": "Ver trabajo",
+    "sitemapShown": "{{count}} trabajos mostrados",
+    "sitemapFullList": "Ver lista completa →",
+    "sitemapDescription": "Explorá todos los trabajos disponibles en Argentina en el mapa interactivo",
     "accessibility": "Accesibilidad",
     "allRightsReserved": "Todos los derechos reservados"
   },

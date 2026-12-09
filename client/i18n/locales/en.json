@@ -2295,6 +2295,12 @@
     "contactInfo": "Contact",
     "location": "Buenos Aires, Argentina",
     "sitemap": "Job map",
+    "sitemapLoading": "Loading jobs...",
+    "sitemapCount": "{{count}} jobs available in Argentina",
+    "sitemapViewJob": "View job",
+    "sitemapShown": "{{count}} jobs shown",
+    "sitemapFullList": "View full list →",
+    "sitemapDescription": "Browse every job available in Argentina on the interactive map",
     "accessibility": "Accessibility",
     "allRightsReserved": "All rights reserved."
   },

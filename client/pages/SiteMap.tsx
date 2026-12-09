@@ -323,7 +323,7 @@ export default function SiteMap() {
             font-size: 12px;
             font-weight: 500;
           ">
-            Ver trabajo
+            ${t('footer.sitemapViewJob', 'Ver trabajo')}
           </a>
         </div>
       `;
@@ -366,8 +366,8 @@ export default function SiteMap() {
   return (
     <>
       <Helmet>
-        <title>Mapa de trabajos - DoApp</title>
-        <meta name="description" content="Explora todos los trabajos disponibles en Argentina en nuestro mapa interactivo" />
+        <title>{`${t('footer.sitemap', 'Mapa de trabajos')} - DoApp`}</title>
+        <meta name="description" content={t('footer.sitemapDescription', 'Explorá todos los trabajos disponibles en Argentina en el mapa interactivo')} />
       </Helmet>
 
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
@@ -378,10 +378,12 @@ export default function SiteMap() {
               <div>
                 <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <MapPin className="h-6 w-6 text-sky-500" />
-                  Mapa de trabajos
+                  {t('footer.sitemap', 'Mapa de trabajos')}
                 </h1>
                 <p className="text-slate-600 dark:text-slate-400 mt-1">
-                  {loading ? 'Cargando trabajos...' : `${jobs.length} trabajos disponibles en Argentina`}
+                  {loading
+                    ? t('footer.sitemapLoading', 'Cargando trabajos...')
+                    : t('footer.sitemapCount', '{{count}} trabajos disponibles en Argentina', { count: jobs.length })}
                 </p>
               </div>
 
@@ -459,7 +461,7 @@ export default function SiteMap() {
                 className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white font-medium rounded-lg transition-colors"
               >
                 <Briefcase className="h-4 w-4" />
-                Ver trabajo
+                {t('footer.sitemapViewJob', 'Ver trabajo')}
               </Link>
             </div>
           )}
@@ -472,14 +474,14 @@ export default function SiteMap() {
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full bg-sky-500"></div>
                 <span className="text-slate-600 dark:text-slate-400">
-                  {categoryFilter === 'all' ? jobs.length : jobs.filter(j => j.category === categoryFilter).length} trabajos mostrados
+                  {t('footer.sitemapShown', '{{count}} trabajos mostrados', { count: categoryFilter === 'all' ? jobs.length : jobs.filter(j => j.category === categoryFilter).length })}
                 </span>
               </div>
               <Link
                 to="/"
                 className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-medium"
               >
-                Ver lista completa →
+                {t('footer.sitemapFullList', 'Ver lista completa →')}
               </Link>
             </div>
           </div>

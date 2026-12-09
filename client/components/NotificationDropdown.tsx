@@ -172,6 +172,8 @@ export default function NotificationDropdown() {
   // Si no se pudo cargar la lista, se dice (antes quedaba «No tenés notificaciones» aunque la campanita marcara otro número).
   const [falloLaLista, setFalloLaLista] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // Al cerrar con Escape el foco vuelve al botón que abrió el panel (informe 006, hallazgo 10).
+  const botonRef = useRef<HTMLButtonElement>(null);
   const { registerNotificationHandler } = useSocket();
   const { token } = useAuth();
   const navigate = useNavigate();
@@ -265,6 +267,7 @@ export default function NotificationDropdown() {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && isOpen) {
         setIsOpen(false);
+        botonRef.current?.focus();
       }
     };
 
@@ -320,6 +323,7 @@ export default function NotificationDropdown() {
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button */}
       <button
+        ref={botonRef}
         onClick={toggleDropdown}
         className="relative flex items-center justify-center w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
         aria-label={t('nav.notifications')}
