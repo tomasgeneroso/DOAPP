@@ -21,6 +21,8 @@ interface JobFilters {
   query?: string;
   sortBy?: string;
   tags?: string;
+  /** `1` cuando la persona confirmó la búsqueda: el servidor guarda el texto buscado (sin personas ni hora). */
+  guardar?: string;
 }
 
 /**

@@ -246,14 +246,26 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       { archivo: 'server/routes/jobs.ts', marca: 'ordenarPorCercania' },
       { archivo: 'server/services/registroDeUso.ts', marca: 'terminoParaGuardar' },
       { archivo: 'server/routes/admin/metricas.ts', marca: 'loMasBuscado' },
+      // Personas por nombre o usuario y la búsqueda de trabajos de /api/search: la misma tolerancia (sin tildes ni mayúsculas, todas las palabras, sin comodines de LIKE).
+      { archivo: 'server/utils/busquedaTolerante.ts', marca: 'export function condicionDeNombre' },
+      { archivo: 'server/routes/users.ts', marca: 'condicionDeNombre(query' },
+      { archivo: 'server/routes/jobs.ts', marca: 'condicionDeNombre(searchQuery' },
+      { archivo: 'server/services/search.ts', marca: 'condicionDeTexto(interpretarBusqueda(query)' },
     ],
     pantallas: [
       { archivo: 'client/pages/Index.tsx', marca: 'data-testid="busqueda-corregida"' },
       { archivo: 'client/components/SearchBar.tsx', marca: 'data-testid="orden-de-perfiles"' },
       { archivo: 'client/components/profile/TarjetaDePerfil.tsx', marca: 'data-testid="coincidencias-del-perfil"' },
       { archivo: 'client/pages/admin/Metricas.tsx', marca: 'LoMasBuscado' },
+      // La app: confirmar con el teclado guarda el texto, presupuesto y día ordenan, y avisa «Mostramos resultados para…».
+      { archivo: 'mobile/app/(tabs)/search.tsx', marca: 'onSubmitEditing={confirmarBusqueda}' },
+      { archivo: 'mobile/services/busqueda.ts', marca: 'export function consultaDePerfiles' },
+      { archivo: 'shared/busqueda/enLaPantalla.ts', marca: 'export function etiquetasDelAjuste' },
     ],
     pruebas: [
+      'mobile/__tests__/busquedaEnLaApp.test.ts',
+      'mobile/__tests__/busquedaEnLaAppRender.test.tsx',
+      'tests/integration/busquedaDeNombresYDeTrabajos.test.ts',
       'tests/busquedaTolerante.test.ts',
       'tests/integration/busquedaTolerante.test.ts',
       'tests/integration/metricasDeProducto.test.ts',
@@ -262,7 +274,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       'tests/integration/migracionTerminosDeBusqueda.test.ts',
     ],
     pendiente:
-      'Siguen sin tolerancia: `GET /api/users/search` (chat y menciones: solo nombre y usuario), `GET /api/jobs?type=users` y `GET /api/search/jobs` (lo usa la app). La app muestra los resultados corregidos pero no el aviso «Mostramos resultados para…» ni los controles de orden (cerca de mí, presupuesto, día) ni guarda el texto buscado (manda la búsqueda sin `guardar=1`). El orden por cercanía solo conoce a quien marcó una zona en el mapa (radio o polígono): las zonas escritas a mano no tienen punto. El precio habitual sale de contratos terminados de los últimos 24 meses (mínimo 2); sin esa historia no se sabe y la persona queda en el medio, nunca se la tapa. Si el dueño quiere que el orden se mezcle con otras señales (por ejemplo, respuesta rápida), se agrega a `compararPorAjuste`. «Tiempo hasta la primera postulación» y «contratos que llegan a contrato» ya están en /admin/metricas (mercado). El cartel de cambios de políticas v2 (guardar lo buscado) se mostró a las cuentas existentes; falta que el dueño decida si manda también el correo desde /admin/correos.',
+      '`GET /api/users/search` (menciones y compartir por chat), `GET /api/jobs?type=users` y `GET /api/search/jobs` ya buscan sin tildes ni mayúsculas (las dos de personas: todas las palabras y la «@» de «@usuario»; la de trabajos usa la misma tolerancia de oficios que `GET /api/jobs`). Las personas NO corrigen errores de tipeo a propósito: un nombre no es un oficio y corregirlo traería a quien nadie buscó. `GET /api/jobs?type=users` y `GET /api/search/jobs` no las llama ninguna pantalla (ni la web ni la app): son restos; si el dueño quiere, se cierran como las otras rutas sin uso. **La app** (`mobile/app/(tabs)/search.tsx`) guarda el texto SOLO con el botón «buscar» del teclado, ordena perfiles por presupuesto y día (chips de los próximos 7 días: no tiene calendario) y dice «Mostramos resultados para…» y cómo está ordenada la lista; **le falta «Cerca de mí» (distancia)**: necesita `expo-location` y un permiso nuevo de ubicación en el teléfono, que cambia la app compilada y lo decide el dueño (la web ya lo tiene). La búsqueda de trabajos de la app no tiene el orden «más cercanos». El orden por cercanía solo conoce a quien marcó una zona en el mapa (radio o polígono): las zonas escritas a mano no tienen punto. El precio habitual sale de contratos terminados de los últimos 24 meses (mínimo 2); sin esa historia no se sabe y la persona queda en el medio, nunca se la tapa. Si el dueño quiere que el orden se mezcle con otras señales (por ejemplo, respuesta rápida), se agrega a `compararPorAjuste`. «Tiempo hasta la primera postulación» y «contratos que llegan a contrato» ya están en /admin/metricas (mercado). El cartel de cambios de políticas v2 (guardar lo buscado) se mostró a las cuentas existentes; falta que el dueño decida si manda también el correo desde /admin/correos.',
   },
   {
     id: 'la-clave-de-panel-no-se-limpia',

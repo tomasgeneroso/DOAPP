@@ -11,6 +11,7 @@ import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { estadoDePublicacion } from "../../shared/jobs/estadoDePublicacion";
 import type { Job } from "@/types";
 import { POLITICAS } from "../../shared/constants/policies";
+import { textoDelOrden } from "../../shared/busqueda/enLaPantalla";
 import SearchBar, { SearchFilters } from "../components/SearchBar";
 import { useAdvertisements } from "../hooks/useAdvertisements";
 import Advertisement from "../components/Advertisement";
@@ -772,7 +773,7 @@ export default function Index() {
 
             {ordenDePerfiles && !jobsLoading && users.length > 0 && (
               <p className="-mt-3 mb-5 text-sm text-gray-600 dark:text-slate-300" data-testid="orden-de-los-perfiles">
-                Ordenados por lo que escribiste{ordenDePerfiles.cercania ? ', cercanía a tu ubicación' : ''}{ordenDePerfiles.presupuesto ? ', tu presupuesto' : ''}{ordenDePerfiles.disponibilidad ? ' y el día que lo necesitás' : ''}.
+                {textoDelOrden(ordenDePerfiles)}
               </p>
             )}
 

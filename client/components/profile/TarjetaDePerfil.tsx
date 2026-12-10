@@ -3,6 +3,7 @@ import { MapPin, Star } from 'lucide-react';
 import AvatarConInicial from '../ui/AvatarConInicial';
 import { getImageUrl } from '../../utils/imageUrl';
 import { mostrarRating } from '../../../shared/rating/display';
+import { etiquetasDelAjuste } from '../../../shared/busqueda/enLaPantalla';
 
 /**
  * La tarjeta de un perfil en los resultados del buscador de la portada y del feed (pedido del dueño, 2026-11-12): foto, nombre, reputación y rubros. Datos de
@@ -31,17 +32,11 @@ export interface Tarjeta {
   ajuste?: { enZona: boolean; dentroDelPresupuesto: boolean; disponibleEseDia: boolean };
 }
 
-/** Las insignias de lo que coincide con lo que pidió quien busca. */
-function insigniasDelAjuste(a: Tarjeta['ajuste']): string[] {
-  if (!a) return [];
-  return [a.enZona ? 'Trabaja en tu zona' : '', a.dentroDelPresupuesto ? 'Su precio habitual entra en tu presupuesto' : '', a.disponibleEseDia ? 'Atiende ese día' : ''].filter(Boolean);
-}
-
 export default function TarjetaDePerfil({ u }: { u: Tarjeta }) {
   const r = mostrarRating(u.rating, u.reviewsCount);
   const lugar = [u.city, u.state].filter(Boolean).join(', ');
   const rubros = u.workAnyCategory ? [{ id: 'cualquiera', label: 'Cualquier rubro' }] : u.rubros;
-  const coincidencias = insigniasDelAjuste(u.ajuste);
+  const coincidencias = etiquetasDelAjuste(u.ajuste);
   return (
     <li>
       <Link

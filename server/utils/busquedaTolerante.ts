@@ -1,6 +1,6 @@
 import { Op, literal } from 'sequelize';
 import { sequelize } from '../config/database.js';
-import type { BusquedaInterpretada } from '../../shared/busqueda/tolerancia.js';
+import { normalizarBusqueda, type BusquedaInterpretada } from '../../shared/busqueda/tolerancia.js';
 
 /**
  * Cómo se traduce una búsqueda interpretada (`shared/busqueda/tolerancia.ts`) a la base.
@@ -51,6 +51,22 @@ export function condicionDeTexto(busqueda: BusquedaInterpretada, opciones: Opcio
     return { [Op.or]: alternativas };
   });
   return { [Op.and]: porPalabra };
+}
+
+/**
+ * Búsqueda de PERSONAS por nombre o usuario (menciones y compartir por chat, `GET /api/users/search`): sin tildes ni mayúsculas de los dos lados («jose» encuentra «José», «nunez»
+ * a «Núñez»), con la «@» de «@usuario» tratada como lo que es, un adorno, y con TODAS las palabras escritas en cualquier orden y posición («juan perez» encuentra a «Juan Carlos
+ * Pérez»). Sin el vocabulario de oficios ni corrección de tipeo: un nombre no es un oficio y corregirlo traería a una persona que nadie buscó. Los comodines de LIKE que escriba
+ * quien busca son texto. `null` si no queda nada que buscar.
+ */
+export function condicionDeNombre(texto: unknown, columnas: string[]): any | null {
+  const palabras = normalizarBusqueda(texto)
+    .split(' ')
+    .map((p) => p.replace(/^@+/, ''))
+    .filter(Boolean)
+    .slice(0, 6);
+  if (palabras.length === 0) return null;
+  return { [Op.and]: palabras.map((p) => ({ [Op.or]: columnas.map((col) => literal(`${columnaSinTildes(col)} LIKE ${comodin(p)}`)) })) };
 }
 
 /**

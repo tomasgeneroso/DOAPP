@@ -19,7 +19,7 @@ import { logEvento } from "../utils/auditLog.js";
 import { conSistema } from "../db/contextoRls.js";
 import { esRubroValido, etiquetaDeRubro } from "../../shared/perfiles/zonaDeTrabajo.js";
 import { interpretarBusqueda, type BusquedaInterpretada } from "../../shared/busqueda/tolerancia.js";
-import { condicionDeTexto, ordenPorCoincidencia } from "../utils/busquedaTolerante.js";
+import { condicionDeNombre, condicionDeTexto, ordenPorCoincidencia } from "../utils/busquedaTolerante.js";
 import { anotarBusqueda } from "../services/registroDeUso.js";
 import { preciosHabituales } from "../services/precioHabitual.js";
 import { MAXIMO_DE_CANDIDATOS_A_ORDENAR, ajusteDeUnCandidato, compararPorAjuste, criteriosPedidos, hayCriteriosDeAjuste, type AjusteDeUnCandidato } from "../../shared/busqueda/ajuste.js";
@@ -240,15 +240,16 @@ router.get("/search", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const searchPattern = `%${query}%`;
+    // Sin tildes ni mayúsculas y sin la «@» de «@usuario» (condicionDeNombre): «jose» encuentra «José». Un texto que queda vacío (solo «@») no busca a nadie.
+    const porNombre = condicionDeNombre(query, ['"User"."name"', '"User"."username"']);
+    if (!porNombre) {
+      res.json({ success: true, users: [], pagination: { page, limit, total: 0, pages: 0 } });
+      return;
+    }
 
     const { count, rows: users } = await User.findAndCountAll({
       where: {
-        [Op.or]: [
-          { name: { [Op.iLike]: searchPattern } },
-          { username: { [Op.iLike]: searchPattern } },
-        ],
-        isBanned: false,
+        [Op.and]: [porNombre, { isBanned: false }],
       },
       attributes: ['id', 'name', 'username', 'avatar', 'bio', 'rating', 'reviewsCount', 'completedJobs', 'membershipTier', 'hasMembership', 'isPremiumVerified', 'hasFamilyPlan'],
       order: [['completedJobs', 'DESC'], ['rating', 'DESC']],

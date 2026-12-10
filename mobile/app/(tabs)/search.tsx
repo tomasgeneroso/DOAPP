@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import Pestanas, { MARGEN_DE_PESTANAS } from '../../components/ui/Pestanas';
 import {
   View,
@@ -16,30 +16,15 @@ import { useRouter } from 'expo-router';
 import { X, MapPin, Briefcase, Users, Star } from 'lucide-react-native';
 import { Job } from '../../types';
 import { getJobs, getCategories } from '../../services/jobs';
-import { get } from '../../services/api';
+import { buscarPerfiles, type PerfilEncontrado as UserResult, type ResultadoDePerfiles } from '../../services/busqueda';
+import { diasParaElegir, etiquetasDelAjuste, textoDelOrden } from '../../../shared/busqueda/enLaPantalla';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 
 type SearchTab = 'jobs' | 'users';
 
-interface UserResult {
-  id: string;
-  name: string;
-  username?: string;
-  avatar?: string;
-  bio?: string;
-  rating?: number;
-  reviewsCount?: number;
-  completedJobs?: number;
-  membershipTier?: string;
-  hasMembership?: boolean;
-  isPremiumVerified?: boolean;
-  city?: string | null;
-  state?: string | null;
-  rubros?: Array<{ id: string; label: string }>;
-  workAnyCategory?: boolean;
-  workRadiusKm?: number | null;
-}
+/** Lo que dice la pantalla sobre el orden de los perfiles (la app todavía no tiene «Cerca de mí»: ese permiso lo decide el dueño). */
+const AYUDA_DEL_ORDEN = 'Primero va lo que escribiste; después, si lo indicás, quien tiene un precio habitual que entra en tu presupuesto y atiende ese día.';
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -54,44 +39,48 @@ export default function SearchScreen() {
   // Perfiles: por ubicación y puntuación (pedido del dueño, 2026-11-12)
   const [ubicacion, setUbicacion] = useState('');
   const [minRating, setMinRating] = useState<number | null>(null);
+  // Perfiles: solo ordenan (presupuesto y día). Decisión del dueño, 2026-12-10: distancia, presupuesto, disponibilidad.
+  const [presupuesto, setPresupuesto] = useState('');
+  const [cuando, setCuando] = useState<string | null>(null);
+  const [corregida, setCorregida] = useState<string | null>(null);
+  const [orden, setOrden] = useState<ResultadoDePerfiles['orden']>(null);
+  const dias = useMemo(() => diasParaElegir(), []);
+  // Cada búsqueda lleva su número: si una respuesta llega tarde (escribiendo rápido) no pisa a la última.
+  const numeroDePedido = useRef(0);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const categories = getCategories();
 
-  const searchJobs = useCallback(async (query: string, category?: string) => {
+  const searchJobs = useCallback(async (query: string, category?: string, confirmada = false) => {
     setLoading(true);
+    const pedido = ++numeroDePedido.current;
     try {
       const filters: any = { status: 'open', limit: 20 };
       if (query.trim()) filters.query = query;
       if (category) filters.category = category;
+      // Solo lo confirmado con el teclado se guarda como texto buscado (Política de privacidad 1.8).
+      if (confirmada && query.trim()) filters.guardar = '1';
       const response = await getJobs(filters);
+      if (pedido !== numeroDePedido.current) return;
       const jobsList = (response as any).jobs || response.data || [];
       if (response.success) setJobs(jobsList);
     } catch (error) {
       console.error('Error searching jobs:', error);
     } finally {
-      setLoading(false);
+      if (pedido === numeroDePedido.current) setLoading(false);
     }
   }, []);
 
-  const searchUsers = useCallback(async (query: string, rubro?: string, lugar?: string, puntaje?: number | null) => {
+  const searchUsers = useCallback(async (query: string, rubro?: string, lugar?: string, puntaje?: number | null, dineroEscrito = '', dia: string | null = null, confirmada = false) => {
     setLoading(true);
-    try {
-      const qs = [`q=${encodeURIComponent(query)}`, 'limit=24'];
-      if (rubro) qs.push(`rubro=${encodeURIComponent(rubro)}`);
-      if (lugar?.trim()) qs.push(`location=${encodeURIComponent(lugar.trim())}`);
-      if (puntaje) qs.push(`minRating=${puntaje}`);
-      const response = await get<any>(`/users/directory?${qs.join('&')}`);
-      if (response.success && response.users) {
-        setUsers(response.users);
-      } else {
-        setUsers([]);
-      }
-    } catch (error) {
-      console.error('Error searching users:', error);
-      setUsers([]);
-    } finally {
-      setLoading(false);
-    }
+    const pedido = ++numeroDePedido.current;
+    // `buscarPerfiles` no lanza: ante una falla devuelve «sin resultados» y la red de errores de la app la muestra.
+    const r = await buscarPerfiles({ texto: query, rubro, lugar, puntaje, presupuesto: dineroEscrito, cuando: dia, confirmada });
+    if (pedido !== numeroDePedido.current) return;
+    setUsers(r.perfiles);
+    setCorregida(r.corregida);
+    setOrden(r.orden);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -99,15 +88,23 @@ export default function SearchScreen() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    temporizador.current = setTimeout(() => {
       if (activeTab === 'jobs') {
         searchJobs(searchQuery, selectedCategory || undefined);
       } else {
-        searchUsers(searchQuery, selectedCategory || undefined, ubicacion, minRating);
+        searchUsers(searchQuery, selectedCategory || undefined, ubicacion, minRating, presupuesto, cuando);
       }
     }, 500);
-    return () => clearTimeout(timer);
-  }, [searchQuery, selectedCategory, ubicacion, minRating, activeTab, searchJobs, searchUsers]);
+    return () => { if (temporizador.current) clearTimeout(temporizador.current); };
+  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, activeTab, searchJobs, searchUsers]);
+
+  /** La persona tocó «buscar» en el teclado: se busca ya (sin esperar el medio segundo) y, solo ahora, el servidor guarda el texto buscado. */
+  const confirmarBusqueda = () => {
+    if (!searchQuery.trim()) return;
+    if (temporizador.current) clearTimeout(temporizador.current);
+    if (activeTab === 'jobs') searchJobs(searchQuery, selectedCategory || undefined, true);
+    else searchUsers(searchQuery, selectedCategory || undefined, ubicacion, minRating, presupuesto, cuando, true);
+  };
 
   const handleTabChange = (tab: SearchTab) => {
     setActiveTab(tab);
@@ -115,6 +112,10 @@ export default function SearchScreen() {
     setSearchQuery('');
     setUbicacion('');
     setMinRating(null);
+    setPresupuesto('');
+    setCuando(null);
+    setCorregida(null);
+    setOrden(null);
     if (tab === 'users') {
       searchUsers('');
     } else {
@@ -207,6 +208,15 @@ export default function SearchScreen() {
             <Text style={[styles.jobsText, { color: themeColors.text.muted }]}>{item.completedJobs} trabajos</Text>
           ) : null}
         </View>
+        {etiquetasDelAjuste(item.ajuste).length > 0 && (
+          <View style={styles.coincidencias} testID="coincidencias-del-perfil">
+            {etiquetasDelAjuste(item.ajuste).map((e) => (
+              <View key={e} style={[styles.coincidencia, { backgroundColor: colors.success[100] }]}>
+                <Text style={[styles.coincidenciaTexto, { color: colors.success[800] }]}>{e}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -222,6 +232,7 @@ export default function SearchScreen() {
             placeholderTextColor={themeColors.text.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
+            onSubmitEditing={confirmarBusqueda}
             returnKeyType="search"
           />
           {searchQuery.length > 0 && (
@@ -270,6 +281,31 @@ export default function SearchScreen() {
               </TouchableOpacity>
             ))}
           </View>
+          {/* Solo ordenan, no filtran: primero a quien su precio habitual le entra y a quien atiende ese día. */}
+          <TextInput
+            style={[styles.searchInputTop, { color: themeColors.text.primary, backgroundColor: themeColors.slate[50], borderColor: themeColors.border, borderWidth: 1, borderRadius: borderRadius.lg, paddingHorizontal: spacing.md, height: 40 }]}
+            placeholder="Mi presupuesto ($)"
+            placeholderTextColor={themeColors.text.muted}
+            value={presupuesto}
+            onChangeText={(t) => setPresupuesto(t.replace(/[^\d.,\s$]/g, ''))}
+            keyboardType="number-pad"
+            accessibilityLabel="Mi presupuesto en pesos"
+            testID="presupuesto-de-perfiles"
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }} accessibilityLabel="Lo necesito el día">
+            {[{ valor: null as string | null, texto: 'Cualquier día' }, ...dias].map((d) => (
+              <TouchableOpacity
+                key={String(d.valor)}
+                onPress={() => setCuando(d.valor)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: cuando === d.valor }}
+                style={[styles.categoryChip, { backgroundColor: themeColors.slate[100], borderColor: themeColors.border }, cuando === d.valor && { backgroundColor: colors.primary[500], borderColor: colors.primary[500] }]}
+              >
+                <Text style={[styles.categoryChipText, { color: cuando === d.valor ? '#fff' : themeColors.text.secondary }]}>{d.texto}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }}>{AYUDA_DEL_ORDEN}</Text>
         </View>
       )}
 
@@ -340,6 +376,22 @@ export default function SearchScreen() {
             keyExtractor={(item) => item.id || String(Math.random())}
             contentContainerStyle={[styles.resultsContent, { backgroundColor: themeColors.background }]}
             showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              corregida || textoDelOrden(orden) ? (
+                <View style={{ gap: spacing.xs }}>
+                  {corregida ? (
+                    <Text style={{ color: themeColors.text.secondary, fontSize: fontSize.sm }} testID="busqueda-corregida">
+                      Mostramos resultados para «{corregida}».
+                    </Text>
+                  ) : null}
+                  {textoDelOrden(orden) ? (
+                    <Text style={{ color: themeColors.text.secondary, fontSize: fontSize.sm }} testID="orden-de-los-perfiles">
+                      {textoDelOrden(orden)}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : undefined
+            }
           />
         ) : (
           <View style={[styles.emptyContainer, { backgroundColor: themeColors.background }]}>
@@ -384,7 +436,7 @@ const styles = StyleSheet.create({
   },
   clearButton: {
     padding: 4,
-  },
+  },
   buscarFila: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -395,7 +447,7 @@ const styles = StyleSheet.create({
   tabsLabel: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.medium,
-  },
+  },
   categoriesWrapper: {
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
@@ -547,6 +599,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  coincidencias: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: spacing.xs,
+  },
+  coincidencia: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: borderRadius.full,
+  },
+  coincidenciaTexto: {
+    fontSize: fontSize.xs,
+    fontWeight: fontWeight.medium,
   },
   ratingRow: {
     flexDirection: 'row',

@@ -2,6 +2,8 @@ import { Job } from "../models/sql/Job.model.js";
 import { User } from "../models/sql/User.model.js";
 import { Op } from 'sequelize';
 import { algunaEtiquetaContiene } from './etiquetas.js';
+import { interpretarBusqueda } from '../../shared/busqueda/tolerancia.js';
+import { condicionDeTexto } from '../utils/busquedaTolerante.js';
 import { ocultarDireccion, ocultarContacto } from './privacidadTrabajo.js';
 
 // Simple in-memory cache
@@ -96,15 +98,13 @@ class SearchService {
       status: "open", // Only show open jobs
     };
 
-    // Text search using ILIKE for PostgreSQL
+    // Búsqueda tolerante, la misma que `GET /api/jobs?query=` (sin tildes, con errores de tipeo y con los sinónimos del oficio) y también por etiqueta.
     if (query) {
-      const searchPattern = `%${query}%`;
-      where[Op.or] = [
-        { title: { [Op.iLike]: searchPattern } },
-        { summary: { [Op.iLike]: searchPattern } },
-        { description: { [Op.iLike]: searchPattern } },
-        algunaEtiquetaContiene('Job', String(query)),
-      ];
+      const tolerante = condicionDeTexto(interpretarBusqueda(query), {
+        columnas: ['"Job"."title"', '"Job"."summary"', '"Job"."description"'],
+        columnaDeCategoria: 'category',
+      });
+      where[Op.or] = [...(tolerante ? [tolerante] : []), algunaEtiquetaContiene('Job', String(query))];
     }
 
     // Category filter

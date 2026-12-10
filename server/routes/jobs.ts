@@ -64,7 +64,7 @@ import { verificacionConDiditActiva } from "../services/didit.js";
 import { sanearRubros, sanearPunto, sanearRadio, leerAreasPedidas, puntoEnArea } from "../../shared/perfiles/zonaDeTrabajo.js";
 import { algunaEtiquetaContiene } from "../services/etiquetas.js";
 import { interpretarBusqueda } from "../../shared/busqueda/tolerancia.js";
-import { condicionDeTexto } from "../utils/busquedaTolerante.js";
+import { condicionDeNombre, condicionDeTexto } from "../utils/busquedaTolerante.js";
 import { anotarBusqueda } from "../services/registroDeUso.js";
 import {
   bloqueoParaCambiarElPrecio,
@@ -211,16 +211,13 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 
     // If type is 'users', search users instead of jobs
     if (type === 'users' && searchQuery && typeof searchQuery === 'string') {
-      const searchPattern = `%${searchQuery}%`;
       const limitNum = Math.min(Number(limit), 50);
+      // Igual que `GET /api/users/search`: sin tildes ni mayúsculas (condicionDeNombre). Un texto que queda vacío no busca a nadie.
+      const porNombre = condicionDeNombre(searchQuery, ['"User"."name"', '"User"."username"']) ?? { id: null };
 
       const { count, rows: users } = await User.findAndCountAll({
         where: {
-          [Op.or]: [
-            { name: { [Op.iLike]: searchPattern } },
-            { username: { [Op.iLike]: searchPattern } },
-          ],
-          isBanned: false,
+          [Op.and]: [porNombre, { isBanned: false }],
         },
         attributes: ['id', 'name', 'username', 'avatar', 'bio', 'rating', 'reviewsCount', 'completedJobs', 'membershipTier', 'hasMembership', 'isPremiumVerified'],
         order: [['completedJobs', 'DESC'], ['rating', 'DESC']],
