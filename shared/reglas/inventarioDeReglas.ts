@@ -457,8 +457,8 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'beneficio-de-lanzamiento',
     regla:
-      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). El beneficio se cuenta en el aviso de la beta y, aparte, en una sección de la portada que va después de explicar qué es DOAPP (pendiente de decisión del dueño: el 2026-12-08 pidió sacarlo de la portada y el 2026-12-09 se rediseñó la portada con esa sección).',
-    decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: ver la regla (a confirmar)',
+      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). El beneficio se cuenta SOLO en el aviso de la beta, no en la portada (el 2026-12-08 el dueño pidió sacarlo de la portada; el 2026-12-09 un rediseño le dio una sección propia; el 2026-12-10 pidió dejar los dos primeros bloques de la portada nueva y volver al diseño de antes en el resto, y esa sección se sacó).',
+    decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: dueño, 2026-12-08 y 2026-12-10',
     vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
     puertas: [
       { archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' },
@@ -467,7 +467,6 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pantallas: [
       { archivo: 'client/components/BetaBanner.tsx', marca: 'beneficio-de-lanzamiento' },
       { archivo: 'client/components/BetaNotice.tsx', marca: 'PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES' },
-      { archivo: 'client/components/home/portada/VentajaDeLanzamiento.tsx', marca: 'oferta-de-lanzamiento' },
       { archivo: 'mobile/app/(auth)/register.tsx', marca: 'a partir del fin de la beta' },
     ],
     pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/portadaTextos.test.ts', 'tests/contratosLibresSincronizados.test.ts'],

@@ -34,11 +34,8 @@ test('portada: el aviso de la beta cuenta la oferta de lanzamiento y dice que se
   await expect(beneficio).toBeVisible();
   await expect(beneficio).toContainText('2.000');
   await expect(beneficio).toContainText('a partir del fin de la beta');
-  // La sección de la portada con la misma oferta aclara que empieza con el lanzamiento.
-  const oferta = page.getByTestId('oferta-de-lanzamiento');
-  await oferta.scrollIntoViewIfNeeded();
-  await expect(oferta).toContainText('2.000');
-  await expect(page.getByText('empiezan a contar con el lanzamiento')).toBeVisible();
+  // La portada ya no tiene una sección propia con la oferta (2026-12-10: «dejar section 1 y 2, lo demás como antes»): solo la cuenta el aviso de la beta.
+  await expect(page.getByTestId('oferta-de-lanzamiento')).toHaveCount(0);
   await capturar(page, info.outputPath('00-portada-aviso-de-la-beta-claro.png'));
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await page.setViewportSize({ width: 390, height: 844 });

@@ -41,13 +41,31 @@ describe('primer pantallazo de la portada', () => {
       expect(f).not.toMatch(/el pago llega/i);
       expect(f).not.toMatch(/[Pp]agos asegurados/);
     }
-    expect(leer('client/components/home/portada/TranquilidadDelAcuerdo.tsx')).toContain('lo-que-doapp-no-promete');
   });
 
-  it('la oferta de lanzamiento no está en el primer pantallazo: va después de explicar el producto', () => {
+  it('la oferta de lanzamiento no está en el primer pantallazo ni en la portada: se cuenta en el aviso de la beta', () => {
     expect(hero).not.toContain('home.oferta');
-    expect(leer('client/components/home/portada/VentajaDeLanzamiento.tsx')).toContain('oferta-de-lanzamiento');
-    expect(index.indexOf('<HeroDeLaPortada')).toBeLessThan(index.indexOf('<VentajaDeLanzamiento'));
+    expect(index).not.toContain('home.oferta');
+    expect(index).not.toContain('oferta-de-lanzamiento');
+  });
+
+  /**
+   * Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes, diseño de antes». Quedan el primer pantallazo y «¿Qué necesitás resolver
+   * hoy?»; de ahí para abajo vuelve el diseño anterior (manchas de fondo, cómo funciona con colores por paso, ejemplos, pagos, trabajos). Esto evita que
+   * las secciones nuevas vuelvan sin querer.
+   */
+  it('solo los dos primeros bloques son de la portada nueva; el resto es el diseño de antes', () => {
+    expect(index).toContain('<HeroDeLaPortada');
+    expect(index).toContain('<QueNecesitasResolver');
+    expect(index.indexOf('<HeroDeLaPortada')).toBeLessThan(index.indexOf('<QueNecesitasResolver'));
+    for (const seccion of ['TranquilidadDelAcuerdo', 'ComparacionInformal', 'VentajaDeLanzamiento', 'PreguntasFrecuentes', 'CierreDeLaPortada']) {
+      expect(index).not.toContain(seccion);
+    }
+    // El diseño de antes: fondo oscuro de siempre con las manchas animadas, y cómo funciona con un color distinto por paso.
+    expect(index).toContain("background: '#070d1a'");
+    expect(index).toContain('blobFloat1');
+    expect(index).toContain('from-sky-500 to-sky-600');
+    expect(index).not.toMatch(/bg-marca-(superficie|cielo)|Pestanas/);
   });
 
   it('el botón naranja lleva texto oscuro (el blanco sobre naranja no llega a 4.5:1)', () => {

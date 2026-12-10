@@ -67,7 +67,7 @@ describe('contratos libres de comisión: una sola regla', () => {
     const sueltos: string[] = [];
     const recorrer = (valor: unknown, ruta: string, idioma: RegExp) => {
       if (typeof valor === 'string') {
-        // `home.oferta` es la línea de la sección de la portada: la aclaración va en el párrafo que la sigue (se comprueba abajo).
+        // `home.oferta` es la línea que usaba la portada (hoy no se dibuja: se sacó el 2026-12-10); la clave queda por si el dueño la pide de vuelta.
         if (ruta.endsWith('.home.oferta')) return;
         if (/\{\{(usuarios|cupo)\}\}/.test(valor) && /\bPRO\b/.test(valor) && !idioma.test(valor)) sueltos.push(ruta);
       } else if (valor && typeof valor === 'object') {
@@ -80,8 +80,8 @@ describe('contratos libres de comisión: una sola regla', () => {
       if (!/fin de la beta/.test(leer(ruta))) sueltos.push(ruta);
     }
     expect(sueltos).toEqual([]);
-    // La sección de la portada con la oferta aclara, en el párrafo que la sigue, que empieza con el lanzamiento.
-    expect(leer('client/components/home/portada/VentajaDeLanzamiento.tsx')).toMatch(/empiezan a contar con el lanzamiento/);
+    // La portada ya no cuenta la oferta (2026-12-10: se sacó la sección de la ventaja de lanzamiento): la cuenta el aviso de la beta, que lleva la aclaración.
+    expect(leer('client/pages/Index.tsx')).not.toContain('home.oferta');
   });
 
   it('el mes de PRO del lanzamiento empieza con el lanzamiento: el barrido existe y lo corre el cron de cada hora', () => {

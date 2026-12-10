@@ -6,7 +6,6 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { desplazarAElemento } from "../utils/desplazamientoSuave";
 import { analytics } from "../utils/analytics";
-import Pestanas from "../components/ui/Pestanas";
 import { MapPin, Calendar, Clock, Star, Briefcase, CheckCircle, Plus } from "lucide-react";
 import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { estadoDePublicacion } from "../../shared/jobs/estadoDePublicacion";
@@ -20,13 +19,8 @@ import { useSocket } from "../hooks/useSocket";
 import { getImageUrl } from "../utils/imageUrl";
 import WorkInProgress from "../components/jobs/WorkInProgress";
 import TrabajosDeEjemplo from "../components/home/TrabajosDeEjemplo";
-import HeroDeLaPortada, { ESTILO_BOTON_PRINCIPAL, irA } from "../components/home/portada/HeroDeLaPortada";
+import HeroDeLaPortada, { irA } from "../components/home/portada/HeroDeLaPortada";
 import QueNecesitasResolver from "../components/home/portada/QueNecesitasResolver";
-import TranquilidadDelAcuerdo from "../components/home/portada/TranquilidadDelAcuerdo";
-import ComparacionInformal from "../components/home/portada/ComparacionInformal";
-import VentajaDeLanzamiento from "../components/home/portada/VentajaDeLanzamiento";
-import PreguntasFrecuentes from "../components/home/portada/PreguntasFrecuentes";
-import CierreDeLaPortada from "../components/home/portada/CierreDeLaPortada";
 import { elegirMensaje } from "../components/home/portada/mensajesDeLaPortada";
 import { fetchWithAuth } from "../utils/fetchWithAuth";
 
@@ -350,16 +344,28 @@ export default function Index() {
         <meta property="og:image" content="https://doapparg.com/og-image.png" />
         <meta name="twitter:image" content="https://doapparg.com/og-image.png" />
       </Helmet>
-      {/* ── PORTADA PARA VISITANTES (siempre oscura; marketing/BRAND_GUIDELINES.md) ──
-          Orden del embudo: necesidad → camino → cómo funciona → confianza → diferencia → ejemplos → pagos → trabajos → ventaja → dudas → cierre.
-          Sin las manchas de color animadas de antes: distraían, costaban rendimiento y no decían nada. */}
-      <div style={showVisitor ? { background: '#0B1423' } : undefined}>
+      {/* ── PORTADA PARA VISITANTES (siempre oscura) ──
+          Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes, diseño de antes». Quedan los dos primeros bloques de la portada nueva
+          (el primer pantallazo y «¿Qué necesitás resolver hoy?»); de ahí para abajo vuelve el diseño anterior al 2026-12-09 (fondo con manchas, cómo funciona
+          con colores por paso, ejemplos, pagos y trabajos). Se sacaron la tranquilidad del acuerdo, la comparación, la ventaja de lanzamiento, las
+          preguntas y el cierre (quedan en el historial: commit 1dd3a87). */}
+      <div style={showVisitor ? { background: '#070d1a' } : undefined}>
       {showVisitor && (
         <>
-          <HeroDeLaPortada mensaje={mensaje} />
+          {/* Animated blobs — fixed so they drift while user scrolls */}
+          <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
+            <div style={{ position:'absolute', width:'55vw', height:'60vh', top:'5%', left:'-8%', background:'radial-gradient(ellipse at center, rgba(14,165,233,0.22) 0%, transparent 65%)', animation:'blobFloat1 9s ease-in-out infinite', willChange:'transform' }} />
+            <div style={{ position:'absolute', width:'50vw', height:'55vh', bottom:'8%', right:'-5%', background:'radial-gradient(ellipse at center, rgba(249,115,22,0.18) 0%, transparent 65%)', animation:'blobFloat2 12s ease-in-out infinite', willChange:'transform' }} />
+            <div style={{ position:'absolute', width:'45vw', height:'45vh', top:'40%', left:'28%', background:'radial-gradient(ellipse at center, rgba(99,102,241,0.15) 0%, transparent 65%)', animation:'blobFloat3 10s ease-in-out infinite', willChange:'transform' }} />
+          </div>
 
-          <div className="w-full border-t border-white/10" />
-          <QueNecesitasResolver mensaje={mensaje.clave} />
+          {/* Los dos primeros bloques van por encima de las manchas (si no, las manchas se pintan sobre el texto). */}
+          <div style={{ position:'relative', zIndex:1 }}>
+            <HeroDeLaPortada mensaje={mensaje} />
+
+            <div className="w-full border-t border-white/10" />
+            <QueNecesitasResolver mensaje={mensaje.clave} />
+          </div>
 
           {/* ── SECTION DIVIDER ── */}
           <div className="w-full border-t border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
@@ -375,28 +381,39 @@ export default function Index() {
 
             {/* Tabs */}
             <div className="flex justify-center mb-8">
-              {/* Las pestañas de toda la app (components/ui/Pestanas), en su variante oscura: la portada siempre es oscura. */}
-              <div className="dark">
-                <Pestanas
-                  opciones={[
-                    { id: 'client', texto: t('home.tabNeedService') },
-                    { id: 'worker', texto: t('home.tabOfferSkills') },
-                  ]}
-                  valor={howItWorksTab}
-                  onCambiar={setHowItWorksTab}
-                  ariaLabel={t('home.howItWorks')}
-                  tamano="grande"
-                  conPanel
-                />
+              <div className="inline-flex rounded-xl bg-slate-900 border border-slate-700 p-1 gap-1">
+                <button
+                  onClick={() => setHowItWorksTab('client')}
+                  className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+                    howItWorksTab === 'client'
+                      ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/30'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t('home.tabNeedService')}
+                </button>
+                <button
+                  onClick={() => setHowItWorksTab('worker')}
+                  className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+                    howItWorksTab === 'worker'
+                      ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t('home.tabOfferSkills')}
+                </button>
               </div>
             </div>
 
             {/* Steps */}
-            <div id={`panel-${howItWorksTab}`} role="tabpanel" aria-labelledby={`pestana-${howItWorksTab}`} className="bg-marca-superficie rounded-2xl p-6 sm:p-8 border border-white/10 transition-colors duration-300">
+            <div className="bg-slate-800 rounded-2xl p-6 sm:p-8 border border-slate-700 transition-colors duration-300">
               {(() => {
-                // Un solo color por pestaña (antes eran cuatro degradados distintos, uno por paso: el color no decía nada).
-                const paso = { bg: 'bg-marca-cielo/15', badge: 'bg-marca-cielo text-marca-noche', arrow: 'text-marca-cielo/60', icono: 'text-marca-cielo' };
-                const stepColors = [paso, paso, paso, paso];
+                const stepColors = [
+                  { bg: 'bg-gradient-to-br from-sky-500 to-sky-600', badge: 'bg-sky-600', arrow: 'text-sky-400' },
+                  { bg: 'bg-gradient-to-br from-orange-500 to-orange-600', badge: 'bg-orange-600', arrow: 'text-orange-400' },
+                  { bg: 'bg-gradient-to-br from-purple-500 to-purple-600', badge: 'bg-purple-600', arrow: 'text-purple-400' },
+                  { bg: 'bg-gradient-to-br from-green-500 to-green-600', badge: 'bg-green-600', arrow: 'text-green-400' },
+                ];
                 const clientSteps = [
                   { icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />, title: t('home.step1Client'), desc: t('home.step1ClientDesc') },
                   { icon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />, title: t('home.step2Client'), desc: t('home.step2ClientDesc') },
@@ -413,13 +430,13 @@ export default function Index() {
                 return (
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-4 overflow-visible pt-4">
                     {steps.map(({ icon, title, desc }, i) => (
-                      <div key={i} className="group flex flex-col items-center text-center relative overflow-visible">
-                        <div className={`w-16 h-16 ${stepColors[i].bg} rounded-2xl flex items-center justify-center mb-4`}>
-                          <svg className={`w-8 h-8 ${stepColors[i].icono}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
+                      <div key={i} className="group flex flex-col items-center text-center relative overflow-visible hover:-translate-y-1 transition-transform duration-300">
+                        <div className={`w-16 h-16 ${stepColors[i].bg} rounded-2xl flex items-center justify-center shadow-lg mb-4 transition-all duration-300 group-hover:scale-110 group-hover:shadow-xl group-hover:-translate-y-1`}>
+                          <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
                         </div>
-                        <div className={`absolute -top-2 -left-2 w-8 h-8 ${stepColors[i].badge} rounded-full flex items-center justify-center font-bold text-sm z-10`} aria-hidden="true">{i + 1}</div>
+                        <div className={`absolute -top-2 -left-2 w-8 h-8 ${stepColors[i].badge} rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md z-10`} aria-hidden="true">{i + 1}</div>
                         <h3 className="font-semibold text-white mb-2"><span className="sr-only">{`${i + 1}. `}</span>{title}</h3>
-                        <p className="text-sm text-slate-300">{desc}</p>
+                        <p className="text-sm text-slate-400">{desc}</p>
                         {i < steps.length - 1 && (
                           <div className={`hidden md:block absolute top-8 -right-4 ${stepColors[i].arrow}`}>
                             <svg className="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M13.025 1l-2.847 2.828 6.176 6.176h-16.354v3.992h16.354l-6.176 6.176 2.847 2.828 10.975-11z" /></svg>
@@ -434,12 +451,21 @@ export default function Index() {
               {/* CTA below steps */}
               {/* El llamado sigue a la pestaña: quien contrata publica, quien trabaja mira los trabajos (antes los dos mandaban a crear la cuenta). */}
               <div className="mt-10 flex justify-center">
+                {/* Los colores de los botones son los de antes (celeste para contratar, naranja para trabajar); el destino es el nuevo. */}
                 {howItWorksTab === 'client' ? (
-                  <Link to="/contracts/create" onClick={() => analytics.portadaCamino('publicar', 'como_funciona', mensaje.clave)} className={ESTILO_BOTON_PRINCIPAL}>
+                  <Link
+                    to="/contracts/create"
+                    onClick={() => analytics.portadaCamino('publicar', 'como_funciona', mensaje.clave)}
+                    className="px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 bg-sky-500 hover:bg-sky-400 shadow-sky-500/30"
+                  >
                     {t('portada.queNecesitas.publicar', 'Contar lo que necesito')}
                   </Link>
                 ) : (
-                  <a href="#trabajos" onClick={(e) => { e.preventDefault(); analytics.portadaCamino('trabajar', 'como_funciona', mensaje.clave); irA('trabajos'); }} className={ESTILO_BOTON_PRINCIPAL}>
+                  <a
+                    href="#trabajos"
+                    onClick={(e) => { e.preventDefault(); analytics.portadaCamino('trabajar', 'como_funciona', mensaje.clave); irA('trabajos'); }}
+                    className="px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 bg-orange-500 hover:bg-orange-400 shadow-orange-500/30"
+                  >
                     {t('portada.verTrabajos', 'Ver trabajos disponibles')}
                   </a>
                 )}
@@ -449,14 +475,6 @@ export default function Index() {
 
           {/* ── SECTION DIVIDER ── */}
           <div className="w-full border-t border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
-
-          <div className="w-full border-t border-white/10" />
-          <TranquilidadDelAcuerdo />
-
-          <div className="w-full border-t border-white/10" />
-          <ComparacionInformal />
-
-          <div className="w-full border-t border-white/10" />
 
           {/* ④ Showcase — «Así se ve un trabajo en DoApp» */}
           <div className="relative px-3 sm:px-4 py-20 sm:py-28 overflow-hidden" style={{ zIndex:1 }}>
@@ -555,12 +573,6 @@ export default function Index() {
         {/* Search Bar — solo para usuarios no logueados */}
         {!user && (
           <div id="trabajos" className="mt-8 sm:mt-12 max-w-4xl mx-auto px-2 scroll-mt-20 outline-none" data-onboarding="search">
-            {showVisitor && (
-              <div className="mb-6 text-center">
-                <h2 className="text-2xl font-extrabold text-white sm:text-4xl">{t('portada.trabajos.titulo', 'Encontrá tu próxima oportunidad')}</h2>
-                <p className="mt-2 text-sm text-slate-300 sm:text-base">{t('portada.trabajos.bajada', 'Mirá los trabajos publicados sin crear una cuenta. Para postularte, te pedimos ingresar.')}</p>
-              </div>
-            )}
             <SearchBar
               onSearch={handleSearch}
               onSearchChange={handleSearchChange}
@@ -582,7 +594,7 @@ export default function Index() {
               </div>
               <Link
                 to="/sitemap"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border-2 border-marca-cielo text-marca-cielo hover:bg-marca-cielo/10 text-sm font-semibold transition-colors"
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition-colors"
               >
                 {t('home.seeAll', 'Ver todos')}
               </Link>
@@ -605,7 +617,7 @@ export default function Index() {
                       to={`/jobs/${job.id}`}
                       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/80 p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-sky-500/60 hover:shadow-xl hover:shadow-sky-900/30"
                     >
-                      <div className="absolute right-4 top-4 rounded-full bg-marca-cielo px-3 py-1 text-sm font-bold text-marca-noche">
+                      <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
                         ${job.price.toLocaleString('es-AR')}
                       </div>
                       <h3 className="mb-1 pr-20 text-base font-bold text-white group-hover:text-sky-400 transition-colors">
@@ -636,7 +648,7 @@ export default function Index() {
                 <div className="mt-8 text-center sm:hidden">
                   <Link
                     to="/sitemap"
-                    className="inline-flex min-h-[3rem] items-center gap-2 px-6 py-3 rounded-xl border-2 border-marca-cielo text-marca-cielo hover:bg-marca-cielo/10 text-sm font-semibold transition-colors"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition-colors"
                   >
                     {t('home.seeAllJobs', 'Ver todos los trabajos')}
                   </Link>
@@ -936,17 +948,6 @@ export default function Index() {
           </div>
         )}
       </div>{/* end Search+Jobs wrapper */}
-
-      {/* Después de mostrar qué es DOAPP y los trabajos: la ventaja de lanzamiento, las dudas y el último llamado. */}
-      {showVisitor && (
-        <>
-          <div className="w-full border-t border-white/10" />
-          <VentajaDeLanzamiento mensaje={mensaje.clave} />
-          <PreguntasFrecuentes />
-          <div className="w-full border-t border-white/10" />
-          <CierreDeLaPortada mensaje={mensaje.clave} />
-        </>
-      )}
       </div>{/* end unified dark/light wrapper */}
     </>
   );
