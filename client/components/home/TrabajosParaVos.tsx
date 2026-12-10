@@ -49,7 +49,7 @@ export default function TrabajosParaVos() {
   const aviso = [textoDeUbicacion(estado), origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ');
 
   return (
-    <section aria-label={TITULO_DE_TRABAJOS_SUGERIDOS} data-testid="trabajos-para-vos" className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <section aria-label={TITULO_DE_TRABAJOS_SUGERIDOS} data-testid="trabajos-para-vos" className="mb-2 mt-8 rounded-2xl sm:mt-10 border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
           <Sparkles className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
@@ -132,7 +132,11 @@ export default function TrabajosParaVos() {
 
       {sinNada && (
         <p data-testid="trabajos-para-vos-vacio" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600 dark:bg-slate-900/40 dark:text-slate-300">
-          Todavía no tenemos trabajos para sugerirte. Elegí tus rubros en tu perfil (Configuración → Rubros y zona) o tocá «Usar mi ubicación» y te mostramos los que están cerca.
+          Todavía no tenemos trabajos para sugerirte. Elegí tus rubros y cargá tu dirección en{' '}
+          <Link to="/settings?tab=address" data-testid="cargar-mi-direccion" className="font-semibold text-sky-700 underline hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200">
+            Configuración → Domicilio y zona
+          </Link>
+          , o tocá «Usar mi ubicación» y te mostramos los que están cerca.
         </p>
       )}
 

@@ -8,6 +8,9 @@ import { redondearAKilometro, type EstadoDeUbicacion, type PuntoAproximado } fro
  */
 export type { EstadoDeUbicacion, PuntoAproximado };
 
+/** Cuánto se espera la respuesta a la pregunta del navegador antes de dar la ubicación por no concedida. */
+const ESPERA_MAXIMA_DE_LA_PREGUNTA_MS = 20_000;
+
 export function useMiUbicacion() {
   const [punto, setPunto] = useState<PuntoAproximado | null>(null);
   const [estado, setEstado] = useState<EstadoDeUbicacion>('sin-pedir');
@@ -34,6 +37,13 @@ export function useMiUbicacion() {
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 600_000 },
     );
+    // El plazo de arriba empieza a correr recién cuando la persona contesta la pregunta del navegador. Si nunca la contesta (o la cierra sin elegir, que en algunos
+    // navegadores no avisa nada), el botón quedaba en «Buscando tu ubicación…» y apagado para siempre. Pasado un rato se lo da por no concedido (y se puede probar de nuevo);
+    // si la respuesta llega después, igual se usa.
+    window.setTimeout(() => {
+      if (mio !== pedido.current) return;
+      setEstado((actual) => (actual === 'buscando' ? 'negada' : actual));
+    }, ESPERA_MAXIMA_DE_LA_PREGUNTA_MS);
   }, []);
 
   const quitar = useCallback(() => {

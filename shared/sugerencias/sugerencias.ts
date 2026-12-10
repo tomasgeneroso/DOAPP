@@ -236,6 +236,9 @@ export function etiquetasDeUnTrabajadorSugerido(e: Partial<EtiquetasDeUnTrabajad
   const etiquetas: string[] = [];
   if (e?.cercaDelTrabajo) etiquetas.push('Cerca del trabajo');
   if (e?.coincideElRubro) etiquetas.push('Hace este rubro');
+  // Sin rubros cargados la persona entra igual (no se la deja afuera por no haber llenado el perfil), pero detrás de quien sí lo hace: la tarjeta lo dice,
+  // para que quien publica no crea que es del rubro (QA del 2026-12-11: aparecía sin ninguna explicación). El servidor deja afuera a quien eligió OTROS rubros.
+  else if (e?.coincideElRubro === false) etiquetas.push('Todavía no cargó sus rubros');
   return etiquetas;
 }
 
@@ -261,7 +264,7 @@ export type OrigenDelPunto = 'elegida' | 'perfil' | 'ninguno';
 export const AVISO_DEL_ORIGEN_DEL_PUNTO: Record<OrigenDelPunto, string> = {
   elegida: 'Ordenado por cercanía a la ubicación que elegiste.',
   perfil: 'No tenemos tu ubicación: usamos la dirección de tu perfil para ordenar por cercanía.',
-  ninguno: 'Para ordenar por cercanía, compartí tu ubicación o cargá tu dirección en el perfil.',
+  ninguno: 'Para ordenar por cercanía, tocá «Usar mi ubicación» o cargá tu dirección en la configuración de tu perfil.',
 };
 
 /**

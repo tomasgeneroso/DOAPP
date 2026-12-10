@@ -628,7 +628,7 @@ export default function HomeScreen() {
         )}
         <Text style={styles.footerBrand}>DOAPP</Text>
         <Text style={styles.footerDescription}>
-          La plataforma de freelancing más confiable de Argentina.{'\n'}
+          Una plataforma para encontrar quien haga el trabajo que necesitás.{'\n'}
           Conectamos talento con oportunidades.
         </Text>
 

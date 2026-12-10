@@ -118,6 +118,12 @@ test('«Trabajos para vos»: carrusel infinito, ubicación negada = dirección d
   await expect(seccion).toBeVisible({ timeout: 40_000 });
   await seccion.scrollIntoViewIfNeeded();
   await expect(seccion.getByTestId('trabajo-sugerido').first()).toBeVisible();
+  // Va ARRIBA del título «Trabajos Disponibles» (QA del 2026-12-11: debajo se leía como parte de la lista general).
+  const tituloDeLaLista = quienBusca.locator('[data-onboarding="jobs-list-title"]');
+  await expect(tituloDeLaLista).toBeAttached();
+  const cajaSeccion = await seccion.boundingBox();
+  const cajaTitulo = await tituloDeLaLista.boundingBox();
+  expect(cajaSeccion && cajaTitulo && cajaSeccion.y + cajaSeccion.height <= cajaTitulo.y + 1).toBe(true);
   // Las tarjetas llevan a `/jobs/:id`, con las etiquetas del servidor.
   expect(await seccion.getByTestId('trabajo-sugerido').first().getByRole('link').getAttribute('href')).toMatch(/^\/jobs\/[0-9a-f-]{36}$/);
   await expect(seccion.getByTestId('coincidencias-del-trabajo').first()).toContainText('Va con tus intereses');

@@ -824,6 +824,14 @@ export default function Index() {
 
 
 
+        {/* Trabajos para vos: carrusel infinito según tus intereses y la cercanía (pedido del dueño, 2026-12-10). Va ARRIBA de «Trabajos Disponibles», no adentro:
+            la prueba de QA (2026-12-11) lo encontró debajo del título de la lista general y se leía como parte de ella. */}
+        {user && searchType === 'jobs' && (user.role === 'doer' || user.role === 'both') && (
+          <div key="trabajos-para-vos" className="px-2">
+            <TrabajosParaVos />
+          </div>
+        )}
+
         {/* Lista de trabajos disponibles */}
         {user && searchType === 'jobs' && (
           <div key="jobs-section" id="trabajos-disponibles" className="mt-8 sm:mt-10 px-2 animate-fadeInUp" data-onboarding="jobs-list">
@@ -838,9 +846,6 @@ export default function Index() {
 
             {/* Para mí: mis rubros y mi zona (solo quien ofrece servicios y los cargó) */}
             {(user.role === 'doer' || user.role === 'both') && <ParaMi perfil={user as any} activo={paraMi} onCambiar={setParaMi} />}
-
-            {/* Trabajos para vos: carrusel infinito según tus intereses y la cercanía (pedido del dueño, 2026-12-10) */}
-            {(user.role === 'doer' || user.role === 'both') && <TrabajosParaVos />}
 
             {/* Perfiles que pagaron días de promoción (siempre con la marca «Promocionado») */}
             <PerfilesDestacados excluirId={user.id} />

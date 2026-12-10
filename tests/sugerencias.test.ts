@@ -233,6 +233,9 @@ describe('textos', () => {
     expect(etiquetasDeUnTrabajadorSugerido({ pro: true, cercaDelTrabajo: true, coincideElRubro: true })).toEqual(['Cerca del trabajo', 'Hace este rubro']);
     expect(etiquetasDeUnTrabajadorSugerido({ pro: true })).toEqual([]);
     expect(etiquetasDeUnTrabajadorSugerido(undefined)).toEqual([]);
+    // Quien todavía no cargó rubros entra detrás de los que sí, y la tarjeta lo dice (no puede parecer del rubro).
+    expect(etiquetasDeUnTrabajadorSugerido({ cercaDelTrabajo: true, coincideElRubro: false })).toEqual(['Cerca del trabajo', 'Todavía no cargó sus rubros']);
+    expect(etiquetasDeUnTrabajadorSugerido({ coincideElRubro: true })).not.toContain('Todavía no cargó sus rubros');
     expect(etiquetasDeUnTrabajoSugerido({ coincideConTusIntereses: true, cercaDeVos: true })).toEqual(['Va con tus intereses', 'Cerca de vos']);
     expect(etiquetasDeUnTrabajoSugerido(null)).toEqual([]);
   });

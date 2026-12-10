@@ -77,10 +77,15 @@ async function ensureEnglishBundle(): Promise<void> {
 // Load English when the user switches to it (from any language toggle), then
 // re-apply so components re-render with the freshly-loaded strings.
 i18n.on('languageChanged', (lng) => {
+  // El idioma de la página lo lee el lector de pantalla para elegir la voz (informe UX 2026-12-11): sin esto decía «es» aunque el texto estuviera en inglés.
+  if (typeof document !== 'undefined') document.documentElement.lang = lng === 'en' ? 'en' : 'es';
   if (lng === 'en' && !i18n.hasResourceBundle('en', 'translation')) {
     ensureEnglishBundle().then(() => i18n.changeLanguage('en'));
   }
 });
+
+// El primer pintado ya sale con el idioma guardado (el evento de arriba solo avisa de los cambios).
+if (typeof document !== 'undefined') document.documentElement.lang = initialLng === 'en' ? 'en' : 'es';
 
 // If the persisted language is already English on first load, fetch it now.
 if (initialLng === 'en') {

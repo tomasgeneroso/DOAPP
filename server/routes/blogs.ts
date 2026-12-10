@@ -821,6 +821,26 @@ router.get("/:slug", async (req: Request, res: Response): Promise<void> => {
     post.views += 1;
     await post.save();
 
+    // La nota de la beta manda en shared/: la copia sembrada en la base queda vieja cada vez que se
+    // corrige el texto (informe de regresión 2026-12-11) y hay que volver a correr un script en el
+    // servidor para que se note. Se conserva lo propio de la fila (id, vistas, fechas, autor).
+    if (slug === BETA_POST_SLUG) {
+      const guardado = post.toJSON() as any;
+      res.json({
+        success: true,
+        post: {
+          ...articuloDeLaBeta(),
+          id: guardado.id,
+          views: guardado.views,
+          createdAt: guardado.createdAt,
+          publishedAt: guardado.publishedAt ?? guardado.createdAt,
+          creator: guardado.creator ?? null,
+          source: 'blog_posts',
+        },
+      });
+      return;
+    }
+
     // Transform to match frontend expectations
     res.json({
       success: true,
