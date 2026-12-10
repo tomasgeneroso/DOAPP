@@ -286,6 +286,47 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       '`GET /api/users/search` (menciones y compartir por chat) busca sin tildes ni mayúsculas (todas las palabras y la «@» de «@usuario»). Las personas NO corrigen errores de tipeo a propósito: un nombre no es un oficio y corregirlo traería a quien nadie buscó. **La app** (`mobile/app/(tabs)/search.tsx`) guarda el texto SOLO con el botón «buscar» del teclado, ordena perfiles por cercanía, presupuesto y día (chips de los próximos 7 días: no tiene calendario), ordena trabajos por fecha o «Más cercanos», y dice «Mostramos resultados para…» y cómo está ordenada la lista. **Con la app compilada nueva** el teléfono pregunta el permiso de ubicación la primera vez que se toca «Cerca de mí» o «Más cercanos»: la app lleva `expo-location` (cambia el APK: la versión anterior no trae esos botones, hay que instalar la nueva). La app declara los permisos estándar de ubicación aproximada y precisa de Android (el plugin los trae juntos; en Android 12 o más la persona puede elegir «aproximada»); solo se usa la ubicación en primer plano, sin segundo plano ni servicio, y lo que sale del teléfono va redondeado a ~1 km. El orden por cercanía solo conoce a quien marcó una zona en el mapa (radio o polígono): las zonas escritas a mano no tienen punto. El precio habitual sale de contratos terminados de los últimos 24 meses (mínimo 2); sin esa historia no se sabe y la persona queda en el medio, nunca se la tapa. Si el dueño quiere que el orden se mezcle con otras señales (por ejemplo, respuesta rápida), se agrega a `compararPorAjuste`. «Tiempo hasta la primera postulación» y «contratos que llegan a contrato» ya están en /admin/metricas (mercado). El cartel de cambios de políticas v2 (guardar lo buscado y la ubicación para ordenar) lo ven las cuentas existentes al salir a producción; el dueño decidió NO mandar el correo (2026-12-10).',
   },
   {
+    id: 'sugerencias-e-invitaciones-a-postularse',
+    regla:
+      'En un trabajo abierto, quien publicó ve un carrusel infinito de personas sugeridas para invitar a postularse; quien busca trabajo ve «Trabajos para vos». Personas: solo las del rubro del trabajo y que ofrecen sus servicios, ordenadas por cercanía en escalones de 1 km (menos de 1 km, 2 km…) pero PONDERADAS con las cuentas PRO (se ofrecen 1 o 2 PRO primero y después se intercalan); la promoción de perfil NO pesa (solo da una tarjeta en el inicio). Trabajos: primero los que van con los intereses de la persona (sus rubros) y cerca; si agrega una ubicación, se mide desde ahí. **Sin la ubicación del teléfono se usa la dirección del perfil** (el punto de trabajo de quien busca o el del trabajo), redondeada a ~1 km, y la pantalla lo dice. La respuesta lleva solo etiquetas y marcas (nunca distancias, puntajes ni zonas) y la dirección exacta no sale. Invitar es opcional para la otra persona y no obliga a nada: una invitación por persona y trabajo (409 `YA_INVITADO` cuenta como invitada), con tope diario, solo si el trabajo admite postularse (abierto, con lugar, antes de la hora de inicio); la persona invitada recibe un aviso en DOAPP (campana, sin correo) y ve «Te invitaron a postularte» en el trabajo.',
+    decidio: 'dueño, 2026-12-10 («sugerir trabajadores en los trabajos y lo mismo para buscar trabajos»; «ubicación: menos de 1 km, luego 2 km y así, ponderado con los PRO»; «solo los PRO, los promocionados solo salen en una card del feed»; «carrusel infinito»; «1 o 2 PRO, luego los del matching, luego algunos PRO»; «si no hay ubicación, la dirección del perfil o del trabajo»)',
+    vive: { archivo: 'shared/sugerencias/sugerencias.ts', marca: 'export function compararTrabajadoresSugeridos' },
+    puertas: [
+      { archivo: 'server/routes/sugerencias.ts', marca: "router.get('/sugeridos'" },
+      { archivo: 'server/routes/sugerencias.ts', marca: "'/:id/trabajadores-sugeridos'" },
+      { archivo: 'server/routes/sugerencias.ts', marca: "'/:id/invitaciones'" },
+      { archivo: 'server/services/sugerencias.ts', marca: 'export async function invitarAPostularse' },
+      { archivo: 'server/services/sugerencias.ts', marca: 'export function motivoDeUnTrabajoParaNoInvitar' },
+      { archivo: 'server/routes/proposals.ts', marca: 'fueInvitada(' },
+      { archivo: 'server/models/sql/JobInvitation.model.ts', marca: 'job_invitations' },
+      { archivo: 'shared/sugerencias/sugerencias.ts', marca: 'export function intercalarPro' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/JobDetail.tsx', marca: '<TrabajadoresSugeridos' },
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'data-testid="te-invitaron-a-postularte"' },
+      { archivo: 'client/pages/Index.tsx', marca: '<TrabajosParaVos' },
+      { archivo: 'client/components/jobs/TrabajadoresSugeridos.tsx', marca: 'data-testid="invitar-a-postularse"' },
+      { archivo: 'client/components/home/TrabajosParaVos.tsx', marca: 'data-testid="usar-mi-ubicacion-sugeridos"' },
+      { archivo: 'mobile/app/job/[id].tsx', marca: '<TrabajadoresSugeridos' },
+      { archivo: 'mobile/app/job/[id].tsx', marca: '<AvisoDeInvitacion' },
+      { archivo: 'mobile/app/(tabs)/index.tsx', marca: '<TrabajosParaVos' },
+      { archivo: 'mobile/components/TrabajadoresSugeridos.tsx', marca: 'testID="invitar-a-postularse"' },
+      { archivo: 'mobile/components/TrabajosParaVos.tsx', marca: 'testID="usar-mi-ubicacion-sugeridos"' },
+      // Otras pantallas que miden por cercanía dicen de dónde sale el punto cuando es el perfil.
+      { archivo: 'client/components/SearchBar.tsx', marca: 'puntoQueSeUsa(' },
+      { archivo: 'mobile/app/(tabs)/search.tsx', marca: 'puntoQueSeUsa(' },
+    ],
+    pruebas: [
+      'tests/sugerencias.test.ts',
+      'tests/integration/sugerencias.test.ts',
+      'tests/e2e-real/casos/sugerencias-e-invitaciones.spec.ts',
+      'mobile/__tests__/sugerenciasEnLaApp.test.ts',
+      'mobile/__tests__/sugerenciasEnLaAppRender.test.tsx',
+    ],
+    pendiente:
+      'En la beta muchas cuentas cuentan como PRO (el cron `vencerElProDeLanzamiento` deja en nivel PRO a las del beneficio de lanzamiento hasta el fin del mes de PRO), así que la ponderación PRO y la insignia se ven en muchas cuentas de staging: es lo que dice el código, no un error. La precisión del punto de trabajo de las personas es de ~1 km: «menos de 1 km» significa «en el mismo cuadro de 1 km». La zona de trabajo escrita a mano (sin punto en el mapa) no entra en el orden por cercanía. La privacidad quedó escrita en la Política (1.9) y en el cartel de cambios v2; el correo de aviso del cartel NO se manda (decisión del dueño, 2026-12-10). La invitación solo avisa en DOAPP (campana): no manda correo ni push.',
+  },
+  {
     id: 'la-clave-de-panel-no-se-limpia',
     regla:
       'Un limpiador de entradas no toca un secreto que genera el servidor: la clave de panel (campos `clave` y `claveActual` de `/api/clave-de-panel`) llega tal cual a la comparación. `xssProtection` tomaba «on…=» por un manejador de HTML y cortaba lo que seguía: 1 de cada 1.300 claves generadas (0,077 %) no abría el panel. Las contraseñas NO entran en la excepción (las que ya existen se guardaron limpias; sacarlas del limpiador rompería esas cuentas).',

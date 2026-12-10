@@ -3,8 +3,9 @@ import Pestanas from './ui/Pestanas';
 import { useTranslation } from "react-i18next";
 import { Search, MapPin, Tag, X, SlidersHorizontal, Briefcase, Users, Loader2, LocateFixed } from "lucide-react";
 import { useMiUbicacion } from "../hooks/useMiUbicacion";
+import { useAuth } from "../hooks/useAuth";
 import { diaArgentino } from "../../shared/fechas/zonaArgentina";
-import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, textoDeUbicacion } from "../../shared/busqueda/enLaPantalla";
+import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, puntoQueSeUsa, textoDeUbicacion } from "../../shared/busqueda/enLaPantalla";
 import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { searchLocations } from "../../shared/constants/locations";
 import { useMapboxGeocoding, hasMapboxToken } from "../hooks/useMapboxGeocoding";
@@ -63,6 +64,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const [userLocation, setUserLocation] = useState("");
   // Para ordenar por cercanía, presupuesto y disponibilidad (solo ordenan, no filtran): ver `shared/busqueda/ajuste.ts`.
   const miUbicacion = useMiUbicacion();
+  // Si el aparato no da la ubicación, se mide desde la dirección del perfil (pedido del dueño, 2026-12-10) y se dice.
+  const { user: miCuenta } = useAuth();
+  const { punto: medirDesde, delPerfil: midePorElPerfil } = puntoQueSeUsa(miUbicacion.punto, miUbicacion.estado, miCuenta);
   const [presupuestoDePerfil, setPresupuestoDePerfil] = useState("");
   const [disponibleEl, setDisponibleEl] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -134,7 +138,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     userRole,
     userRubro: userRubro || undefined,
     userMinRating: userMinRating ? parseFloat(userMinRating) : undefined,
-    cerca: miUbicacion.punto ?? undefined,
+    cerca: medirDesde ?? undefined,
     presupuestoDePerfil: presupuestoDePerfil && Number(presupuestoDePerfil) > 0 ? Number(presupuestoDePerfil) : undefined,
     disponibleEl: disponibleEl || undefined,
   });
@@ -246,7 +250,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   // Trigger search whenever filters change
   useEffect(() => {
     triggerRealTimeSearch();
-  }, [query, location, category, tags, minBudget, maxBudget, sortBy, searchType, userRole, userRubro, userMinRating, userLocation, miUbicacion.punto, presupuestoDePerfil, disponibleEl]);
+  }, [query, location, category, tags, minBudget, maxBudget, sortBy, searchType, userRole, userRubro, userMinRating, userLocation, medirDesde?.lat, medirDesde?.lng, presupuestoDePerfil, disponibleEl]);
 
   const handleSelectLocation = (locationValue: string) => {
     setLocation(locationValue);
@@ -312,7 +316,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   };
 
   const hasActiveFilters = location || category || tags.length > 0 || minBudget || maxBudget || sortBy !== 'date';
-  const hayFiltrosDePerfiles = userRole !== 'all' || !!userRubro || !!userMinRating || !!userLocation.trim() || !!miUbicacion.punto || !!presupuestoDePerfil || !!disponibleEl;
+  const hayFiltrosDePerfiles = userRole !== 'all' || !!userRubro || !!userMinRating || !!userLocation.trim() || !!medirDesde || !!presupuestoDePerfil || !!disponibleEl;
   const limpiarFiltrosDePerfiles = () => {
     setUserRole('all');
     setUserRubro("");
@@ -322,7 +326,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     setDisponibleEl("");
     miUbicacion.quitar();
   };
-  const avisoDeUbicacion = textoDeUbicacion(miUbicacion.estado);
+  const avisoDeUbicacion = midePorElPerfil
+    ? `${textoDeUbicacion(miUbicacion.estado) ?? ''} Ordenamos por cercanía a la dirección de tu perfil (aproximada).`.trim()
+    : textoDeUbicacion(miUbicacion.estado);
   const campoDePerfil = "w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500 focus:border-transparent";
 
   return (
@@ -725,7 +731,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
               </select>
               {sortBy === 'proximity' && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-de-cercania">
-                  {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!miUbicacion.punto)}
+                  {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!medirDesde, 'navegador', midePorElPerfil)}
                 </p>
               )}
             </div>

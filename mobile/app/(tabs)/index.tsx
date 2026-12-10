@@ -26,6 +26,7 @@ import Svg, { Path, Rect, G, Defs, ClipPath } from 'react-native-svg';
 import Logo from '../../components/ui/Logo';
 import LocationAutocomplete from '../../components/ui/LocationAutocomplete';
 import MediosDePago from '../../components/ui/MediosDePago';
+import TrabajosParaVos from '../../components/TrabajosParaVos';
 import { parametrosParaMi, tieneAlgoParaMi, etiquetaDeRubro } from '../../../shared/perfiles/zonaDeTrabajo';
 
 type HomeTab = 'jobs' | 'users';
@@ -46,7 +47,8 @@ export default function HomeScreen() {
   const [activeTab, setActiveTab] = useState<HomeTab>('jobs');
   // «Para mí»: solo los trabajos de mis rubros y mi zona (igual que en la web).
   const [paraMi, setParaMi] = useState(false);
-  const esTrabajadorConDatos = !!user && ((user as any).role === 'doer' || (user as any).role === 'both') && tieneAlgoParaMi(user as any);
+  const ofreceServicios = !!user && ((user as any).role === 'doer' || (user as any).role === 'both');
+  const esTrabajadorConDatos = ofreceServicios && tieneAlgoParaMi(user as any);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -582,6 +584,8 @@ export default function HomeScreen() {
         <Text style={[styles.saludo, { color: themeColors.text.primary }]}>¡Hola, {user.name?.split(' ')[0]}!</Text>
       )}
       {isAuthenticated && renderParaMi()}
+      {/* Trabajos para vos: carrusel infinito según tus intereses y la cercanía (pedido del dueño, 2026-12-10). Solo quien ofrece servicios. */}
+      {isAuthenticated && ofreceServicios && <TrabajosParaVos />}
 
       {/* Tabs */}
       <View style={styles.buscarFila}>
@@ -685,7 +689,8 @@ export default function HomeScreen() {
         }
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        ListHeaderComponent={renderHeader}
+        // Como ELEMENTO (no como función): una función nueva en cada render se toma por otro componente y desmonta todo el encabezado, y con él el carrusel de sugerencias (que volvería a pedir y a empezar de cero).
+        ListHeaderComponent={renderHeader()}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={
           <View style={[styles.emptyContainer, { backgroundColor: themeColors.background }]}>
@@ -780,7 +785,7 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.slate[600],
     fontWeight: fontWeight.medium,
-  },
+  },
   // Search & Filters
   searchSection: {
     paddingHorizontal: spacing.lg,

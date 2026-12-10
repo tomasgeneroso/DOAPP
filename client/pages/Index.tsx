@@ -27,6 +27,7 @@ import { elegirMensaje } from "../components/home/portada/mensajesDeLaPortada";
 import { fetchWithAuth } from "../utils/fetchWithAuth";
 
 import PerfilesDestacados from "../components/home/PerfilesDestacados";
+import TrabajosParaVos from "../components/home/TrabajosParaVos";
 import ParaMi, { parametrosParaMi, tieneAlgoParaMi } from "../components/home/ParaMi";
 import TarjetaDePerfil, { type Tarjeta } from "../components/profile/TarjetaDePerfil";
 
@@ -837,6 +838,9 @@ export default function Index() {
 
             {/* Para mí: mis rubros y mi zona (solo quien ofrece servicios y los cargó) */}
             {(user.role === 'doer' || user.role === 'both') && <ParaMi perfil={user as any} activo={paraMi} onCambiar={setParaMi} />}
+
+            {/* Trabajos para vos: carrusel infinito según tus intereses y la cercanía (pedido del dueño, 2026-12-10) */}
+            {(user.role === 'doer' || user.role === 'both') && <TrabajosParaVos />}
 
             {/* Perfiles que pagaron días de promoción (siempre con la marca «Promocionado») */}
             <PerfilesDestacados excluirId={user.id} />

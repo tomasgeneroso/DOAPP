@@ -57,6 +57,8 @@ import { createProposal, getProposalsByJob } from '../../services/proposals';
 import { getContractsByJob, confirmContract, getAllContractsByJob, type ContratoDelEquipo } from '../../services/contracts';
 import HuboProblemas, { AvisoDeProblemaAbierto, type ProblemaAbierto } from '../../components/HuboProblemas';
 import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmacion';
+import TrabajadoresSugeridos from '../../components/TrabajadoresSugeridos';
+import AvisoDeInvitacion from '../../components/AvisoDeInvitacion';
 import { precioDeUnLugar } from '../../../shared/jobs/precioDelLugar';
 import { textoDeLaPublicacionSiEmpiezaConMenos } from '../../../shared/jobs/plazasSinCubrir';
 import { Job, Proposal, UserSummary, Contract } from '../../types';
@@ -923,6 +925,9 @@ export default function JobDetailScreen() {
           </View>
         )}
 
+        {/* Personas que podrían hacer el trabajo, para invitarlas a postularse (pedido del dueño, 2026-12-10). El servidor dice si todavía se puede invitar. */}
+        {isOwner && job.status === 'open' && <TrabajadoresSugeridos jobId={String(job.id)} />}
+
         {/* Reprogramar - owner, cancelled or expired */}
         {isOwner && (job.status === 'cancelled' || job.status === 'paused') && (
           <Pressable
@@ -940,6 +945,7 @@ export default function JobDetailScreen() {
         {/* Apply Section (non-owner, open jobs) */}
         {!isOwner && job.status === 'open' && (
           <View style={[styles.section, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
+            {!hasApplied && <AvisoDeInvitacion jobId={String(job.id)} />}
             {hasApplied ? (
               <View style={styles.appliedContainer}>
                 <CheckCircle size={24} color={colors.success[500]} />

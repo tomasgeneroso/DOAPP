@@ -17,8 +17,9 @@ import { X, MapPin, Briefcase, Users, Star, LocateFixed } from 'lucide-react-nat
 import { Job } from '../../types';
 import { getJobs, getCategories } from '../../services/jobs';
 import { buscarPerfiles, ordenDeTrabajosPorCercania, type PedidoDePerfiles, type PerfilEncontrado as UserResult, type ResultadoDePerfiles } from '../../services/busqueda';
-import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, diasParaElegir, etiquetasDelAjuste, textoDeUbicacion, textoDelOrden, type PuntoAproximado } from '../../../shared/busqueda/enLaPantalla';
+import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, diasParaElegir, etiquetasDelAjuste, puntoQueSeUsa, textoDeUbicacion, textoDelOrden, type PuntoAproximado } from '../../../shared/busqueda/enLaPantalla';
 import { useMiUbicacion } from '../../hooks/useMiUbicacion';
+import { useAuth } from '../../context/AuthContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -45,6 +46,9 @@ export default function SearchScreen() {
   const [orden, setOrden] = useState<ResultadoDePerfiles['orden']>(null);
   // «Cerca de mí» (perfiles) y «Más cercanos» (trabajos): la ubicación aproximada se pide al tocar, va redondeada a ~1 km y no se guarda.
   const miUbicacion = useMiUbicacion();
+  // Si el teléfono no da la ubicación, se mide desde la dirección del perfil (pedido del dueño, 2026-12-10) y se dice.
+  const { user: miCuenta } = useAuth();
+  const { punto: medirDesde, delPerfil: midePorElPerfil } = puntoQueSeUsa(miUbicacion.punto, miUbicacion.estado, miCuenta);
   const [ordenDeTrabajos, setOrdenDeTrabajos] = useState<OrdenDeTrabajos>('recientes');
   const dias = useMemo(() => diasParaElegir(), []);
   // Cada búsqueda lleva su número: si una respuesta llega tarde (escribiendo rápido) no pisa a la última.
@@ -90,7 +94,7 @@ export default function SearchScreen() {
   }, []);
 
   // Lo que se pide con lo que la persona tiene puesto ahora. «Más cercanos» mide desde la ubicación aproximada; mientras no llega (o si no la dio) la lista sigue por fecha.
-  const cercaParaTrabajos = ordenDeTrabajos === 'cercanos' ? miUbicacion.punto : null;
+  const cercaParaTrabajos = ordenDeTrabajos === 'cercanos' ? medirDesde : null;
   const pedidoDePerfiles = (confirmada = false): PedidoDePerfiles => ({
     texto: searchQuery,
     rubro: selectedCategory || undefined,
@@ -99,7 +103,7 @@ export default function SearchScreen() {
     presupuesto,
     cuando,
     confirmada,
-    cerca: miUbicacion.punto,
+    cerca: medirDesde,
   });
 
   useEffect(() => {
@@ -111,7 +115,7 @@ export default function SearchScreen() {
       }
     }, 500);
     return () => { if (temporizador.current) clearTimeout(temporizador.current); };
-  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, miUbicacion.punto, ordenDeTrabajos, activeTab, searchJobs, searchUsers]);
+  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, medirDesde?.lat, medirDesde?.lng, ordenDeTrabajos, activeTab, searchJobs, searchUsers]);
 
   /** La persona tocó «buscar» en el teclado: se busca ya (sin esperar el medio segundo) y, solo ahora, el servidor guarda el texto buscado. */
   const confirmarBusqueda = () => {
@@ -354,7 +358,9 @@ export default function SearchScreen() {
             ))}
           </ScrollView>
           <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }} testID="ayuda-del-orden">
-            {textoDeUbicacion(miUbicacion.estado, 'app') ?? AYUDA_DEL_ORDEN_DE_PERFILES}
+            {midePorElPerfil
+              ? `${textoDeUbicacion(miUbicacion.estado, 'app') ?? ''} Ordenamos por cercanía a la dirección de tu perfil (aproximada).`.trim()
+              : textoDeUbicacion(miUbicacion.estado, 'app') ?? AYUDA_DEL_ORDEN_DE_PERFILES}
           </Text>
         </View>
       )}
@@ -379,7 +385,7 @@ export default function SearchScreen() {
           </View>
           {ordenDeTrabajos === 'cercanos' && (
             <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }} testID="aviso-de-cercania">
-              {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!miUbicacion.punto, 'app')}
+              {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!medirDesde, 'app', midePorElPerfil)}
             </Text>
           )}
         </View>

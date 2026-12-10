@@ -100,6 +100,11 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   // --- lo que se escribe en el buscador, por día y sin personas (migración 20261210100000) ---
   { label: 'search_terms', sql: `CREATE TABLE IF NOT EXISTS search_terms (day DATE NOT NULL, kind VARCHAR(10) NOT NULL, term VARCHAR(60) NOT NULL, total INTEGER NOT NULL DEFAULT 0, without_results INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, kind, term))` },
   { label: 'search_terms.day', sql: `CREATE INDEX IF NOT EXISTS search_terms_day ON search_terms (day)` },
+  // --- invitaciones a postularse (migración 20261210110000) ---
+  { label: 'job_invitations', sql: `CREATE TABLE IF NOT EXISTS job_invitations (id UUID PRIMARY KEY, job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, worker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, invited_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())` },
+  { label: 'job_invitations una por persona', sql: `CREATE UNIQUE INDEX IF NOT EXISTS job_invitations_una_por_persona ON job_invitations (job_id, worker_id)` },
+  { label: 'job_invitations del trabajador', sql: `CREATE INDEX IF NOT EXISTS job_invitations_del_trabajador ON job_invitations (worker_id, created_at)` },
+  { label: 'job_invitations de quien invita', sql: `CREATE INDEX IF NOT EXISTS job_invitations_de_quien_invita ON job_invitations (invited_by, created_at)` },
   // --- encuesta de mercado y su regalo (migración 20261205110000) ---
   { label: 'survey_responses', sql: `CREATE TABLE IF NOT EXISTS survey_responses (id UUID PRIMARY KEY, survey_version VARCHAR(10) NOT NULL, answers JSONB NOT NULL, day DATE NOT NULL)` },
   { label: 'survey_responses.day', sql: `CREATE INDEX IF NOT EXISTS survey_responses_day ON survey_responses (day)` },

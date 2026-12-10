@@ -90,6 +90,9 @@ export interface User {
   interests?: string[];
   onboardingCompleted?: boolean;
   address?: Address;
+  /** El punto base del perfil (domicilio, redondeado a ~1 km): desde acá se mide «cerca» si no se da la ubicación del teléfono. */
+  workLatitude?: number | null;
+  workLongitude?: number | null;
   bankingInfo?: BankingInfo;
   dontAskBankingInfo?: boolean;
   notificationPreferences?: NotificationPreferences;

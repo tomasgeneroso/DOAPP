@@ -131,6 +131,15 @@ export default function PrivacyPolicy() {
                   <li>{t('privacy.s1_8li2', 'Sirve para saber qué se pide y no hay (por ejemplo, un oficio que falta) y para mejorar los resultados. Quienes lo ven en nuestro equipo (el dueño y marketing) ven la lista del texto con sus totales. No lo compartimos con terceros. Se borra a los 400 días (unos 13 meses)')}</li>
                   <li>{t('privacy.s1_8li3', 'Como el texto lo escribís vos, podría ser un nombre: no escribas datos que no quieras que se guarden. No guardamos los textos que parecen un correo, una dirección web, un teléfono o un número de documento. Si en la búsqueda de perfiles elegís «Cerca de mí», o ordenás los trabajos por cercanía, usamos tu ubicación aproximada (redondeada a unos 1.000 metros) solo para ordenar esa lista: no la guardamos. En la app, el teléfono te pide el permiso de ubicación recién cuando tocás una de esas opciones, y solo la usamos en ese momento')}</li>
                 </ul>
+
+                <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">
+                  {t('privacy.s1_9Title', '1.9 Sugerencias e invitaciones')}
+                </h3>
+                <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 mb-4 space-y-2">
+                  <li>{t('privacy.s1_9li1', 'Cuando publicás un trabajo, te mostramos personas que podrían hacerlo: quienes eligieron ese rubro y trabajan cerca. Para ordenarlas comparamos la ubicación del trabajo con la ubicación aproximada que cada persona cargó en su perfil (redondeada a unos 1.000 metros). Nunca mostramos esa ubicación ni la distancia: solo etiquetas como «Cerca del trabajo». Las cuentas con membresía PRO aparecen unos puestos antes y llevan su insignia; pagar la promoción de un perfil no da lugar en estas listas')}</li>
+                  <li>{t('privacy.s1_9li2', 'Si buscás trabajo, te sugerimos trabajos según los rubros que elegiste en tu perfil y la cercanía: usamos la ubicación que compartís o agregás y, si no compartís ninguna, la dirección aproximada de tu perfil (la que ya cargaste). No guardamos la ubicación que compartís. Algunos trabajos sugeridos son de cuentas con membresía PRO y llevan su insignia')}</li>
+                  <li>{t('privacy.s1_9li3', 'Si invitás a una persona a postularse, guardamos a qué trabajo, a quién y cuándo la invitaste, y le mandamos un aviso dentro de DOAPP con tu nombre y el título del trabajo. La persona puede ignorarlo: invitar no la elige ni la contrata. La invitación se borra cuando se borra el trabajo o cualquiera de las dos cuentas. Para evitar los mensajes no deseados hay topes: una persona recibe hasta 5 invitaciones por día y quien invita puede mandar hasta 20 por día')}</li>
+                </ul>
               </section>
 
               <section className="mb-8">

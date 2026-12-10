@@ -68,6 +68,7 @@ import { startMonotributoRecategorizationReminderJob } from "./jobs/monotributoR
 // Rutas
 import authRoutes from "./routes/auth.js";
 import jobsRoutes from "./routes/jobs.js";
+import sugerenciasRoutes from "./routes/sugerencias.js";
 import contractsRoutes from "./routes/contracts.js";
 import usersRoutes from "./routes/users.js";
 
@@ -424,6 +425,8 @@ import { features } from './featureFlags.js';
 // API Routes (core - always enabled)
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/users", usersRoutes);
+// Sugerencias e invitaciones primero: `/api/jobs/sugeridos` no puede caer en `/:id` del router de trabajos.
+app.use("/api/jobs", sugerenciasRoutes);
 app.use("/api/jobs", jobsRoutes);
 app.use("/api/contracts", contractsRoutes);
 app.use("/api/payments", paymentsRoutes);

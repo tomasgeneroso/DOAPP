@@ -90,9 +90,31 @@ export function textoDeUbicacion(estado: EstadoDeUbicacion, donde: DondeSePideLa
   return null;
 }
 
+/**
+ * Si no se da la ubicación, se usa la dirección del perfil (pedido del dueño, 2026-12-10: «si no se brinda la ubicación, utilizar la dirección del perfil»). Solo cuando la persona
+ * la pidió y el aparato no la dio (`negada` / `no-disponible`) y su perfil tiene un punto base; una ubicación que sí se dio manda siempre. Es el mismo punto del perfil que el
+ * servidor ya guarda redondeado a ~1 km: no se muestra ni se manda más preciso que eso.
+ */
+export function puntoQueSeUsa(
+  punto: PuntoAproximado | null,
+  estado: EstadoDeUbicacion,
+  perfil?: { workLatitude?: unknown; workLongitude?: unknown } | null,
+): { punto: PuntoAproximado | null; delPerfil: boolean } {
+  if (punto) return { punto, delPerfil: false };
+  if (estado !== 'negada' && estado !== 'no-disponible') return { punto: null, delPerfil: false };
+  const lat = perfil?.workLatitude === null || perfil?.workLatitude === undefined ? NaN : Number(perfil.workLatitude);
+  const lng = perfil?.workLongitude === null || perfil?.workLongitude === undefined ? NaN : Number(perfil.workLongitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { punto: null, delPerfil: false };
+  return { punto: { lat: redondearAKilometro(lat), lng: redondearAKilometro(lng) }, delPerfil: true };
+}
+
+export const AVISO_DE_CERCANIA_CON_LA_DIRECCION_DEL_PERFIL =
+  'Ordenados por cercanía a la dirección de tu perfil (aproximada), porque no tenemos tu ubicación. Los que no tienen ubicación en el mapa van al final.';
+
 /** La línea que va debajo de «ordenar por cercanía» en la lista de trabajos: qué está pasando con la ubicación y qué se muestra. */
-export function avisoDeCercaniaDeTrabajos(estado: EstadoDeUbicacion, hayPunto: boolean, donde: DondeSePideLaUbicacion = 'navegador'): string {
+export function avisoDeCercaniaDeTrabajos(estado: EstadoDeUbicacion, hayPunto: boolean, donde: DondeSePideLaUbicacion = 'navegador', delPerfil = false): string {
   if (estado === 'buscando') return 'Buscando tu ubicación…';
+  if (hayPunto && delPerfil) return `${textoDeUbicacion(estado, donde) ?? ''} ${AVISO_DE_CERCANIA_CON_LA_DIRECCION_DEL_PERFIL}`.trim();
   if (hayPunto) return 'Ordenados por cercanía a tu ubicación aproximada (no se guarda). Los que no tienen ubicación en el mapa van al final.';
   return textoDeUbicacion(estado, donde) ?? 'Para ordenar por cercanía necesitamos tu ubicación aproximada.';
 }

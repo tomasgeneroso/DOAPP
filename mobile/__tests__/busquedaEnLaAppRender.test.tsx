@@ -11,6 +11,9 @@ jest.mock('react-native-safe-area-context', () => {
   const { View } = require('react-native');
   return { SafeAreaView: (p) => R.createElement(View, p), SafeAreaProvider: (p) => R.createElement(View, p), useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
+// La pantalla lee el perfil de quien busca (si el teléfono no da la ubicación, mide desde la dirección del perfil).
+let mockCuenta: any = null;
+jest.mock('../context/AuthContext', () => ({ __esModule: true, useAuth: () => ({ user: mockCuenta }) }));
 jest.mock('../services/api', () => ({ __esModule: true, get: jest.fn(), getImageUrl: () => undefined }));
 jest.mock('../services/jobs', () => ({ ...jest.requireActual('../services/jobs'), getJobs: jest.fn() }));
 jest.mock('expo-location', () => ({
@@ -70,6 +73,7 @@ async function dibujar() {
 
 describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => {
   beforeEach(() => {
+    mockCuenta = null;
     mockGet.mockReset();
     mockGetJobs.mockReset();
     mockGet.mockResolvedValue(RESPUESTA);
@@ -275,6 +279,18 @@ describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => 
     await pausa(700);
     expect(ultimosFiltros().sortBy).toBeUndefined();
     expect(ultimosFiltros().nearLat).toBeUndefined();
+  });
+
+  it('trabajos: si se niega el permiso y el perfil tiene su dirección en el mapa, ordena desde ahí y lo dice', async () => {
+    mockPermiso.mockResolvedValue({ status: 'denied' });
+    mockCuenta = { id: 'yo', workLatitude: -27.4712, workLongitude: -58.8306 };
+    const arbol = await dibujar();
+    await pausa(700);
+    await act(async () => boton(arbol, 'orden-de-trabajos-cercanos').props.onPress());
+    await esperar(arbol, 'dirección de tu perfil');
+    await pausa(700);
+    // Se manda el punto del perfil redondeado a ~1 km (la dirección exacta nunca sale), igual que uno del teléfono.
+    expect(ultimosFiltros()).toMatchObject({ sortBy: 'proximity', nearLat: -27.47, nearLng: -58.83 });
   });
 
   it('al cambiar de pestaña la ubicación se suelta: no viaja a una búsqueda que no la pidió', async () => {

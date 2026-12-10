@@ -57,6 +57,7 @@ import { mostrarRating } from "../../shared/rating/display";
 import LocationCircleMap from "../components/map/LocationCircleMap";
 import JobTasks from "../components/jobs/JobTasks";
 import CambiosDelTrabajo from "../components/jobs/CambiosDelTrabajo";
+import TrabajadoresSugeridos from "../components/jobs/TrabajadoresSugeridos";
 import { getImageUrl } from "../utils/imageUrl";
 import { analytics } from "../utils/analytics";
 import { parseArgentineNumber, formatBudgetInput } from "../utils/numberFormat";
@@ -232,6 +233,8 @@ export default function JobDetail() {
   const [copiedPairingCode, setCopiedPairingCode] = useState(false);
   const [copiedJobCode, setCopiedJobCode] = useState(false);
   const [hasApplied, setHasApplied] = useState(false);
+  // Quien publicó la invitó a postularse (pedido del dueño, 2026-12-10): solo se avisa, no obliga a nada.
+  const [fueInvitada, setFueInvitada] = useState(false);
   const [myProposalId, setMyProposalId] = useState<string | null>(null);
   const [myProposalStatus, setMyProposalStatus] = useState<string | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
@@ -559,6 +562,7 @@ export default function JobDetail() {
           setHasApplied(data.hasApplied || false);
           setMyProposalId(data.proposalId || null);
           setMyProposalStatus(data.proposalStatus || null);
+          setFueInvitada(Boolean(data.invitada));
         }
       } catch (err) {
         console.error("Error checking application status:", err);
@@ -3455,6 +3459,13 @@ export default function JobDetail() {
                   !job.selectedWorkers?.includes(userId || "")
                 : !job.doerId) && (
                 <div className="space-y-3">
+                  <Transicion mostrar={fueInvitada && !hasApplied}>
+                    {fueInvitada && !hasApplied && (
+                      <p role="note" data-testid="te-invitaron-a-postularte" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950 dark:text-emerald-100">
+                        <strong>Te invitaron a postularte a este trabajo.</strong> Mirá los detalles y, si te interesa, mandá tu postulación: la invitación no te obliga a nada ni te elige.
+                      </p>
+                    )}
+                  </Transicion>
                   {/* Antes de postularse: es un trabajo de varios trabajadores, el total se reparte y se aclara si puede empezar con menos. */}
                   {!hasApplied && (job.maxWorkers || 1) > 1 && (
                     <p role="note" className="rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm text-purple-900 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-100" data-testid="aviso-previo-varios-lugares">
@@ -4610,6 +4621,8 @@ export default function JobDetail() {
                     )}
                   </div>
 
+                  {/* Personas que podrían hacer el trabajo, para invitarlas a postularse (pedido del dueño, 2026-12-10). Solo con el trabajo abierto y lugares libres. */}
+                  <TrabajadoresSugeridos jobId={String(job.id)} />
 
                   <Transicion mostrar={!!error}>
                   {error && (

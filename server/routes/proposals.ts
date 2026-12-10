@@ -3,6 +3,7 @@ import { avisarEnDoapp } from '../services/avisarPorTodosLados.js';
 import { body, param, validationResult } from "express-validator";
 import { Proposal } from "../models/sql/Proposal.model.js";
 import { sePuedeVolverAPostular, POSTULACION_QUITADA_POR_PRESUPUESTO } from '../../shared/jobs/cambioDePresupuesto.js';
+import { fueInvitada } from '../services/sugerencias.js';
 import { Quote } from "../models/sql/Quote.model.js";
 import { Job } from "../models/sql/Job.model.js";
 import { Contract } from "../models/sql/Contract.model.js";
@@ -220,6 +221,8 @@ router.get("/check/:jobId",
       proposalStatus: proposal?.status || null,
       // Su postulación se quitó porque cambió el presupuesto: la pantalla se lo dice y le ofrece postularse de nuevo.
       quitadaPorPresupuesto: !!proposal && String(proposal.status) === 'cancelled' && proposal.cancellationReason === POSTULACION_QUITADA_POR_PRESUPUESTO,
+      // Quien publicó el trabajo la invitó a postularse (la pantalla se lo dice y le ofrece hacerlo).
+      invitada: await fueInvitada(String(req.params.jobId), String(req.user.id)),
     });
   } catch (error: any) {
     res.status(500).json({

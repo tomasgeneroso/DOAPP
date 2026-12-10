@@ -36,6 +36,7 @@ export const CAMBIOS_DE_POLITICAS: CambioDePoliticas[] = [
       'Cuando buscás trabajos o perfiles y tocás «Buscar», guardamos el texto que escribiste, el día y cuántas veces se buscó. No guardamos quién lo escribió, ni tu cuenta, ni tu dirección de internet, ni la hora. Se borra a los 400 días y no se comparte.',
       'Sirve para saber qué se pide y todavía no hay en DOAPP. No escribas en el buscador datos que no quieras que se guarden: no guardamos los textos que parecen un correo, un teléfono o un documento.',
       'Si elegís «Cerca de mí» en la búsqueda de perfiles u ordenás los trabajos por cercanía (en la web o en la app), usamos tu ubicación aproximada solo para ordenar la lista. No la guardamos.',
+      'Cuando publicás un trabajo te sugerimos personas que podrían hacerlo (las que eligieron ese rubro y trabajan cerca) y podés invitarlas a postularse; si buscás trabajo, te sugerimos trabajos según tus rubros y tu cercanía, con la ubicación que compartís o, si no compartís ninguna, la dirección aproximada de tu perfil. Nunca mostramos la ubicación de nadie: solo etiquetas como «Cerca del trabajo». Las cuentas PRO aparecen antes y llevan su insignia. De cada invitación guardamos a qué trabajo, a quién y cuándo.',
     ],
     enlace: '/legal/privacidad',
   },
