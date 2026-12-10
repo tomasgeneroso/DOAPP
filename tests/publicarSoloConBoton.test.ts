@@ -30,7 +30,6 @@ const CON_ENTER: Record<string, string> = {
 };
 /** Archivo → manejadores que conservan el Enter (el resto de sus formularios, no). */
 const SOLO_ESTOS: Record<string, string[]> = {
-  'client/pages/ChatScreen.tsx': ['handleSendMessage'],
   'client/pages/admin/AdminDisputeDetail.tsx': ['handleSendAdminMessage'],
 };
 

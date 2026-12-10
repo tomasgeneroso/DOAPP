@@ -138,7 +138,7 @@ export default function JobApplicationSummary() {
 
       if (data.success) {
         // Open chat directly — no modal, price offer initiated inside chat
-        navigate(`/chat/${data.conversationId}`);
+        navigate(`/messages/${data.conversationId}`);
       } else {
         setError(data.message || "No se pudo iniciar la negociación");
       }

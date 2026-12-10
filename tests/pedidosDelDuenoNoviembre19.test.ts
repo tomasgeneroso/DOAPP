@@ -105,8 +105,8 @@ describe('otros pedidos', () => {
   });
 
   it('el chat baja solo cuando llegó un mensaje nuevo y la persona estaba al final (o lo escribió ella), sin mover la página', () => {
-    const c = leer('client/pages/ChatScreen.tsx');
-    expect(c).toContain('ultimoMensajeVisto');
+    const c = leer('client/pages/MessagesScreen.tsx');
+    expect(c).toContain('ultimoVisto');
     expect(c).not.toContain('.scrollIntoView(');
     expect(c).toContain('lista.scrollTo');
   });

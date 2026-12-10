@@ -287,7 +287,7 @@ export default function QuoteForm() {
       if (data.success) {
         const redirectConvId = data.conversationId || conversationId;
         if (redirectConvId) {
-          navigate(`/chat/${redirectConvId}`);
+          navigate(`/messages/${redirectConvId}`);
         } else {
           navigate(`/quotes/${data.data.id}`);
         }

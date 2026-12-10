@@ -56,6 +56,7 @@ export default function Index() {
   const mensaje = useMemo(() => elegirMensaje(location.search, typeof window !== 'undefined' ? window.sessionStorage : null), [location.search]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [users, setUsers] = useState<Tarjeta[]>([]);
+  const [busquedaCorregida, setBusquedaCorregida] = useState<string | null>(null);
   const pedidoDePerfiles = useRef(0);
   const [myJobs, setMyJobs] = useState<Job[]>([]);
   const [jobsLoading, setJobsLoading] = useState(true);
@@ -155,6 +156,8 @@ export default function Index() {
       // Si llegó otra búsqueda después, esta ya no vale.
       if (mio === pedidoDePerfiles.current && data.success) {
         setUsers(data.users);
+        // Si el servidor corrigió un error de tipeo («electricsta» → «electricista») se dice qué se está mostrando.
+        setBusquedaCorregida(typeof data.busqueda?.corregida === 'string' ? data.busqueda.corregida : null);
       }
     } catch (error) {
       console.error("Error al buscar usuarios:", error);
@@ -747,6 +750,12 @@ export default function Index() {
                 {t('home.profilesTab')}
               </h2>
             </div>
+
+            {busquedaCorregida && !jobsLoading && users.length > 0 && (
+              <p className="-mt-3 mb-5 text-sm text-gray-600 dark:text-slate-300" data-testid="busqueda-corregida">
+                {t('home.searchCorrected', 'Mostramos resultados para «{{texto}}».', { texto: busquedaCorregida })}
+              </p>
+            )}
 
             {jobsLoading ? (
               <div className="flex justify-center py-12">

@@ -799,7 +799,7 @@ export default function JobDetail() {
         body: JSON.stringify({ participantId: personaId }),
       });
       const datos = await respuesta.json().catch(() => ({}));
-      if (datos?.success && datos.data?.id) navigate(`/chat/${datos.data.id}`);
+      if (datos?.success && datos.data?.id) navigate(`/messages/${datos.data.id}`);
       else {
         setErrorMessage(datos?.message || t("chat.couldNotStart", "No se pudo abrir el chat"));
         setShowErrorModal(true);
@@ -909,7 +909,7 @@ export default function JobDetail() {
       );
       const data = await response.json();
       if (data.success && data.data?.id) {
-        navigate(`/chat/${data.data.id}?jobId=${job?.id}`);
+        navigate(`/messages/${data.data.id}`);
       } else {
         setErrorMessage(t("chat.couldNotOpen", "Could not open chat"));
         setShowErrorModal(true);
@@ -1002,7 +1002,7 @@ export default function JobDetail() {
 
       if (data.success) {
         // Navigate to chat without job context (normal chat)
-        navigate(`/chat/${data.conversationId}`);
+        navigate(`/messages/${data.conversationId}`);
       } else {
         setError(
           data.message ||
@@ -1058,7 +1058,7 @@ export default function JobDetail() {
 
       if (data.success) {
         // Navigate to chat with job context
-        navigate(`/chat/${data.conversation.id}?jobId=${job.id}`);
+        navigate(`/messages/${data.conversation.id}`);
       } else {
         setError(
           data.message ||

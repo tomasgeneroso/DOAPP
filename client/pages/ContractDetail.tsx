@@ -242,7 +242,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
       const response = await api.get(`/chat/contract/${id}`);
       if (response.success && response.data?.id) {
         // Navigate to chat with conversation ID
-        navigate(`/chat/${response.data.id}`);
+        navigate(`/messages/${response.data.id}`);
       }
     } catch (error) {
       console.error("Error opening chat:", error);

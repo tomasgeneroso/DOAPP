@@ -53,7 +53,6 @@ describe('segundo lote de pedidos', () => {
     expect(m).toContain('<SelectorDeEmojis');
     expect(m).toContain('marcarTodasComoLeidas');
     expect(m).not.toMatch(/<button className="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors">\s*<MoreVertical/);
-    expect(leer('client/pages/ChatScreen.tsx')).toContain('<SelectorDeEmojis');
     // y el chat tampoco mueve la página mientras se escribe
     expect(m).not.toContain('.scrollIntoView(');
   });

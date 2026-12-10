@@ -782,7 +782,12 @@ export default function JobPayment() {
               Comisión de Publicación
             </h3>
             <div className="space-y-2 text-sm text-blue-800 dark:text-blue-300">
-              {isFreeContract ? (
+              {quote?.isBeta ? (
+                <p>
+                  Durante la <strong>beta</strong> DOAPP no cobra comisión. Al terminar la beta, la comisión es del{' '}
+                  <strong>{COMMISSION_RATES.free}%</strong> en el plan gratuito y del <strong>{COMMISSION_RATES.pro}%</strong> con PRO.
+                </p>
+              ) : isFreeContract ? (
                 <p>
                   ✨ Este contrato está <strong>libre de comisión</strong>.
                 </p>
@@ -793,7 +798,8 @@ export default function JobPayment() {
                 </p>
               )}
               <p className="pt-2">
-                <strong>Nota:</strong> La comisión tiene un piso de EUR {MINIMUM_COMMISSION_EUR}, en pesos al cambio del día. Se suman el costo de procesamiento del pago y el IVA.
+                <strong>Nota:</strong> {quote?.isBeta ? 'Con o sin comisión, se suman siempre el costo de procesamiento del pago y su IVA. ' : 'La comisión tiene un piso de EUR ' + MINIMUM_COMMISSION_EUR + ', en pesos al cambio del día. Se suman el costo de procesamiento del pago y el IVA. '}
+                Quien trabaja recibe el precio íntegro.
               </p>
             </div>
           </div>

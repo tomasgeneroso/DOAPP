@@ -99,8 +99,8 @@ describe('el chat marca los mensajes del equipo', () => {
     expect(presentacionDelRemitente(null)).toEqual({ esEquipo: false, nombre: '', etiqueta: null });
   });
 
-  it('las tres pantallas de chat leen la misma función', () => {
-    for (const f of ['client/pages/ChatScreen.tsx', 'client/pages/MessagesScreen.tsx', 'mobile/app/chat/[id].tsx']) {
+  it('las dos pantallas de chat (la web y la app) leen la misma función', () => {
+    for (const f of ['client/pages/MessagesScreen.tsx', 'mobile/app/chat/[id].tsx']) {
       expect(leer(f)).toContain('presentacionDelRemitente');
     }
   });
@@ -140,8 +140,8 @@ describe('el pedido de un comprobante por el chat', () => {
     expect(panel).toContain('pedidoDeComprobante: { paymentId: proofViewer.paymentId }');
   });
 
-  it('las dos pantallas de chat de la web dibujan el cuadro para adjuntar', () => {
-    for (const f of ['client/pages/ChatScreen.tsx', 'client/pages/MessagesScreen.tsx']) {
+  it('el chat de la web dibuja el cuadro para adjuntar', () => {
+    for (const f of ['client/pages/MessagesScreen.tsx']) {
       const src = leer(f);
       expect(src).toContain('esPedidoDeComprobante');
       expect(src).toContain('<PedidoDeComprobante');

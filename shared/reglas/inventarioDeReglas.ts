@@ -195,6 +195,60 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/e2e-real/casos/perfiles-en-el-buscador-y-fichas-del-perfil.spec.ts'],
   },
   {
+    id: 'un-solo-chat-en-la-web',
+    regla:
+      'En la web hay UN solo chat: /messages (la lista y la conversación juntas). /chat/:id no es una pantalla: redirige a /messages/:id con la misma consulta, para que los enlaces viejos (correos, avisos del teléfono, historial) lleven a la misma conversación. Todo lo que tenía la otra pantalla vive en /messages: el código del trabajo (copiable), «Proponer precio» (contraoferta con el trabajo a elegir), los trabajos abiertos de la otra persona (postularse o ver), los avisos de quien fue elegido (te eligieron, empieza en X, en curso) con su código de emparejamiento, las sugerencias de presentación de una conversación sin mensajes y los enlaces de DOAPP como tarjeta. Una conversación que no está en la lista (sin mensajes todavía) se abre igual, pidiéndola por su id. Un chat nuevo se agrega a /messages, no se abre otra pantalla.',
+    decidio: 'dueño, 2026-12-10 («hay dos vías para chatear: /messages y /chat; dejar el necesario sin perder cualidades»)',
+    vive: { archivo: 'shared/chat/avisosDelContrato.ts', marca: 'export function avisosDelContrato' },
+    puertas: [{ archivo: 'client/App.tsx', marca: 'function RedirigirAlChat' }],
+    pantallas: [
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<ProponerPrecioEnElChat' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<TrabajosDeLaOtraPersona' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<AvisosDelContratoEnElChat' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<SugerenciasDePresentacion' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<InsigniaDelTrabajo' },
+      { archivo: 'client/pages/MessagesScreen.tsx', marca: '<TextoConEnlaces' },
+    ],
+    pruebas: ['tests/unSoloChatEnLaWeb.test.ts', 'tests/e2e-real/casos/un-solo-chat.spec.ts'],
+    pendiente:
+      'La postulación que ya tiene su cotización en el chat se sigue dibujando como tarjeta aparte (el otro chat la escondía mal: salía como texto crudo con «||»); si el dueño quiere que la cotización reemplace a la postulación hay que decidir dónde queda el botón de aceptar.',
+  },
+  {
+    id: 'comision-misma-regla-en-faq-checkout-y-comprobante',
+    regla:
+      'La comisión se dice igual en los Términos (7.3, 7.10 y 7.16), en toda respuesta de la FAQ, en el checkout y en el comprobante: durante la beta DOAPP no cobra comisión; después rige la tasa del plan (gratuito / PRO), a cargo de quien contrata; el IVA y el costo de procesamiento del pago se suman SIEMPRE, también en la beta; quien trabaja recibe el precio íntegro. La FAQ nombra primero la beta y después la tasa. El comprobante de quien contrata SUMA la comisión, su IVA y el procesamiento al precio (nunca la muestra como un descuento); el de quien trabaja es el precio íntegro y solo baja lo devuelto por un reclamo parcial (misma cuenta que el pago real, `montoParaElTrabajador`). Antes el PDF del trabajador restaba la comisión de su cobro y el del cliente la mostraba con «-».',
+    decidio: 'dueño, 2026-12-10 («una respuesta de la FAQ todavía presenta el 10 % como regla general… verificar que el checkout y el comprobante apliquen la misma regla»)',
+    vive: { archivo: 'shared/pagos/comprobanteDelPago.ts', marca: 'export function armarComprobanteDelCliente' },
+    puertas: [
+      { archivo: 'server/services/invoiceService.ts', marca: 'armarComprobanteDelCliente(' },
+      { archivo: 'server/services/invoiceService.ts', marca: 'armarComprobanteDelTrabajador(' },
+      { archivo: 'server/services/pdfGenerator.ts', marca: 'data.renglones' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/JobPayment.tsx', marca: 'Durante la <strong>beta</strong> DOAPP no cobra comisión' },
+      { archivo: 'client/pages/UserSettings.tsx', marca: "t('settings.faq.commissionsAnswer'" },
+    ],
+    pruebas: ['tests/comprobanteYFaqDeComision.test.ts', 'tests/comisionesSincronizadas.test.ts'],
+    pendiente:
+      'Las facturas ya generadas antes del 2026-12-10 conservan su PDF (el del trabajador con la comisión restada: con la beta en 0 % la cifra es la misma). No hay factura electrónica fiscal: estos PDF son comprobantes de la plataforma.',
+  },
+  {
+    id: 'busqueda-tolerante-de-perfiles-y-trabajos',
+    regla:
+      'Buscar con un error de tipeo, sin tildes o con otra palabra del mismo oficio encuentra lo mismo que escribirlo bien: «electricsta», «plomeria», «albanil» y «disenador web» devolvían cero. Una sola interpretación (`shared/busqueda/tolerancia.ts`: sin tildes ni eñe, vocabulario CERRADO de oficios argentinos con sus sinónimos y su rubro) que usan el directorio de perfiles (`GET /api/users/directory`: nombre, usuario, profesión y el rubro que eligió quien trabaja) y la lista de trabajos (`GET /api/jobs?query=`: título, resumen, descripción y categoría). Los errores de tipeo se corrigen solo contra ese vocabulario (menos de 5 letras no se corrige; 1 error hasta 8 letras, 2 desde 9) y, en perfiles, en una SEGUNDA pasada y solo si lo escrito tal cual no encontró a nadie: un apellido parecido a un oficio («Gómez», «gomero») no trae a todo el oficio. Lo escrito se sigue buscando tal cual. Primero va quien tiene el oficio escrito en su profesión. Cuando se corrigió, la respuesta trae `busqueda.corregida` y la pantalla dice «Mostramos resultados para …». La comparación es sin tildes de los dos lados con `translate` + `lower` de Postgres (sin extensiones). La búsqueda NO guarda lo que se escribe (puede ser el nombre de una persona: Política de privacidad).',
+    decidio: 'dueño, 2026-12-10 (informe de staging: «Electricista» devolvió un perfil y «electricsta» cero; empezar por tolerancia a errores, tildes y sinónimos)',
+    vive: { archivo: 'shared/busqueda/tolerancia.ts', marca: 'export function interpretarBusqueda' },
+    puertas: [
+      { archivo: 'server/routes/users.ts', marca: 'interpretarBusqueda(q, { corregir: false })' },
+      { archivo: 'server/routes/jobs.ts', marca: 'condicionDeTexto(interpretarBusqueda(searchQuery)' },
+      { archivo: 'server/utils/busquedaTolerante.ts', marca: 'export function condicionDeTexto' },
+    ],
+    pantallas: [{ archivo: 'client/pages/Index.tsx', marca: 'data-testid="busqueda-corregida"' }],
+    pruebas: ['tests/busquedaTolerante.test.ts', 'tests/integration/busquedaTolerante.test.ts'],
+    pendiente:
+      'Siguen sin tolerancia: `GET /api/users/search` (chat y menciones: solo nombre y usuario), `GET /api/jobs?type=users` y `GET /api/search/jobs` (lo usa la app). Falta, del plan: filtrar por elegibilidad y ordenar por oficio, disponibilidad, distancia y presupuesto, y medir (tiempo hasta la primera postulación apta, contratos completados, búsquedas vacías, latencia): medir búsquedas vacías sin guardar el texto exige contadores sin personas, y guardar el texto exige escribirlo antes en la Política de privacidad. La app muestra los resultados corregidos pero no el aviso «Mostramos resultados para…».',
+  },
+  {
     id: 'la-clave-de-panel-no-se-limpia',
     regla:
       'Un limpiador de entradas no toca un secreto que genera el servidor: la clave de panel (campos `clave` y `claveActual` de `/api/clave-de-panel`) llega tal cual a la comparación. `xssProtection` tomaba «on…=» por un manejador de HTML y cortaba lo que seguía: 1 de cada 1.300 claves generadas (0,077 %) no abría el panel. Las contraseñas NO entran en la excepción (las que ya existen se guardaron limpias; sacarlas del limpiador rompería esas cuentas).',
@@ -816,7 +870,6 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     ],
     pantallas: [
       { archivo: 'client/components/chat/PedidoDeComprobante.tsx', marca: 'pedido-comprobante-archivo' },
-      { archivo: 'client/pages/ChatScreen.tsx', marca: 'esPedidoDeComprobante' },
       { archivo: 'client/pages/MessagesScreen.tsx', marca: 'esPedidoDeComprobante' },
     ],
     pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts', 'tests/integration/pedidosDelCincoDeDiciembreServidor.test.ts'],
@@ -829,7 +882,6 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     vive: { archivo: 'shared/chat/remitente.ts', marca: 'export function presentacionDelRemitente' },
     puertas: [],
     pantallas: [
-      { archivo: 'client/pages/ChatScreen.tsx', marca: 'presentacionDelRemitente' },
       { archivo: 'client/pages/MessagesScreen.tsx', marca: 'presentacionDelRemitente' },
       { archivo: 'mobile/app/chat/[id].tsx', marca: 'presentacionDelRemitente' },
     ],

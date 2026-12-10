@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useAlturaDisponible } from "../hooks/useAlturaDisponible";
 import { useTranslation } from "react-i18next";
@@ -30,12 +30,21 @@ import {
   Loader2,
   ClipboardList,
   Users,
+  ChevronDown,
+  ChevronUp,
+  FileText,
 } from "lucide-react";
 import { mezclarMensajes } from "../utils/mensajesDelChat";
 import { presentacionDelRemitente } from "../../shared/chat/remitente";
 import { esPedidoDeComprobante } from "../../shared/chat/pedidoDeArchivo";
 import PedidoDeComprobante from "../components/chat/PedidoDeComprobante";
 import { PestanasDeChats, ExplicacionDeCerrados, AvisoDeChatCerrado, type ChatCerrado } from "../components/chat/ChatsCerrados";
+import TextoConEnlaces from "../components/chat/TextoConEnlaces";
+import InsigniaDelTrabajo from "../components/chat/InsigniaDelTrabajo";
+import ProponerPrecioEnElChat from "../components/chat/ProponerPrecioEnElChat";
+import TrabajosDeLaOtraPersona from "../components/chat/TrabajosDeLaOtraPersona";
+import AvisosDelContratoEnElChat from "../components/chat/AvisosDelContratoEnElChat";
+import SugerenciasDePresentacion from "../components/chat/SugerenciasDePresentacion";
 
 interface Conversation {
   id?: string;
@@ -58,6 +67,7 @@ interface Conversation {
   contract?: {
     id: string;
     status: string;
+    jobId?: string;
     job?: {
       title: string;
     };
@@ -88,6 +98,15 @@ const getId = (obj: { id?: string } | null | undefined): string => {
   return obj?.id || '';
 };
 
+/** El trabajo de la conversación: la lista lo manda como texto (`jobId`), el contrato lo trae adentro y alguna respuesta vieja lo mandaba como objeto. */
+const idDelTrabajoDeLaConversacion = (conv: Conversation | null): string | null => {
+  if (!conv) return null;
+  const crudo: unknown = conv.jobId;
+  if (typeof crudo === 'string' && crudo) return crudo;
+  if (crudo && typeof crudo === 'object' && (crudo as { id?: string }).id) return String((crudo as { id?: string }).id);
+  return conv.contract?.jobId || null;
+};
+
 export default function MessagesScreen() {
   const { id: conversationIdParam } = useParams();
   const navigate = useNavigate();
@@ -115,6 +134,12 @@ export default function MessagesScreen() {
   const [localMessages, setLocalMessages] = useState<Message[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [errorDeEnvio, setErrorDeEnvio] = useState("");
+  // Paneles que se abren debajo de la cabecera de la conversación.
+  const [mostrarPrecio, setMostrarPrecio] = useState(false);
+  const [mostrarTrabajos, setMostrarTrabajos] = useState(false);
+  // Una conversación que no está en la lista (todavía sin mensajes, o más vieja que las 100 de la lista) se pide sola por su id.
+  const conversacionSuelta = useRef<string | null>(null);
+  const [conversacionNoDisponible, setConversacionNoDisponible] = useState(false);
   const [parametros, setParametros] = useSearchParams();
   const verChats = parametros.get("tab") === "cerrados" ? "cerrados" : "abiertos";
 
@@ -157,16 +182,43 @@ export default function MessagesScreen() {
 
   // Handle conversation selection when ID param changes
   useEffect(() => {
-    if (conversationIdParam && conversations.length > 0) {
-      const conv = conversations.find((c) => getId(c) === conversationIdParam);
-      if (conv) {
-        setActiveConversation(conv);
-      }
-    } else if (!conversationIdParam) {
+    if (!conversationIdParam) {
+      conversacionSuelta.current = null;
+      setConversacionNoDisponible(false);
       setActiveConversation(null);
       setLocalMessages([]);
+      return;
     }
-  }, [conversationIdParam, conversations]);
+    const conv = conversations.find((c) => getId(c) === conversationIdParam);
+    if (conv) {
+      conversacionSuelta.current = null;
+      setConversacionNoDisponible(false);
+      setActiveConversation(conv);
+      return;
+    }
+    // La lista todavía no llegó, o esta conversación no está en ella: se pide sola (una vez por conversación).
+    if (loading || conversacionSuelta.current === conversationIdParam || !token) return;
+    conversacionSuelta.current = conversationIdParam;
+    setConversacionNoDisponible(false);
+    setActiveConversation((actual) => (actual && getId(actual) === conversationIdParam ? actual : null));
+    fetch(`/api/chat/conversations/${encodeURIComponent(conversationIdParam)}`, { headers: { Authorization: `Bearer ${token}` }, credentials: "include" })
+      .then((r) => r.json())
+      .then((datos) => {
+        if (conversacionSuelta.current !== conversationIdParam) return;
+        if (datos.success && datos.data) setActiveConversation(datos.data as Conversation);
+        else setConversacionNoDisponible(true);
+      })
+      .catch(() => {
+        if (conversacionSuelta.current === conversationIdParam) setConversacionNoDisponible(true);
+      });
+  }, [conversationIdParam, conversations, loading, token]);
+
+  // Al pasar a otra conversación, los paneles abiertos y el error de envío de la anterior se cierran.
+  useEffect(() => {
+    setMostrarPrecio(false);
+    setMostrarTrabajos(false);
+    setErrorDeEnvio("");
+  }, [conversationIdParam]);
 
   // Handle fetching messages and socket connection when conversation changes
   useEffect(() => {
@@ -533,6 +585,9 @@ export default function MessagesScreen() {
   const otherParticipant = activeConversation
     ? getOtherParticipant(activeConversation.participants)
     : null;
+  const trabajoDeLaConversacion = idDelTrabajoDeLaConversacion(activeConversation);
+  const contratoDeLaConversacion = activeConversation?.contractId || activeConversation?.contract?.id || null;
+  const esChatDeEquipo = (activeConversation?.participants?.length || 0) > 2;
 
   if (loading) {
     return (
@@ -756,12 +811,12 @@ export default function MessagesScreen() {
         </div>
 
         {/* Right Panel - Chat */}
-        <div className={`${activeConversation ? 'flex' : 'hidden md:flex'} flex-1 flex-col bg-slate-50 dark:bg-slate-900`}>
+        <div className={`${activeConversation ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col bg-slate-50 dark:bg-slate-900`}>
           {activeConversation && otherParticipant ? (
             <>
               {/* Chat Header */}
-              <div className="p-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-                <div className="flex items-center gap-3">
+              <div className="p-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+                <div className="flex min-w-0 flex-1 basis-[12rem] items-center gap-3">
                   <button
                     type="button"
                     onClick={() => navigate("/messages")}
@@ -787,7 +842,7 @@ export default function MessagesScreen() {
                     </div>
                   )}
 
-                  <div>
+                  <div className="min-w-0">
                     {(activeConversation.participants?.length || 0) > 2 ? (
                       <>
                         <h2 className="font-semibold text-slate-900 dark:text-white">
@@ -807,12 +862,27 @@ export default function MessagesScreen() {
                         </p>
                       </>
                     )}
+                    {(trabajoDeLaConversacion || contratoDeLaConversacion) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <InsigniaDelTrabajo jobId={trabajoDeLaConversacion} />
+                        {contratoDeLaConversacion && (
+                          <Link
+                            to={`/contracts/${contratoDeLaConversacion}`}
+                            data-testid="ver-contrato-del-chat"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300"
+                          >
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                            Ver contrato
+                          </Link>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 sm:gap-2">
                   {!chatCerrado && (<>
-                  {/* Cotizar / Facturar — mismo estilo que ChatScreen */}
+                  {/* Cotizar / Facturar — mismo estilo que el resto de la cabecera */}
                   <button
                     onClick={() => {
                       const recipientId = getId(otherParticipant);
@@ -823,24 +893,47 @@ export default function MessagesScreen() {
                       }
                       navigate(`/quotes/new?${params.toString()}`);
                     }}
-                    className="flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg transition-colors"
+                    className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-lg transition-colors"
                     title="Cotizar: generá una factura/presupuesto formal para este trabajo"
                   >
                     <ClipboardList className="h-5 w-5" />
                     <span className="hidden sm:inline">Cotizar / Facturar</span>
                   </button>
 
-                  {/* Proponer precio — mismo estilo que ChatScreen */}
+                  {/* Proponer precio: abre el panel acá mismo */}
                   <button
-                    onClick={() => navigate(`/chat/${conversationIdParam}`)}
-                    className="flex items-center gap-2 px-4 py-2 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/50 font-semibold rounded-lg transition-colors"
-                    title="Proponer precio"
+                    type="button"
+                    onClick={() => { setMostrarPrecio((v) => !v); setMostrarTrabajos(false); }}
+                    aria-pressed={mostrarPrecio}
+                    className={`flex items-center gap-2 px-3 sm:px-4 py-2 font-semibold rounded-lg transition-colors ${
+                      mostrarPrecio
+                        ? "bg-amber-500 text-white"
+                        : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/50"
+                    }`}
+                    title="Proponer cambio de precio"
+                    data-testid="proponer-precio"
                   >
                     <DollarSign className="h-5 w-5" />
                     <span className="hidden sm:inline">Proponer precio</span>
                   </button>
 
                   </>)}
+
+                  {/* Los trabajos abiertos de la otra persona (solo en un chat de dos) */}
+                  {!esChatDeEquipo && (
+                    <button
+                      type="button"
+                      onClick={() => { setMostrarTrabajos((v) => !v); setMostrarPrecio(false); }}
+                      aria-pressed={mostrarTrabajos}
+                      className="flex items-center gap-1 p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"
+                      title={`Ver los trabajos de ${otherParticipant.name}`}
+                      aria-label={`Ver los trabajos de ${otherParticipant.name}`}
+                      data-testid="ver-trabajos-de-la-otra-persona"
+                    >
+                      <Briefcase className="h-5 w-5 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+                      {mostrarTrabajos ? <ChevronUp className="h-4 w-4 text-slate-400" aria-hidden="true" /> : <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+                    </button>
+                  )}
 
                   {/* Ver Perfil */}
                   <button
@@ -853,12 +946,30 @@ export default function MessagesScreen() {
                 </div>
               </div>
 
+              {mostrarPrecio && !chatCerrado && (
+                <ProponerPrecioEnElChat
+                  trabajoId={trabajoDeLaConversacion}
+                  alCerrar={() => setMostrarPrecio(false)}
+                  alEnviar={(conversacionDeLaPropuesta) => {
+                    setMostrarPrecio(false);
+                    // La propuesta queda en la conversación con quien publicó ese trabajo: si es otra, se va para allá.
+                    if (conversacionDeLaPropuesta && conversacionDeLaPropuesta !== conversationIdParam) navigate(`/messages/${conversacionDeLaPropuesta}`);
+                    else if (conversationIdParam) void fetchMessages(conversationIdParam, true);
+                  }}
+                />
+              )}
+
+              {mostrarTrabajos && !esChatDeEquipo && (
+                <TrabajosDeLaOtraPersona personaId={getId(otherParticipant)} nombre={otherParticipant.name} />
+              )}
+
               {/* Messages Area */}
               <div
                 className="flex-1 overflow-y-auto p-4 bg-[url('/chat-bg.png')] bg-repeat"
                 style={{ backgroundImage: "none" }}
               >
                 <div className="max-w-4xl mx-auto space-y-4">
+                  <AvisosDelContratoEnElChat contractId={contratoDeLaConversacion} />
                   {messages.map((message, index) => {
                     const currentUserId = user?.id;
                     const isCurrentUser = getId(message.sender) === currentUserId;
@@ -936,7 +1047,7 @@ export default function MessagesScreen() {
                                 <p className="text-sm font-medium mb-0.5 opacity-70">{message.sender?.name}</p>
                               );
                             })()}
-                            <p className="text-sm whitespace-pre-wrap break-words">{msgText}</p>
+                            <p className="text-sm whitespace-pre-wrap break-words"><TextoConEnlaces texto={msgText} /></p>
                             {!isCurrentUser && esPedidoDeComprobante((message as any).metadata) && <PedidoDeComprobante paymentId={String((message as any).metadata.paymentId)} />}
                             <span className={`text-xs mt-1 block text-right ${isCurrentUser ? "text-sky-100" : "text-slate-500 dark:text-slate-400"}`}>
                               {formatTime(message.createdAt)}
@@ -951,6 +1062,9 @@ export default function MessagesScreen() {
               </div>
 
               {chatCerrado ? <AvisoDeChatCerrado cerrado={chatCerrado} /> : (<>
+              {/* Textos para romper el hielo cuando todavía no hay mensajes */}
+              {messages.length === 0 && !loadingMessages && <SugerenciasDePresentacion alElegir={setNewMessage} />}
+
               {/* Inline Job Picker */}
               {showInlineJobPicker && (
                 <div className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3">
@@ -1038,6 +1152,15 @@ export default function MessagesScreen() {
               </div>
               </>)}
             </>
+          ) : conversationIdParam && conversacionNoDisponible ? (
+            <div className="flex-1 flex flex-col items-center justify-center px-4 text-center" data-testid="conversacion-no-disponible">
+              <MessageCircle className="h-24 w-24 text-slate-300 dark:text-slate-600 mb-4" />
+              <h2 className="text-2xl font-semibold text-slate-900 dark:text-white mb-2">No encontramos esta conversación</h2>
+              <p className="text-slate-600 dark:text-slate-400 max-w-md mb-4">Puede que el enlace esté incompleto o que no seas parte de ella. Elegí una de tu lista.</p>
+              <button type="button" onClick={() => navigate("/messages")} className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-medium transition-colors text-sm">
+                Ir a mis mensajes
+              </button>
+            </div>
           ) : (
             // Empty State
             <div className="flex-1 flex flex-col items-center justify-center px-4 text-center">

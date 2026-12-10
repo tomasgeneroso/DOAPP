@@ -29,6 +29,11 @@ interface InvoiceData {
 
   // Totals
   subtotal: number;
+  /**
+   * Renglones entre el subtotal y el total (con signo: lo que suma en positivo, lo que resta en negativo). Los arma `shared/pagos/comprobanteDelPago.ts`, la misma
+   * regla que los Términos 7.3 y 7.16. Si vienen, `commission` y `tax` no se dibujan.
+   */
+  renglones?: Array<{ rotulo: string; monto: number }>;
   commission?: number;
   commissionRate?: number;
   tax?: number;
@@ -177,13 +182,20 @@ class PDFGenerator {
       doc.text(this.formatCurrency(data.subtotal, data.currency), 450, y);
       y += 15;
 
-      if (data.commission !== undefined) {
+      if (data.renglones) {
+        for (const renglon of data.renglones) {
+          doc.text(`${renglon.rotulo}:`.slice(0, 46), 280, y);
+          const signo = renglon.monto < 0 ? '-' : '';
+          doc.text(`${signo}${this.formatCurrency(Math.abs(renglon.monto), data.currency)}`, 450, y);
+          y += 15;
+        }
+      } else if (data.commission !== undefined) {
         doc.text(`Comisión DOAPP (${data.commissionRate || 0}%):`, 350, y);
         doc.text(`-${this.formatCurrency(data.commission, data.currency)}`, 450, y);
         y += 15;
       }
 
-      if (data.tax !== undefined) {
+      if (!data.renglones && data.tax !== undefined) {
         doc.text(`IVA (${data.taxRate || 21}%):`, 350, y);
         doc.text(this.formatCurrency(data.tax, data.currency), 450, y);
         y += 15;

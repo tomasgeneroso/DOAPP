@@ -7,6 +7,9 @@ import { Job } from '../models/sql/Job.model.js';
 import pdfGenerator from './pdfGenerator.js';
 import { Op } from 'sequelize';
 import { conSistema } from '../db/contextoRls.js';
+import { montoParaElTrabajador } from './payoutAmount.js';
+import { pagoQueRespalda } from './liquidacionDelContrato.js';
+import { armarComprobanteDelCliente, armarComprobanteDelTrabajador } from '../../shared/pagos/comprobanteDelPago.js';
 
 /**
  * Invoice Service
@@ -67,6 +70,15 @@ export async function generateClientPaymentInvoice(paymentId: string): Promise<I
     const platformFee = parseFloat(payment.platformFee as any) || 0;
     const total = amount;
 
+    // Misma regla que los Términos 7.3 y 7.16: lo que pagó quien contrata es el precio MÁS la comisión, su IVA y el procesamiento (no un descuento).
+    const procesamiento = (payment as any).processingCharge;
+    const desglose = armarComprobanteDelCliente({
+      total: amount,
+      comision: platformFee,
+      tasaDeComision: parseFloat(payment.platformFeePercentage as any) || null,
+      procesamientoSinIva: procesamiento == null ? null : parseFloat(procesamiento as any) || 0,
+    });
+
     // Generate PDF
     const pdfPath = await pdfGenerator.generateInvoice({
       invoiceNumber,
@@ -82,18 +94,18 @@ export async function generateClientPaymentInvoice(paymentId: string): Promise<I
       items: [{
         description: job?.title || payment.description || 'Servicio de publicación',
         quantity: 1,
-        unitPrice: amount,
-        total: amount,
+        unitPrice: desglose.precio,
+        total: desglose.precio,
       }],
-      subtotal: amount,
-      commission: platformFee,
-      commissionRate: parseFloat(payment.platformFeePercentage as any) || 0,
+      subtotal: desglose.precio,
+      renglones: desglose.suma,
       total,
       currency: payment.currency || 'ARS',
       paymentMethod: payment.paymentMethod || 'mercadopago',
       transactionId: payment.mercadopagoPaymentId || payment.id,
       contractId: payment.contractId || undefined,
       jobTitle: job?.title,
+      notes: desglose.nota,
     });
 
     // Create invoice record
@@ -153,9 +165,13 @@ export async function generateWorkerPaymentInvoice(contractId: string): Promise<
     const client = (contract as any).client;
     const job = (contract as any).job;
 
-    const allocatedAmount = parseFloat(contract.allocatedAmount as any) || parseFloat(contract.price as any) || 0;
-    const commission = parseFloat(contract.commission as any) || 0;
-    const workerAmount = allocatedAmount - commission;
+    // Quien trabaja cobra su parte del precio ENTERA (Términos 7.10 y 7.16; `montoParaElTrabajador` es la cuenta del pago real): la comisión y el procesamiento los pagó
+    // quien contrató. Esta cuenta restaba la comisión del cobro y el comprobante contradecía lo que de verdad se transfirió.
+    const pagoDelContrato = await conSistema(() => pagoQueRespalda(contract)).catch(() => null);
+    const monto = montoParaElTrabajador(contract as any, pagoDelContrato as any);
+    const allocatedAmount = monto.bruto;
+    const comprobante = armarComprobanteDelTrabajador({ parte: monto.bruto, devueltoAQuienContrato: monto.devueltoAlCliente });
+    const workerAmount = comprobante.total;
 
     // Generate PDF
     const pdfPath = await pdfGenerator.generateInvoice({
@@ -176,14 +192,13 @@ export async function generateWorkerPaymentInvoice(contractId: string): Promise<
         total: allocatedAmount,
       }],
       subtotal: allocatedAmount,
-      commission,
-      commissionRate: allocatedAmount > 0 ? (commission / allocatedAmount) * 100 : 0,
+      renglones: comprobante.resta,
       total: workerAmount,
       currency: 'ARS',
       paymentMethod: 'Transferencia bancaria',
       contractId: contract.id,
       jobTitle: job?.title,
-      notes: `Pago por contrato completado. Cliente: ${client?.name || 'N/A'}`,
+      notes: `Pago por contrato completado. Cliente: ${client?.name || 'N/A'}. ${comprobante.nota}`,
     });
 
     const invoice = await Invoice.create({
@@ -192,7 +207,8 @@ export async function generateWorkerPaymentInvoice(contractId: string): Promise<
       userId: doer?.id || contract.doerId,
       contractId: contract.id,
       amount: allocatedAmount,
-      commission,
+      // La comisión no es de quien trabajó: la pagó quien contrató y no baja este cobro.
+      commission: 0,
       total: workerAmount,
       currency: 'ARS',
       pdfUrl: pdfPath,
@@ -201,7 +217,7 @@ export async function generateWorkerPaymentInvoice(contractId: string): Promise<
         jobTitle: job?.title,
         jobId: job?.id,
         clientName: client?.name,
-        commissionRate: allocatedAmount > 0 ? (commission / allocatedAmount) * 100 : 0,
+        devueltoAQuienContrato: monto.devueltoAlCliente,
         paymentMethod: 'bank_transfer',
       },
     });

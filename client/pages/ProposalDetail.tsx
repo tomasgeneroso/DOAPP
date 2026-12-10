@@ -314,6 +314,24 @@ export default function ProposalDetail() {
   const isClient = clientId === currentUserId;
   const otherParty = isFreelancer ? proposal.client : proposal.freelancer;
 
+  // «Enviar mensaje»: abre (o crea) la conversación con la otra parte. Antes llevaba a `/chat/<id de la persona>`, que no es el id de ninguna conversación.
+  const abrirChat = async () => {
+    if (!token || !otherParty?.id) return;
+    try {
+      const respuesta = await fetch("/api/chat/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        credentials: "include",
+        body: JSON.stringify({ participantId: otherParty.id, ...(proposal.job.id ? { jobId: proposal.job.id } : {}) }),
+      });
+      const datos = await respuesta.json().catch(() => ({}));
+      if (datos?.success && datos.data?.id) navigate(`/messages/${datos.data.id}`);
+      else setNotice(datos?.message || "No pudimos abrir el chat. Probá de nuevo.");
+    } catch {
+      setNotice("No pudimos conectar con DOAPP. Revisá tu conexión y probá de nuevo.");
+    }
+  };
+
   return (
     <>
       <Helmet>
@@ -582,7 +600,7 @@ export default function ProposalDetail() {
               Ver Trabajo
             </Link>
             <button
-              onClick={() => navigate(`/chat/${proposal.freelancer.id}`)}
+              onClick={abrirChat}
               className="flex items-center gap-2 px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white rounded-lg transition font-semibold"
             >
               <MessageCircle className="h-5 w-5" />

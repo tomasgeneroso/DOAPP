@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { rutaDeBusquedaDePerfiles } from "./utils/buscarPerfiles";
 import { LimpiarDireccion } from './utils/datosDeLaDireccion';
 import { AuthProvider } from "./hooks/useAuth";
@@ -59,7 +59,6 @@ const BlogsScreen = lazy(() => import("./pages/BlogsScreen"));
 const BlogDetailScreen = lazy(() => import("./pages/BlogDetailScreen"));
 const CreateBlogScreen = lazy(() => import("./pages/CreateBlogScreen"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
-const ChatScreen = lazy(() => import("./pages/ChatScreen"));
 const CreateTicket = lazy(() => import("./pages/CreateTicket"));
 const TicketDetail = lazy(() => import("./pages/TicketDetail"));
 const CreateDispute = lazy(() => import("./pages/CreateDispute"));
@@ -134,6 +133,12 @@ const AdminUsuariosMarcados = lazy(() => import("./pages/admin/UsuariosMarcados"
 function RedirigirAPerfiles() {
   const [parametros] = useSearchParams();
   return <Navigate to={rutaDeBusquedaDePerfiles(parametros.get("rubro"))} replace />;
+}
+/** Hay UN solo chat en la web: `/messages` (2026-12-10; antes había otro, `/chat/:id`). Los enlaces viejos (correos, avisos, historial) siguen llevando a la misma conversación, con su consulta. */
+function RedirigirAlChat() {
+  const { id } = useParams<{ id: string }>();
+  const { search, hash } = useLocation();
+  return <Navigate to={`/messages/${encodeURIComponent(id || "")}${search}${hash}`} replace />;
 }
 /** El historial de un usuario ahora es una pestaña de su ficha; la dirección vieja sigue llevando ahí. */
 function RedirigirHistorial() {
@@ -493,14 +498,7 @@ export default function App() {
                 }
               />
               <Route path="/chat" element={<Navigate to="/messages" replace />} />
-              <Route
-                path="/chat/:id"
-                element={
-                  <ProtectedRoute>
-                    <ChatScreen />
-                  </ProtectedRoute>
-                }
-              />
+              <Route path="/chat/:id" element={<RedirigirAlChat />} />
               <Route
                 path="/quotes/new"
                 element={

@@ -38,13 +38,15 @@ describe('ingresar ↔ registrarse sin saltos', () => {
 });
 
 describe('el chat dice si el mensaje salió', () => {
-  const chat = leer('client/pages/ChatScreen.tsx');
+  const chat = leer('client/pages/MessagesScreen.tsx');
 
-  it('se envía por la API (con respuesta), se reconcilia con el provisorio y, si falla, devuelve el texto y avisa', () => {
-    expect(chat).toContain('/api/chat/conversations/${conversationId}/messages');
-    expect(chat).toContain("method: 'POST'");
-    expect(chat).toContain('mezclarMensajes(prev, [datos.message as Message])');
-    expect(chat).toContain('setNewMessage(prev => prev || messageText)');
+  it('se envía por la API (con respuesta), se muestra sin repetirse y, si falla, deja el texto en la caja y avisa', () => {
+    expect(chat).toContain('/api/chat/conversations/${getId(activeConversation)}/messages');
+    expect(chat).toContain('method: "POST"');
+    expect(chat).toContain('mezclarMensajes(prev, (data.messages || [data.message]) as Message[])');
+    // el texto solo se borra cuando salió: si falla queda para reintentar y se dice por qué
+    expect(chat.indexOf('setNewMessage("")')).toBeGreaterThan(chat.indexOf('if (!response.ok || !data.success) throw'));
+    expect(chat).toContain('setErrorDeEnvio(');
     expect(chat).not.toContain('socketSendMessage');
   });
 

@@ -18,6 +18,8 @@ import { puedeVerLosArchivosDeLaMatricula, leerArchivoDeMatricula } from "../ser
 import { logEvento } from "../utils/auditLog.js";
 import { conSistema } from "../db/contextoRls.js";
 import { esRubroValido, etiquetaDeRubro } from "../../shared/perfiles/zonaDeTrabajo.js";
+import { interpretarBusqueda, type BusquedaInterpretada } from "../../shared/busqueda/tolerancia.js";
+import { condicionDeTexto, ordenPorCoincidencia } from "../utils/busquedaTolerante.js";
 
 /**
  * Las zonas de trabajo como las ve cualquier persona: el nombre y el radio. La forma marcada en el mapa (el centro de un radio o los vértices de un polígono) NO sale: un radio
@@ -98,9 +100,6 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
     const condiciones: any[] = [{ isBanned: false }, { mergedIntoId: null }];
     if (role === "worker") condiciones.push({ role: { [Op.in]: ["doer", "both"] } });
     else if (role === "client") condiciones.push({ role: { [Op.in]: ["client", "both", "user"] } });
-    if (q) {
-      condiciones.push({ [Op.or]: [{ name: { [Op.iLike]: "%" + q + "%" } }, { username: { [Op.iLike]: "%" + q + "%" } }, { profession: { [Op.iLike]: "%" + q + "%" } }] });
-    }
     if (rubro && esRubroValido(rubro)) {
       // Quien eligió «cualquier rubro» sirve para todos.
       condiciones.push({ [Op.or]: [{ workCategories: { [Op.contains]: [rubro] } }, { workAnyCategory: true }] });
@@ -111,13 +110,29 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
       condiciones.push(sequelize.literal(`(("address"->>'city') ILIKE ${l} OR ("address"->>'state') ILIKE ${l} OR "work_zones"::text ILIKE ${l})`));
     }
 
-    const { count, rows } = await User.findAndCountAll({
-      where: { [Op.and]: condiciones },
-      attributes: ["id", "name", "username", "avatar", "rating", "reviewsCount", "completedJobs", "role", "profession", "address", "membershipTier", "hasMembership", "isPremiumVerified", "hasFamilyPlan", "workCategories", "workAnyCategory", "workZones", "workRadiusKm"],
-      order: [["rating", "DESC"], ["completedJobs", "DESC"], ["createdAt", "DESC"]],
-      offset: (page - 1) * limit,
-      limit,
-    });
+    // Búsqueda tolerante (informe de staging, 2026-12-10: «electricsta» devolvía cero): sin tildes, con los sinónimos del oficio y el rubro que eligió quien trabaja.
+    // Los errores de tipeo se corrigen en una SEGUNDA pasada y solo si lo escrito tal cual no encontró a nadie (un apellido parecido a un oficio no trae a todo el oficio).
+    const consultar = (busqueda: BusquedaInterpretada) => {
+      const texto = condicionDeTexto(busqueda, { columnas: ['"User"."name"', '"User"."username"', '"User"."profession"'], columnaDeRubros: 'workCategories' });
+      const relevancia = ordenPorCoincidencia(busqueda, '"User"."profession"');
+      return User.findAndCountAll({
+        where: { [Op.and]: texto ? [...condiciones, texto] : condiciones },
+        attributes: ["id", "name", "username", "avatar", "rating", "reviewsCount", "completedJobs", "role", "profession", "address", "membershipTier", "hasMembership", "isPremiumVerified", "hasFamilyPlan", "workCategories", "workAnyCategory", "workZones", "workRadiusKm"],
+        order: [...(relevancia ? [[relevancia, "ASC"]] : []), ["rating", "DESC"], ["completedJobs", "DESC"], ["createdAt", "DESC"]] as any,
+        offset: (page - 1) * limit,
+        limit,
+      });
+    };
+    let resultado = await consultar(interpretarBusqueda(q, { corregir: false }));
+    let corregida: string | null = null;
+    if (q && resultado.count === 0) {
+      const conCorreccion = interpretarBusqueda(q);
+      if (conCorreccion.corregida) {
+        const segundo = await consultar(conCorreccion);
+        if (segundo.count > 0) { resultado = segundo; corregida = conCorreccion.corregida; }
+      }
+    }
+    const { count, rows } = resultado;
 
     res.json({
       success: true,
@@ -144,6 +159,8 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
         hasFamilyPlan: u.hasFamilyPlan,
       })),
       pagination: { page, limit, total: count, pages: Math.ceil(count / limit) },
+      // Lo que se entendió cuando se corrigió un error de tipeo («Mostramos resultados para electricista»); `null` si se buscó tal cual.
+      busqueda: { corregida },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || "Error del servidor" });

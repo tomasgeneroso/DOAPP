@@ -63,6 +63,8 @@ import { bloqueoParaOperar } from "../services/identidadDeclarada.js";
 import { verificacionConDiditActiva } from "../services/didit.js";
 import { sanearRubros, sanearPunto, sanearRadio, leerAreasPedidas, puntoEnArea } from "../../shared/perfiles/zonaDeTrabajo.js";
 import { algunaEtiquetaContiene } from "../services/etiquetas.js";
+import { interpretarBusqueda } from "../../shared/busqueda/tolerancia.js";
+import { condicionDeTexto } from "../utils/busquedaTolerante.js";
 import {
   bloqueoParaCambiarElPrecio,
   contratosVigentesDelTrabajo,
@@ -300,14 +302,15 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 
     // Text search (title, description, summary) - Sequelize ILIKE for PostgreSQL
     if (searchQuery && typeof searchQuery === 'string') {
-      // Los comodines de LIKE que escriba quien busca son texto, no patrón: "100%" no tiene que significar "todo".
-      const textoLiteral = searchQuery.replace(/[\\%_]/g, (c) => `\\${c}`);
-      const searchPattern = `%${textoLiteral}%`;
+      // Búsqueda tolerante (informe de staging, 2026-12-10): sin tildes, con errores de tipeo y con los sinónimos del oficio («plomero» encuentra «Arreglo de pérdida» de la
+      // categoría Plomería). Los comodines de LIKE que escriba quien busca son texto, no patrón: "100%" no tiene que significar "todo" (lo escapa `condicionDeTexto`).
+      const tolerante = condicionDeTexto(interpretarBusqueda(searchQuery), {
+        columnas: ['"Job"."title"', '"Job"."summary"', '"Job"."description"'],
+        columnaDeCategoria: 'category',
+      });
       condiciones.push({
         [Op.or]: [
-          { title: { [Op.iLike]: searchPattern } },
-          { summary: { [Op.iLike]: searchPattern } },
-          { description: { [Op.iLike]: searchPattern } },
+          ...(tolerante ? [tolerante] : []),
           // También por etiqueta («#plomería» o «plomeria»).
           algunaEtiquetaContiene('Job', searchQuery),
         ],
