@@ -13,18 +13,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { X, MapPin, Briefcase, Users, Star } from 'lucide-react-native';
+import { X, MapPin, Briefcase, Users, Star, LocateFixed } from 'lucide-react-native';
 import { Job } from '../../types';
 import { getJobs, getCategories } from '../../services/jobs';
-import { buscarPerfiles, type PerfilEncontrado as UserResult, type ResultadoDePerfiles } from '../../services/busqueda';
-import { diasParaElegir, etiquetasDelAjuste, textoDelOrden } from '../../../shared/busqueda/enLaPantalla';
+import { buscarPerfiles, ordenDeTrabajosPorCercania, type PedidoDePerfiles, type PerfilEncontrado as UserResult, type ResultadoDePerfiles } from '../../services/busqueda';
+import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, diasParaElegir, etiquetasDelAjuste, textoDeUbicacion, textoDelOrden, type PuntoAproximado } from '../../../shared/busqueda/enLaPantalla';
+import { useMiUbicacion } from '../../hooks/useMiUbicacion';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 
 type SearchTab = 'jobs' | 'users';
-
-/** Lo que dice la pantalla sobre el orden de los perfiles (la app todavía no tiene «Cerca de mí»: ese permiso lo decide el dueño). */
-const AYUDA_DEL_ORDEN = 'Primero va lo que escribiste; después, si lo indicás, quien tiene un precio habitual que entra en tu presupuesto y atiende ese día.';
+type OrdenDeTrabajos = 'recientes' | 'cercanos';
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -44,6 +43,9 @@ export default function SearchScreen() {
   const [cuando, setCuando] = useState<string | null>(null);
   const [corregida, setCorregida] = useState<string | null>(null);
   const [orden, setOrden] = useState<ResultadoDePerfiles['orden']>(null);
+  // «Cerca de mí» (perfiles) y «Más cercanos» (trabajos): la ubicación aproximada se pide al tocar, va redondeada a ~1 km y no se guarda.
+  const miUbicacion = useMiUbicacion();
+  const [ordenDeTrabajos, setOrdenDeTrabajos] = useState<OrdenDeTrabajos>('recientes');
   const dias = useMemo(() => diasParaElegir(), []);
   // Cada búsqueda lleva su número: si una respuesta llega tarde (escribiendo rápido) no pisa a la última.
   const numeroDePedido = useRef(0);
@@ -51,11 +53,11 @@ export default function SearchScreen() {
 
   const categories = getCategories();
 
-  const searchJobs = useCallback(async (query: string, category?: string, confirmada = false) => {
+  const searchJobs = useCallback(async (query: string, category?: string, confirmada = false, cerca: PuntoAproximado | null = null) => {
     setLoading(true);
     const pedido = ++numeroDePedido.current;
     try {
-      const filters: any = { status: 'open', limit: 20 };
+      const filters: any = { status: 'open', limit: 20, ...ordenDeTrabajosPorCercania(cerca) };
       if (query.trim()) filters.query = query;
       if (category) filters.category = category;
       // Solo lo confirmado con el teclado se guarda como texto buscado (Política de privacidad 1.8).
@@ -71,11 +73,11 @@ export default function SearchScreen() {
     }
   }, []);
 
-  const searchUsers = useCallback(async (query: string, rubro?: string, lugar?: string, puntaje?: number | null, dineroEscrito = '', dia: string | null = null, confirmada = false) => {
+  const searchUsers = useCallback(async (pedidoDePerfiles: PedidoDePerfiles) => {
     setLoading(true);
     const pedido = ++numeroDePedido.current;
     // `buscarPerfiles` no lanza: ante una falla devuelve «sin resultados» y la red de errores de la app la muestra.
-    const r = await buscarPerfiles({ texto: query, rubro, lugar, puntaje, presupuesto: dineroEscrito, cuando: dia, confirmada });
+    const r = await buscarPerfiles(pedidoDePerfiles);
     if (pedido !== numeroDePedido.current) return;
     setUsers(r.perfiles);
     setCorregida(r.corregida);
@@ -87,23 +89,52 @@ export default function SearchScreen() {
     searchJobs('', undefined);
   }, []);
 
+  // Lo que se pide con lo que la persona tiene puesto ahora. «Más cercanos» mide desde la ubicación aproximada; mientras no llega (o si no la dio) la lista sigue por fecha.
+  const cercaParaTrabajos = ordenDeTrabajos === 'cercanos' ? miUbicacion.punto : null;
+  const pedidoDePerfiles = (confirmada = false): PedidoDePerfiles => ({
+    texto: searchQuery,
+    rubro: selectedCategory || undefined,
+    lugar: ubicacion,
+    puntaje: minRating,
+    presupuesto,
+    cuando,
+    confirmada,
+    cerca: miUbicacion.punto,
+  });
+
   useEffect(() => {
     temporizador.current = setTimeout(() => {
       if (activeTab === 'jobs') {
-        searchJobs(searchQuery, selectedCategory || undefined);
+        searchJobs(searchQuery, selectedCategory || undefined, false, cercaParaTrabajos);
       } else {
-        searchUsers(searchQuery, selectedCategory || undefined, ubicacion, minRating, presupuesto, cuando);
+        searchUsers(pedidoDePerfiles());
       }
     }, 500);
     return () => { if (temporizador.current) clearTimeout(temporizador.current); };
-  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, activeTab, searchJobs, searchUsers]);
+  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, miUbicacion.punto, ordenDeTrabajos, activeTab, searchJobs, searchUsers]);
 
   /** La persona tocó «buscar» en el teclado: se busca ya (sin esperar el medio segundo) y, solo ahora, el servidor guarda el texto buscado. */
   const confirmarBusqueda = () => {
     if (!searchQuery.trim()) return;
     if (temporizador.current) clearTimeout(temporizador.current);
-    if (activeTab === 'jobs') searchJobs(searchQuery, selectedCategory || undefined, true);
-    else searchUsers(searchQuery, selectedCategory || undefined, ubicacion, minRating, presupuesto, cuando, true);
+    if (activeTab === 'jobs') searchJobs(searchQuery, selectedCategory || undefined, true, cercaParaTrabajos);
+    else searchUsers(pedidoDePerfiles(true));
+  };
+
+  /** «Cerca de mí»: la primera vez el teléfono pregunta si se permite; al volver a tocarlo se quita. */
+  const alternarCercaDeMi = () => {
+    if (miUbicacion.punto) miUbicacion.quitar();
+    else if (miUbicacion.estado !== 'buscando') void miUbicacion.pedir();
+  };
+
+  /** «Más cercanos» necesita saber desde dónde medir: se pide la ubicación y, mientras no llega, la lista sigue por fecha. «Más recientes» la suelta. */
+  const elegirOrdenDeTrabajos = (nuevo: OrdenDeTrabajos) => {
+    setOrdenDeTrabajos(nuevo);
+    if (nuevo === 'cercanos') {
+      if (!miUbicacion.punto && miUbicacion.estado !== 'buscando') void miUbicacion.pedir();
+    } else {
+      miUbicacion.quitar();
+    }
   };
 
   const handleTabChange = (tab: SearchTab) => {
@@ -116,8 +147,10 @@ export default function SearchScreen() {
     setCuando(null);
     setCorregida(null);
     setOrden(null);
+    setOrdenDeTrabajos('recientes');
+    miUbicacion.quitar();
     if (tab === 'users') {
-      searchUsers('');
+      searchUsers({ texto: '' });
     } else {
       searchJobs('', undefined);
     }
@@ -281,7 +314,22 @@ export default function SearchScreen() {
               </TouchableOpacity>
             ))}
           </View>
-          {/* Solo ordenan, no filtran: primero a quien su precio habitual le entra y a quien atiende ese día. */}
+          {/* Solo ordenan, no filtran: primero quien trabaja más cerca, a quien su precio habitual le entra y a quien atiende ese día. */}
+          <TouchableOpacity
+            onPress={alternarCercaDeMi}
+            disabled={miUbicacion.estado === 'buscando'}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !!miUbicacion.punto, busy: miUbicacion.estado === 'buscando' }}
+            testID="cerca-de-mi"
+            style={[styles.categoryChip, styles.chipConIcono, { backgroundColor: themeColors.slate[100], borderColor: themeColors.border }, !!miUbicacion.punto && { backgroundColor: colors.primary[500], borderColor: colors.primary[500] }]}
+          >
+            {miUbicacion.estado === 'buscando'
+              ? <ActivityIndicator size="small" color={themeColors.text.secondary} />
+              : <LocateFixed size={14} color={miUbicacion.punto ? '#fff' : themeColors.text.secondary} strokeWidth={2} />}
+            <Text style={[styles.categoryChipText, { color: miUbicacion.punto ? '#fff' : themeColors.text.secondary }]}>
+              {miUbicacion.punto ? 'Cerca de mí (quitar)' : miUbicacion.estado === 'buscando' ? 'Buscando tu ubicación…' : 'Cerca de mí'}
+            </Text>
+          </TouchableOpacity>
           <TextInput
             style={[styles.searchInputTop, { color: themeColors.text.primary, backgroundColor: themeColors.slate[50], borderColor: themeColors.border, borderWidth: 1, borderRadius: borderRadius.lg, paddingHorizontal: spacing.md, height: 40 }]}
             placeholder="Mi presupuesto ($)"
@@ -305,7 +353,35 @@ export default function SearchScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
-          <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }}>{AYUDA_DEL_ORDEN}</Text>
+          <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }} testID="ayuda-del-orden">
+            {textoDeUbicacion(miUbicacion.estado, 'app') ?? AYUDA_DEL_ORDEN_DE_PERFILES}
+          </Text>
+        </View>
+      )}
+
+      {/* Trabajos: por fecha o por cercanía (mide desde la ubicación aproximada, que no se guarda) */}
+      {activeTab === 'jobs' && (
+        <View style={[styles.categoriesWrapper, { backgroundColor: themeColors.background, borderBottomColor: themeColors.border, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, gap: spacing.xs }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Text style={[styles.tabsLabel, { color: themeColors.text.secondary }]}>Ordenar:</Text>
+            {([['recientes', 'Más recientes'], ['cercanos', 'Más cercanos']] as const).map(([id, texto]) => (
+              <TouchableOpacity
+                key={id}
+                onPress={() => elegirOrdenDeTrabajos(id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: ordenDeTrabajos === id }}
+                testID={`orden-de-trabajos-${id}`}
+                style={[styles.categoryChip, { backgroundColor: themeColors.slate[100], borderColor: themeColors.border }, ordenDeTrabajos === id && { backgroundColor: colors.primary[500], borderColor: colors.primary[500] }]}
+              >
+                <Text style={[styles.categoryChipText, { color: ordenDeTrabajos === id ? '#fff' : themeColors.text.secondary }]}>{texto}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {ordenDeTrabajos === 'cercanos' && (
+            <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }} testID="aviso-de-cercania">
+              {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!miUbicacion.punto, 'app')}
+            </Text>
+          )}
         </View>
       )}
 
@@ -466,6 +542,12 @@ const styles = StyleSheet.create({
   categoryChipText: {
     fontSize: fontSize.sm,
     fontWeight: fontWeight.medium,
+  },
+  chipConIcono: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
   },
   resultsContent: {
     padding: spacing.lg,

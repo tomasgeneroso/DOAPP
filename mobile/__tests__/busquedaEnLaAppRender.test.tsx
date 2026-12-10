@@ -13,6 +13,13 @@ jest.mock('react-native-safe-area-context', () => {
 });
 jest.mock('../services/api', () => ({ __esModule: true, get: jest.fn(), getImageUrl: () => undefined }));
 jest.mock('../services/jobs', () => ({ ...jest.requireActual('../services/jobs'), getJobs: jest.fn() }));
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+  Accuracy: { Low: 2 },
+}));
+import * as Location from 'expo-location';
 import { get } from '../services/api';
 import { getJobs } from '../services/jobs';
 import Pestanas from '../components/ui/Pestanas';
@@ -20,6 +27,8 @@ import SearchScreen from '../app/(tabs)/search';
 
 const mockGet = get as jest.Mock;
 const mockGetJobs = getJobs as jest.Mock;
+const mockPermiso = Location.requestForegroundPermissionsAsync as jest.Mock;
+const mockUltimaPosicion = Location.getLastKnownPositionAsync as jest.Mock;
 jest.setTimeout(60000);
 
 const pausa = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -39,6 +48,8 @@ async function esperar(arbol, texto: string) {
 const campo = (arbol, placeholder: string) => arbol.root.findAll((n) => n.props.placeholder === placeholder && typeof n.props.onChangeText === 'function')[0];
 const ultimaConsulta = () => String(mockGet.mock.calls[mockGet.mock.calls.length - 1]?.[0] ?? '');
 const ultimosFiltros = () => mockGetJobs.mock.calls[mockGetJobs.mock.calls.length - 1]?.[0] ?? {};
+/** El botón con ese `testID` (el elemento que responde al toque, no el nodo de abajo). */
+const boton = (arbol, id: string) => arbol.root.findAll((n) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
 
 const ANA = { id: 'u1', name: 'Ana Pérez', city: 'Rosario', rating: 4.8, reviewsCount: 3, ajuste: { enZona: false, dentroDelPresupuesto: true, disponibleEseDia: true } };
 const RESPUESTA = {
@@ -63,6 +74,11 @@ describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => 
     mockGetJobs.mockReset();
     mockGet.mockResolvedValue(RESPUESTA);
     mockGetJobs.mockResolvedValue({ success: true, jobs: [] });
+    mockPermiso.mockReset();
+    mockUltimaPosicion.mockReset();
+    // Por omisión el teléfono da permiso y tiene una posición reciente (Buenos Aires, con decimales de sobra).
+    mockPermiso.mockResolvedValue({ status: 'granted' });
+    mockUltimaPosicion.mockResolvedValue({ coords: { latitude: -34.603722, longitude: -58.381592 } });
   });
 
   it('trabajos: escribir busca pero NO guarda; el botón «buscar» del teclado guarda el texto', async () => {
@@ -100,8 +116,11 @@ describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => 
     expect(t).toContain('Atiende ese día');
     expect(t).not.toContain('Trabaja en tu zona');
     expect(arbol.root.findAll((n) => typeof n.type === 'string' && n.props.testID === 'coincidencias-del-perfil')).toHaveLength(1);
-    // La ubicación todavía no está en la app: ni el botón ni el pedido.
-    expect(t).not.toContain('Cerca de mí');
+    // «Cerca de mí» está, pero el teléfono no pregunta nada hasta que la persona lo toca, y mientras tanto no se manda ninguna ubicación.
+    expect(t).toContain('Cerca de mí');
+    expect(t).toContain('Tu ubicación solo ordena la lista y no se guarda.');
+    expect(mockPermiso).not.toHaveBeenCalled();
+    expect(ultimaConsulta()).not.toMatch(/lat=|lng=/);
     expect(campo(arbol, 'Mi presupuesto ($)')).toBeDefined();
   });
 
@@ -157,5 +176,123 @@ describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => 
     await act(async () => arbol.root.findByType(Pestanas).props.onCambiar('users'));
     await pausa(50);
     expect(campo(arbol, 'Mi presupuesto ($)').props.value).toBe('');
+  });
+
+  it('perfiles: «Cerca de mí» pregunta al tocar, manda el punto redondeado, se guarda con la búsqueda confirmada y al volver a tocar se quita', async () => {
+    const arbol = await dibujar();
+    await act(async () => arbol.root.findByType(Pestanas).props.onCambiar('users'));
+    await esperar(arbol, 'Ana Pérez');
+    expect(mockPermiso).not.toHaveBeenCalled();
+
+    await act(async () => boton(arbol, 'cerca-de-mi').props.onPress());
+    await esperar(arbol, 'Cerca de mí (quitar)');
+    await pausa(700);
+    expect(mockPermiso).toHaveBeenCalledTimes(1);
+    // Con ~1 km de margen: nunca el lugar exacto (-34.603722, -58.381592).
+    expect(ultimaConsulta()).toContain('lat=-34.6&lng=-58.38');
+    expect(ultimaConsulta()).not.toContain('34.603722');
+    expect(ultimaConsulta()).not.toContain('guardar');
+
+    // Confirmar la búsqueda: se guarda el TEXTO; la ubicación sigue siendo solo para ordenar.
+    await act(async () => campo(arbol, 'Buscar usuarios por nombre...').props.onChangeText('electricista'));
+    await act(async () => campo(arbol, 'Buscar usuarios por nombre...').props.onSubmitEditing());
+    await pausa(50);
+    expect(ultimaConsulta()).toContain('q=electricista');
+    expect(ultimaConsulta()).toContain('guardar=1');
+    expect(ultimaConsulta()).toContain('lat=-34.6&lng=-58.38');
+
+    await act(async () => boton(arbol, 'cerca-de-mi').props.onPress());
+    await pausa(700);
+    expect(leido(arbol)).not.toContain('(quitar)');
+    expect(ultimaConsulta()).not.toMatch(/lat=|lng=/);
+    expect(mockPermiso).toHaveBeenCalledTimes(1);
+  });
+
+  it('perfiles: si el permiso se niega lo dice con palabras de la app y no manda ninguna ubicación', async () => {
+    mockPermiso.mockResolvedValue({ status: 'denied' });
+    const arbol = await dibujar();
+    await act(async () => arbol.root.findByType(Pestanas).props.onCambiar('users'));
+    await esperar(arbol, 'Ana Pérez');
+    await act(async () => boton(arbol, 'cerca-de-mi').props.onPress());
+    await esperar(arbol, 'revisá el permiso de ubicación de DOAPP en los ajustes del teléfono');
+    await pausa(700);
+    expect(leido(arbol)).not.toContain('(quitar)');
+    expect(ultimaConsulta()).not.toMatch(/lat=|lng=/);
+    expect(mockUltimaPosicion).not.toHaveBeenCalled();
+  });
+
+  it('trabajos: «Más cercanos» pide la ubicación y ordena desde ese punto; «Más recientes» la suelta', async () => {
+    const arbol = await dibujar();
+    await pausa(700);
+    expect(leido(arbol)).toContain('Más recientes');
+    expect(leido(arbol)).toContain('Más cercanos');
+    // Hasta que no se pide, la lista va por fecha y el teléfono no pregunta nada.
+    expect(ultimosFiltros().sortBy).toBeUndefined();
+    expect(mockPermiso).not.toHaveBeenCalled();
+
+    await act(async () => boton(arbol, 'orden-de-trabajos-cercanos').props.onPress());
+    await esperar(arbol, 'Ordenados por cercanía a tu ubicación aproximada (no se guarda)');
+    await pausa(700);
+    expect(mockPermiso).toHaveBeenCalledTimes(1);
+    expect(ultimosFiltros()).toMatchObject({ sortBy: 'proximity', nearLat: -34.6, nearLng: -58.38 });
+
+    // Confirmar una búsqueda de trabajos mantiene el orden y guarda solo el texto.
+    await act(async () => campo(arbol, 'Buscar trabajos...').props.onChangeText('plomeria'));
+    await act(async () => campo(arbol, 'Buscar trabajos...').props.onSubmitEditing());
+    await pausa(50);
+    expect(ultimosFiltros()).toMatchObject({ query: 'plomeria', guardar: '1', sortBy: 'proximity', nearLat: -34.6, nearLng: -58.38 });
+
+    await act(async () => boton(arbol, 'orden-de-trabajos-recientes').props.onPress());
+    await pausa(700);
+    expect(ultimosFiltros().sortBy).toBeUndefined();
+    expect(ultimosFiltros().nearLat).toBeUndefined();
+    expect(ultimosFiltros().nearLng).toBeUndefined();
+    expect(leido(arbol)).not.toContain('Ordenados por cercanía');
+  });
+
+  it('trabajos: mientras la ubicación no llega la lista sigue por fecha y lo dice', async () => {
+    let darPermiso;
+    mockPermiso.mockReturnValue(new Promise((r) => { darPermiso = r; }));
+    const arbol = await dibujar();
+    await pausa(700);
+    await act(async () => boton(arbol, 'orden-de-trabajos-cercanos').props.onPress());
+    await esperar(arbol, 'Buscando tu ubicación…');
+    await pausa(700);
+    expect(ultimosFiltros().sortBy).toBeUndefined();
+
+    await act(async () => darPermiso({ status: 'granted' }));
+    await esperar(arbol, 'Ordenados por cercanía');
+    await pausa(700);
+    expect(ultimosFiltros()).toMatchObject({ sortBy: 'proximity', nearLat: -34.6, nearLng: -58.38 });
+  });
+
+  it('trabajos: si se niega el permiso, el aviso lo explica y la lista queda por fecha', async () => {
+    mockPermiso.mockResolvedValue({ status: 'denied' });
+    const arbol = await dibujar();
+    await pausa(700);
+    await act(async () => boton(arbol, 'orden-de-trabajos-cercanos').props.onPress());
+    await esperar(arbol, 'revisá el permiso de ubicación de DOAPP');
+    await pausa(700);
+    expect(ultimosFiltros().sortBy).toBeUndefined();
+    expect(ultimosFiltros().nearLat).toBeUndefined();
+  });
+
+  it('al cambiar de pestaña la ubicación se suelta: no viaja a una búsqueda que no la pidió', async () => {
+    const arbol = await dibujar();
+    await pausa(700);
+    await act(async () => boton(arbol, 'orden-de-trabajos-cercanos').props.onPress());
+    await esperar(arbol, 'Ordenados por cercanía');
+
+    await act(async () => arbol.root.findByType(Pestanas).props.onCambiar('users'));
+    await esperar(arbol, 'Ana Pérez');
+    await pausa(700);
+    expect(leido(arbol)).not.toContain('(quitar)');
+    expect(ultimaConsulta()).not.toMatch(/lat=|lng=/);
+
+    await act(async () => arbol.root.findByType(Pestanas).props.onCambiar('jobs'));
+    await pausa(700);
+    expect(leido(arbol)).not.toContain('Ordenados por cercanía');
+    expect(ultimosFiltros().sortBy).toBeUndefined();
+    expect(ultimosFiltros().nearLat).toBeUndefined();
   });
 });

@@ -3,10 +3,12 @@ import request from 'supertest';
 import express, { Express } from 'express';
 
 /**
- * Las tres búsquedas que seguían literales (plan de la búsqueda tolerante, 2026-12-10):
- *  - `GET /api/users/search` (menciones y compartir por chat) y `GET /api/jobs?type=users`: personas por nombre o usuario, sin tildes ni mayúsculas y con la «@» de «@usuario»;
- *  - `GET /api/search/jobs`: la misma búsqueda tolerante de trabajos que `GET /api/jobs?query=` (errores de tipeo, sin tildes, sinónimos del oficio).
+ * Las búsquedas que seguían literales (plan de la búsqueda tolerante, 2026-12-10):
+ *  - `GET /api/users/search` (menciones y compartir por chat): personas por nombre o usuario, sin tildes ni mayúsculas y con la «@» de «@usuario»;
+ *  - `GET /api/jobs?query=`: errores de tipeo, sin tildes, sinónimos del oficio y comodines de LIKE como texto.
  * Antes: «jose» no encontraba a «José» y «%%» devolvía a TODAS las personas (el comodín de LIKE se tomaba como patrón).
+ *
+ * Y las dos rutas que ninguna pantalla usaba están CERRADAS (decisión del dueño, 2026-12-10: «si no se usa, cerralas»): `GET /api/search/jobs` y `GET /api/jobs?type=users` dan 410.
  */
 jest.mock('../../server/index.js', () => ({
   __esModule: true,
@@ -21,7 +23,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
 
-describe('búsqueda de personas por nombre y de trabajos en /api/search', () => {
+describe('búsqueda de personas por nombre y de trabajos', () => {
   let app: Express;
   const marca = `Nm${Date.now().toString(36)}`;
   const ids: string[] = [];
@@ -64,53 +66,51 @@ describe('búsqueda de personas por nombre y de trabajos en /api/search', () => 
     try { await User.destroy({ where: { id: ids }, force: true }); } catch { /* ok */ }
   });
 
-  const personasDe = async (ruta: string, q: string): Promise<string[]> => {
-    const r = await request(app).get(ruta).query(ruta.startsWith('/api/jobs') ? { type: 'users', query: q, limit: '50' } : { q, limit: '50' });
+  const personasDe = async (q: string): Promise<string[]> => {
+    const r = await request(app).get('/api/users/search').query({ q, limit: '50' });
     expect(r.status).toBe(200);
     return (r.body.users ?? []).filter((u: any) => ids.includes(u.id)).map((u: any) => clave[u.id]);
   };
 
-  for (const ruta of ['/api/users/search', '/api/jobs']) {
-    describe(`personas por nombre o usuario (${ruta})`, () => {
-      it('sin tildes ni mayúsculas, de los dos lados', async () => {
-        for (const q of [`jose ${marca}`, `JOSÉ nunez ${marca}`, `nuñez ${marca}`.replace('ñ', 'n'), `NUNEZ ${marca.toUpperCase()}`]) {
-          expect(await personasDe(ruta, q)).toContain('José Núñez');
-        }
-      });
-
-      it('con la «@» de «@usuario»', async () => {
-        expect(await personasDe(ruta, `@jose${marca.toLowerCase()}`)).toEqual(['José Núñez']);
-        expect(await personasDe(ruta, `@@zoe${marca.toLowerCase()}`)).toEqual(['Zoe Pérez']);
-      });
-
-      it('no devuelve a una cuenta suspendida', async () => {
-        const encontradas = await personasDe(ruta, `nunez ${marca}`);
-        expect(encontradas).toContain('José Núñez');
-        expect(encontradas).not.toContain('Baneada Núñez');
-      });
-
-      it('un comodín de LIKE escrito por la persona es texto, no «todas las personas»', async () => {
-        expect(await personasDe(ruta, '%%')).toEqual([]);
-        expect(await personasDe(ruta, '__')).toEqual([]);
-        expect(await personasDe(ruta, '@@')).toEqual([]);
-      });
+  describe('personas por nombre o usuario (GET /api/users/search)', () => {
+    it('sin tildes ni mayúsculas, de los dos lados', async () => {
+      for (const q of [`jose ${marca}`, `JOSÉ nunez ${marca}`, `nuñez ${marca}`.replace('ñ', 'n'), `NUNEZ ${marca.toUpperCase()}`]) {
+        expect(await personasDe(q)).toContain('José Núñez');
+      }
     });
-  }
 
-  it('/api/users/search: con menos de 2 letras o solo una «@», una lista vacía y 200', async () => {
-    for (const q of ['', 'a', '@']) {
-      const r = await request(app).get('/api/users/search').query({ q });
-      expect(r.status).toBe(200);
-      expect(r.body.users).toEqual([]);
-      expect(r.body.pagination.total).toBe(0);
-    }
+    it('con la «@» de «@usuario»', async () => {
+      expect(await personasDe(`@jose${marca.toLowerCase()}`)).toEqual(['José Núñez']);
+      expect(await personasDe(`@@zoe${marca.toLowerCase()}`)).toEqual(['Zoe Pérez']);
+    });
+
+    it('no devuelve a una cuenta suspendida', async () => {
+      const encontradas = await personasDe(`nunez ${marca}`);
+      expect(encontradas).toContain('José Núñez');
+      expect(encontradas).not.toContain('Baneada Núñez');
+    });
+
+    it('un comodín de LIKE escrito por la persona es texto, no «todas las personas»', async () => {
+      expect(await personasDe('%%')).toEqual([]);
+      expect(await personasDe('__')).toEqual([]);
+      expect(await personasDe('@@')).toEqual([]);
+    });
+
+    it('con menos de 2 letras o solo una «@», una lista vacía y 200', async () => {
+      for (const q of ['', 'a', '@']) {
+        const r = await request(app).get('/api/users/search').query({ q });
+        expect(r.status).toBe(200);
+        expect(r.body.users).toEqual([]);
+        expect(r.body.pagination.total).toBe(0);
+      }
+    });
   });
 
-  describe('trabajos (GET /api/search/jobs)', () => {
+  describe('trabajos (GET /api/jobs?query=)', () => {
     const trabajosDe = async (query: string): Promise<string[]> => {
-      const r = await request(app).get('/api/search/jobs').query({ query, limit: '100' });
+      const r = await request(app).get('/api/jobs').query({ query, limit: '100' });
       expect(r.status).toBe(200);
-      return (r.body.data ?? []).filter((j: any) => idsDeTrabajos.includes(j.id)).map((j: any) => clave[j.id]);
+      return (r.body.jobs ?? []).filter((j: any) => idsDeTrabajos.includes(j.id)).map((j: any) => clave[j.id]);
     };
 
     it('un error de tipeo en el oficio: «electricsta» encuentra el trabajo del rubro Electricidad', async () => {
@@ -128,6 +128,31 @@ describe('búsqueda de personas por nombre y de trabajos en /api/search', () => 
 
     it('sin texto devuelve los trabajos abiertos como siempre', async () => {
       expect((await trabajosDe('')).sort()).toEqual(['electrico', 'perdida', 'pintura']);
+    });
+  });
+
+  describe('rutas cerradas (nadie las usaba)', () => {
+    it('GET /api/search/jobs responde 410 y dice adónde ir', async () => {
+      const r = await request(app).get('/api/search/jobs').query({ query: 'electricista' });
+      expect(r.status).toBe(410);
+      expect(r.body).toMatchObject({ success: false, code: 'USAR_BUSQUEDA_DE_TRABAJOS' });
+      expect(r.body.message).toContain('/api/jobs');
+    });
+
+    it('GET /api/jobs?type=users responde 410, con o sin texto, y no devuelve personas', async () => {
+      for (const consulta of [{ type: 'users', query: `jose ${marca}` }, { type: 'users' }]) {
+        const r = await request(app).get('/api/jobs').query(consulta);
+        expect(r.status).toBe(410);
+        expect(r.body).toMatchObject({ success: false, code: 'USAR_BUSQUEDA_DE_PERSONAS' });
+        expect(r.body.users).toBeUndefined();
+      }
+    });
+
+    it('las demás rutas de /api/search siguen abiertas (etiquetas, rubros, sugerencias)', async () => {
+      for (const ruta of ['/api/search/tags', '/api/search/categories', '/api/search/suggestions?query=ele']) {
+        const r = await request(app).get(ruta);
+        expect(r.status).toBe(200);
+      }
     });
   });
 });

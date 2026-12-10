@@ -59,6 +59,44 @@ export function diasParaElegir(hoy: string = diaArgentino(), cantidad = 7): DiaP
   });
 }
 
+/**
+ * «Cerca de mí» y «Más cercanos» (decisión del dueño, 2026-12-10): la ubicación aproximada de quien busca. Se pide solo al tocar, va redondeada a ~1 km y NO se guarda en ningún lado
+ * (ni en el aparato ni en el servidor: solo viaja en el pedido de esa búsqueda; Política de privacidad 1.8). La web la pide al navegador y la app al teléfono (`expo-location`).
+ */
+export type EstadoDeUbicacion = 'sin-pedir' | 'buscando' | 'lista' | 'negada' | 'no-disponible';
+
+export interface PuntoAproximado {
+  lat: number;
+  lng: number;
+}
+
+/** Dos decimales de grado = ~1 km: lo que sale del aparato nunca es el lugar exacto. */
+export const redondearAKilometro = (grados: number): number => Math.round(grados * 100) / 100;
+
+export type DondeSePideLaUbicacion = 'navegador' | 'app';
+
+/** Lo que se le explica a quien busca perfiles sobre cómo se ordena la lista (la web y la app dicen lo mismo). */
+export const AYUDA_DEL_ORDEN_DE_PERFILES =
+  'Primero va lo que escribiste; después, si lo indicás, quien trabaja más cerca, cuyo precio habitual entra en tu presupuesto y atiende ese día. Tu ubicación solo ordena la lista y no se guarda.';
+
+/** Por qué no hay ubicación (`null` si todavía no se pidió, se está buscando o ya está). */
+export function textoDeUbicacion(estado: EstadoDeUbicacion, donde: DondeSePideLaUbicacion = 'navegador'): string | null {
+  if (estado === 'negada') {
+    return donde === 'app'
+      ? 'No pudimos ver tu ubicación: revisá el permiso de ubicación de DOAPP en los ajustes del teléfono.'
+      : 'No pudimos ver tu ubicación: revisá el permiso del navegador.';
+  }
+  if (estado === 'no-disponible') return donde === 'app' ? 'Tu teléfono no permite ubicarte.' : 'Tu navegador no permite ubicarte.';
+  return null;
+}
+
+/** La línea que va debajo de «ordenar por cercanía» en la lista de trabajos: qué está pasando con la ubicación y qué se muestra. */
+export function avisoDeCercaniaDeTrabajos(estado: EstadoDeUbicacion, hayPunto: boolean, donde: DondeSePideLaUbicacion = 'navegador'): string {
+  if (estado === 'buscando') return 'Buscando tu ubicación…';
+  if (hayPunto) return 'Ordenados por cercanía a tu ubicación aproximada (no se guarda). Los que no tienen ubicación en el mapa van al final.';
+  return textoDeUbicacion(estado, donde) ?? 'Para ordenar por cercanía necesitamos tu ubicación aproximada.';
+}
+
 /** Lo que la lista de perfiles dice sobre cómo está ordenada; `null` si quien busca no pidió ningún orden (el de siempre: lo que escribió y la puntuación). */
 export function textoDelOrden(orden?: { cercania?: boolean; presupuesto?: boolean; disponibilidad?: boolean } | null): string | null {
   if (!orden || (!orden.cercania && !orden.presupuesto && !orden.disponibilidad)) return null;

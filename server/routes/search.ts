@@ -1,85 +1,15 @@
 import { Router, Request, Response } from "express";
 import searchService from "../services/search";
 import { buscarPorEtiqueta } from "../services/etiquetas.js";
-import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
 const router = Router();
 
 /**
- * Advanced search for jobs
- * GET /api/search/jobs
+ * GET /api/search/jobs — CERRADA (2026-12-10, decisión del dueño: «si no se usa, cerralas»). Ninguna pantalla de la web ni de la app la llamaba: los trabajos se buscan
+ * en `GET /api/jobs?query=` (con tolerancia a tildes y errores de tipeo, orden por cercanía y todo lo demás). Responde 410 para que quien la use sepa adónde ir.
  */
-router.get("/jobs", async (req: Request, res: Response): Promise<void> => {
-  try {
-    const {
-      query,
-      category,
-      tags,
-      minPrice,
-      maxPrice,
-      location,
-      latitude,
-      longitude,
-      maxDistance,
-      remoteOk,
-      urgency,
-      experienceLevel,
-      materialsProvided,
-      startDateFrom,
-      startDateTo,
-      sortBy,
-      sortOrder,
-      page,
-      limit,
-    } = req.query;
-
-    const filters: any = {};
-
-    if (query) filters.query = query as string;
-    if (category) filters.category = category as string;
-    if (tags) {
-      filters.tags = Array.isArray(tags) ? tags : [tags];
-    }
-    if (minPrice) filters.minPrice = parseFloat(minPrice as string);
-    if (maxPrice) filters.maxPrice = parseFloat(maxPrice as string);
-    if (location) filters.location = location as string;
-    if (latitude) filters.latitude = parseFloat(latitude as string);
-    if (longitude) filters.longitude = parseFloat(longitude as string);
-    if (maxDistance) filters.maxDistance = parseFloat(maxDistance as string);
-    if (remoteOk !== undefined) filters.remoteOk = remoteOk === "true";
-    if (urgency) filters.urgency = urgency as "low" | "medium" | "high";
-    if (experienceLevel) {
-      filters.experienceLevel = experienceLevel as "beginner" | "intermediate" | "expert";
-    }
-    if (materialsProvided !== undefined) {
-      filters.materialsProvided = materialsProvided === "true";
-    }
-    if (startDateFrom) filters.startDateFrom = fechaDelPedido(startDateFrom);
-    if (startDateTo) filters.startDateTo = fechaDelPedido(startDateTo, 'final');
-    if (sortBy) filters.sortBy = sortBy as string;
-    if (sortOrder) filters.sortOrder = sortOrder as "asc" | "desc";
-    if (page) filters.page = parseInt(page as string);
-    if (limit) filters.limit = parseInt(limit as string);
-
-    const result = await searchService.searchJobs(filters) as any;
-
-    res.json({
-      success: true,
-      data: result.jobs,
-      pagination: {
-        page: result.page,
-        limit: result.limit,
-        total: result.total,
-        pages: result.pages,
-      },
-    });
-  } catch (error: any) {
-    console.error("Search jobs error:", error);
-    res.status(500).json({
-      success: false,
-      message: error.message || "Error del servidor",
-    });
-  }
+router.get("/jobs", (_req: Request, res: Response): void => {
+  res.status(410).json({ success: false, code: 'USAR_BUSQUEDA_DE_TRABAJOS', message: 'Los trabajos se buscan con GET /api/jobs?query=…' });
 });
 
 /**

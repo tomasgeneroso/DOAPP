@@ -1,7 +1,16 @@
 jest.mock('../services/api', () => ({ __esModule: true, get: jest.fn() }));
 import { get } from '../services/api';
-import { buscarPerfiles, consultaDePerfiles, leerPerfiles } from '../services/busqueda';
-import { diasParaElegir, etiquetasDelAjuste, presupuestoEscrito, textoDelOrden } from '../../shared/busqueda/enLaPantalla';
+import { buscarPerfiles, consultaDePerfiles, leerPerfiles, ordenDeTrabajosPorCercania } from '../services/busqueda';
+import {
+  AYUDA_DEL_ORDEN_DE_PERFILES,
+  avisoDeCercaniaDeTrabajos,
+  diasParaElegir,
+  etiquetasDelAjuste,
+  presupuestoEscrito,
+  redondearAKilometro,
+  textoDeUbicacion,
+  textoDelOrden,
+} from '../../shared/busqueda/enLaPantalla';
 
 const mockGet = get as jest.Mock;
 
@@ -29,8 +38,58 @@ describe('consulta de perfiles de la app', () => {
     for (const malo of [null, '', 'mañana', '14/12/2026', "2026-12-14'; DROP"]) expect(consultaDePerfiles({ texto: 'x', cuando: malo as any })).not.toContain('cuando');
   });
 
-  it('nunca manda la ubicación: la app todavía no la pide', () => {
-    expect(consultaDePerfiles({ texto: 'x', presupuesto: '1000', cuando: '2026-12-14', confirmada: true })).not.toMatch(/lat=|lng=/);
+  it('sin «Cerca de mí» no manda ninguna ubicación', () => {
+    for (const sin of [undefined, null]) {
+      expect(consultaDePerfiles({ texto: 'x', presupuesto: '1000', cuando: '2026-12-14', confirmada: true, cerca: sin })).not.toMatch(/lat=|lng=/);
+    }
+  });
+
+  it('con «Cerca de mí» manda solo el punto aproximado (lat y lng), junto a lo demás', () => {
+    expect(consultaDePerfiles({ texto: 'x', cerca: { lat: -34.6, lng: -58.38 } })).toBe('q=x&limit=24&lat=-34.6&lng=-58.38');
+    expect(consultaDePerfiles({ texto: 'x', presupuesto: '1000', cerca: { lat: -34.6, lng: -58.38 }, confirmada: true })).toBe('q=x&limit=24&presupuesto=1000&lat=-34.6&lng=-58.38&guardar=1');
+  });
+
+  it('un punto que no es un número no se manda', () => {
+    expect(consultaDePerfiles({ texto: 'x', cerca: { lat: NaN, lng: -58.38 } })).not.toMatch(/lat=|lng=/);
+    expect(consultaDePerfiles({ texto: 'x', cerca: { lat: -34.6, lng: Infinity } })).not.toMatch(/lat=|lng=/);
+  });
+});
+
+describe('«Más cercanos» en la lista de trabajos', () => {
+  it('con punto: ordena por cercanía midiendo desde ahí; sin punto no pide ningún orden', () => {
+    expect(ordenDeTrabajosPorCercania({ lat: -34.6, lng: -58.38 })).toEqual({ sortBy: 'proximity', nearLat: -34.6, nearLng: -58.38 });
+    expect(ordenDeTrabajosPorCercania(null)).toEqual({});
+    expect(ordenDeTrabajosPorCercania(undefined)).toEqual({});
+  });
+});
+
+describe('la ubicación aproximada que comparten la web y la app', () => {
+  it('se redondea a dos decimales (~1 km): nunca sale el lugar exacto', () => {
+    expect(redondearAKilometro(-34.603722)).toBe(-34.6);
+    expect(redondearAKilometro(-58.381592)).toBe(-58.38);
+    expect(redondearAKilometro(-32.9468)).toBe(-32.95);
+    expect(redondearAKilometro(0)).toBe(0);
+  });
+
+  it('por qué no hay ubicación: la app habla del teléfono y la web del navegador; si no hay problema, nada', () => {
+    expect(textoDeUbicacion('negada', 'app')).toContain('ajustes del teléfono');
+    expect(textoDeUbicacion('negada')).toBe('No pudimos ver tu ubicación: revisá el permiso del navegador.');
+    expect(textoDeUbicacion('no-disponible', 'app')).toBe('Tu teléfono no permite ubicarte.');
+    expect(textoDeUbicacion('no-disponible')).toBe('Tu navegador no permite ubicarte.');
+    for (const e of ['sin-pedir', 'buscando', 'lista'] as const) expect(textoDeUbicacion(e, 'app')).toBeNull();
+  });
+
+  it('la línea de «Más cercanos» dice qué pasa: buscando, ordenado (y que no se guarda), por qué no, o qué falta', () => {
+    expect(avisoDeCercaniaDeTrabajos('buscando', false, 'app')).toBe('Buscando tu ubicación…');
+    expect(avisoDeCercaniaDeTrabajos('lista', true, 'app')).toContain('no se guarda');
+    expect(avisoDeCercaniaDeTrabajos('lista', true, 'app')).toContain('van al final');
+    expect(avisoDeCercaniaDeTrabajos('negada', false, 'app')).toContain('permiso de ubicación');
+    expect(avisoDeCercaniaDeTrabajos('sin-pedir', false, 'app')).toBe('Para ordenar por cercanía necesitamos tu ubicación aproximada.');
+  });
+
+  it('la ayuda de perfiles promete lo que la app hace: la ubicación solo ordena y no se guarda', () => {
+    expect(AYUDA_DEL_ORDEN_DE_PERFILES).toContain('no se guarda');
+    expect(AYUDA_DEL_ORDEN_DE_PERFILES).toContain('solo ordena');
   });
 });
 

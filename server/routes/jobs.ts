@@ -64,7 +64,7 @@ import { verificacionConDiditActiva } from "../services/didit.js";
 import { sanearRubros, sanearPunto, sanearRadio, leerAreasPedidas, puntoEnArea } from "../../shared/perfiles/zonaDeTrabajo.js";
 import { algunaEtiquetaContiene } from "../services/etiquetas.js";
 import { interpretarBusqueda } from "../../shared/busqueda/tolerancia.js";
-import { condicionDeNombre, condicionDeTexto } from "../utils/busquedaTolerante.js";
+import { condicionDeTexto } from "../utils/busquedaTolerante.js";
 import { anotarBusqueda } from "../services/registroDeUso.js";
 import {
   bloqueoParaCambiarElPrecio,
@@ -142,7 +142,7 @@ const normalizeLocation = (location: string): string => {
 };
 
 // @route   GET /api/jobs
-// @desc    Obtener todos los trabajos con búsqueda avanzada (o usuarios si type=users)
+// @desc    Obtener todos los trabajos con búsqueda avanzada (las personas se buscan en /api/users/directory y /api/users/search)
 // @access  Public
 router.get("/", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -167,6 +167,12 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       nearLng,
       radiusKm,
     } = req.query;
+    // `type=users` CERRADO (2026-12-10, decisión del dueño: «si no se usa, cerralas»): ninguna pantalla buscaba personas por acá. Los perfiles se buscan en
+    // `GET /api/users/directory` y por nombre en `GET /api/users/search` (los dos con tolerancia a tildes y mayúsculas).
+    if (type === 'users') {
+      res.status(410).json({ success: false, code: 'USAR_BUSQUEDA_DE_PERSONAS', message: 'Las personas se buscan con GET /api/users/directory (perfiles) o GET /api/users/search (por nombre).' });
+      return;
+    }
     // `userId` lo mandan varias pantallas con el mismo sentido que `client`: sólo los trabajos de esa persona.
     const clienteFiltro = clientePedido ?? usuarioPedido;
 
@@ -190,13 +196,13 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
 
     // Generate cache key for this request
     const cacheKey = generateCacheKey('jobs:search', {
-      status: estadoPedido ?? 'publicos', category, minPrice, maxPrice, limit: limiteFinal, searchQuery, location, tags, sortBy, type, clienteFiltro,
+      status: estadoPedido ?? 'publicos', category, minPrice, maxPrice, limit: limiteFinal, searchQuery, location, tags, sortBy, clienteFiltro,
       categoriasPedidas, zonasPedidas, areasPedidas, nearLat, nearLng, radiusKm,
     });
 
     // Check cache first (cache for 60 seconds for search results)
     // Medición sin texto ni personas (`/admin/metricas`): solo una búsqueda de trabajos con texto cuenta, también la que sale de la caché.
-    const esBusquedaDeTrabajos = typeof searchQuery === 'string' && searchQuery.trim() !== '' && type !== 'users';
+    const esBusquedaDeTrabajos = typeof searchQuery === 'string' && searchQuery.trim() !== '';
     const contarBusqueda = (cantidad: number) => {
       // El texto solo se guarda si la persona confirmó la búsqueda (botón o Enter), sin persona ni dirección de internet (Política de privacidad 1.8).
       if (esBusquedaDeTrabajos) void anotarBusqueda({ tipo: 'trabajos', sinResultados: cantidad === 0, ms: Date.now() - inicioDeLaBusqueda, texto: String(req.query.guardar) === '1' ? String(searchQuery) : null });
@@ -206,48 +212,6 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     if (cachedResult) {
       contarBusqueda(Array.isArray((cachedResult as any).jobs) ? (cachedResult as any).jobs.length : 1);
       res.json(cachedResult);
-      return;
-    }
-
-    // If type is 'users', search users instead of jobs
-    if (type === 'users' && searchQuery && typeof searchQuery === 'string') {
-      const limitNum = Math.min(Number(limit), 50);
-      // Igual que `GET /api/users/search`: sin tildes ni mayúsculas (condicionDeNombre). Un texto que queda vacío no busca a nadie.
-      const porNombre = condicionDeNombre(searchQuery, ['"User"."name"', '"User"."username"']) ?? { id: null };
-
-      const { count, rows: users } = await User.findAndCountAll({
-        where: {
-          [Op.and]: [porNombre, { isBanned: false }],
-        },
-        attributes: ['id', 'name', 'username', 'avatar', 'bio', 'rating', 'reviewsCount', 'completedJobs', 'membershipTier', 'hasMembership', 'isPremiumVerified'],
-        order: [['completedJobs', 'DESC'], ['rating', 'DESC']],
-        limit: limitNum,
-      });
-
-      const usersResponse = {
-        success: true,
-        type: 'users',
-        count: users.length,
-        total: count,
-        users: users.map(user => ({
-          id: user.id,
-          name: user.name,
-          username: user.username,
-          avatar: user.avatar,
-          bio: user.bio,
-          rating: user.rating,
-          reviewsCount: user.reviewsCount,
-          completedJobs: user.completedJobs,
-          membershipTier: user.membershipTier,
-          hasMembership: user.hasMembership,
-          isPremiumVerified: user.isPremiumVerified,
-        })),
-      };
-
-      // Cache users search for 120 seconds
-      cacheService.set(cacheKey, usersResponse, 120);
-
-      res.json(usersResponse);
       return;
     }
 

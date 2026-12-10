@@ -35,7 +35,7 @@ export const CAMBIOS_DE_POLITICAS: CambioDePoliticas[] = [
     puntos: [
       'Cuando buscás trabajos o perfiles y tocás «Buscar», guardamos el texto que escribiste, el día y cuántas veces se buscó. No guardamos quién lo escribió, ni tu cuenta, ni tu dirección de internet, ni la hora. Se borra a los 400 días y no se comparte.',
       'Sirve para saber qué se pide y todavía no hay en DOAPP. No escribas en el buscador datos que no quieras que se guarden: no guardamos los textos que parecen un correo, un teléfono o un documento.',
-      'Si elegís «Cerca de mí» en la búsqueda de perfiles, usamos tu ubicación aproximada solo para ordenar la lista. No la guardamos.',
+      'Si elegís «Cerca de mí» en la búsqueda de perfiles u ordenás los trabajos por cercanía (en la web o en la app), usamos tu ubicación aproximada solo para ordenar la lista. No la guardamos.',
     ],
     enlace: '/legal/privacidad',
   },

@@ -39,7 +39,21 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "DOAPP usa tu ubicación aproximada solo mientras buscás, para ordenar los resultados por cercanía. No la guarda.",
+          "locationAlwaysAndWhenInUsePermission": "DOAPP usa tu ubicación aproximada solo mientras buscás, para ordenar los resultados por cercanía. No la guarda.",
+          "locationAlwaysPermission": "DOAPP usa tu ubicación aproximada solo mientras buscás, para ordenar los resultados por cercanía. No la guarda.",
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosReducedAccuracyByDefault": true,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ]
     ],
     "extra": {
       "eas": {

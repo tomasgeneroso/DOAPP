@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Search, MapPin, Tag, X, SlidersHorizontal, Briefcase, Users, Loader2, LocateFixed } from "lucide-react";
 import { useMiUbicacion } from "../hooks/useMiUbicacion";
 import { diaArgentino } from "../../shared/fechas/zonaArgentina";
+import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, textoDeUbicacion } from "../../shared/busqueda/enLaPantalla";
 import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { searchLocations } from "../../shared/constants/locations";
 import { useMapboxGeocoding, hasMapboxToken } from "../hooks/useMapboxGeocoding";
@@ -321,11 +322,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     setDisponibleEl("");
     miUbicacion.quitar();
   };
-  const textoDeUbicacion = miUbicacion.estado === 'negada'
-    ? 'No pudimos ver tu ubicación: revisá el permiso del navegador.'
-    : miUbicacion.estado === 'no-disponible'
-      ? 'Tu navegador no permite ubicarte.'
-      : null;
+  const avisoDeUbicacion = textoDeUbicacion(miUbicacion.estado);
   const campoDePerfil = "w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500 focus:border-transparent";
 
   return (
@@ -514,7 +511,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
                 />
               </label>
               <p className="col-span-full text-xs text-slate-500 dark:text-slate-400">
-                {textoDeUbicacion ?? 'Primero va lo que escribiste; después, si lo indicás, quien trabaja más cerca, cuyo precio habitual entra en tu presupuesto y atiende ese día. Tu ubicación solo ordena la lista y no se guarda.'}
+                {avisoDeUbicacion ?? AYUDA_DEL_ORDEN_DE_PERFILES}
               </p>
             </div>
             {hayFiltrosDePerfiles && (
@@ -728,11 +725,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
               </select>
               {sortBy === 'proximity' && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-de-cercania">
-                  {miUbicacion.estado === 'buscando'
-                    ? 'Buscando tu ubicación…'
-                    : miUbicacion.punto
-                      ? 'Ordenados por cercanía a tu ubicación aproximada (no se guarda). Los que no tienen ubicación en el mapa van al final.'
-                      : (textoDeUbicacion ?? 'Para ordenar por cercanía necesitamos tu ubicación aproximada.')}
+                  {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!miUbicacion.punto)}
                 </p>
               )}
             </div>

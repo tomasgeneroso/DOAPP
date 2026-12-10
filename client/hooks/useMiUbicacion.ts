@@ -1,17 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
+import { redondearAKilometro, type EstadoDeUbicacion, type PuntoAproximado } from '../../shared/busqueda/enLaPantalla';
 
 /**
  * La ubicación aproximada de quien busca, para ordenar los resultados por cercanía (informe de staging, 2026-12-10). Se pide solo al tocar «Cerca de mí» y el navegador
  * pregunta si se permite. Va redondeada a ~1 km (dos decimales) y NO se guarda en ningún lado: ni en el navegador ni en el servidor (solo viaja en el pedido de esa búsqueda).
+ * Los estados y el redondeo son los mismos de la app (`shared/busqueda/enLaPantalla.ts`).
  */
-export type EstadoDeUbicacion = 'sin-pedir' | 'buscando' | 'lista' | 'negada' | 'no-disponible';
-
-export interface PuntoAproximado {
-  lat: number;
-  lng: number;
-}
-
-const aKilometro = (grados: number): number => Math.round(grados * 100) / 100;
+export type { EstadoDeUbicacion, PuntoAproximado };
 
 export function useMiUbicacion() {
   const [punto, setPunto] = useState<PuntoAproximado | null>(null);
@@ -29,7 +24,7 @@ export function useMiUbicacion() {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         if (mio !== pedido.current) return;
-        setPunto({ lat: aKilometro(p.coords.latitude), lng: aKilometro(p.coords.longitude) });
+        setPunto({ lat: redondearAKilometro(p.coords.latitude), lng: redondearAKilometro(p.coords.longitude) });
         setEstado('lista');
       },
       () => {
