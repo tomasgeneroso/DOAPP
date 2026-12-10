@@ -48,9 +48,24 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     const filter: any = { isPublished: true };
     if (type) filter.type = type;
     if (userId) filter.author = userId;
-    // `sinTrabajos=1` (pestaña «Publicaciones» del perfil, pedido del dueño 2026-12-08): sin las publicaciones de un trabajo compartido. Esas van en
-    // «Trabajos → Trabajados» de quien trabajó y en «Etiquetado» de quienes etiquetaron; el muro general las sigue mostrando.
-    if (req.query.sinTrabajos === '1') filter.linkedContract = null;
+    // `sinTrabajos=1` (pestaña «Publicaciones» del perfil, pedido del dueño 2026-12-08): sin la publicación de un trabajo que HIZO la persona. Esa va en
+    // «Trabajos → Trabajados» de quien trabajó y en «Etiquetado» de quienes etiquetaron; el muro general las sigue mostrando. La que publicó quien
+    // CONTRATÓ se queda en SUS «Publicaciones» (pedido del dueño, 2026-12-10: «¿querés que sí?» «sí»): para quien contrató no es un trabajo suyo en «Trabajados».
+    // Los contratos se leen como sistema: sin eso, quien mira el perfil (y no es parte del contrato) no los ve y todo parecería de quien contrató.
+    if (req.query.sinTrabajos === '1') {
+      if (userId) {
+        const conTrabajo: any[] = await Post.findAll({ where: { author: userId, isPublished: true, linkedContract: { [Op.ne]: null } } as any, attributes: ["id", "linkedContract"] });
+        const contratosDelTrabajador: any[] = conTrabajo.length
+          ? await conSistema(() => Contract.findAll({ where: { id: conTrabajo.map((p) => p.linkedContract), doerId: userId } as any, attributes: ["id"] }))
+          : [];
+        const hechos = new Set(contratosDelTrabajador.map((c) => String(c.id)));
+        const sacar = conTrabajo.filter((p) => hechos.has(String(p.linkedContract))).map((p) => p.id);
+        if (sacar.length > 0) filter.id = { [Op.notIn]: sacar };
+      } else {
+        // Sin una persona no hay «las suyas»: queda como antes (sin ninguna publicación de trabajo).
+        filter.linkedContract = null;
+      }
+    }
 
     const posts = await Post.findAll({
       where: filter,

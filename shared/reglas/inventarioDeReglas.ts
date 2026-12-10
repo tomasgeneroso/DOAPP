@@ -452,8 +452,8 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'trabajo-compartido-va-en-trabajados-y-etiquetado',
     regla:
-      'La publicación de un trabajo realizado no se lista en «Publicaciones» del perfil: se ve en Trabajos → Trabajados de quien trabajó (también cuando la publicó quien contrató y lo etiquetó, si la persona no apagó «que me etiqueten») y en «Etiquetado» de la persona etiquetada.',
-    decidio: 'dueño, 2026-12-08 («en publicaciones muestra el trabajo realizado cuando esto debe estar en etiquetados y en trabajos > trabajado»)',
+      'La publicación de un trabajo que HIZO una persona no se lista en SUS «Publicaciones» del perfil: se ve en Trabajos → Trabajados de quien trabajó (también cuando la publicó quien contrató y lo etiquetó, si la persona no apagó «que me etiqueten») y en «Etiquetado» de la persona etiquetada. La publicación que hizo quien CONTRATÓ se queda en SUS «Publicaciones» (no es un trabajo suyo en «Trabajados»).',
+    decidio: 'dueño, 2026-12-08 («en publicaciones muestra el trabajo realizado cuando esto debe estar en etiquetados y en trabajos > trabajado»); quien contrató la sigue viendo en las suyas: dueño, 2026-12-10',
     vive: { archivo: 'server/routes/posts.ts', marca: "req.query.sinTrabajos === '1'" },
     puertas: [
       { archivo: 'server/routes/posts.ts', marca: "req.query.sinTrabajos === '1'" },

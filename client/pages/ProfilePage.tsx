@@ -224,7 +224,8 @@ export default function ProfilePage() {
 
     try {
       setPostsLoading(true);
-      // sinTrabajos=1: la publicación de un trabajo realizado no va en «Publicaciones»; se ve en Trabajos → Trabajados y en «Etiquetado» (pedido del dueño, 2026-12-08).
+      // sinTrabajos=1: la publicación de un trabajo que HIZO esta persona no va en «Publicaciones»; se ve en Trabajos → Trabajados y en «Etiquetado» (pedido del dueño, 2026-12-08).
+      // La de quien contrató el trabajo y lo compartió sí se queda en sus «Publicaciones» (2026-12-10).
       const response = await fetch(`/api/posts?userId=${userIdForPosts}&type=${viewMode === 'articles' ? 'article' : 'post'}&sinTrabajos=1`, {
         credentials: 'include',
       });

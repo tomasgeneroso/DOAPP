@@ -224,7 +224,7 @@ describe('currículum', () => {
   });
 });
 
-describe('el trabajo compartido va en «Trabajados» y no en «Publicaciones»', () => {
+describe('el trabajo compartido va en «Trabajados» de quien trabajó; quien contrató lo sigue viendo en «Publicaciones»', () => {
   const armar = async (overDoer: Record<string, unknown> = {}) => {
     const cliente: any = await crearUsuario({ role: 'client' });
     const doer: any = await crearUsuario({ role: 'doer', ...overDoer });
@@ -264,12 +264,19 @@ describe('el trabajo compartido va en «Trabajados» y no en «Publicaciones»',
     expect(await trabajados(ajena)).toEqual([]);
   });
 
-  it('«Publicaciones» (sinTrabajos=1) no trae la publicación del trabajo; sin el filtro (el muro) sí', async () => {
+  it('«Publicaciones» (sinTrabajos=1) saca la publicación de quien TRABAJÓ (va en «Trabajados») pero deja la de quien CONTRATÓ (2026-12-10); sin el filtro (el muro) salen las dos', async () => {
     const { cliente, doer, contrato } = await armar();
-    const delTrabajo = await publicar(cliente, { title: 'Del trabajo', linkedContract: contrato.id, taggedUsers: [doer.id] });
-    const comun = await publicar(cliente, { title: 'Una común' });
-    const ids = async (consulta: string) => ((await request(app).get(`/api/posts?userId=${cliente.id}&type=post${consulta}`)).body.posts as any[]).map((p) => p.id).sort();
-    expect(await ids('&sinTrabajos=1')).toEqual([comun.id]);
-    expect(await ids('')).toEqual([delTrabajo.id, comun.id].sort());
+    const delCliente = await publicar(cliente, { title: 'Lo que contraté', linkedContract: contrato.id, taggedUsers: [doer.id] });
+    const delTrabajador = await publicar(doer, { title: 'Lo que hice', linkedContract: contrato.id });
+    const comunDelCliente = await publicar(cliente, { title: 'Una común' });
+    const comunDelTrabajador = await publicar(doer, { title: 'Otra común' });
+    const ids = async (autor: any, consulta: string) => ((await request(app).get(`/api/posts?userId=${autor.id}&type=post${consulta}`)).body.posts as any[]).map((p) => p.id).sort();
+    // Quien contrató: su publicación del trabajo SE QUEDA en «Publicaciones» (no es un trabajo suyo en «Trabajados»).
+    expect(await ids(cliente, '&sinTrabajos=1')).toEqual([delCliente.id, comunDelCliente.id].sort());
+    // Quien trabajó: la del trabajo se ve en «Trabajados», no en «Publicaciones».
+    expect(await ids(doer, '&sinTrabajos=1')).toEqual([comunDelTrabajador.id]);
+    // El muro (sin el filtro) las sigue mostrando todas.
+    expect(await ids(cliente, '')).toEqual([delCliente.id, comunDelCliente.id].sort());
+    expect(await ids(doer, '')).toEqual([delTrabajador.id, comunDelTrabajador.id].sort());
   });
 });

@@ -311,6 +311,22 @@ test('el trabajo compartido se abre desde la publicación, y las fotos del pedid
   await expect(visita.page.getByTestId('ver-el-trabajo-realizado')).toBeVisible({ timeout: 20_000 });
   await expect(visita.page.getByTestId('fotos-del-pedido').getByRole('img')).toHaveCount(2);
   await expect(visita.page.getByTestId('titulo-fotos-del-trabajo-terminado')).toBeVisible();
+
+  // ── Quien CONTRATÓ y compartió el trabajo lo sigue viendo en SUS «Publicaciones» (pedido del dueño, 2026-12-10): no es un trabajo suyo en «Trabajados» ──
+  const delCliente = await trabajoConContrato({
+    titulo: `[PRUEBA] Pared ${sello}`, clienteId, trabajadorId, estadoDelTrabajo: 'completed', estadoDelContrato: 'completed', clienteConfirmo: true, trabajadorConfirmo: true, antiguo: true,
+    imagenes: [FOTO_1], pies: {}, conConsentimiento: true,
+  });
+  const compartida = await cliente.page.request.post('/api/posts', { data: { title: `Así quedó [PRUEBA] Pared ${sello}`, description: 'Quedó bien.', type: 'post', linkedJob: delCliente.jobId, tags: [] } });
+  expect(compartida.status(), await compartida.text()).toBeLessThan(300);
+  const publicacionesDelCliente = visita.page.waitForResponse((r) => r.url().includes('/api/posts?') && r.url().includes('sinTrabajos=1') && r.url().includes(clienteId));
+  await visita.page.goto(`/profile/${clienteId}`);
+  const cuerpoDelCliente = await (await publicacionesDelCliente).json();
+  expect((cuerpoDelCliente.posts as Array<{ title: string }>).map((p) => p.title)).toContain(`Así quedó [PRUEBA] Pared ${sello}`);
+  await visita.page.getByRole('tab', { name: 'Publicaciones' }).click();
+  const suPublicacion = visita.page.getByTestId('publicacion-del-perfil').filter({ hasText: `[PRUEBA] Pared ${sello}` });
+  await expect(suPublicacion).toBeVisible({ timeout: 20_000 });
+  await capturar(visita.page, info.outputPath('13-lo-que-contrate-en-mis-publicaciones.png'));
 });
 
 test('el horario disponible se ve en el perfil solo si es público', async ({ page, otraPersona }, info) => {
