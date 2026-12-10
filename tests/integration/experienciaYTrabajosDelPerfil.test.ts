@@ -77,17 +77,19 @@ describe('experiencia del perfil', () => {
     expect((await request(app).put('/api/users/me/experiencia').set(como(ana)).send({ experiencia: 'texto' })).status).toBe(400);
   });
 
-  it('guardada y oculta no sale; encendida sale saneada en las dos rutas del perfil público', async () => {
+  it('guardada y oculta no sale; encendida sale saneada en las tres rutas del perfil público (la app lee /:id/profile)', async () => {
     const ana = await persona();
     const guardar = await request(app).put('/api/users/me/experiencia').set(como(ana)).send({ experiencia: [{ ...PUESTO, puesto: '<b>Desarrolladora</b> backend' }] });
     expect(guardar.status).toBe(200);
     expect(guardar.body.data.experiencia[0].puesto).toBe('Desarrolladora backend');
     expect(await perfilPublico(ana)).not.toHaveProperty('experiencia');
+    expect((await request(app).get(`/api/users/${ana.id}/profile`)).body.data).not.toHaveProperty('experiencia');
 
     await request(app).put('/api/users/me/experiencia').set(como(ana)).send({ mostrar: true });
     const porId = await perfilPublico(ana);
     const porUsuario = (await request(app).get(`/api/users/u/${ana.username}`)).body.user;
-    for (const p of [porId, porUsuario]) {
+    const porPerfil = (await request(app).get(`/api/users/${ana.id}/profile`)).body.data;
+    for (const p of [porId, porUsuario, porPerfil]) {
       expect(p.experiencia).toEqual([expect.objectContaining({ puesto: 'Desarrolladora backend', actual: true })]);
       expect(p.tieneCurriculum).toBe(false);
     }
@@ -167,6 +169,46 @@ describe('currículum', () => {
       const r = quien ? await pedido.set(como(quien)) : await pedido;
       expect(r.status).not.toBe(200);
     }
+  });
+
+  it('la app pide un enlace firmado: mismas reglas que la descarga, vale para ESE archivo y se abre sin sesión', async () => {
+    const ana = await persona();
+    const otra = await persona({ name: 'Otra Persona' });
+    await subir(ana, PDF);
+    const enlace = (id: string, quien?: any) => {
+      const pedido = request(app).get(`/api/users/${id}/curriculum/enlace`);
+      return quien ? pedido.set(como(quien)) : pedido;
+    };
+
+    // Sin sesión, 401; con la sección apagada, solo ella; un id que no es un id, 404.
+    expect((await enlace(ana.id)).status).toBe(401);
+    expect((await enlace(ana.id, otra)).body.code).toBe('SIN_CURRICULUM');
+    expect((await enlace('no-es-un-id', otra)).status).toBe(404);
+    expect((await enlace(ana.id, ana)).status).toBe(200);
+
+    await request(app).put('/api/users/me/experiencia').set(como(ana)).send({ mostrar: true });
+    const r = await enlace(ana.id, otra);
+    expect(r.status).toBe(200);
+    expect(r.headers['cache-control']).toMatch(/no-store/);
+    expect(r.body.venceEnSegundos).toBe(600);
+
+    // El enlace es de ESE archivo: la dirección firmada lo abre sin sesión; cambiando el archivo, la firma o el vencimiento, no.
+    const url = new URL(r.body.url, 'http://doapp.test');
+    const ruta = url.searchParams.get('ruta')!;
+    const firma = url.searchParams.get('firma')!;
+    const vence = url.searchParams.get('vence')!;
+    expect(ruta).toBe(`cv/${await archivoDe(ana)}`);
+    const abrir = (rutaDelPedido: string, f = firma, v = vence) => request(app).get(`/uploads/${rutaDelPedido}?firma=${f}&vence=${v}`).buffer(true);
+    expect((await abrir(ruta)).status).toBe(200);
+    expect((await abrir('cv/otro-archivo.pdf')).status).not.toBe(200);
+    expect((await abrir(ruta, '0'.repeat(40))).status).not.toBe(200);
+    expect((await abrir(ruta, firma, String(Math.floor(Date.now() / 1000) - 5))).status).not.toBe(200);
+
+    // Sin currículum, o con la sección apagada otra vez, no hay enlace nuevo.
+    await request(app).put('/api/users/me/experiencia').set(como(ana)).send({ mostrar: false });
+    expect((await enlace(ana.id, otra)).body.code).toBe('SIN_CURRICULUM');
+    await request(app).delete('/api/users/me/curriculum').set(como(ana));
+    expect((await enlace(ana.id, ana)).status).toBe(404);
   });
 
   it('quitarlo lo borra del disco y deja de figurar', async () => {

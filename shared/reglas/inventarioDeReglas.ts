@@ -424,11 +424,12 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     id: 'experiencia-y-curriculum-opcionales',
     regla:
       'La experiencia laboral y el currículum (un PDF de hasta 5 MB) son opcionales: la sección nace apagada y la enciende la persona desde el engranaje de su perfil. Apagada, el perfil público no manda nada de eso. El currículum vive en una carpeta privada y lo descarga solo una persona con sesión (o su dueño); se borra al quitarlo, al pedir la eliminación de la cuenta y al borrar la cuenta. Política de privacidad 1.7.',
-    decidio: 'dueño, 2026-12-08 («poder añadir experiencia y currículum descargable… configurarse desde un engranaje»); quién puede descargar (con sesión) lo decidió Claude, a confirmar',
+    decidio: 'dueño, 2026-12-08 («poder añadir experiencia y currículum descargable… configurarse desde un engranaje»); quién puede descargar (con sesión): dueño, 2026-12-10 («cv sesión ok»); no se avisó como cambio de políticas: dueño, 2026-12-10 («no avises»)',
     vive: { archivo: 'shared/perfil/experiencia.ts', marca: 'export function experienciaParaElPerfilPublico' },
     puertas: [
       { archivo: 'server/routes/users.ts', marca: '...experienciaParaElPerfilPublico(user as any)' },
       { archivo: 'server/routes/users.ts', marca: 'router.get("/:id/curriculum", protect' },
+      { archivo: 'server/routes/users.ts', marca: 'router.get("/:id/curriculum/enlace", protect' },
       { archivo: 'server/middleware/archivosPrivados.ts', marca: "case 'cv':" },
       { archivo: 'server/routes/privacy.ts', marca: 'await borrarCurriculum(' },
       { archivo: 'server/services/borrarUsuarioSinRastro.ts', marca: 'rutaDelCurriculum(' },
@@ -436,9 +437,17 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pantallas: [
       { archivo: 'client/components/profile/ExperienciaDelPerfil.tsx', marca: 'export function InterruptorDeExperiencia' },
       { archivo: 'client/pages/ProfilePage.tsx', marca: 'engranaje-del-perfil' },
+      { archivo: 'mobile/app/experiencia.tsx', marca: 'NOTA_PARA_SUBIR_EL_PDF' },
+      { archivo: 'mobile/components/ExperienciaEnElPerfil.tsx', marca: 'export default function ExperienciaEnElPerfil' },
+      { archivo: 'mobile/app/user/[id].tsx', marca: '<ExperienciaEnElPerfil' },
     ],
-    pruebas: ['tests/experienciaDelPerfil.test.ts', 'tests/integration/experienciaYTrabajosDelPerfil.test.ts'],
-    pendiente: 'La app todavía no muestra ni edita la experiencia ni el currículum: por ahora es solo de la web.',
+    pruebas: [
+      'tests/experienciaDelPerfil.test.ts',
+      'tests/integration/experienciaYTrabajosDelPerfil.test.ts',
+      'mobile/__tests__/experienciaDelPerfil.test.ts',
+      'mobile/__tests__/experienciaDelPerfilRender.test.tsx',
+    ],
+    pendiente: 'La app muestra y edita la experiencia y baja el currículum (por un enlace firmado de 10 minutos), pero el PDF se sube y se cambia solo desde la web: la app no tiene selector de archivos y sumar uno es una dependencia nativa nueva (se decide con el dueño).',
   },
   {
     id: 'trabajo-compartido-va-en-trabajados-y-etiquetado',

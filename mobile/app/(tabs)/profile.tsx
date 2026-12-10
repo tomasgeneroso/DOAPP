@@ -469,6 +469,7 @@ export default function ProfileScreen() {
             <MenuItem icon="🏆" label={`Dashboard ${membershipBadge.label}`} onPress={() => router.push('/pro-dashboard')} themeColors={themeColors} />
           )}
           <MenuItem icon="📣" label="Promoción de mi perfil" onPress={() => router.push('/promocion' as any)} themeColors={themeColors} />
+          <MenuItem icon="📄" label="Experiencia y currículum" onPress={() => router.push('/experiencia' as any)} themeColors={themeColors} />
           <MenuItem icon="🎁" label="Referidos" onPress={() => router.push('/referrals')} themeColors={themeColors} />
           <MenuItem icon="🧾" label="Cotizaciones" onPress={() => router.push('/quotes')} themeColors={themeColors} />
           <MenuItem icon="🎟️" label="Tengo una invitación" onPress={() => router.push('/invitacion')} themeColors={themeColors} />

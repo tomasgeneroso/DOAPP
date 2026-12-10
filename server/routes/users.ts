@@ -13,6 +13,7 @@ import { Review } from "../models/sql/Review.model.js";
 import { JOB_CATEGORIES } from "../constants/categories.js";
 import { dataMinimizationMiddleware } from "../middleware/dataMinimization.js";
 import { protect, type AuthRequest } from "../middleware/auth.js";
+import { SEGUNDOS_DE_UN_ENLACE_FIRMADO, firmarArchivo } from "../middleware/archivosPrivados.js";
 import { puedeVerLosArchivosDeLaMatricula, leerArchivoDeMatricula } from "../services/matricula.js";
 import { logEvento } from "../utils/auditLog.js";
 import { conSistema } from "../db/contextoRls.js";
@@ -352,6 +353,8 @@ router.get("/:id/profile", dataMinimizationMiddleware, async (req: Request, res:
         createdAt: user.createdAt,
         // Antes mandaba el horario entero, con los motivos de las excepciones: solo salen los tramos.
         ...horarioParaElPerfilPublico(user as any),
+        // Experiencia y currículum (la app lee el perfil por esta ruta): solo si la persona los muestra; del currículum, solo si hay uno.
+        ...experienciaParaElPerfilPublico(user as any),
         profession: user.profession,
         licenseNumber: user.licenseNumber,
         licenseCategory: user.licenseCategory,
@@ -656,6 +659,28 @@ router.get("/:id/curriculum", protect, async (req: AuthRequest, res: Response): 
     fs.createReadStream(ruta).pipe(res);
   } catch {
     res.status(500).json({ success: false, message: "No pudimos descargar el currículum." });
+  }
+});
+
+/**
+ * El enlace al currículum para la APP: el navegador del teléfono no lleva la sesión, así que quien PUEDE descargarlo (la misma regla que la ruta de arriba: con sesión, y
+ * si la persona tiene la sección a la vista o es la suya) recibe una dirección firmada que vale 10 minutos y solo para ESE archivo (`firmarArchivo`, como el resto
+ * de los archivos privados). Quien no puede, recibe lo mismo que al descargar: 404. El nombre del archivo no sale de acá fuera del enlace firmado.
+ */
+router.get("/:id/curriculum/enlace", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    const sinCurriculum = () => res.status(404).json({ success: false, code: "SIN_CURRICULUM", message: "Esta persona no tiene un currículum para descargar." });
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return void sinCurriculum();
+    const persona: any = await conSistema(() => User.findByPk(id, { attributes: ["id", "showExperience", "cvFile"] }));
+    const esPropio = String(req.user.id) === id;
+    const ruta = rutaDelCurriculum(persona?.cvFile);
+    if (!persona || !ruta || (!persona.showExperience && !esPropio) || !fs.existsSync(ruta)) return void sinCurriculum();
+    const f = firmarArchivo("cv", String(persona.cvFile));
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ success: true, url: `/api/archivo?ruta=${encodeURIComponent(f.ruta)}&firma=${f.firma}&vence=${f.vence}`, venceEnSegundos: SEGUNDOS_DE_UN_ENLACE_FIRMADO });
+  } catch {
+    res.status(500).json({ success: false, message: "No pudimos preparar el enlace al currículum." });
   }
 });
 

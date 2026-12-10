@@ -23,6 +23,8 @@ import { mostrarRating } from '../../../shared/rating/display';
 import { getCategoryById } from '../../services/jobs';
 import EtiquetadoEnElPerfil from '../../components/EtiquetadoEnElPerfil';
 import HorarioDisponible from '../../components/HorarioDisponible';
+import ExperienciaEnElPerfil from '../../components/ExperienciaEnElPerfil';
+import type { PuestoDeExperiencia } from '../../../shared/perfil/experiencia';
 
 interface UserProfile {
   id: string;
@@ -50,6 +52,9 @@ interface UserProfile {
     exceptions?: { date: string; available: boolean; reason?: string }[];
   };
   isAvailabilityPublic?: boolean;
+  /** Solo llegan si la persona muestra su experiencia (engranaje del perfil en la web / «Experiencia y currículum» en la app). */
+  experiencia?: PuestoDeExperiencia[];
+  tieneCurriculum?: boolean;
 }
 
 export default function UserProfileScreen() {
@@ -462,6 +467,9 @@ export default function UserProfileScreen() {
             })}
           </View>
         )}
+
+        {/* Experiencia y currículum (2026-12-08): el servidor los manda solo si la persona los muestra; el currículum se baja con un enlace firmado. */}
+        <ExperienciaEnElPerfil userId={String(user.id)} experiencia={user.experiencia} tieneCurriculum={user.tieneCurriculum} />
 
         {/* «Etiquetado» es público (2026-12-02): las publicaciones donde etiquetaron a la persona y sus trabajos; lo ve cualquiera en cualquier perfil. */}
         <EtiquetadoEnElPerfil userId={String(user.id)} nombre={user.name} esPropio={!!yo?.id && String(yo.id) === String(user.id)} />
