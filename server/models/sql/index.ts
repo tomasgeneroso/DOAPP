@@ -77,6 +77,7 @@ export { Promoter } from './Promoter.model.js';
 export { UserAnalytics } from './UserAnalytics.model.js';
 export { ActivityDay } from './ActivityDay.model.js';
 export { UsageCounter } from './UsageCounter.model.js';
+export { SearchTerm } from './SearchTerm.model.js';
 export { UserMoment } from './UserMoment.model.js';
 export { AdminPanelKey } from './AdminPanelKey.model.js';
 export { BeforeAfterShare } from './BeforeAfterShare.model.js';

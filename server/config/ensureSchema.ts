@@ -97,6 +97,9 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'activity_days', sql: `CREATE TABLE IF NOT EXISTS activity_days (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, day DATE NOT NULL, platform VARCHAR(10) NOT NULL, sessions INTEGER NOT NULL DEFAULT 1, seconds INTEGER NOT NULL DEFAULT 0, first_seen_at TIMESTAMPTZ NOT NULL, last_seen_at TIMESTAMPTZ NOT NULL, PRIMARY KEY (user_id, day, platform))` },
   { label: 'activity_days.day', sql: `CREATE INDEX IF NOT EXISTS activity_days_day ON activity_days (day)` },
   { label: 'usage_counters', sql: `CREATE TABLE IF NOT EXISTS usage_counters (day DATE NOT NULL, name VARCHAR(40) NOT NULL, total INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, name))` },
+  // --- lo que se escribe en el buscador, por día y sin personas (migración 20261210100000) ---
+  { label: 'search_terms', sql: `CREATE TABLE IF NOT EXISTS search_terms (day DATE NOT NULL, kind VARCHAR(10) NOT NULL, term VARCHAR(60) NOT NULL, total INTEGER NOT NULL DEFAULT 0, without_results INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, kind, term))` },
+  { label: 'search_terms.day', sql: `CREATE INDEX IF NOT EXISTS search_terms_day ON search_terms (day)` },
   // --- encuesta de mercado y su regalo (migración 20261205110000) ---
   { label: 'survey_responses', sql: `CREATE TABLE IF NOT EXISTS survey_responses (id UUID PRIMARY KEY, survey_version VARCHAR(10) NOT NULL, answers JSONB NOT NULL, day DATE NOT NULL)` },
   { label: 'survey_responses.day', sql: `CREATE INDEX IF NOT EXISTS survey_responses_day ON survey_responses (day)` },

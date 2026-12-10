@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import Pestanas from './ui/Pestanas';
 import { useTranslation } from "react-i18next";
-import { Search, MapPin, Tag, X, SlidersHorizontal, Briefcase, Users, Loader2 } from "lucide-react";
+import { Search, MapPin, Tag, X, SlidersHorizontal, Briefcase, Users, Loader2, LocateFixed } from "lucide-react";
+import { useMiUbicacion } from "../hooks/useMiUbicacion";
+import { diaArgentino } from "../../shared/fechas/zonaArgentina";
 import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { searchLocations } from "../../shared/constants/locations";
 import { useMapboxGeocoding, hasMapboxToken } from "../hooks/useMapboxGeocoding";
@@ -28,6 +30,14 @@ export interface SearchFilters {
   userRole?: 'all' | 'worker' | 'client';
   userRubro?: string;
   userMinRating?: number;
+  /** Dónde está quien busca (aproximado, ~1 km): ordena los perfiles y los trabajos «más cercanos». No se guarda. */
+  cerca?: { lat: number; lng: number };
+  /** Cuánto quiere gastar, en pesos: ordena los perfiles (primero los que suelen cobrar dentro de eso). */
+  presupuestoDePerfil?: number;
+  /** El día que lo necesita (`AAAA-MM-DD`): ordena los perfiles (primero quienes atienden ese día). */
+  disponibleEl?: string;
+  /** La persona tocó «Buscar» o Enter (y no es la búsqueda en vivo mientras escribe): solo entonces se guarda el texto buscado (Política de privacidad 1.8). */
+  confirmada?: boolean;
 }
 
 type PerfilBuscado = NonNullable<SearchFilters['userRole']>;
@@ -50,6 +60,10 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const [userRubro, setUserRubro] = useState(pedidaPorLaDireccion.rubro);
   const [userMinRating, setUserMinRating] = useState("");
   const [userLocation, setUserLocation] = useState("");
+  // Para ordenar por cercanía, presupuesto y disponibilidad (solo ordenan, no filtran): ver `shared/busqueda/ajuste.ts`.
+  const miUbicacion = useMiUbicacion();
+  const [presupuestoDePerfil, setPresupuestoDePerfil] = useState("");
+  const [disponibleEl, setDisponibleEl] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [locationSuggestions, setLocationSuggestions] = useState<ReturnType<typeof searchLocations>>([]);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
@@ -119,6 +133,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     userRole,
     userRubro: userRubro || undefined,
     userMinRating: userMinRating ? parseFloat(userMinRating) : undefined,
+    cerca: miUbicacion.punto ?? undefined,
+    presupuestoDePerfil: presupuestoDePerfil && Number(presupuestoDePerfil) > 0 ? Number(presupuestoDePerfil) : undefined,
+    disponibleEl: disponibleEl || undefined,
   });
 
   // Trigger real-time search with debounce
@@ -228,7 +245,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   // Trigger search whenever filters change
   useEffect(() => {
     triggerRealTimeSearch();
-  }, [query, location, category, tags, minBudget, maxBudget, sortBy, searchType, userRole, userRubro, userMinRating, userLocation]);
+  }, [query, location, category, tags, minBudget, maxBudget, sortBy, searchType, userRole, userRubro, userMinRating, userLocation, miUbicacion.punto, presupuestoDePerfil, disponibleEl]);
 
   const handleSelectLocation = (locationValue: string) => {
     setLocation(locationValue);
@@ -248,7 +265,8 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     analytics.jobSearch(query, { category, location });
     if (location) analytics.filterApply('location', location, 'search_bar');
     if (category) analytics.filterApply('category', category, 'search_bar');
-    onSearch(armarFiltros());
+    // Solo la búsqueda que la persona confirma guarda su texto; la que se hace sola mientras escribe («elec», «elect»…) no.
+    onSearch({ ...armarFiltros(), confirmada: true });
   };
 
   const handleClear = () => {
@@ -264,6 +282,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     setUserRubro("");
     setUserMinRating("");
     setUserLocation("");
+    setPresupuestoDePerfil("");
+    setDisponibleEl("");
+    miUbicacion.quitar();
     setLocationSuggestions([]);
     setShowLocationSuggestions(false);
     setQueryLocationSuggestions([]);
@@ -290,13 +311,21 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   };
 
   const hasActiveFilters = location || category || tags.length > 0 || minBudget || maxBudget || sortBy !== 'date';
-  const hayFiltrosDePerfiles = userRole !== 'all' || !!userRubro || !!userMinRating || !!userLocation.trim();
+  const hayFiltrosDePerfiles = userRole !== 'all' || !!userRubro || !!userMinRating || !!userLocation.trim() || !!miUbicacion.punto || !!presupuestoDePerfil || !!disponibleEl;
   const limpiarFiltrosDePerfiles = () => {
     setUserRole('all');
     setUserRubro("");
     setUserMinRating("");
     setUserLocation("");
+    setPresupuestoDePerfil("");
+    setDisponibleEl("");
+    miUbicacion.quitar();
   };
+  const textoDeUbicacion = miUbicacion.estado === 'negada'
+    ? 'No pudimos ver tu ubicación: revisá el permiso del navegador.'
+    : miUbicacion.estado === 'no-disponible'
+      ? 'Tu navegador no permite ubicarte.'
+      : null;
   const campoDePerfil = "w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500 focus:border-transparent";
 
   return (
@@ -444,6 +473,50 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
                 className={`${campoDePerfil} pl-9`}
               />
             </label>
+            {/* Solo ordenan (no filtran): primero lo que se escribió, y después cercanía, presupuesto y disponibilidad. */}
+            <div className="col-span-2 grid grid-cols-1 gap-2 sm:grid-cols-3 lg:col-span-4" data-testid="orden-de-perfiles">
+              <button
+                type="button"
+                onClick={miUbicacion.punto ? miUbicacion.quitar : miUbicacion.pedir}
+                disabled={miUbicacion.estado === 'buscando'}
+                aria-pressed={!!miUbicacion.punto}
+                className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                  miUbicacion.punto
+                    ? "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                }`}
+              >
+                {miUbicacion.estado === 'buscando' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LocateFixed className="h-4 w-4" aria-hidden="true" />}
+                {miUbicacion.punto ? 'Cerca de mí (quitar)' : miUbicacion.estado === 'buscando' ? 'Buscando tu ubicación…' : 'Cerca de mí'}
+              </button>
+              <label>
+                <span className="sr-only">Mi presupuesto en pesos</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  step="1000"
+                  value={presupuestoDePerfil}
+                  onChange={(e) => setPresupuestoDePerfil(e.target.value)}
+                  placeholder="Mi presupuesto ($)"
+                  className={campoDePerfil}
+                />
+              </label>
+              <label>
+                <span className="sr-only">Lo necesito el día</span>
+                <input
+                  type="date"
+                  min={diaArgentino()}
+                  value={disponibleEl}
+                  onChange={(e) => setDisponibleEl(e.target.value)}
+                  title="Lo necesito el día"
+                  className={campoDePerfil}
+                />
+              </label>
+              <p className="col-span-full text-xs text-slate-500 dark:text-slate-400">
+                {textoDeUbicacion ?? 'Primero va lo que escribiste; después, si lo indicás, quien trabaja más cerca, cuyo precio habitual entra en tu presupuesto y atiende ese día. Tu ubicación solo ordena la lista y no se guarda.'}
+              </p>
+            </div>
             {hayFiltrosDePerfiles && (
               <button type="button" onClick={limpiarFiltrosDePerfiles} className="col-span-2 text-left text-sm text-sky-600 dark:text-sky-400 hover:underline lg:col-span-4">
                 Limpiar filtros
@@ -639,7 +712,13 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
               </label>
               <select
                 value={sortBy}
-                onChange={(e) => { const v = e.target.value as SearchFilters['sortBy']; setSortBy(v); analytics.filterApply('sort_by', v || 'date', 'search_bar'); }}
+                onChange={(e) => {
+                  const v = e.target.value as SearchFilters['sortBy'];
+                  setSortBy(v);
+                  analytics.filterApply('sort_by', v || 'date', 'search_bar');
+                  // «Proximity» necesita saber desde dónde medir: se pide la ubicación (el navegador pregunta) y, mientras no llega, la lista sigue por fecha.
+                  if (v === 'proximity' && !miUbicacion.punto && miUbicacion.estado !== 'buscando') miUbicacion.pedir();
+                }}
                 className="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent"
               >
                 <option value="date">{t('search.sortByDate', 'Publication date')}</option>
@@ -647,6 +726,15 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
                 <option value="budget-desc">{t('search.sortBudgetDesc', 'Budget (high to low)')}</option>
                 <option value="proximity">{t('search.sortProximity', 'Proximity')}</option>
               </select>
+              {sortBy === 'proximity' && (
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="aviso-de-cercania">
+                  {miUbicacion.estado === 'buscando'
+                    ? 'Buscando tu ubicación…'
+                    : miUbicacion.punto
+                      ? 'Ordenados por cercanía a tu ubicación aproximada (no se guarda). Los que no tienen ubicación en el mapa van al final.'
+                      : (textoDeUbicacion ?? 'Para ordenar por cercanía necesitamos tu ubicación aproximada.')}
+                </p>
+              )}
             </div>
           </div>
         )}

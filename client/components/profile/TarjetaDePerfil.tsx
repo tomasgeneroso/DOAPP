@@ -27,12 +27,21 @@ export interface Tarjeta {
   workRadiusKm?: number | null;
   membershipTier?: string | null;
   hasMembership?: boolean | null;
+  /** Solo viene si quien busca dio su ubicación, su presupuesto o un día; trae únicamente lo que SÍ cumple (nunca distancias ni precios). */
+  ajuste?: { enZona: boolean; dentroDelPresupuesto: boolean; disponibleEseDia: boolean };
+}
+
+/** Las insignias de lo que coincide con lo que pidió quien busca. */
+function insigniasDelAjuste(a: Tarjeta['ajuste']): string[] {
+  if (!a) return [];
+  return [a.enZona ? 'Trabaja en tu zona' : '', a.dentroDelPresupuesto ? 'Su precio habitual entra en tu presupuesto' : '', a.disponibleEseDia ? 'Atiende ese día' : ''].filter(Boolean);
 }
 
 export default function TarjetaDePerfil({ u }: { u: Tarjeta }) {
   const r = mostrarRating(u.rating, u.reviewsCount);
   const lugar = [u.city, u.state].filter(Boolean).join(', ');
   const rubros = u.workAnyCategory ? [{ id: 'cualquiera', label: 'Cualquier rubro' }] : u.rubros;
+  const coincidencias = insigniasDelAjuste(u.ajuste);
   return (
     <li>
       <Link
@@ -58,6 +67,13 @@ export default function TarjetaDePerfil({ u }: { u: Tarjeta }) {
           </div>
         </div>
         {u.profession && <p className="text-sm text-slate-700 dark:text-slate-300">{u.profession}</p>}
+        {coincidencias.length > 0 && (
+          <div className="flex flex-wrap gap-1" data-testid="coincidencias-del-perfil">
+            {coincidencias.map((c) => (
+              <span key={c} className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">{c}</span>
+            ))}
+          </div>
+        )}
         {rubros.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {rubros.slice(0, 3).map((x) => (

@@ -2,6 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { CONTADORES_DE_BUSQUEDA, DIAS_QUE_SE_GUARDA_EL_USO, MINUTOS_PARA_VISITA_NUEVA, MS_DE_BUSQUEDA_LENTA, MS_DE_BUSQUEDA_RAPIDA, SEGUNDOS_MAXIMOS_SUMADOS } from '../../shared/metricas/definiciones.js';
 import { diaArgentino } from '../../shared/fechas/zonaArgentina.js';
+import { terminoParaGuardar } from '../../shared/busqueda/terminosBuscados.js';
 
 /** El día en hora argentina (UTC−3, sin horario de verano). */
 export { diaArgentino };
@@ -42,9 +43,14 @@ export interface BusquedaParaContar {
   corregida?: boolean;
   /** Lo que tardó el servidor en contestar. */
   ms: number;
+  /**
+   * Lo que la persona escribió, SOLO si lo confirmó (tocó «Buscar» o Enter: lo que se va escribiendo letra por letra no es una búsqueda). Se guarda sin persona, sin
+   * dirección de internet y sin hora (`terminoParaGuardar` descarta lo que parece un correo, un teléfono o un documento). Política de privacidad 1.8.
+   */
+  texto?: string | null;
 }
 
-/** Qué contadores suma una búsqueda. Pura (se prueba sin base). Nunca lleva el texto buscado: ni nombre, ni persona, ni IP. */
+/** Qué contadores suma una búsqueda. Pura (se prueba sin base). Los contadores nunca llevan el texto buscado: eso va aparte, en `search_terms`. */
 export function contadoresDeUnaBusqueda(b: BusquedaParaContar): string[] {
   const C = CONTADORES_DE_BUSQUEDA;
   const nombres: string[] = [b.tipo === 'perfiles' ? C.perfiles : C.trabajos];
@@ -69,13 +75,22 @@ export async function anotarBusqueda(b: BusquedaParaContar, ahora: Date = new Da
        ON CONFLICT (day, name) DO UPDATE SET total = usage_counters.total + 1`,
       { replacements, type: QueryTypes.INSERT },
     );
+    const termino = terminoParaGuardar(b.texto);
+    if (termino) {
+      await sequelize.query(
+        `INSERT INTO search_terms (day, kind, term, total, without_results) VALUES (:dia, :tipo, :termino, 1, :vacia)
+         ON CONFLICT (day, kind, term) DO UPDATE SET total = search_terms.total + 1, without_results = search_terms.without_results + EXCLUDED.without_results`,
+        { replacements: { dia: diaArgentino(ahora), tipo: b.tipo, termino, vacia: b.sinResultados ? 1 : 0 }, type: QueryTypes.INSERT },
+      );
+    }
   } catch {
     // Medir no puede romper buscar.
   }
 }
 
-/** Borra el registro de uso más viejo que lo que se guarda (13 meses). */
+/** Borra el registro de uso (y lo que se buscó) más viejo que lo que se guarda (13 meses). */
 export async function borrarUsoViejo(ahora: Date = new Date()): Promise<void> {
   const limite = diaArgentino(new Date(ahora.getTime() - DIAS_QUE_SE_GUARDA_EL_USO * 86_400_000));
   await sequelize.query('DELETE FROM activity_days WHERE day < :limite', { replacements: { limite } });
+  await sequelize.query('DELETE FROM search_terms WHERE day < :limite', { replacements: { limite } });
 }

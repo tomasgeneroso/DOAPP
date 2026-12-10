@@ -125,6 +125,102 @@ function CostoDeConseguir({ nuevas, ltv }: { nuevas: number; ltv: number | null 
   );
 }
 
+interface LoBuscado {
+  desde: string;
+  hasta: string;
+  dias: number;
+  busquedasGuardadas: number;
+  terminos: Array<{ texto: string; tipo: 'perfiles' | 'trabajos'; veces: number; sinResultados: number }>;
+}
+
+/**
+ * Qué escribe la gente en el buscador (Política de privacidad 1.8): sin personas ni direcciones de internet. El texto puede ser un nombre, así que no se muestra hasta
+ * tocar el botón. «Solo sin resultados» muestra lo que se pide y no hay (los oficios que faltan).
+ */
+function LoMasBuscado() {
+  const [abierto, setAbierto] = useState(false);
+  const [dias, setDias] = useState(30);
+  const [tipo, setTipo] = useState<'todo' | 'perfiles' | 'trabajos'>('todo');
+  const [soloVacias, setSoloVacias] = useState(false);
+  const [datos, setDatos] = useState<LoBuscado | null>(null);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(false);
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const q = new URLSearchParams({ dias: String(dias), ...(tipo !== 'todo' ? { tipo } : {}), ...(soloVacias ? { soloSinResultados: '1' } : {}) });
+      const r = await fetch(`/api/admin/metricas/busquedas?${q}`, { credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j?.success) throw new Error(j?.message || 'No pudimos leer lo que se buscó.');
+      setDatos(j.data);
+      setError('');
+    } catch (e: any) {
+      setError(e?.message || 'No pudimos leer lo que se buscó.');
+    } finally {
+      setCargando(false);
+    }
+  }, [dias, tipo, soloVacias]);
+
+  useEffect(() => { if (abierto) void cargar(); }, [abierto, cargar]);
+
+  const campo = 'rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2 py-1 text-sm text-slate-800 dark:text-slate-100';
+  return (
+    <div className={`${CAJA} mt-3 p-4`} data-testid="lo-mas-buscado">
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Qué se busca</h3>
+      <p className={`mb-3 text-xs ${APAGADO}`}>Lo que la gente escribió en el buscador y tocó «Buscar». Se guarda sin quién lo escribió, sin dirección de internet y sin la hora; se borra a los 400 días.</p>
+      {!abierto ? (
+        <button type="button" onClick={() => setAbierto(true)} className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+          Mostrar lo buscado
+        </button>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <label className="text-xs text-slate-600 dark:text-slate-300">Período{' '}
+              <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className={campo}>
+                <option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option><option value={400}>Todo (400 días)</option>
+              </select>
+            </label>
+            <label className="text-xs text-slate-600 dark:text-slate-300">Dónde{' '}
+              <select value={tipo} onChange={(e) => setTipo(e.target.value as typeof tipo)} className={campo}>
+                <option value="todo">Perfiles y trabajos</option><option value="perfiles">Perfiles</option><option value="trabajos">Trabajos</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+              <input type="checkbox" checked={soloVacias} onChange={(e) => setSoloVacias(e.target.checked)} /> Solo lo que no encontró nada
+            </label>
+            <button type="button" onClick={() => setAbierto(false)} className="ml-auto text-xs text-sky-700 dark:text-sky-400 hover:underline">Ocultar</button>
+          </div>
+          {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+          {cargando && !datos && <Loader2 className="h-5 w-5 animate-spin text-sky-500" />}
+          {datos && (
+            datos.terminos.length === 0 ? (
+              <p className="text-sm text-slate-700 dark:text-slate-300">{soloVacias ? 'Ninguna búsqueda de este período dejó de encontrar algo.' : 'Todavía no hay búsquedas guardadas en este período.'}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className={`text-left text-xs ${APAGADO}`}><th className="py-1 pr-3 font-medium">Texto</th><th className="py-1 pr-3 font-medium">Dónde</th><th className="py-1 pr-3 text-right font-medium">Veces</th><th className="py-1 text-right font-medium">Sin resultados</th></tr></thead>
+                  <tbody>
+                    {datos.terminos.map((t) => (
+                      <tr key={`${t.tipo}:${t.texto}`} className="border-t border-slate-100 dark:border-slate-700">
+                        <td className="py-1 pr-3 text-slate-900 dark:text-white">{t.texto}</td>
+                        <td className="py-1 pr-3 text-slate-600 dark:text-slate-300">{t.tipo === 'perfiles' ? 'Perfiles' : 'Trabajos'}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{numero(t.veces)}</td>
+                        <td className={`py-1 text-right tabular-nums ${t.sinResultados > 0 ? 'font-medium text-amber-700 dark:text-amber-400' : APAGADO}`}>{numero(t.sinResultados)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className={`mt-2 text-xs ${APAGADO}`}>{numero(datos.busquedasGuardadas)} búsquedas con texto guardado entre el {diaParaMostrar(datos.desde).toLocaleDateString('es-AR')} y el {diaParaMostrar(datos.hasta).toLocaleDateString('es-AR')}. No se guardan los textos que parecen un correo, un teléfono o un documento.</p>
+              </div>
+            )
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Metricas() {
   const [datos, setDatos] = useState<MetricasDeProducto | null>(null);
   const [error, setError] = useState('');
@@ -208,6 +304,8 @@ export default function Metricas() {
                   </div>
                 </div>
               )}
+
+              {s.id === 'busqueda' && <LoMasBuscado />}
 
               {s.id === 'dinero' && <div className="mt-3"><CostoDeConseguir nuevas={datos.embudo[2]?.personas ?? 0} ltv={datos.indices.ltv.valor} /></div>}
             </section>

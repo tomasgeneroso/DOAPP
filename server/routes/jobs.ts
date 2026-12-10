@@ -198,7 +198,8 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     // Medición sin texto ni personas (`/admin/metricas`): solo una búsqueda de trabajos con texto cuenta, también la que sale de la caché.
     const esBusquedaDeTrabajos = typeof searchQuery === 'string' && searchQuery.trim() !== '' && type !== 'users';
     const contarBusqueda = (cantidad: number) => {
-      if (esBusquedaDeTrabajos) void anotarBusqueda({ tipo: 'trabajos', sinResultados: cantidad === 0, ms: Date.now() - inicioDeLaBusqueda });
+      // El texto solo se guarda si la persona confirmó la búsqueda (botón o Enter), sin persona ni dirección de internet (Política de privacidad 1.8).
+      if (esBusquedaDeTrabajos) void anotarBusqueda({ tipo: 'trabajos', sinResultados: cantidad === 0, ms: Date.now() - inicioDeLaBusqueda, texto: String(req.query.guardar) === '1' ? String(searchQuery) : null });
     };
 
     const cachedResult = cacheService.get(cacheKey);
@@ -348,10 +349,10 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       sortOrder = [['price', 'ASC']];
     } else if (sortBy === 'budget-desc') {
       sortOrder = [['price', 'DESC']];
-    } else if (sortBy === 'proximity') {
-      // For proximity, we'll need to sort after filtering by location
-      sortOrder = [['createdAt', 'DESC']]; // fallback to date for now
     }
+    // «Más cercanos» (antes la pantalla lo ofrecía y el servidor lo ignoraba): se ordena en memoria por la distancia al punto de quien busca. Sin ese punto no hay desde dónde
+    // medir y queda por fecha. Los que no tienen ubicación en el mapa van al final.
+    const ordenarPorCercania = sortBy === 'proximity' && !!punto;
 
     // Debug: Log the query being executed
     console.log('📝 Jobs query:', JSON.stringify(query, (key, value) => {
@@ -378,7 +379,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       order: sortOrder,
       // En SQL cuando se puede. Con filtro de ubicación hay que traer candidatos y filtrar en memoria (la
       // normalización no se puede hacer en la consulta), pero con un techo: antes se traía toda la tabla.
-      limit: (location && typeof location === 'string') || hayFiltroDeZona ? 2000 : limiteFinal,
+      limit: (location && typeof location === 'string') || hayFiltroDeZona || ordenarPorCercania ? 2000 : limiteFinal,
     });
 
     // Apply location filter with normalization if provided
@@ -405,6 +406,17 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
         }
         return false;
       });
+    }
+
+    if (ordenarPorCercania && punto) {
+      const km = (job: any): number => {
+        const lat = Number(job.latitude);
+        const lng = Number(job.longitude);
+        return job.latitude !== null && job.longitude !== null && Number.isFinite(lat) && Number.isFinite(lng) ? distanciaEnKm(punto.lat, punto.lng, lat, lng) : Infinity;
+      };
+      const medidos = jobs.map((job: any, posicion: number) => ({ job, posicion, km: km(job) }));
+      medidos.sort((a, b) => (a.km === b.km ? a.posicion - b.posicion : a.km - b.km));
+      jobs = medidos.map((m) => m.job);
     }
 
     // Apply limit after filtering

@@ -57,6 +57,8 @@ export default function Index() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [users, setUsers] = useState<Tarjeta[]>([]);
   const [busquedaCorregida, setBusquedaCorregida] = useState<string | null>(null);
+  // Con qué datos de quien busca se ordenó la lista de perfiles (para decirlo): cercanía, presupuesto y/o día.
+  const [ordenDePerfiles, setOrdenDePerfiles] = useState<{ cercania: boolean; presupuesto: boolean; disponibilidad: boolean } | null>(null);
   const pedidoDePerfiles = useRef(0);
   const [myJobs, setMyJobs] = useState<Job[]>([]);
   const [jobsLoading, setJobsLoading] = useState(true);
@@ -150,6 +152,12 @@ export default function Index() {
       if (filters.userRubro) params.set("rubro", filters.userRubro);
       if (filters.userMinRating) params.set("minRating", String(filters.userMinRating));
       if (filters.location.trim()) params.set("location", filters.location.trim());
+      // Más datos de quien busca: solo ordenan la lista (cercanía, presupuesto, día). La ubicación va redondeada a ~1 km y no se guarda.
+      if (filters.cerca) { params.set("lat", String(filters.cerca.lat)); params.set("lng", String(filters.cerca.lng)); }
+      if (filters.presupuestoDePerfil) params.set("presupuesto", String(filters.presupuestoDePerfil));
+      if (filters.disponibleEl) params.set("cuando", filters.disponibleEl);
+      // El texto solo se guarda si la persona tocó «Buscar» o Enter (Política de privacidad 1.8).
+      if (filters.confirmada && filters.query.trim()) params.set("guardar", "1");
 
       const response = await fetch(`/api/users/directory?${params.toString()}`);
       const data = await response.json();
@@ -158,6 +166,7 @@ export default function Index() {
         setUsers(data.users);
         // Si el servidor corrigió un error de tipeo («electricsta» → «electricista») se dice qué se está mostrando.
         setBusquedaCorregida(typeof data.busqueda?.corregida === 'string' ? data.busqueda.corregida : null);
+        setOrdenDePerfiles(data.orden && (data.orden.cercania || data.orden.presupuesto || data.orden.disponibilidad) ? data.orden : null);
       }
     } catch (error) {
       console.error("Error al buscar usuarios:", error);
@@ -196,6 +205,10 @@ export default function Index() {
         if (filters.maxBudget)
           params.append("maxPrice", filters.maxBudget.toString());
         if (filters.sortBy) params.append("sortBy", filters.sortBy);
+        // «Más cercanos» mide desde la ubicación aproximada de quien busca.
+        if (filters.sortBy === "proximity" && filters.cerca) { params.append("nearLat", String(filters.cerca.lat)); params.append("nearLng", String(filters.cerca.lng)); }
+        // El texto solo se guarda si la persona tocó «Buscar» o Enter (Política de privacidad 1.8).
+        if (filters.confirmada && filters.query.trim()) params.append("guardar", "1");
       }
 
       // «Para mí»: lo suma el servidor a la consulta (rubros, zonas y radio de la persona).
@@ -754,6 +767,12 @@ export default function Index() {
             {busquedaCorregida && !jobsLoading && users.length > 0 && (
               <p className="-mt-3 mb-5 text-sm text-gray-600 dark:text-slate-300" data-testid="busqueda-corregida">
                 {t('home.searchCorrected', 'Mostramos resultados para «{{texto}}».', { texto: busquedaCorregida })}
+              </p>
+            )}
+
+            {ordenDePerfiles && !jobsLoading && users.length > 0 && (
+              <p className="-mt-3 mb-5 text-sm text-gray-600 dark:text-slate-300" data-testid="orden-de-los-perfiles">
+                Ordenados por lo que escribiste{ordenDePerfiles.cercania ? ', cercanía a tu ubicación' : ''}{ordenDePerfiles.presupuesto ? ', tu presupuesto' : ''}{ordenDePerfiles.disponibilidad ? ' y el día que lo necesitás' : ''}.
               </p>
             )}
 

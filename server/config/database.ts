@@ -211,6 +211,7 @@ async function registerModels() {
   const { JobChange } = await import('../models/sql/JobChange.model.js');
   const { ActivityDay } = await import('../models/sql/ActivityDay.model.js');
   const { UsageCounter } = await import('../models/sql/UsageCounter.model.js');
+  const { SearchTerm } = await import('../models/sql/SearchTerm.model.js');
   const { UserMoment } = await import('../models/sql/UserMoment.model.js');
   const { AdminPanelKey } = await import('../models/sql/AdminPanelKey.model.js');
   const { BeforeAfterShare } = await import('../models/sql/BeforeAfterShare.model.js');
@@ -276,6 +277,7 @@ async function registerModels() {
     JobChange,
     ActivityDay,
     UsageCounter,
+    SearchTerm,
     UserMoment,
     AdminPanelKey,
     BeforeAfterShare,

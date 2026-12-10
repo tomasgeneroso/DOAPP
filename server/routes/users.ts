@@ -21,6 +21,8 @@ import { esRubroValido, etiquetaDeRubro } from "../../shared/perfiles/zonaDeTrab
 import { interpretarBusqueda, type BusquedaInterpretada } from "../../shared/busqueda/tolerancia.js";
 import { condicionDeTexto, ordenPorCoincidencia } from "../utils/busquedaTolerante.js";
 import { anotarBusqueda } from "../services/registroDeUso.js";
+import { preciosHabituales } from "../services/precioHabitual.js";
+import { MAXIMO_DE_CANDIDATOS_A_ORDENAR, ajusteDeUnCandidato, compararPorAjuste, criteriosPedidos, hayCriteriosDeAjuste, type AjusteDeUnCandidato } from "../../shared/busqueda/ajuste.js";
 
 /**
  * Las zonas de trabajo como las ve cualquier persona: el nombre y el radio. La forma marcada en el mapa (el centro de un radio o los vértices de un polígono) NO sale: un radio
@@ -85,6 +87,10 @@ router.get("/check-username/:username", async (req: Request, res: Response): Pro
 // @route   GET /api/users/directory
 // @desc    Directorio de perfiles (tarjetas con foto, nombre, reputación y rubros). Filtros: q (nombre, usuario o profesión), rubro, role (worker|client|all),
 //          minRating, location (ciudad, provincia o zona de trabajo). Público y sin datos de contacto ni la calle del domicilio.
+//          Orden opcional (decisión del dueño, 2026-12-10: distancia, presupuesto, disponibilidad; reglas en shared/busqueda/ajuste.ts): lat y lng de quien busca
+//          (primero quien trabaja en su zona, después los más cerca), presupuesto (primero a quien su precio habitual le entra) y cuando (AAAA-MM-DD: primero quien
+//          atiende ese día, solo con horario público). Nada se filtra y nunca se devuelve una distancia ni un precio: cada perfil trae solo si coincide (`ajuste`).
+//          guardar=1 (la persona confirmó la búsqueda) guarda el texto buscado, sin personas ni hora (Política de privacidad 1.8).
 // @access  Public
 router.get("/directory", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -97,6 +103,11 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
     const page = Math.max(1, parseInt(String(req.query.page)) || 1);
     const limit = Math.min(48, Math.max(1, parseInt(String(req.query.limit)) || 12));
     const comodin = (s: string) => sequelize.escape("%" + s.replace(/[\\%_]/g, (c) => "\\" + c) + "%");
+    // Si quien busca da más datos (dónde está, cuánto quiere gastar, qué día lo necesita) los resultados se ordenan también por eso: ver `shared/busqueda/ajuste.ts`.
+    const criterios = criteriosPedidos({ lat: req.query.lat, lng: req.query.lng, presupuesto: req.query.presupuesto, cuando: req.query.cuando });
+    const conAjuste = hayCriteriosDeAjuste(criterios);
+    // El texto buscado solo se guarda si la persona lo confirmó (botón o Enter): lo que se va escribiendo letra por letra no es una búsqueda.
+    const confirmada = String(req.query.guardar) === "1";
 
     // Solo se muestra a quien puede trabajar o contratar: registro terminado y correo confirmado (`correoConfirmado`: `is_verified` y un correo cargado). Una cuenta a medio
     // registrar no puede aceptar un contrato, así que mostrarla en una búsqueda es mostrar a alguien a quien no se puede contratar.
@@ -119,16 +130,42 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
 
     // Búsqueda tolerante (informe de staging, 2026-12-10: «electricsta» devolvía cero): sin tildes, con los sinónimos del oficio y el rubro que eligió quien trabaja.
     // Los errores de tipeo se corrigen en una SEGUNDA pasada y solo si lo escrito tal cual no encontró a nadie (un apellido parecido a un oficio no trae a todo el oficio).
-    const consultar = (busqueda: BusquedaInterpretada) => {
+    const ATRIBUTOS = ["id", "name", "username", "avatar", "rating", "reviewsCount", "completedJobs", "role", "profession", "address", "membershipTier", "hasMembership", "isPremiumVerified", "hasFamilyPlan", "workCategories", "workAnyCategory", "workZones", "workRadiusKm"];
+    const consultar = async (busqueda: BusquedaInterpretada): Promise<{ count: number; rows: any[]; ajustes: Map<string, AjusteDeUnCandidato> }> => {
       const texto = condicionDeTexto(busqueda, { columnas: ['"User"."name"', '"User"."username"', '"User"."profession"'], columnaDeRubros: 'workCategories' });
       const relevancia = ordenPorCoincidencia(busqueda, '"User"."profession"');
-      return User.findAndCountAll({
-        where: { [Op.and]: texto ? [...condiciones, texto] : condiciones },
-        attributes: ["id", "name", "username", "avatar", "rating", "reviewsCount", "completedJobs", "role", "profession", "address", "membershipTier", "hasMembership", "isPremiumVerified", "hasFamilyPlan", "workCategories", "workAnyCategory", "workZones", "workRadiusKm"],
-        order: [...(relevancia ? [[relevancia, "ASC"]] : []), ["rating", "DESC"], ["completedJobs", "DESC"], ["createdAt", "DESC"]] as any,
-        offset: (page - 1) * limit,
-        limit,
-      });
+      const where = { [Op.and]: texto ? [...condiciones, texto] : condiciones };
+      const orden = [...(relevancia ? [[relevancia, "ASC"]] : []), ["rating", "DESC"], ["completedJobs", "DESC"], ["createdAt", "DESC"]] as any;
+      if (!conAjuste) {
+        const { count, rows } = await User.findAndCountAll({ where, attributes: ATRIBUTOS, order: orden, offset: (page - 1) * limit, limit });
+        return { count, rows, ajustes: new Map() };
+      }
+      // Con datos de quien busca se ordenan en memoria los mejores candidatos por relevancia y puntuación (hasta un tope) y se corta la página después.
+      const [count, candidatos] = await Promise.all([
+        User.count({ where }),
+        User.findAll({
+          where,
+          attributes: [...ATRIBUTOS, "availabilitySchedule", "isAvailabilityPublic", ...(relevancia ? [[relevancia, "relevancia"]] : [])] as any,
+          order: orden,
+          limit: MAXIMO_DE_CANDIDATOS_A_ORDENAR,
+        }),
+      ]);
+      const rubros = rubro && esRubroValido(rubro) ? [rubro] : [...new Set(busqueda.grupos.flatMap((g) => g.rubros))];
+      const precios = criterios.presupuesto ? await preciosHabituales(candidatos.map((u: any) => String(u.id)), rubros) : new Map<string, number>();
+      const filas = candidatos.map((u: any, posicion) => ({
+        u,
+        posicion,
+        ajuste: ajusteDeUnCandidato(
+          { zonas: u.workZones, horario: { publico: u.isAvailabilityPublic === true, tramos: u.availabilitySchedule?.slots }, precioHabitual: precios.get(String(u.id)) ?? null },
+          criterios,
+        ),
+        relevancia: Number(u.getDataValue("relevancia") ?? 0),
+        rating: Number(u.rating) || 0,
+        completedJobs: Number(u.completedJobs) || 0,
+      }));
+      filas.sort((a, b) => compararPorAjuste(a, b) || a.posicion - b.posicion);
+      const pagina = filas.slice((page - 1) * limit, page * limit);
+      return { count, rows: pagina.map((f) => f.u), ajustes: new Map(pagina.map((f) => [String(f.u.id), f.ajuste])) };
     };
     let resultado = await consultar(interpretarBusqueda(q, { corregir: false }));
     let corregida: string | null = null;
@@ -139,9 +176,10 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
         if (segundo.count > 0) { resultado = segundo; corregida = conCorreccion.corregida; }
       }
     }
-    const { count, rows } = resultado;
-    // Medición sin texto ni personas: cuántas búsquedas, cuántas sin resultado, cuántas corregidas y cuánto tardaron (`/admin/metricas`). Un listado sin texto no es una búsqueda.
-    if (q) void anotarBusqueda({ tipo: "perfiles", sinResultados: count === 0, corregida: corregida !== null, ms: Date.now() - inicioDeLaBusqueda });
+    const { count, rows, ajustes } = resultado;
+    // Medición sin personas: cuántas búsquedas, cuántas sin resultado, cuántas corregidas y cuánto tardaron (`/admin/metricas`), y qué texto se confirmó (Política de privacidad 1.8).
+    // Un listado sin texto no es una búsqueda.
+    if (q) void anotarBusqueda({ tipo: "perfiles", sinResultados: count === 0, corregida: corregida !== null, ms: Date.now() - inicioDeLaBusqueda, texto: confirmada ? q : null });
 
     res.json({
       success: true,
@@ -166,10 +204,17 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
         hasMembership: u.hasMembership,
         isPremiumVerified: u.isPremiumVerified,
         hasFamilyPlan: u.hasFamilyPlan,
+        // Solo lo que cumple, y solo si quien busca lo pidió: nunca una distancia ni un precio (la zona marcada en el mapa y los precios no salen).
+        ...(conAjuste ? (() => {
+          const a = ajustes.get(String(u.id));
+          return { ajuste: { enZona: !!criterios.punto && a?.enZona === true, dentroDelPresupuesto: a?.presupuesto === "entra", disponibleEseDia: a?.disponible === true } };
+        })() : {}),
       })),
       pagination: { page, limit, total: count, pages: Math.ceil(count / limit) },
       // Lo que se entendió cuando se corrigió un error de tipeo («Mostramos resultados para electricista»); `null` si se buscó tal cual.
       busqueda: { corregida },
+      // Con qué datos de quien busca se ordenó (para que la pantalla lo diga).
+      orden: { cercania: !!criterios.punto, presupuesto: !!criterios.presupuesto, disponibilidad: !!criterios.dia },
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || "Error del servidor" });
