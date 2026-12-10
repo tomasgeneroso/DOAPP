@@ -388,6 +388,22 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/integration/confirmarContratoUnaSolaVez.test.ts', 'tests/integration/pagoAlTrabajador.test.ts'],
   },
   {
+    id: 'cobro-en-el-saldo-no-es-falta-pagar',
+    regla:
+      'En un trabajo de varios lugares el cobro de cada trabajador se acredita a su saldo al cerrar el contrato y se retira desde «Retiros»: nadie lo transfiere desde «Pagos a trabajadores», así que el contrato queda «pendiente de pago» para siempre. Si el libro tiene ese cobro acreditado, el panel dice «Terminada: cobro en el saldo del trabajador» y la tarjeta «falta pagar» no lo cuenta; si no está acreditado, sigue diciendo «falta pagar» (no se esconde un cobro sin acreditar).',
+    decidio: 'Claude, 2026-12-10 (el diagnóstico de la publicación 332372a0 que pasó el dueño: dos contratos terminados con $7.500 en el saldo de cada uno y el panel decía «falta pagar al trabajador»)',
+    vive: { archivo: 'shared/admin/resumenDePublicacion.ts', marca: 'const cobroResuelto' },
+    puertas: [
+      { archivo: 'server/services/panelDePublicaciones.ts', marca: 'cobrosEnSuSaldo' },
+      { archivo: 'server/services/estadisticasDeTrabajos.ts', marca: 'fueraDelSaldo' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/admin/PanelGeneralDePublicaciones.tsx', marca: 'cobro_en_saldo_trabajador' },
+      { archivo: 'shared/jobs/situacionParaLaPersona.ts', marca: 'terminada_cobro_en_saldo' },
+    ],
+    pruebas: ['tests/resumenDePublicacion.test.ts', 'tests/integration/panelDePublicacionesVinculos.test.ts'],
+  },
+  {
     id: 'promocion-de-perfil-se-activa-al-pagar',
     regla:
       'Una promoción de perfil no pasa por revisión: se activa sola al pagarse. Sin pagar dice «Reservado, falta pagar», nadie del equipo la aprueba (409), no cuenta entre los avisos para revisar, y quien la reservó ve en el inicio cuántos días le faltan pagar con el enlace para pagarlos.',

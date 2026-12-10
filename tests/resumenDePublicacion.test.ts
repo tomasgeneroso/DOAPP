@@ -149,6 +149,41 @@ describe('rotuloDelEstadoDeUnPago: qué dice un pago por sí mismo', () => {
   });
 });
 
+describe('trabajo de varios lugares: el cobro ya está en el saldo de quien trabajó (pedido del dueño, 2026-12-10)', () => {
+  // El caso real: dos lugares, los dos contratos terminados y `pending_payout` para siempre (nadie los transfiere: se retira desde «Retiros»), con $7.500 en el
+  // saldo de cada uno. El panel decía «Falta pagar al trabajador» aunque no había nada que pagar.
+  const enSaldo = (id: string) => ({ ...contrato(id, 'completed', 'pending_payout'), cobroEnSuSaldo: true });
+
+  it('con los dos cobros en su saldo, ni el estado final ni el pago dicen «falta pagar»', () => {
+    const cs = [enSaldo('a'), enSaldo('b')];
+    expect(estadoFinal(trabajo({ status: 'completed' }), cs, [pagoPub()])).toEqual({ clave: 'terminada_cobro_en_saldo', rotulo: 'Terminada: cobro en el saldo del trabajador' });
+    expect(estadoDelPago(trabajo(), cs, [pagoPub()])).toMatchObject({ clave: 'cobro_en_saldo_trabajador', rotulo: 'Cobro en el saldo del trabajador', detalle: 'Pago verificado' });
+  });
+
+  it('si UNO de los dos todavía no tiene su cobro acreditado, sigue diciendo «falta pagar» (no se esconde un cobro sin acreditar)', () => {
+    const cs = [enSaldo('a'), contrato('b', 'completed', 'pending_payout')];
+    expect(estadoFinal(trabajo({ status: 'completed' }), cs, [pagoPub()]).clave).toBe('terminada_falta_pagar');
+    expect(estadoDelPago(trabajo(), cs, [pagoPub()]).clave).toBe('falta_pagar_trabajador');
+  });
+
+  it('sin el dato (`cobroEnSuSaldo` ausente) no se supone nada: un contrato terminado y pendiente sigue diciendo «falta pagar»', () => {
+    expect(estadoDelPago(trabajo(), [contrato('a', 'completed', 'pending_payout')], [pagoPub()]).clave).toBe('falta_pagar_trabajador');
+  });
+
+  it('uno transferido por el equipo y otro en su saldo: todo cobrado, sin «falta pagar»; y «Terminada y pagada» queda solo si todos se transfirieron', () => {
+    const cs = [contrato('a', 'completed', 'completed'), enSaldo('b')];
+    expect(estadoFinal(trabajo({ status: 'completed' }), cs, [pagoPub()]).clave).toBe('terminada_cobro_en_saldo');
+    expect(estadoDelPago(trabajo(), cs, [pagoPub()]).clave).toBe('cobro_en_saldo_trabajador');
+    expect(estadoFinal(trabajo({ status: 'completed' }), [contrato('a', 'completed', 'completed'), contrato('b', 'completed', 'completed')], [pagoPub()]).clave).toBe('terminada_pagada');
+  });
+
+  it('la fila no repite el rótulo y el estado final nuevo está en la lista de filtros del panel', async () => {
+    expect(elPagoRepiteElEstadoFinal('terminada_cobro_en_saldo', 'cobro_en_saldo_trabajador')).toBe(true);
+    const { ESTADOS_FINALES } = await import('../shared/admin/resumenDePublicacion.js');
+    expect(ESTADOS_FINALES.find((e) => e.clave === 'terminada_cobro_en_saldo')).toMatchObject({ rotulo: 'Terminada: cobro en el saldo del trabajador', tono: 'fin' });
+  });
+});
+
 describe('la fila no dice dos veces lo mismo', () => {
   it('«Terminada: falta pagar al trabajador» ya cuenta el pago, y «terminada y pagada» también', () => {
     expect(elPagoRepiteElEstadoFinal('terminada_falta_pagar', 'falta_pagar_trabajador')).toBe(true);

@@ -61,6 +61,13 @@ async function relacionadosDe(trabajos: any[]) {
     attributes: ['id', 'jobId', 'contractId', 'status', 'paymentType', 'amount', 'createdAt'],
     order: [['createdAt', 'ASC']],
   });
+  // Los contratos cuyo cobro YA está en el saldo de quien trabajó (varios lugares). Se mira el libro, no se supone por la cantidad de lugares: si el cobro quedó sin
+  // acreditar, el contrato sigue diciendo «falta pagar». Solo se lee la marca, nunca montos ni personas.
+  const BalanceTransaction = (await import('../models/sql/BalanceTransaction.model.js')).default;
+  const asientos: any[] = idsC.length
+    ? await conSistema(() => BalanceTransaction.findAll({ where: { relatedContractId: { [Op.in]: idsC }, type: 'payment', status: 'completed' } as any, attributes: ['relatedContractId', 'metadata'] }))
+    : [];
+  const cobrosEnSuSaldo = new Set<string>(asientos.filter((a) => a.metadata?.fueraDelSaldo !== true).map((a) => String(a.relatedContractId)));
   const idsDoers = [...new Set(contratos.map((c) => String(c.doerId)).filter(Boolean))];
   const doers: any[] = idsDoers.length ? await User.findAll({ where: { id: { [Op.in]: idsDoers } } as any, attributes: ['id', 'name'] }) : [];
   const nombreDe = new Map<string, string>(doers.map((u) => [String(u.id), String(u.name)]));
@@ -75,14 +82,14 @@ async function relacionadosDe(trabajos: any[]) {
     const t = (p.jobId && idsT.includes(String(p.jobId)) ? String(p.jobId) : null) ?? pagoPublicacionDe.get(String(p.id)) ?? (p.contractId ? trabajoDeContrato.get(String(p.contractId)) : null) ?? null;
     if (t) pagosPorTrabajo.set(t, [...(pagosPorTrabajo.get(t) ?? []), p]);
   }
-  return { contratosPorTrabajo, pagosPorTrabajo, nombreDe };
+  return { contratosPorTrabajo, pagosPorTrabajo, nombreDe, cobrosEnSuSaldo };
 }
 
 /** El resumen (estado final, contrato, pago y alerta) de UNA publicación, a partir de sus filas de la base. */
-function resumirTrabajo(t: any, cs: any[], ps: any[]) {
+function resumirTrabajo(t: any, cs: any[], ps: any[], cobrosEnSuSaldo: ReadonlySet<string> = new Set()) {
   return resumenDePublicacion(
     { status: t.status, publicationPaid: t.publicationPaid, publicationPaymentId: t.publicationPaymentId, cancellationRequestedAt: t.cancellationRequestedAt },
-    cs.map((c) => ({ id: String(c.id), status: c.status, paymentStatus: c.paymentStatus })),
+    cs.map((c) => ({ id: String(c.id), status: c.status, paymentStatus: c.paymentStatus, cobroEnSuSaldo: cobrosEnSuSaldo.has(String(c.id)) })),
     ps.map((p) => ({ id: String(p.id), status: p.status, paymentType: p.paymentType, contractId: p.contractId, amount: p.amount })),
   );
 }
@@ -93,8 +100,8 @@ function resumirTrabajo(t: any, cs: any[], ps: any[]) {
  */
 export async function resumenesDeTrabajos(trabajos: any[]): Promise<Map<string, ReturnType<typeof resumirTrabajo>>> {
   if (trabajos.length === 0) return new Map();
-  const { contratosPorTrabajo, pagosPorTrabajo } = await relacionadosDe(trabajos);
-  return new Map(trabajos.map((t) => [String(t.id), resumirTrabajo(t, contratosPorTrabajo.get(String(t.id)) ?? [], pagosPorTrabajo.get(String(t.id)) ?? [])]));
+  const { contratosPorTrabajo, pagosPorTrabajo, cobrosEnSuSaldo } = await relacionadosDe(trabajos);
+  return new Map(trabajos.map((t) => [String(t.id), resumirTrabajo(t, contratosPorTrabajo.get(String(t.id)) ?? [], pagosPorTrabajo.get(String(t.id)) ?? [], cobrosEnSuSaldo)]));
 }
 
 const ATRIBUTOS_DEL_TRABAJO = ['id', 'status', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt', 'clientId'];
@@ -109,13 +116,13 @@ export async function situacionesDeContratosParaPersona(contratos: any[], userId
   return conSistema(async () => {
     const idsT = [...new Set(contratos.map((c) => String(c.jobId)).filter(Boolean))];
     const trabajos: any[] = await Job.findAll({ where: { id: { [Op.in]: idsT } } as any, attributes: ATRIBUTOS_DEL_TRABAJO });
-    const { pagosPorTrabajo } = await relacionadosDe(trabajos);
+    const { pagosPorTrabajo, cobrosEnSuSaldo } = await relacionadosDe(trabajos);
     const trabajoPorId = new Map<string, any>(trabajos.map((t) => [String(t.id), t]));
     const salida = new Map<string, SituacionParaLaPersona>();
     for (const c of contratos) {
       const t = trabajoPorId.get(String(c.jobId));
       if (!t) continue;
-      const resumen = resumirTrabajo(t, [c], pagosPorTrabajo.get(String(c.jobId)) ?? []);
+      const resumen = resumirTrabajo(t, [c], pagosPorTrabajo.get(String(c.jobId)) ?? [], cobrosEnSuSaldo);
       salida.set(String(c.id), situacionParaLaPersona(resumen, String(c.clientId) === String(userId) ? 'cliente' : 'trabajador'));
     }
     return salida;
@@ -161,11 +168,11 @@ export async function panelDePublicaciones(opciones: { q?: string; estado?: stri
     });
     if (trabajos.length === 0) return { filas: [], resumen: {}, total: 0, buscado: q || null };
 
-    const { contratosPorTrabajo, pagosPorTrabajo, nombreDe } = await relacionadosDe(trabajos);
+    const { contratosPorTrabajo, pagosPorTrabajo, nombreDe, cobrosEnSuSaldo } = await relacionadosDe(trabajos);
     const todas: FilaDelPanel[] = trabajos.map((t) => {
       const cs = contratosPorTrabajo.get(String(t.id)) ?? [];
       const ps = pagosPorTrabajo.get(String(t.id)) ?? [];
-      const r = resumirTrabajo(t, cs, ps);
+      const r = resumirTrabajo(t, cs, ps, cobrosEnSuSaldo);
       const vistos = new Set<string>();
       const trabajadores = cs
         .filter((c) => !['cancelled', 'rejected'].includes(String(c.status)) && c.doerId && !vistos.has(String(c.doerId)) && vistos.add(String(c.doerId)))

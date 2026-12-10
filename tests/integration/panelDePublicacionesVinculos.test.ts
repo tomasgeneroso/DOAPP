@@ -36,6 +36,10 @@ describe('panel de publicaciones: una fila por publicación, buscable por cualqu
   const creados = { pagos: [] as string[], contratos: [] as string[], jobs: [] as string[], propuestas: [] as string[] };
   const con = (u: any) => ({ Authorization: `Bearer ${jwt.sign({ id: u.id, email: u.email }, process.env.JWT_SECRET || 'test-secret')}` });
 
+  // Cambia el asiento de prueba directo en la base: el modelo valida las cuentas del libro al actualizar y este asiento de la fixture no es un movimiento real.
+  const ponerAsiento = (cambios: Record<string, unknown>) =>
+    conSistema(() => BalanceTransaction.update(cambios as any, { where: { id: movimiento.id }, hooks: false } as any));
+
   const panel = async (q: string, quien = admin, extra = '') => {
     const r = await request(app).get(`/api/admin/jobs/panel?q=${encodeURIComponent(q)}${extra}`).set(con(quien));
     if (r.status !== 200) throw new Error(`GET /panel?q=… → ${r.status} ${JSON.stringify(r.body)}`);
@@ -180,11 +184,40 @@ describe('panel de publicaciones: una fila por publicación, buscable por cualqu
     it('terminada y con el pago al trabajador pendiente: «Terminada: falta pagar al trabajador»', async () => {
       await contrato.update({ status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released' });
       await trabajo.update({ status: 'completed' });
+      // El asiento de este contrato queda «pendiente»: es lo que anota un trabajo de UN lugar hasta que el equipo transfiere (no está en el saldo de nadie).
+      await ponerAsiento({ status: 'pending' });
       try {
         const f = await fila(trabajo.id);
         expect(f.estadoFinal.clave).toBe('terminada_falta_pagar');
         expect(f.pago).toMatchObject({ clave: 'falta_pagar_trabajador', detalle: 'Pago verificado' });
       } finally {
+        await ponerAsiento({ status: 'completed' });
+        await contrato.update({ status: 'in_progress', paymentStatus: 'escrow', escrowStatus: 'pending' });
+        await trabajo.update({ status: 'in_progress' });
+      }
+    });
+
+    it('terminada con el cobro YA acreditado en el saldo de quien trabajó (varios lugares): «cobro en el saldo», no «falta pagar» (pedido del dueño, 2026-12-10)', async () => {
+      // El contrato queda `pending_payout` para siempre (nadie lo transfiere desde «Pagos a trabajadores»), pero el asiento del libro está acreditado al saldo.
+      await contrato.update({ status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released' });
+      await trabajo.update({ status: 'completed' });
+      try {
+        const f = await fila(trabajo.id);
+        expect(f.estadoFinal).toMatchObject({ clave: 'terminada_cobro_en_saldo', rotulo: 'Terminada: cobro en el saldo del trabajador' });
+        expect(f.pago).toMatchObject({ clave: 'cobro_en_saldo_trabajador', rotulo: 'Cobro en el saldo del trabajador', detalle: 'Pago verificado' });
+
+        // La tarjeta «Terminados: falta pagar al trabajador» de las estadísticas cuenta lo mismo que la fila (misma regla): este contrato NO suma.
+        const { estadisticasDeTrabajos } = await import('../../server/services/estadisticasDeTrabajos.js');
+        const faltaPagar = async () =>
+          (await estadisticasDeTrabajos()).grupos.flatMap((g) => g.filas).find((f) => f.clave === 'contratos_terminados_falta_pagar')!.cantidad;
+        const conElCobroEnSuSaldo = await faltaPagar();
+
+        // Un asiento que NO es del saldo (lo marcó el equipo al transferir) no cuenta como «en el saldo»: no hay nada acreditado, falta el pago en sí.
+        await ponerAsiento({ metadata: { fueraDelSaldo: true } });
+        expect((await fila(trabajo.id)).estadoFinal.clave).toBe('terminada_falta_pagar');
+        expect(await faltaPagar()).toBe(conElCobroEnSuSaldo + 1);
+      } finally {
+        await ponerAsiento({ metadata: {} });
         await contrato.update({ status: 'in_progress', paymentStatus: 'escrow', escrowStatus: 'pending' });
         await trabajo.update({ status: 'in_progress' });
       }

@@ -45,7 +45,7 @@ export const COLOR_DE_CONTRATO: Record<string, string> = {
   en_disputa: TONOS.atender, sin_contrato: TONOS.cancelada, cancelado: TONOS.cancelada, terminado: TONOS.fin, en_proceso: TONOS.marcha, por_empezar: TONOS.marcha, esperando_confirmacion: TONOS.marcha,
 };
 export const COLOR_DE_PAGO: Record<string, string> = {
-  sin_pagar: TONOS.espera, en_revision: TONOS.espera, verificado: TONOS.fin, rechazado: TONOS.atender, devuelto: TONOS.cancelada, falta_pagar_trabajador: TONOS.atender, pagado_trabajador: TONOS.fin,
+  sin_pagar: TONOS.espera, en_revision: TONOS.espera, verificado: TONOS.fin, rechazado: TONOS.atender, devuelto: TONOS.cancelada, falta_pagar_trabajador: TONOS.atender, pagado_trabajador: TONOS.fin, cobro_en_saldo_trabajador: TONOS.fin,
 };
 
 const EtiquetaDePago = ({ clave, rotulo }: { clave: string; rotulo: string }) => (

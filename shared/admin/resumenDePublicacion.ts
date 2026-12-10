@@ -19,6 +19,12 @@ export interface ContratoParaResumir {
   id: string;
   status: string;
   paymentStatus?: string | null;
+  /**
+   * El cobro de quien trabajó YA está en su saldo de DOAPP (trabajos de varios lugares: se acredita al cerrar el contrato y se retira desde «Retiros»). Ese contrato
+   * queda `pending_payout` para siempre —nadie lo transfiere desde «Pagos a trabajadores»— y no debe decir «falta pagar al trabajador» (pedido del dueño,
+   * 2026-12-10: «ya pagué y sigue apareciendo que debo pagar»). Lo calcula el servidor mirando el libro; sin dato, no se supone.
+   */
+  cobroEnSuSaldo?: boolean | null;
 }
 
 export interface PagoParaResumir {
@@ -64,6 +70,11 @@ export function estadoDelPagoDePublicacion(trabajo: TrabajoParaResumir, pagos: P
 
 const vigentes = (contratos: ContratoParaResumir[]) => contratos.filter((c) => !CONTRATO_NO_CUENTA.includes(c.status));
 
+/** Terminado y todavía sin pagarle al trabajador: no se le transfirió y tampoco se le acreditó en su saldo. */
+const faltaPagarleAlTrabajador = (c: ContratoParaResumir) => c.status === 'completed' && c.paymentStatus !== 'completed' && !c.cobroEnSuSaldo;
+/** Terminado y con el cobro resuelto: transferido por el equipo o acreditado en el saldo de quien trabajó. */
+const cobroResuelto = (c: ContratoParaResumir) => c.status === 'completed' && (c.paymentStatus === 'completed' || !!c.cobroEnSuSaldo);
+
 /** Estado del/los contrato(s) de la publicación. Con varios, manda el que más atención pide. */
 export function estadoDelContrato(contratos: ContratoParaResumir[]): Rotulo & { cantidad: number; terminados: number; contratoId: string | null } {
   const v = vigentes(contratos);
@@ -95,13 +106,17 @@ export function estadoDelPago(
 ): Rotulo & { detalle: string | null; deLaPublicacion: Rotulo | null; pagoId: string | null } {
   const publicacion = estadoDelPagoDePublicacion(trabajo, pagos);
   const v = vigentes(contratos);
-  const terminadosSinPagar = v.filter((c) => c.status === 'completed' && c.paymentStatus !== 'completed');
+  const terminadosSinPagar = v.filter(faltaPagarleAlTrabajador);
   const terminadosPagados = v.filter((c) => c.status === 'completed' && c.paymentStatus === 'completed');
   if (terminadosSinPagar.length > 0) {
     return { clave: 'falta_pagar_trabajador', rotulo: 'Falta pagar al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
   }
   if (terminadosPagados.length > 0 && terminadosPagados.length === v.length) {
     return { clave: 'pagado_trabajador', rotulo: 'Pagado al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
+  }
+  // Todos terminaron y alguno cobra por su saldo (varios lugares): no hay nada que transferir desde «Pagos a trabajadores»; lo retira desde «Retiros».
+  if (v.length > 0 && v.every(cobroResuelto)) {
+    return { clave: 'cobro_en_saldo_trabajador', rotulo: 'Cobro en el saldo del trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
   }
   return { ...publicacion, detalle: null, deLaPublicacion: null };
 }
@@ -111,7 +126,11 @@ export function estadoDelPago(
  * trabajador») la segunda etiqueta no se dibuja.
  */
 export function elPagoRepiteElEstadoFinal(claveDelFinal: string | null | undefined, claveDelPago: string | null | undefined): boolean {
-  return (claveDelFinal === 'terminada_falta_pagar' && claveDelPago === 'falta_pagar_trabajador') || (claveDelFinal === 'terminada_pagada' && claveDelPago === 'pagado_trabajador');
+  return (
+    (claveDelFinal === 'terminada_falta_pagar' && claveDelPago === 'falta_pagar_trabajador') ||
+    (claveDelFinal === 'terminada_pagada' && claveDelPago === 'pagado_trabajador') ||
+    (claveDelFinal === 'terminada_cobro_en_saldo' && claveDelPago === 'cobro_en_saldo_trabajador')
+  );
 }
 
 /** El estado final: una sola frase que dice en qué está la publicación de punta a punta. */
@@ -122,9 +141,9 @@ export function estadoFinal(trabajo: TrabajoParaResumir, contratos: ContratoPara
   const v = vigentes(contratos);
   if (v.some((c) => c.status === 'disputed' || c.status === 'in_review')) return { clave: 'en_disputa', rotulo: 'En disputa' };
   if (v.length > 0 && v.every((c) => c.status === 'completed')) {
-    return v.every((c) => c.paymentStatus === 'completed')
-      ? { clave: 'terminada_pagada', rotulo: 'Terminada y pagada' }
-      : { clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador' };
+    if (v.every((c) => c.paymentStatus === 'completed')) return { clave: 'terminada_pagada', rotulo: 'Terminada y pagada' };
+    if (v.every(cobroResuelto)) return { clave: 'terminada_cobro_en_saldo', rotulo: 'Terminada: cobro en el saldo del trabajador' };
+    return { clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador' };
   }
   if (v.some((c) => c.status === 'awaiting_confirmation')) return { clave: 'esperando_confirmacion', rotulo: 'Esperando confirmación' };
   if (v.some((c) => c.status === 'in_progress')) return { clave: 'contrato_en_proceso', rotulo: 'Contrato en proceso' };
@@ -194,6 +213,7 @@ export const ESTADOS_FINALES: ReadonlyArray<{ clave: string; rotulo: string; ton
   { clave: 'contrato_en_proceso', rotulo: 'Contrato en proceso', tono: 'marcha' },
   { clave: 'esperando_confirmacion', rotulo: 'Esperando confirmación', tono: 'marcha' },
   { clave: 'terminada_pagada', rotulo: 'Terminada y pagada', tono: 'fin' },
+  { clave: 'terminada_cobro_en_saldo', rotulo: 'Terminada: cobro en el saldo del trabajador', tono: 'fin' },
   { clave: 'terminada_sin_contrato', rotulo: 'Terminada, sin contrato', tono: 'fin' },
   { clave: 'cancelada', rotulo: 'Cancelada', tono: 'cancelada' },
 ];

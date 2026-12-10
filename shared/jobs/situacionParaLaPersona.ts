@@ -40,6 +40,10 @@ const TEXTOS: Record<string, PorRol> = {
     cliente: { etiqueta: 'Terminado y pagado', explicacion: 'El trabajo terminó y el trabajador ya cobró.', tono: 'cierre' },
     trabajador: { etiqueta: 'Terminado y cobrado', explicacion: 'El trabajo terminó y ya te pagamos.', tono: 'bien' },
   },
+  terminada_cobro_en_saldo: {
+    cliente: { etiqueta: 'Terminado: el trabajador ya tiene su cobro', explicacion: 'El trabajo terminó y el cobro del trabajador ya está en su saldo de DOAPP. Lo retira cuando se libera: no tenés que hacer nada.', tono: 'cierre' },
+    trabajador: { etiqueta: 'Terminado: tu cobro está en tu saldo', explicacion: 'El trabajo terminó y tu cobro ya está en tu saldo de DOAPP. Lo retirás desde «Retiros» cuando se libera (tu saldo te dice desde qué día).', tono: 'bien' },
+  },
   esperando_confirmacion: { etiqueta: 'Esperando confirmación', explicacion: 'Las dos partes tienen que confirmar que el trabajo terminó. Si nadie confirma, se da por terminado solo pasado el plazo.', tono: 'atencion' },
   contrato_en_proceso: { etiqueta: 'En curso', explicacion: 'El trabajo está en marcha.', tono: 'info' },
   contrato_por_empezar: { etiqueta: 'Por empezar', explicacion: 'El contrato está listo y arranca en la fecha de inicio.', tono: 'info' },
