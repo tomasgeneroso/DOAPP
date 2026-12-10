@@ -31,6 +31,8 @@ jest.mock('../../server/services/mercadopago.js', () => ({
 import { User } from '../../server/models/sql/User.model.js';
 import { Quote } from '../../server/models/sql/Quote.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
+import { Job } from '../../server/models/sql/Job.model.js';
+import { Contract } from '../../server/models/sql/Contract.model.js';
 import { COMMISSION_RATES } from '../../shared/constants/membershipPricing.js';
 import { MINIMUM_COMMISSION_ARS } from '../../shared/pricing/minimums.js';
 import { splitFees } from '../../shared/pricing/processingCost.js';
@@ -73,22 +75,39 @@ describe('POST /api/quotes/:id/pay', () => {
 
   const pagar = (id: string) => request(app).post(`/api/quotes/${id}/pay`).set('Authorization', `Bearer ${pagador.token}`).send({});
 
+  // Borra TODO lo que cuelga de las dos cuentas de la prueba: un trabajo y un contrato que quedaban
+  // atados a «pagador» frenaban el borrado de la cuenta (jobs_client_id_fkey), así que la suite
+  // fallaba al terminar y, con los restos en la base, también al empezar la corrida siguiente.
+  const limpiarDeLaPrueba = async () => {
+    const cuentas: any[] = await User.findAll({ where: { email: ['pagador@cotizacion.test', 'emisor@cotizacion.test'] }, attributes: ['id'] });
+    const ids = cuentas.map((u) => u.id);
+    if (ids.length === 0) return;
+    const trabajos: any[] = await Job.findAll({ where: { clientId: ids } as any, attributes: ['id'], paranoid: false } as any);
+    const idsDeTrabajos = trabajos.map((j) => j.id);
+    await Payment.destroy({ where: { payerId: ids } });
+    await Quote.destroy({ where: { senderId: ids } });
+    if (idsDeTrabajos.length > 0) {
+      await Contract.destroy({ where: { jobId: idsDeTrabajos }, force: true });
+      await Job.destroy({ where: { id: idsDeTrabajos }, force: true });
+    }
+    await Contract.destroy({ where: { clientId: ids }, force: true });
+    await User.destroy({ where: { id: ids }, force: true });
+  };
+
   beforeAll(async () => {
     app = express();
     app.use(express.json());
     const rutas = await import('../../server/routes/quotes.js');
     app.use('/api/quotes', rutas.default);
 
-    await User.destroy({ where: { email: ['pagador@cotizacion.test', 'emisor@cotizacion.test'] } });
+    await limpiarDeLaPrueba();
     // Sin contratos gratuitos: a un usuario nuevo le quedan 3 y pagaría 0% (excepción real).
     pagador = await crearUsuario('pagador', { freeContractsRemaining: 0 });
     emisor = await crearUsuario('emisor');
   });
 
   afterAll(async () => {
-    await Payment.destroy({ where: { payerId: pagador.id } });
-    await Quote.destroy({ where: { senderId: emisor.id } });
-    await User.destroy({ where: { email: ['pagador@cotizacion.test', 'emisor@cotizacion.test'] } });
+    await limpiarDeLaPrueba();
   });
 
   beforeEach(() => {
