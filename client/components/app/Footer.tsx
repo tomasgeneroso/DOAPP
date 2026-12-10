@@ -1,11 +1,10 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Mail, MapPin, Phone, Facebook, Instagram, Linkedin, Globe } from "lucide-react";
 import IconoX from "../ui/IconoX";
 import { REDES_SOCIALES } from "../../../shared/constants/redesSociales";
 import { telefonoDeContacto } from "../../../shared/constants/contacto";
 import { useTranslation } from "react-i18next";
 import { features } from "../../../shared/featureFlags";
-import { useAuth } from "../../hooks/useAuth";
 import { guardarEleccionDeCookies } from "../../utils/consentimientoDeCookies";
 import DescargarApk from "../DescargarApk";
 import MediosDePago from "../MediosDePago";
@@ -17,17 +16,14 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
-  const { user } = useAuth();
-  const location = useLocation();
-  const isVisitorHome = !user && location.pathname === '/';
 
   const handleLanguageChange = (lang: string) => {
     i18n.changeLanguage(lang);
   };
 
   return (
-    <footer className={`border-t mt-auto ${isVisitorHome ? 'bg-[#070d1a] border-slate-800/60' : 'bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-slate-200/80 dark:border-slate-800/60'}`}>
-      <div className={`container mx-auto px-4 py-14${isVisitorHome ? ' dark' : ''}`}>
+    <footer className="border-t mt-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-slate-200/80 dark:border-slate-800/60">
+      <div className="container mx-auto px-4 py-14">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Sobre DOAPP */}
           <div>

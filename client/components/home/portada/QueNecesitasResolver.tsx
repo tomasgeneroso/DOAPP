@@ -18,10 +18,10 @@ export default function QueNecesitasResolver({ mensaje }: { mensaje: string }) {
     <section id="necesito-contratar" aria-labelledby="titulo-que-necesitas" className="scroll-mt-20 px-4 py-14 outline-none sm:py-20">
       <div className="mx-auto max-w-5xl">
         <div className="text-center">
-          <h2 id="titulo-que-necesitas" className="text-2xl font-extrabold text-white sm:text-4xl">
+          <h2 id="titulo-que-necesitas" className="text-2xl font-extrabold text-slate-900 dark:text-white sm:text-4xl">
             {t('portada.queNecesitas.titulo', '¿Qué necesitás resolver hoy?')}
           </h2>
-          <p className="mx-auto mt-3 max-w-2xl text-base text-slate-300">
+          <p className="mx-auto mt-3 max-w-2xl text-base text-slate-600 dark:text-slate-300">
             {t('portada.queNecesitas.bajada', 'Elegí un rubro y mirá quién lo hace, o contá lo que necesitás y recibí propuestas con precio.')}
           </p>
         </div>
@@ -32,7 +32,7 @@ export default function QueNecesitasResolver({ mensaje }: { mensaje: string }) {
               <Link
                 to={`/profesionales?rubro=${encodeURIComponent(c.id)}`}
                 onClick={() => analytics.portadaRubro(c.id, mensaje)}
-                className="flex min-h-[3rem] items-center gap-2.5 rounded-xl border border-white/10 bg-marca-superficie px-3 py-2.5 text-sm font-medium text-slate-100 transition-colors hover:border-marca-cielo/60 hover:bg-marca-cielo/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo"
+                className="flex min-h-[3rem] items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:border-marca-cielo-texto/60 hover:bg-marca-cielo/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:border-white/10 dark:bg-marca-superficie dark:text-slate-100 dark:shadow-none dark:hover:border-marca-cielo/60 dark:focus-visible:ring-marca-cielo"
               >
                 <span className="text-xl" aria-hidden="true">{c.icon}</span>
                 <span className="leading-tight">{t(c.labelKey, c.label)}</span>
@@ -48,12 +48,12 @@ export default function QueNecesitasResolver({ mensaje }: { mensaje: string }) {
           <Link
             to="/profesionales"
             onClick={() => analytics.portadaCamino('perfiles', 'que_necesitas', mensaje)}
-            className="inline-flex min-h-[3.25rem] items-center justify-center rounded-xl border border-white/20 px-6 py-3.5 text-base font-semibold text-white transition-colors hover:border-marca-cielo hover:text-marca-cielo focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo"
+            className="inline-flex min-h-[3.25rem] items-center justify-center rounded-xl border border-slate-300 px-6 py-3.5 text-base font-semibold text-slate-800 transition-colors hover:border-marca-cielo-texto hover:text-marca-cielo-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:border-white/20 dark:text-white dark:hover:border-marca-cielo dark:hover:text-marca-cielo dark:focus-visible:ring-marca-cielo"
           >
             {t('portada.queNecesitas.verPerfiles', 'Ver perfiles')}
           </Link>
         </div>
-        <p className="mt-3 text-center text-xs text-slate-400">
+        <p className="mt-3 text-center text-xs text-slate-600 dark:text-slate-400">
           {t('portada.queNecesitas.notaCuenta', 'Mirar perfiles y trabajos no pide cuenta. Para publicar te pedimos ingresar y volvés al formulario.')}
         </p>
       </div>

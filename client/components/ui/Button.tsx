@@ -23,12 +23,14 @@ export const AnimatedButton: React.FC<AnimatedButtonProps> = ({
   const { t } = useTranslation();
 
   const variantClasses: Record<string, string> = {
+    // Los dos estilos de la marca (marketing/BRAND_GUIDELINES.md): la acción principal es naranja con texto noche (6.85:1; el blanco sobre naranja no llega a AA) y la
+    // secundaria es de borde celeste. Una acción principal por pantalla.
     primary:
-      "bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white " +
-      "shadow-md shadow-sky-600/30 hover:shadow-lg hover:shadow-sky-500/40 focus:ring-sky-500",
+      "bg-marca-accion hover:bg-marca-accion-hover text-marca-noche " +
+      "shadow-md shadow-black/10 hover:shadow-lg focus:ring-marca-cielo-texto dark:focus:ring-marca-cielo",
     secondary:
-      "bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-400 hover:to-orange-500 text-white " +
-      "shadow-md shadow-orange-500/25 hover:shadow-lg hover:shadow-orange-400/40 focus:ring-orange-400",
+      "bg-transparent border-2 border-marca-cielo-texto text-marca-cielo-texto hover:bg-marca-cielo-texto/10 " +
+      "dark:border-marca-cielo dark:text-marca-cielo dark:hover:bg-marca-cielo/10 focus:ring-marca-cielo-texto dark:focus:ring-marca-cielo",
     success:
       "bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white " +
       "shadow-md shadow-emerald-600/25 hover:shadow-lg hover:shadow-emerald-500/35 focus:ring-emerald-500",

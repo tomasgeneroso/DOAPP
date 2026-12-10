@@ -710,7 +710,7 @@
     "bankBadge": "Sin comisión bancaria",
     "cryptoDesc": "Pagos descentralizados. Próximamente.",
     "comingSoon": "Próximamente",
-    "oferta": "Primeras {{cupo}} personas que completan el registro: {{contratos}} contrato sin comisión y {{meses}} mes de PRO gratis.",
+    "oferta": "Primeras {{cupo}} personas que completan el registro: {{contratos}} contrato sin comisión (una sola vez) y {{meses}} mes de PRO gratis, a partir del fin de la beta.",
     "welcomeBack": "¡Bienvenido, {{name}}!",
     "welcomeSubtitle": "Busca trabajos o publica el tuyo",
     "registerFree": "Crear cuenta gratis",

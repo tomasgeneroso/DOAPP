@@ -74,7 +74,7 @@ export default function Layout() {
   }, [user, isAuthenticated, navigate, location.pathname]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F5F5] dark:bg-slate-900">
+    <div className="flex min-h-screen flex-col bg-marca-fondo dark:bg-slate-900">
       {/* Skip to content link for keyboard users */}
       <a
         href="#main-content"

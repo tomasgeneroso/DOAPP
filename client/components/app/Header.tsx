@@ -1,4 +1,4 @@
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../hooks/useAuth";
@@ -37,8 +37,6 @@ export default function Header() {
   const { registerUnreadUpdateHandler } = useSocket();
   const { hasPending, pending, highestPriority } = usePendingTasks();
   const navigate = useNavigate();
-  const location = useLocation();
-  const isVisitorHome = !user && location.pathname === '/';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showInvitationModal, setShowInvitationModal] = useState(false);
@@ -227,11 +225,7 @@ export default function Header() {
   }, [user]);
 
   return (
-    <header className={`sticky top-0 z-50 border-b transition-colors duration-300 ${
-      isVisitorHome
-        ? 'border-slate-800/60 bg-[#070d1a]/90 backdrop-blur-xl'
-        : 'border-slate-200/70 dark:border-slate-700/60 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl shadow-sm shadow-slate-200/40 dark:shadow-slate-900/40'
-    }`}>
+    <header className="sticky top-0 z-50 border-b transition-colors duration-300 border-slate-200/70 dark:border-slate-700/60 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl shadow-sm shadow-slate-200/40 dark:shadow-slate-900/40">
       {/* A 320 px el menú de usuario quedaba fuera de pantalla (x=319–391 con 314 útiles): el grupo de la
           derecha puede encogerse y en pantallas angostas «Publicar» queda en ícono, el acceso al panel pasa
           al menú y se oculta la flecha (informe UX 2026-12-05, hallazgo 1). */}
@@ -599,15 +593,27 @@ export default function Header() {
             </div>
           ) : (
             <div className="flex items-center gap-1 sm:gap-2">
+              {/* Quien no tiene cuenta también elige modo claro u oscuro (antes la portada era siempre oscura y no había cómo cambiarlo). */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="rounded-full p-2 text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:focus-visible:ring-marca-cielo"
+                title={isDark ? t('nav.lightMode', 'Modo claro') : t('nav.darkMode', 'Modo oscuro')}
+                aria-label={isDark ? t('nav.lightMode', 'Modo claro') : t('nav.darkMode', 'Modo oscuro')}
+                aria-pressed={isDark}
+                data-testid="modo-claro-oscuro"
+              >
+                {isDark ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+              </button>
               <Link
                 to="/login"
-                className={`rounded-lg sm:rounded-xl px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${isVisitorHome ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                className="rounded-lg sm:rounded-xl px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 {t('nav.login')}
               </Link>
               <Link
                 to="/register"
-                className="rounded-lg sm:rounded-xl bg-sky-500 px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-sky-400 transition-colors whitespace-nowrap"
+                className="rounded-lg sm:rounded-xl bg-marca-accion px-2 sm:px-4 py-2 text-xs sm:text-sm font-bold text-marca-noche hover:bg-marca-accion-hover transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:focus-visible:ring-marca-cielo"
               >
                 {t('nav.register')}
               </Link>

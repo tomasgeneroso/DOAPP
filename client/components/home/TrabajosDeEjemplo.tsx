@@ -259,7 +259,7 @@ export default function TrabajosDeEjemplo() {
         return (
           <article
             key={j.id}
-            className={`bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl shadow-black/40 hover:-translate-y-2 ${a.halo} transition-all duration-500 cursor-default group/card flex flex-col`}
+            className={`bg-white border border-slate-200 dark:bg-slate-800 dark:border-slate-700 rounded-2xl overflow-hidden shadow-xl shadow-slate-300/50 dark:shadow-2xl dark:shadow-black/40 hover:-translate-y-2 ${a.halo} transition-all duration-500 cursor-default group/card flex flex-col`}
           >
             {/* Alto fijo: la ilustración no puede mover el contenido al aparecer. */}
             <div className="relative h-28 shrink-0">
@@ -280,7 +280,7 @@ export default function TrabajosDeEjemplo() {
                       {etiquetas.abierto}
                     </span>
                   </div>
-                  <h3 className="text-base font-bold text-white leading-tight">{j.titulo}</h3>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">{j.titulo}</h3>
                 </div>
                 <span
                   className={`flex-shrink-0 text-white text-sm font-bold px-3 py-1.5 rounded-full shadow-lg group-hover/card:scale-105 transition-all duration-300 ${a.precio}`}
@@ -289,7 +289,7 @@ export default function TrabajosDeEjemplo() {
                 </span>
               </div>
 
-              <p className="text-slate-400 text-sm mb-4 line-clamp-2">{j.descripcion}</p>
+              <p className="text-slate-600 dark:text-slate-400 text-sm mb-4 line-clamp-2">{j.descripcion}</p>
 
               <div className="grid grid-cols-2 gap-2 mb-4">
                 {[
@@ -300,10 +300,10 @@ export default function TrabajosDeEjemplo() {
                 ].map(({ label, value }) => (
                   <div
                     key={label}
-                    className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 hover:border-slate-600 hover:bg-slate-800/80 transition-colors duration-200"
+                    className="bg-slate-50 border border-slate-200 dark:bg-slate-900 dark:border-slate-700 rounded-xl px-3 py-2 hover:border-slate-300 hover:bg-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-800/80 transition-colors duration-200"
                   >
                     <p className="text-[11px] text-slate-500 mb-0.5">{label}</p>
-                    <p className="text-[13px] font-semibold text-white truncate">{value}</p>
+                    <p className="text-[13px] font-semibold text-slate-900 dark:text-white truncate">{value}</p>
                   </div>
                 ))}
               </div>
@@ -312,7 +312,7 @@ export default function TrabajosDeEjemplo() {
                 Apilados y no en columnas como en la card grande: a un tercio
                 del ancho, estos valores entraban cortados o en tres renglones.
               */}
-              <dl className="bg-slate-900 border border-slate-700 rounded-xl divide-y divide-slate-800 mb-4">
+              <dl className="bg-slate-50 border border-slate-200 dark:bg-slate-900 dark:border-slate-700 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 mb-4">
                 {[
                   { label: etiquetas.trabajadores, value: j.trabajadores },
                   { label: etiquetas.pago, value: j.pago },
@@ -320,12 +320,12 @@ export default function TrabajosDeEjemplo() {
                 ].map(({ label, value }) => (
                   <div key={label} className="flex items-baseline justify-between gap-3 px-3 py-2">
                     <dt className="text-[11px] text-slate-500 shrink-0">{label}</dt>
-                    <dd className="text-[12px] font-medium text-slate-300 text-right leading-tight">{value}</dd>
+                    <dd className="text-[12px] font-medium text-slate-700 dark:text-slate-300 text-right leading-tight">{value}</dd>
                   </div>
                 ))}
               </dl>
 
-              <div className="flex items-center gap-3 pt-4 mt-auto border-t border-slate-700">
+              <div className="flex items-center gap-3 pt-4 mt-auto border-t border-slate-200 dark:border-slate-700">
                 <div
                   className={`w-10 h-10 rounded-full bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center text-white font-bold text-sm flex-shrink-0 group-hover/card:ring-2 transition-all duration-300 ${a.borde}`}
                 >
@@ -333,7 +333,7 @@ export default function TrabajosDeEjemplo() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-[11px] text-slate-500">{etiquetas.publicadoPor}</p>
-                  <p className="text-sm font-semibold text-white truncate">{j.publicadoPor}</p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">{j.publicadoPor}</p>
                   <div className="flex items-center gap-2 mt-1.5">
                     {[
                       { label: etiquetas.calidad, width: j.puntajes[0] },
@@ -342,7 +342,7 @@ export default function TrabajosDeEjemplo() {
                     ].map(({ label, width }) => (
                       <div key={label} className="flex-1 min-w-0">
                         <span className="text-[10px] text-slate-500 block truncate">{label}</span>
-                        <div className="h-1 bg-[#1e2d42] rounded-full overflow-hidden mt-0.5">
+                        <div className="h-1 bg-slate-200 dark:bg-[#1e2d42] rounded-full overflow-hidden mt-0.5">
                           <div className={`h-full rounded-full ${a.barra}`} style={{ width: `${width}%` }} />
                         </div>
                       </div>

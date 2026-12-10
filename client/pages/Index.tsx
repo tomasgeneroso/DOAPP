@@ -19,8 +19,10 @@ import { useSocket } from "../hooks/useSocket";
 import { getImageUrl } from "../utils/imageUrl";
 import WorkInProgress from "../components/jobs/WorkInProgress";
 import TrabajosDeEjemplo from "../components/home/TrabajosDeEjemplo";
-import HeroDeLaPortada, { irA } from "../components/home/portada/HeroDeLaPortada";
+import HeroDeLaPortada, { ESTILO_BOTON_PRINCIPAL, ESTILO_BOTON_SECUNDARIO, irA } from "../components/home/portada/HeroDeLaPortada";
 import QueNecesitasResolver from "../components/home/portada/QueNecesitasResolver";
+import VentajaDeLanzamiento from "../components/home/portada/VentajaDeLanzamiento";
+import PreguntasFrecuentes from "../components/home/portada/PreguntasFrecuentes";
 import { elegirMensaje } from "../components/home/portada/mensajesDeLaPortada";
 import { fetchWithAuth } from "../utils/fetchWithAuth";
 
@@ -344,16 +346,16 @@ export default function Index() {
         <meta property="og:image" content="https://doapparg.com/og-image.png" />
         <meta name="twitter:image" content="https://doapparg.com/og-image.png" />
       </Helmet>
-      {/* ── PORTADA PARA VISITANTES (siempre oscura) ──
-          Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes, diseño de antes». Quedan los dos primeros bloques de la portada nueva
-          (el primer pantallazo y «¿Qué necesitás resolver hoy?»); de ahí para abajo vuelve el diseño anterior al 2026-12-09 (fondo con manchas, cómo funciona
-          con colores por paso, ejemplos, pagos y trabajos). Se sacaron la tranquilidad del acuerdo, la comparación, la ventaja de lanzamiento, las
-          preguntas y el cierre (quedan en el historial: commit 1dd3a87). */}
-      <div style={showVisitor ? { background: '#070d1a' } : undefined}>
+      {/* ── PORTADA PARA VISITANTES (modo claro u oscuro, el que elija la persona) ──
+          Pedido del dueño, 2026-12-10: los dos primeros bloques de la portada nueva (el primer pantallazo y «¿Qué necesitás resolver hoy?»), el resto como antes
+          (fondo con manchas, cómo funciona, ejemplos, pagos y trabajos) y al final la ventaja de lanzamiento y las preguntas. Se SACARON «Tu tranquilidad es parte
+          del acuerdo», «¿Por qué no arreglarlo por WhatsApp?» y el cierre «Tu próxima solución…» (quedan en el historial: commit 1dd3a87). Todo lleva sus dos
+          modos: nada de acá fuerza el oscuro (la cabecera y el pie tampoco). */}
+      <div className={showVisitor ? 'bg-marca-fondo dark:bg-[#070d1a]' : undefined}>
       {showVisitor && (
         <>
           {/* Animated blobs — fixed so they drift while user scrolls */}
-          <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
+          <div className="fixed inset-0 pointer-events-none overflow-hidden opacity-40 dark:opacity-100" style={{ zIndex: 0 }}>
             <div style={{ position:'absolute', width:'55vw', height:'60vh', top:'5%', left:'-8%', background:'radial-gradient(ellipse at center, rgba(14,165,233,0.22) 0%, transparent 65%)', animation:'blobFloat1 9s ease-in-out infinite', willChange:'transform' }} />
             <div style={{ position:'absolute', width:'50vw', height:'55vh', bottom:'8%', right:'-5%', background:'radial-gradient(ellipse at center, rgba(249,115,22,0.18) 0%, transparent 65%)', animation:'blobFloat2 12s ease-in-out infinite', willChange:'transform' }} />
             <div style={{ position:'absolute', width:'45vw', height:'45vh', top:'40%', left:'28%', background:'radial-gradient(ellipse at center, rgba(99,102,241,0.15) 0%, transparent 65%)', animation:'blobFloat3 10s ease-in-out infinite', willChange:'transform' }} />
@@ -363,31 +365,31 @@ export default function Index() {
           <div style={{ position:'relative', zIndex:1 }}>
             <HeroDeLaPortada mensaje={mensaje} />
 
-            <div className="w-full border-t border-white/10" />
+            <div className="w-full border-t border-slate-200 dark:border-white/10" />
             <QueNecesitasResolver mensaje={mensaje.clave} />
           </div>
 
           {/* ── SECTION DIVIDER ── */}
-          <div className="w-full border-t border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
+          <div className="w-full border-t border-slate-200 dark:border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
 
           {/* ① How it works — unified tabbed section */}
           <div id="como-funciona" className="px-3 sm:px-4 py-16 sm:py-20 max-w-6xl mx-auto scroll-mt-16 outline-none" style={{ position:'relative', zIndex:1 }}>
             {/* Heading */}
             <div className="text-center mb-10">
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
-                {t('home.howItWorks')}
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-tight">
+{t('home.howItWorks')}
               </h2>
             </div>
 
             {/* Tabs */}
             <div className="flex justify-center mb-8">
-              <div className="inline-flex rounded-xl bg-slate-900 border border-slate-700 p-1 gap-1">
+              <div className="inline-flex rounded-xl bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700 p-1 gap-1">
                 <button
                   onClick={() => setHowItWorksTab('client')}
                   className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
                     howItWorksTab === 'client'
                       ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/30'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   {t('home.tabNeedService')}
@@ -397,7 +399,7 @@ export default function Index() {
                   className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
                     howItWorksTab === 'worker'
                       ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   {t('home.tabOfferSkills')}
@@ -406,7 +408,7 @@ export default function Index() {
             </div>
 
             {/* Steps */}
-            <div className="bg-slate-800 rounded-2xl p-6 sm:p-8 border border-slate-700 transition-colors duration-300">
+            <div className="bg-white shadow-sm dark:shadow-none dark:bg-slate-800 rounded-2xl p-6 sm:p-8 border border-slate-200 dark:border-slate-700 transition-colors duration-300">
               {(() => {
                 const stepColors = [
                   { bg: 'bg-gradient-to-br from-sky-500 to-sky-600', badge: 'bg-sky-600', arrow: 'text-sky-400' },
@@ -435,8 +437,8 @@ export default function Index() {
                           <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">{icon}</svg>
                         </div>
                         <div className={`absolute -top-2 -left-2 w-8 h-8 ${stepColors[i].badge} rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md z-10`} aria-hidden="true">{i + 1}</div>
-                        <h3 className="font-semibold text-white mb-2"><span className="sr-only">{`${i + 1}. `}</span>{title}</h3>
-                        <p className="text-sm text-slate-400">{desc}</p>
+                        <h3 className="font-semibold text-slate-900 dark:text-white mb-2"><span className="sr-only">{`${i + 1}. `}</span>{title}</h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-400">{desc}</p>
                         {i < steps.length - 1 && (
                           <div className={`hidden md:block absolute top-8 -right-4 ${stepColors[i].arrow}`}>
                             <svg className="w-8 h-8" fill="currentColor" viewBox="0 0 24 24"><path d="M13.025 1l-2.847 2.828 6.176 6.176h-16.354v3.992h16.354l-6.176 6.176 2.847 2.828 10.975-11z" /></svg>
@@ -451,12 +453,12 @@ export default function Index() {
               {/* CTA below steps */}
               {/* El llamado sigue a la pestaña: quien contrata publica, quien trabaja mira los trabajos (antes los dos mandaban a crear la cuenta). */}
               <div className="mt-10 flex justify-center">
-                {/* Los colores de los botones son los de antes (celeste para contratar, naranja para trabajar); el destino es el nuevo. */}
+                {/* Los botones son los de la marca (un solo estilo principal y uno secundario: marketing/BRAND_GUIDELINES.md); el destino sigue a la pestaña. */}
                 {howItWorksTab === 'client' ? (
                   <Link
                     to="/contracts/create"
                     onClick={() => analytics.portadaCamino('publicar', 'como_funciona', mensaje.clave)}
-                    className="px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 bg-sky-500 hover:bg-sky-400 shadow-sky-500/30"
+                    className={ESTILO_BOTON_PRINCIPAL}
                   >
                     {t('portada.queNecesitas.publicar', 'Contar lo que necesito')}
                   </Link>
@@ -464,7 +466,7 @@ export default function Index() {
                   <a
                     href="#trabajos"
                     onClick={(e) => { e.preventDefault(); analytics.portadaCamino('trabajar', 'como_funciona', mensaje.clave); irA('trabajos'); }}
-                    className="px-8 py-3 rounded-xl text-sm font-bold text-white shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 bg-orange-500 hover:bg-orange-400 shadow-orange-500/30"
+                    className={ESTILO_BOTON_SECUNDARIO}
                   >
                     {t('portada.verTrabajos', 'Ver trabajos disponibles')}
                   </a>
@@ -474,20 +476,20 @@ export default function Index() {
           </div>
 
           {/* ── SECTION DIVIDER ── */}
-          <div className="w-full border-t border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
+          <div className="w-full border-t border-slate-200 dark:border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
 
           {/* ④ Showcase — «Así se ve un trabajo en DoApp» */}
           <div className="relative px-3 sm:px-4 py-20 sm:py-28 overflow-hidden" style={{ zIndex:1 }}>
             <div className="relative max-w-6xl mx-auto">
               <div className="text-center mb-10">
-                <span className="inline-block px-4 py-1.5 bg-orange-500/20 text-orange-400 text-xs font-bold uppercase tracking-widest rounded-full border border-orange-500/30 mb-4">
+                <span className="inline-block px-4 py-1.5 bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-500/20 dark:text-orange-400 dark:border-orange-500/30 text-xs font-bold uppercase tracking-widest rounded-full border mb-4">
                   {t('home.showcaseBadge', 'Así se ve un trabajo en DoApp')}
                 </span>
-                <p className="mt-3 text-slate-200 max-w-lg mx-auto text-lg sm:text-xl font-semibold">
+                <p className="mt-3 text-slate-800 dark:text-slate-200 max-w-lg mx-auto text-lg sm:text-xl font-semibold">
                   {t('home.showcaseSubtitle', 'Publicá lo que necesitás, elegí con quién trabajar.')}
                 </p>
                 {/* Son ejemplos armados para mostrar la pantalla: se dice, para que nadie los tome por trabajos o personas reales. */}
-                <p className="mt-2 text-xs text-slate-400">{t('portada.ejemplosIlustrativos', 'Ejemplos ilustrativos: no son trabajos ni personas reales.')}</p>
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">{t('portada.ejemplosIlustrativos', 'Ejemplos ilustrativos: no son trabajos ni personas reales.')}</p>
               </div>
               {/*
                 Tres ejemplos y no uno: el único que había era de plomería y
@@ -500,55 +502,55 @@ export default function Index() {
           </div>
 
           {/* ── SECTION DIVIDER ── */}
-          <div className="w-full border-t border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
+          <div className="w-full border-t border-slate-200 dark:border-slate-800/60" style={{ position:'relative', zIndex:1 }} />
 
           {/* ⑤ Payment methods — Elegí cómo pagar o cobrar */}
           <div className="relative px-3 sm:px-4 py-14 sm:py-16 overflow-hidden" style={{ zIndex:1 }}>
           <div className="relative max-w-4xl mx-auto">
             <div className="text-center mb-10">
-              <span className="inline-block px-4 py-1.5 bg-sky-500/20 text-sky-400 text-xs font-bold uppercase tracking-widest rounded-full border border-sky-500/30 mb-4">
+              <span className="inline-block px-4 py-1.5 bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-400 dark:border-sky-500/30 text-xs font-bold uppercase tracking-widest rounded-full border mb-4">
                 {t('home.paymentsBadge', 'Pagos seguros')}
               </span>
-              <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
-                {t('home.paymentsTitle', 'Elegí cómo pagar o cobrar')}
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-tight">
+{t('home.paymentsTitle', 'Elegí cómo pagar o cobrar')}
               </h2>
-              <p className="mt-3 text-slate-400 max-w-lg mx-auto text-sm sm:text-base">
+              <p className="mt-3 text-slate-600 dark:text-slate-400 max-w-lg mx-auto text-sm sm:text-base">
                 {t('home.paymentsSubtitle', 'Tu dinero queda en garantía hasta que ambas partes confirmen el trabajo. Sin sorpresas.')}
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-              <div className="group bg-slate-800 border border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-sky-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
+              <div className="group bg-white border border-slate-200 shadow-sm dark:shadow-none dark:bg-slate-800 dark:border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-sky-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
                 {/* Logo de Mercado Pago (sobre pastilla blanca: sus letras son azul oscuro) */}
-                <div className="h-10 self-start rounded-xl bg-white px-3 flex items-center transition-all duration-300 group-hover:scale-105">
+                <div className="h-10 self-start rounded-xl bg-white ring-1 ring-slate-200 dark:ring-0 px-3 flex items-center transition-all duration-300 group-hover:scale-105">
                   <img src="/MP_RGB_HANDSHAKE_color_horizontal.svg" alt="Mercado Pago" className="h-6 w-auto" loading="lazy" />
                 </div>
                 <div>
-                  <p className="text-white font-semibold text-sm">Mercado Pago</p>
-                  <p className="text-slate-500 text-xs mt-1">{t('home.mpDesc', 'Tarjeta, débito o saldo MP. Acreditación en 48 hs.')}</p>
+                  <p className="text-slate-900 dark:text-white font-semibold text-sm">Mercado Pago</p>
+                  <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">{t('home.mpDesc', 'Tarjeta, débito o saldo MP. Acreditación en 48 hs.')}</p>
                 </div>
-                <span className="text-xs font-bold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2.5 py-1 rounded-full self-start">{t('home.mpBadge', 'Popular')}</span>
+                <span className="text-xs font-bold text-sky-800 bg-sky-50 border-sky-200 dark:text-sky-400 dark:bg-sky-500/10 dark:border-sky-500/20 border px-2.5 py-1 rounded-full self-start">{t('home.mpBadge', 'Popular')}</span>
               </div>
-              <div className="group bg-slate-800 border border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-green-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
+              <div className="group bg-white border border-slate-200 shadow-sm dark:shadow-none dark:bg-slate-800 dark:border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-green-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
                 <div className="w-10 h-10 rounded-xl bg-green-500/10 flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-hover:bg-green-500/20">
-                  <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
+                  <svg className="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>
                 </div>
                 <div>
-                  <p className="text-white font-semibold text-sm">{t('home.bankTransfer', 'Transferencia bancaria')}</p>
-                  <p className="text-slate-500 text-xs mt-1">{t('home.bankDesc', 'CVU o CBU. Validación manual por el equipo DoApp.')}</p>
+                  <p className="text-slate-900 dark:text-white font-semibold text-sm">{t('home.bankTransfer', 'Transferencia bancaria')}</p>
+                  <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">{t('home.bankDesc', 'CVU o CBU. Validación manual por el equipo DoApp.')}</p>
                 </div>
-                <span className="text-xs font-bold text-green-400 bg-green-500/10 border border-green-500/20 px-2.5 py-1 rounded-full self-start">{t('home.bankBadge', 'Sin comisión bancaria')}</span>
+                <span className="text-xs font-bold text-green-800 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-500/10 dark:border-green-500/20 border px-2.5 py-1 rounded-full self-start">{t('home.bankBadge', 'Sin comisión bancaria')}</span>
               </div>
-              <div className="group bg-slate-800 border border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-orange-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
+              <div className="group bg-white border border-slate-200 shadow-sm dark:shadow-none dark:bg-slate-800 dark:border-slate-700 rounded-2xl p-6 flex flex-col gap-3 hover:border-orange-500/50 hover:scale-[1.02] hover:-translate-y-1 transition-all duration-300 cursor-default">
                 {/* Logo de Binance */}
-                <div className="h-10 self-start rounded-xl bg-white px-3 flex items-center gap-1.5 transition-all duration-300 group-hover:scale-105">
+                <div className="h-10 self-start rounded-xl bg-white ring-1 ring-slate-200 dark:ring-0 px-3 flex items-center gap-1.5 transition-all duration-300 group-hover:scale-105">
                   <img src="/binance-mark.png" alt="" aria-hidden="true" className="h-5 w-5" loading="lazy" />
                   <span className="text-sm font-bold tracking-wide text-[#F3BA2F]" aria-label="Binance">BINANCE</span>
                 </div>
                 <div>
-                  <p className="text-white font-semibold text-sm">Cripto (USDT/BTC)</p>
-                  <p className="text-slate-500 text-xs mt-1">{t('home.cryptoDesc', 'Pagos descentralizados. Próximamente.')}</p>
+                  <p className="text-slate-900 dark:text-white font-semibold text-sm">Cripto (USDT/BTC)</p>
+                  <p className="text-slate-600 dark:text-slate-400 text-xs mt-1">{t('home.cryptoDesc', 'Pagos descentralizados. Próximamente.')}</p>
                 </div>
-                <span className="text-xs font-bold text-orange-400 bg-orange-500/10 border border-orange-500/20 px-2.5 py-1 rounded-full self-start">{t('home.comingSoon', 'Próximamente')}</span>
+                <span className="text-xs font-bold text-orange-800 bg-orange-50 border-orange-200 dark:text-orange-400 dark:bg-orange-500/10 dark:border-orange-500/20 border px-2.5 py-1 rounded-full self-start">{t('home.comingSoon', 'Próximamente')}</span>
               </div>
             </div>
           </div>
@@ -569,7 +571,7 @@ export default function Index() {
       )}
 
       {/* Search Bar + Jobs */}
-      <div className={`w-full px-3 sm:px-4 pb-20 sm:pb-28${showVisitor ? ' dark' : ''}`} style={showVisitor ? { position:'relative', zIndex:1 } : undefined}>
+      <div className="w-full px-3 sm:px-4 pb-20 sm:pb-28" style={showVisitor ? { position:'relative', zIndex:1 } : undefined}>
         {/* Search Bar — solo para usuarios no logueados */}
         {!user && (
           <div id="trabajos" className="mt-8 sm:mt-12 max-w-4xl mx-auto px-2 scroll-mt-20 outline-none" data-onboarding="search">
@@ -585,16 +587,16 @@ export default function Index() {
           <div className="px-3 sm:px-4 pt-10 pb-16 sm:pb-20 max-w-6xl mx-auto" style={{ position:'relative', zIndex:1 }}>
             <div className="flex items-end justify-between mb-8">
               <div>
-                <span className="inline-block px-4 py-1.5 bg-sky-500/20 text-sky-400 text-xs font-bold uppercase tracking-widest rounded-full border border-sky-500/30 mb-3">
+                <span className="inline-block px-4 py-1.5 bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-500/20 dark:text-sky-400 dark:border-sky-500/30 text-xs font-bold uppercase tracking-widest rounded-full border mb-3">
                   {t('home.rightNow', 'En este momento')}
                 </span>
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-tight">
-                  {t('home.availableJobs')}
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-tight">
+{t('home.availableJobs')}
                 </h2>
               </div>
               <Link
                 to="/sitemap"
-                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition-colors"
+                className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-marca-accion hover:bg-marca-accion-hover text-marca-noche text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:focus-visible:ring-marca-cielo"
               >
                 {t('home.seeAll', 'Ver todos')}
               </Link>
@@ -605,8 +607,8 @@ export default function Index() {
               </div>
             ) : jobs.length === 0 ? (
               <div className="text-center py-16">
-                <Briefcase className="h-16 w-16 text-slate-700 mx-auto mb-4" />
-                <p className="text-slate-400">{t('home.noJobsYet')}</p>
+                <Briefcase className="h-16 w-16 text-slate-300 dark:text-slate-700 mx-auto mb-4" />
+<p className="text-slate-600 dark:text-slate-400">{t('home.noJobsYet')}</p>
               </div>
             ) : (
               <>
@@ -615,30 +617,30 @@ export default function Index() {
                     <Link
                       key={`visitor-job-${job.id}`}
                       to={`/jobs/${job.id}`}
-                      className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-800/80 p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-sky-500/60 hover:shadow-xl hover:shadow-sky-900/30"
+                      className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/80 p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-sky-400 dark:hover:border-sky-500/60 hover:shadow-xl hover:shadow-sky-100 dark:hover:shadow-sky-900/30"
                     >
                       <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
                         ${job.price.toLocaleString('es-AR')}
                       </div>
-                      <h3 className="mb-1 pr-20 text-base font-bold text-white group-hover:text-sky-400 transition-colors">
+                      <h3 className="mb-1 pr-20 text-base font-bold text-slate-900 dark:text-white group-hover:text-sky-700 dark:group-hover:text-sky-400 transition-colors">
                         {job.title}
                       </h3>
                       {job.client && typeof job.client === 'object' && (
                         <div className="mb-2 flex items-center gap-1 text-amber-400">
                           <Star className="h-3.5 w-3.5 fill-current" />
-                          <span className="text-xs text-slate-400">
-                            {(typeof job.client.rating === 'number' ? job.client.rating : parseFloat(job.client.rating as any) || 0).toFixed(1)}
+                          <span className="text-xs text-slate-600 dark:text-slate-400">
+{(typeof job.client.rating === 'number' ? job.client.rating : parseFloat(job.client.rating as any) || 0).toFixed(1)}
                           </span>
                         </div>
                       )}
-                      <p className="mb-4 line-clamp-2 text-sm text-slate-400">{job.summary}</p>
-                      <div className="mt-auto space-y-1.5 border-t border-slate-700 pt-3">
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <p className="mb-4 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{job.summary}</p>
+<div className="mt-auto space-y-1.5 border-t border-slate-200 dark:border-slate-700 pt-3">
+<div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                           <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
                           <span className="truncate">{[job.neighborhood, job.location, 'Argentina'].filter(Boolean).join(', ')}</span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
-                          <Calendar className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+<Calendar className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
                           <span>{new Date(job.startDate).toLocaleDateString('es-AR')}</span>
                         </div>
                       </div>
@@ -648,7 +650,7 @@ export default function Index() {
                 <div className="mt-8 text-center sm:hidden">
                   <Link
                     to="/sitemap"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition-colors"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-marca-accion hover:bg-marca-accion-hover text-marca-noche text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:focus-visible:ring-marca-cielo"
                   >
                     {t('home.seeAllJobs', 'Ver todos los trabajos')}
                   </Link>
@@ -769,11 +771,11 @@ export default function Index() {
         {showVisitor && searchType === 'jobs' && jobs.length > 3 && (
           <div className="mt-10 sm:mt-16 px-2">
             <div className="text-center mb-6">
-              <h2 className="text-2xl sm:text-3xl font-bold text-white">
-                {t('home.categoriesSection', 'Explore by category')}
+              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
+{t('home.categoriesSection', 'Explore by category')}
               </h2>
-              <p className="mt-2 text-slate-400 text-sm">
-                {t('home.exploreByCat', 'Find available jobs in the category you need')}
+              <p className="mt-2 text-slate-600 dark:text-slate-400 text-sm">
+{t('home.exploreByCat', 'Find available jobs in the category you need')}
               </p>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
@@ -781,10 +783,10 @@ export default function Index() {
                 <button
                   key={cat.id}
                   onClick={() => handleSearch({ query: '', location: '', category: cat.id, tags: [], sortBy: 'date', searchType: 'jobs' })}
-                  className="flex flex-col items-center gap-2 p-3 sm:p-4 rounded-2xl bg-slate-800/70 border border-slate-700 hover:border-sky-500/60 hover:bg-sky-900/20 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer group"
+                  className="flex flex-col items-center gap-2 p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 dark:bg-slate-800/70 dark:border-slate-700 hover:border-sky-400 dark:hover:border-sky-500/60 hover:bg-sky-50 dark:hover:bg-sky-900/20 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer group shadow-sm dark:shadow-none"
                 >
                   <span className="text-2xl sm:text-3xl">{cat.icon}</span>
-                  <span className="text-xs sm:text-sm text-slate-300 group-hover:text-sky-300 font-medium text-center leading-tight">{t(cat.labelKey, cat.label)}</span>
+                  <span className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 group-hover:text-sky-700 dark:group-hover:text-sky-300 font-medium text-center leading-tight">{t(cat.labelKey, cat.label)}</span>
                 </button>
               ))}
             </div>
@@ -948,6 +950,15 @@ export default function Index() {
           </div>
         )}
       </div>{/* end Search+Jobs wrapper */}
+
+      {/* Después de mostrar qué es DOAPP y los trabajos: la ventaja de lanzamiento y las dudas (pedido del dueño, 2026-12-10: se sacan solo «Tu tranquilidad…», «¿Por qué no arreglarlo por WhatsApp?» y el cierre). */}
+      {showVisitor && (
+        <div style={{ position: 'relative', zIndex: 1 }}>
+          <div className="w-full border-t border-slate-200 dark:border-white/10" />
+          <VentajaDeLanzamiento mensaje={mensaje.clave} />
+          <PreguntasFrecuentes />
+        </div>
+      )}
       </div>{/* end unified dark/light wrapper */}
     </>
   );

@@ -212,26 +212,23 @@ textarea:user-invalid,
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2
            px-4 py-2 rounded-lg
-           bg-gradient-to-r from-sky-600 to-blue-600
-           hover:from-sky-500 hover:to-blue-500
-           text-white font-semibold text-sm
-           shadow-md shadow-sky-600/30
-           hover:shadow-lg hover:shadow-sky-500/40
+           bg-marca-accion hover:bg-marca-accion-hover
+           text-marca-noche font-bold text-sm
+           shadow-md shadow-black/10
+           hover:shadow-lg
            transition-all duration-200 ease-out active:scale-95
-           focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2
+           focus:outline-none focus:ring-2 focus:ring-marca-cielo-texto focus:ring-offset-2
            disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none;
   }
 
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2
            px-4 py-2 rounded-lg
-           bg-gradient-to-r from-orange-500 to-orange-600
-           hover:from-orange-400 hover:to-orange-500
-           text-white font-semibold text-sm
-           shadow-md shadow-orange-500/25
-           hover:shadow-lg hover:shadow-orange-500/35
+           bg-transparent border-2 border-marca-cielo-texto
+           hover:bg-marca-cielo-texto/10
+           text-marca-cielo-texto dark:border-marca-cielo dark:text-marca-cielo font-bold text-sm
            transition-all duration-200 ease-out active:scale-95
-           focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2
+           focus:outline-none focus:ring-2 focus:ring-marca-cielo-texto focus:ring-offset-2
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
 

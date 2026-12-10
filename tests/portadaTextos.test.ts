@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
@@ -43,29 +43,62 @@ describe('primer pantallazo de la portada', () => {
     }
   });
 
-  it('la oferta de lanzamiento no está en el primer pantallazo ni en la portada: se cuenta en el aviso de la beta', () => {
+  it('la oferta de lanzamiento no está en el primer pantallazo: va al final de la portada (VentajaDeLanzamiento) y dice desde cuándo vale', () => {
     expect(hero).not.toContain('home.oferta');
-    expect(index).not.toContain('home.oferta');
-    expect(index).not.toContain('oferta-de-lanzamiento');
+    expect(es.oferta).toContain('a partir del fin de la beta');
+    expect(en.oferta).toContain('end of the beta');
   });
 
   /**
-   * Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes, diseño de antes». Quedan el primer pantallazo y «¿Qué necesitás resolver
-   * hoy?»; de ahí para abajo vuelve el diseño anterior (manchas de fondo, cómo funciona con colores por paso, ejemplos, pagos, trabajos). Esto evita que
-   * las secciones nuevas vuelvan sin querer.
+   * Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes» y después «sacar "Tu tranquilidad…", "¿Por qué no arreglarlo por
+   * WhatsApp?", "Tu próxima solución o tu próxima oportunidad puede empezar acá"; lo demás sigue estando». Quedan el primer pantallazo, «¿Qué necesitás
+   * resolver hoy?», lo de antes (manchas de fondo, cómo funciona con colores por paso, ejemplos, pagos, trabajos) y, al final, la ventaja de lanzamiento y
+   * las preguntas frecuentes. Esas tres secciones no vuelven sin querer.
    */
-  it('solo los dos primeros bloques son de la portada nueva; el resto es el diseño de antes', () => {
+  it('la portada tiene los dos primeros bloques nuevos, lo de antes y al final la ventaja de lanzamiento y las preguntas; sin las tres secciones sacadas', () => {
     expect(index).toContain('<HeroDeLaPortada');
     expect(index).toContain('<QueNecesitasResolver');
     expect(index.indexOf('<HeroDeLaPortada')).toBeLessThan(index.indexOf('<QueNecesitasResolver'));
-    for (const seccion of ['TranquilidadDelAcuerdo', 'ComparacionInformal', 'VentajaDeLanzamiento', 'PreguntasFrecuentes', 'CierreDeLaPortada']) {
+    for (const seccion of ['TranquilidadDelAcuerdo', 'ComparacionInformal', 'CierreDeLaPortada']) {
       expect(index).not.toContain(seccion);
     }
-    // El diseño de antes: fondo oscuro de siempre con las manchas animadas, y cómo funciona con un color distinto por paso.
-    expect(index).toContain("background: '#070d1a'");
+    for (const archivo of ['TranquilidadDelAcuerdo', 'ComparacionInformal', 'CierreDeLaPortada']) {
+      expect(existsSync(join(process.cwd(), `client/components/home/portada/${archivo}.tsx`))).toBe(false);
+    }
+    expect(index).toContain('<VentajaDeLanzamiento');
+    expect(index).toContain('<PreguntasFrecuentes');
+    expect(index.indexOf('<PreguntasFrecuentes')).toBeGreaterThan(index.indexOf('<QueNecesitasResolver'));
+    // Lo de antes sigue: las manchas animadas y cómo funciona con un color distinto por paso.
     expect(index).toContain('blobFloat1');
     expect(index).toContain('from-sky-500 to-sky-600');
-    expect(index).not.toMatch(/bg-marca-(superficie|cielo)|Pestanas/);
+    expect(index).not.toMatch(/Pestanas/);
+  });
+
+  /**
+   * Pedido del dueño, 2026-12-10: «habilitar modo oscuro o claro para el home». La portada ya no fuerza el fondo oscuro: sigue el modo de la persona
+   * (preferencia del sistema la primera vez) y quien visita puede cambiarlo desde la cabecera.
+   */
+  it('la portada sigue el modo claro u oscuro y no fuerza el oscuro', () => {
+    expect(index).not.toContain("background: '#070d1a'");
+    expect(index).toMatch(/bg-marca-fondo dark:bg-\[#070d1a\]/);
+    expect(index).not.toMatch(/className="[^"]*\bdark\b[^:"]/);
+    const cabecera = leer('client/components/app/Header.tsx');
+    expect(cabecera).toContain('data-testid="modo-claro-oscuro"');
+    expect(cabecera).toContain('aria-pressed={isDark}');
+    expect(cabecera).not.toContain('isVisitorHome');
+    expect(leer('client/components/app/Footer.tsx')).not.toMatch(/useLocation|isVisitorHome/);
+  });
+
+  it('los bloques nuevos de la portada tienen versión clara y oscura', () => {
+    for (const ruta of [
+      'client/components/home/portada/HeroDeLaPortada.tsx',
+      'client/components/home/portada/QueNecesitasResolver.tsx',
+      'client/components/home/portada/VentajaDeLanzamiento.tsx',
+      'client/components/home/portada/PreguntasFrecuentes.tsx',
+      'client/components/home/TrabajosDeEjemplo.tsx',
+    ]) {
+      expect(leer(ruta)).toMatch(/dark:/);
+    }
   });
 
   it('el botón naranja lleva texto oscuro (el blanco sobre naranja no llega a 4.5:1)', () => {
