@@ -27,7 +27,7 @@ function generalArea(location: string): string {
 }
 
 /** Los colores del mapa: el origen en celeste (como siempre) y el destino en naranja, para distinguirlos de un vistazo. */
-export const COLOR_DEL_ORIGEN = '#0ea5e9';
+export const COLOR_DEL_ORIGEN = '#1590BB';
 export const COLOR_DEL_DESTINO = '#f97316';
 
 export default function LocationCircleMap({ location, latitude, longitude, destino }: LocationCircleMapProps) {

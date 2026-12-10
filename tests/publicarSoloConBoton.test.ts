@@ -19,7 +19,6 @@ const CON_ENTER: Record<string, string> = {
   'client/components/admin/ClaveDePanel.tsx': 'claves del panel: se escriben y se envían',
   'client/pages/BlogsScreen.tsx': 'buscador de artículos',
   'client/pages/EtiquetaPage.tsx': 'buscador por etiqueta',
-  'client/pages/Profesionales.tsx': 'buscador de profesionales',
   'client/pages/ForgotPassword.tsx': 'ingreso',
   'client/pages/ResetPassword.tsx': 'ingreso',
   'client/pages/LoginScreen.tsx': 'ingreso y registro',

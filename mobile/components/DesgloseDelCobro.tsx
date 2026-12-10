@@ -53,5 +53,5 @@ const styles = StyleSheet.create({
   fuerte: { fontWeight: fontWeight.bold },
   nota: { fontSize: 11, color: '#4b5563', marginTop: 6, lineHeight: 15 },
   aviso: { fontSize: 11, color: '#78350f', backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: borderRadius.sm, padding: 6, marginTop: 6, lineHeight: 15 },
-  enlace: { fontSize: fontSize.xs, color: '#0369a1', fontWeight: fontWeight.semibold },
+  enlace: { fontSize: fontSize.xs, color: '#035A78', fontWeight: fontWeight.semibold },
 });

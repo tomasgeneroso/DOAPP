@@ -349,7 +349,7 @@ export default function ProfileScreen() {
                 onPress={() => router.push('/contracts')}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.statSmallValue, { color: '#0ea5e9' }]}>{stats.activeContracts}</Text>
+                <Text style={[styles.statSmallValue, { color: '#1590BB' }]}>{stats.activeContracts}</Text>
                 <Text style={[styles.statSmallLabel, { color: themeColors.text.secondary }]}>Activos</Text>
               </TouchableOpacity>
 
@@ -407,7 +407,7 @@ export default function ProfileScreen() {
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>Valoraciones</Text>
             <View style={[styles.ratingsCard, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
               <RatingRow label="Calidad de trabajo" value={user?.workQualityRating || user?.rating || 5} color="#10b981" />
-              <RatingRow label="Como Doer" value={user?.workerRating || user?.rating || 5} color="#0ea5e9" />
+              <RatingRow label="Como Doer" value={user?.workerRating || user?.rating || 5} color="#1590BB" />
               <RatingRow label="Experiencia" value={user?.contractRating || user?.rating || 5} color="#8b5cf6" />
             </View>
 

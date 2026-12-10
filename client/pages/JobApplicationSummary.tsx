@@ -26,6 +26,7 @@ import { getClientInfo } from "@/lib/utils";
 import AvisoSinProteccion from "@/components/pagos/AvisoSinProteccion";
 import Transicion from "../components/ui/Transicion";
 import { lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from "../../shared/contratos/inicioYFinDelContrato";
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
@@ -436,7 +437,7 @@ export default function JobApplicationSummary() {
                 </p>
                 <p>
                   {puedeEmpezarConMenos
-                    ? `Puede empezar con menos de ${lugares} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo.`
+                    ? `Puede empezar con menos de ${lugares} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugares)}`
                     : `Necesita los ${lugares} trabajadores para empezar: no arranca hasta cubrir todos los lugares, aunque a vos te hayan elegido.`}
                 </p>
               </div>

@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { rutaDeBusquedaDePerfiles } from "./utils/buscarPerfiles";
 import { LimpiarDireccion } from './utils/datosDeLaDireccion';
 import { AuthProvider } from "./hooks/useAuth";
 import { HelmetProvider } from "react-helmet-async";
@@ -84,7 +85,6 @@ const IngresoDesdeApp = lazy(() => import("./pages/IngresoDesdeApp"));
 const PaymentCancel = lazy(() => import("./pages/PaymentCancel"));
 const MembershipPaymentSuccess = lazy(() => import("./pages/MembershipPaymentSuccess"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
-const Profesionales = lazy(() => import("./pages/Profesionales"));
 const BannedUserScreen = lazy(() => import("./pages/BannedUserScreen"));
 
 // Admin pages (lazy — only loaded for admin users)
@@ -130,6 +130,11 @@ const AdminPublicidad = lazy(() => import("./pages/admin/Publicidad"));
 const AdvertisementManager = lazy(() => import("./pages/AdvertisementManager"));
 const AdminChargebacks = lazy(() => import("./pages/admin/Chargebacks"));
 const AdminUsuariosMarcados = lazy(() => import("./pages/admin/UsuariosMarcados"));
+/** La página `/profesionales` ya no existe (2026-12-10): los perfiles se buscan en el buscador del inicio. La dirección vieja (y los enlaces que ya se compartieron) llevan ahí con el rubro. */
+function RedirigirAPerfiles() {
+  const [parametros] = useSearchParams();
+  return <Navigate to={rutaDeBusquedaDePerfiles(parametros.get("rubro"))} replace />;
+}
 /** El historial de un usuario ahora es una pestaña de su ficha; la dirección vieja sigue llevando ahí. */
 function RedirigirHistorial() {
   const { userId } = useParams<{ userId: string }>();
@@ -351,7 +356,7 @@ export default function App() {
                 element={<PortfolioItemDetail />}
               />
               {/* Directorio de perfiles: se busca por nombre, rubro, perfil, puntuación y ubicación */}
-              <Route path="/profesionales" element={<Profesionales />} />
+              <Route path="/profesionales" element={<RedirigirAPerfiles />} />
               {/* Profile routes - username takes precedence */}
               <Route path="/u/:username" element={<ProfilePage />} />
               <Route path="/profile/:userId" element={<ProfilePage />} />

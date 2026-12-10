@@ -46,7 +46,7 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
         const liberado = delTrabajo && texto?.estado === 'Liberado';
         const pedido = delTrabajo && !!c.pedidoEl;
         const bien = liberado || pedido;
-        const colorChip = aFavor ? '#92400e' : bien ? '#166534' : '#075985';
+        const colorChip = aFavor ? '#92400e' : bien ? '#166534' : '#044963';
         const fondoChip = aFavor ? '#fef3c7' : bien ? '#dcfce7' : '#e0f2fe';
         return (
           <View key={c.id} style={[styles.tarjeta, { backgroundColor: tema.card, borderColor: tema.border }]} testID="cobro-pendiente">
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   trabajo: { fontSize: fontSize.sm, marginTop: spacing.sm },
   botones: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   botonPedir: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#059669', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
-  botonPrimario: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#0ea5e9', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
+  botonPrimario: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1590BB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
   botonPrimarioTexto: { color: '#fff', fontSize: fontSize.xs, fontWeight: fontWeight.medium },
   botonSecundario: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
   botonSecundarioTexto: { fontSize: fontSize.xs, fontWeight: fontWeight.medium },

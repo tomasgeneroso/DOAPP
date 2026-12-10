@@ -57,6 +57,8 @@ export const AYUDAS: Record<string, string> = {
     'El chat de un equipo se cierra cuando el trabajo termina o se cancela. Se puede leer durante el plazo para reclamar y después se borra.',
   'Antes y después':
     'Fotos de cómo estaba y cómo quedó. Van al perfil de quien publica y son públicas. Si muestran personas o datos personales, pedí a soporte que se retiren.',
+  'Dónde trabaja':
+    '¿Tu trabajo es en otra zona? Escribile a la persona para consultarle: muchas veces se puede arreglar.',
   'Ofrezco mis servicios':
     'Siempre podés publicar trabajos y postularte a los de otras personas. Esto solo decide si aparecés en el buscador de profesionales y si te recomendamos trabajos.',
 };

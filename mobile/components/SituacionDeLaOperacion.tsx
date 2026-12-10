@@ -12,7 +12,7 @@ const COLORES: Record<SituacionParaLaPersona['tono'], { fondo: string; texto: st
   atencion: { fondo: '#FEF3C7', texto: '#92400E' },
   espera: { fondo: '#FFEDD5', texto: '#9A3412' },
   bien: { fondo: '#DCFCE7', texto: '#166534' },
-  info: { fondo: '#E0F2FE', texto: '#075985' },
+  info: { fondo: '#E0F2FE', texto: '#044963' },
   cierre: { fondo: '#F1F5F9', texto: '#334155' },
 };
 

@@ -59,8 +59,11 @@ describe('segundo lote de pedidos', () => {
   });
 
   it('el perfil explica «Dónde trabaja» y no publica el dibujo de las zonas', () => {
-    expect(leer('client/pages/ProfilePage.tsx')).toContain('data-testid="donde-trabaja"');
-    expect(leer('client/pages/ProfilePage.tsx')).toContain('otra zona');
+    // «Dónde trabaja» es una ficha desplegable propia (2026-12-10) y el aviso de «otra zona» va en su botoncito «i» (content/ayudas.ts).
+    expect(leer('client/pages/ProfilePage.tsx')).toContain('<DondeTrabajaDelPerfil');
+    expect(leer('client/components/profile/DondeTrabajaDelPerfil.tsx')).toContain('data-testid="donde-trabaja"');
+    expect(leer('client/components/profile/DondeTrabajaDelPerfil.tsx')).toContain('aria-expanded={abierto}');
+    expect(leer('client/content/ayudas.ts')).toContain('otra zona');
     const u = leer('server/routes/users.ts');
     expect(u).toContain('function zonasPublicas');
     expect(u).not.toMatch(/workZones: (u|user)\.workZones[,\s]/);

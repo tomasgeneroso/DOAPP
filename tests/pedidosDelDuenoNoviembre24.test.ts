@@ -55,7 +55,8 @@ describe('pedidos del dueño del 24 de noviembre', () => {
 
     it('la caja ocupa el ancho disponible (no el del nombre) y ordena el texto: renglones vacíos juntos, largo con scroll', () => {
       const c = leer('client/components/profile/BiografiaDelPerfil.tsx');
-      expect(c).toContain('mb-3 w-full max-w-2xl');
+      expect(c).toContain('mb-3 ${FICHA}'); // la tarjeta compartida (estiloDeFicha.ts) ocupa el ancho disponible
+      expect(leer('client/components/profile/estiloDeFicha.ts')).toContain('w-full max-w-2xl');
       expect(c).toContain('max-h-64 overflow-y-auto');
       expect(c).toContain('break-words');
       expect(c).toContain('.replace(/\\n{3,}/g, "\\n\\n")');

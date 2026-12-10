@@ -56,14 +56,14 @@ function IlustracionReparaciones() {
     <svg viewBox="0 0 320 120" className="w-full h-full" role="img" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id="repFondo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#0c4a6e" />
+          <stop offset="0%" stopColor="#073A50" />
           <stop offset="100%" stopColor="#0f172a" />
         </linearGradient>
       </defs>
       <rect width="320" height="120" fill="url(#repFondo)" />
-      <circle cx="268" cy="28" r="52" fill="#0ea5e9" opacity="0.12" />
+      <circle cx="268" cy="28" r="52" fill="#1590BB" opacity="0.12" />
       {/* Caño con codo */}
-      <path d="M40 86 H150 a14 14 0 0 0 14-14 V40" stroke="#38bdf8" strokeWidth="11" fill="none" strokeLinecap="round" opacity="0.85" />
+      <path d="M40 86 H150 a14 14 0 0 0 14-14 V40" stroke="#38B8E4" strokeWidth="11" fill="none" strokeLinecap="round" opacity="0.85" />
       <rect x="150" y="60" width="16" height="26" rx="3" fill="#7dd3fc" opacity="0.9" />
       <rect x="36" y="76" width="14" height="20" rx="3" fill="#7dd3fc" opacity="0.9" />
       {/* Gota */}
@@ -134,7 +134,7 @@ function IlustracionDiseno() {
       <g transform="translate(188 30)">
         <path d="M40 0 a40 34 0 1 0 0 68 c8 0 6 -8 10 -12 c4 -5 14 -2 18 -8 a38 34 0 0 0 -28 -48 z" fill="#ddd6fe" opacity="0.92" />
         <circle cx="26" cy="20" r="6" fill="#f472b6" />
-        <circle cx="46" cy="14" r="6" fill="#38bdf8" />
+        <circle cx="46" cy="14" r="6" fill="#38B8E4" />
         <circle cx="58" cy="32" r="6" fill="#fbbf24" />
         <circle cx="28" cy="44" r="6" fill="#34d399" />
       </g>

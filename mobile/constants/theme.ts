@@ -1,28 +1,29 @@
 import { Platform } from 'react-native';
 
 export const colors = {
-  // ── Primary — Sky blue ─────────────────────────
+  // ── Primary — Cielo de la marca (marketing/BRAND_GUIDELINES.md; la misma escala que `sky` en tailwind.config.ts) ──
+  // 400 = cielo (solo sobre fondo oscuro); 600 = cielo-texto (enlaces e información sobre fondo claro, 5.9:1 con blanco).
   primary: {
-    50:  '#f0f9ff',
-    100: '#e0f2fe',
-    200: '#bae6fd',
-    300: '#7dd3fc',
-    400: '#38bdf8',
-    500: '#0ea5e9',
-    600: '#0284c7',
-    700: '#0369a1',
-    800: '#075985',
-    900: '#0c4a6e',
+    50:  '#EAF7FC',
+    100: '#D3EEF9',
+    200: '#A9DDF2',
+    300: '#7ACBEA',
+    400: '#38B8E4',
+    500: '#1590BB',
+    600: '#036C91',
+    700: '#035A78',
+    800: '#044963',
+    900: '#073A50',
   },
 
-  // ── Secondary — Orange (CTA) ───────────────────
+  // ── Secondary — Naranja de la marca: la acción principal, con texto noche (#0B1423, 6.85:1; el blanco no llega a 4.5:1) ──
   secondary: {
     50:  '#fff7ed',
     100: '#ffedd5',
     200: '#fed7aa',
     300: '#fdba74',
-    400: '#fb923c',
-    500: '#f97316',
+    400: '#FB923C',
+    500: '#F77B19',
     600: '#ea580c',
     700: '#c2410c',
     800: '#9a3412',
@@ -132,12 +133,12 @@ export const colors = {
 
   // ── Gradients (as array for LinearGradient) ────
   gradient: {
-    primary:   ['#0284c7', '#2563eb'] as const,
-    secondary: ['#f97316', '#ea580c'] as const,
+    primary:   ['#036C91', '#0B1423'] as const,
+    secondary: ['#F77B19', '#FB923C'] as const,
     premium:   ['#7c3aed', '#db2777'] as const,
-    hero:      ['#0c4a6e', '#0369a1', '#1d4ed8'] as const,
+    hero:      ['#0B1423', '#152238', '#036C91'] as const,
     success:   ['#059669', '#16a34a'] as const,
-    card:      ['#f0f9ff', '#eff6ff'] as const,
+    card:      ['#EAF7FC', '#F5F7FA'] as const,
     cardDark:  ['#0f1624', '#0c1829'] as const,
   },
 
@@ -201,7 +202,7 @@ export const shadows = Platform.select({
     lg: { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.14, shadowRadius: 16 },
     xl: { shadowColor: '#000', shadowOffset: { width: 0, height:10 }, shadowOpacity: 0.18, shadowRadius: 24 },
     brand: {
-      shadowColor: '#0284c7',
+      shadowColor: '#036C91',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.28,
       shadowRadius: 12,

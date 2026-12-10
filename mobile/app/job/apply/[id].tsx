@@ -8,6 +8,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { get, post } from '../../../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { lugaresDelTrabajo, precioDeUnLugar } from '../../../../shared/jobs/precioDelLugar';
+import { textoParaQuienSePostula } from '../../../../shared/jobs/plazasSinCubrir';
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from '../../../../shared/momentos/momentos';
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from '../../../../shared/contratos/inicioYFinDelContrato';
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from '../../../../shared/pagos/cobroEnEspera';
@@ -137,7 +138,7 @@ export default function JobApplyScreen() {
                   <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>
                     {job.partialStartAllowed === false
                       ? `Necesita los ${lugaresDelTrabajo(job)} trabajadores para empezar: no arranca hasta cubrir todos los lugares, aunque a vos te hayan elegido.`
-                      : `Puede empezar con menos de ${lugaresDelTrabajo(job)} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo.`}
+                      : `Puede empezar con menos de ${lugaresDelTrabajo(job)} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugaresDelTrabajo(job))}`}
                   </Text>
                 </View>
               )}

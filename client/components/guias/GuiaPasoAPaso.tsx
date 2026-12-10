@@ -211,7 +211,7 @@ export function GuiaPasoAPasoProvider({ children }: { children: ReactNode }) {
               left: rect.left - 6,
               width: rect.width + 12,
               height: rect.height + 12,
-              boxShadow: '0 0 0 3px #0ea5e9, 0 0 0 8px rgba(14,165,233,0.28)',
+              boxShadow: '0 0 0 3px #1590BB, 0 0 0 8px rgba(21,144,187,0.28)',
               transition: 'top 200ms ease, left 200ms ease, width 200ms ease, height 200ms ease',
             }}
           />

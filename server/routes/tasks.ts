@@ -8,8 +8,8 @@ import { protect } from "../middleware/auth.js";
 import type { AuthRequest } from "../types/index.js";
 import { socketService } from "../index.js";
 import { Op } from 'sequelize';
-import { elegidosDelTrabajo, situacionDeLaLista } from "../services/listaDeTareas.js";
-import { motivoParaNoAgregarTareas } from "../../shared/jobs/listaDeTareas.js";
+import { elegidosDelTrabajo, situacionDeLaLista, situacionParaMarcar } from "../services/listaDeTareas.js";
+import { motivoParaNoAgregarTareas, motivoParaNoMarcarTareas } from "../../shared/jobs/listaDeTareas.js";
 import {
   ErrorDeCambio,
   anotarCambioDirecto,
@@ -146,6 +146,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
     const progress = JobTask.getProgressPercentage(tasks);
     // La pantalla ofrece «Agregar tarea» solo si el servidor lo permite AHORA (con contrato la lista queda fija).
     const motivoParaNoAgregar = motivoParaNoAgregarTareas(await situacionDeLaLista(job));
+    // Y solo se marca el avance desde que el trabajo empezó (hallazgo 24 del informe UX, pedido del dueño 2026-12-10).
+    const motivoParaNoMarcar = motivoParaNoMarcarTareas(await situacionParaMarcar(job));
 
     res.json({
       success: true,
@@ -157,6 +159,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
       isWorker,
       puedeAgregar: motivoParaNoAgregar === null,
       motivoParaNoAgregar,
+      puedeMarcar: motivoParaNoMarcar === null,
+      motivoParaNoMarcar,
       ...(await situacionParaLaPantalla(job)),
     });
   } catch (error: any) {
@@ -415,6 +419,16 @@ router.put(
           message: "No tienes permiso para actualizar esta tarea"
         });
         return;
+      }
+
+      // Marcar el avance (empecé, terminé) solo desde que el trabajo empezó, para quien contrató y para quien trabaja (hallazgo 24, pedido del dueño 2026-12-10).
+      // Pedir el mismo estado en el que ya está no cambia nada y se contesta como siempre.
+      if (status !== undefined && status !== task.status) {
+        const motivoParaNoMarcar = motivoParaNoMarcarTareas(await situacionParaMarcar(job));
+        if (motivoParaNoMarcar) {
+          res.status(409).json({ success: false, code: 'TAREAS_SIN_EMPEZAR', message: motivoParaNoMarcar });
+          return;
+        }
       }
 
       // Get all tasks to check unlock status
@@ -692,6 +706,13 @@ router.post(
 
       if (!task) {
         res.status(404).json({ success: false, message: "Tarea no encontrada" });
+        return;
+      }
+
+      // La evidencia es parte del avance: también espera a que el trabajo empiece.
+      const motivoParaNoMarcar = motivoParaNoMarcarTareas(await situacionParaMarcar(job));
+      if (motivoParaNoMarcar) {
+        res.status(409).json({ success: false, code: 'TAREAS_SIN_EMPEZAR', message: motivoParaNoMarcar });
         return;
       }
 

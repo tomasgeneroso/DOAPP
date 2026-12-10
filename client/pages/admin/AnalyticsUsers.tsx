@@ -191,7 +191,7 @@ export default function AnalyticsUsers() {
               <Line
                 type="monotone"
                 dataKey="count"
-                stroke="#0EA5E9"
+                stroke="#1590BB"
                 strokeWidth={2}
                 name="Usuarios"
               />

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BookOpen, ChevronDown, Loader2, Pencil } from "lucide-react";
 import Transicion from "../ui/Transicion";
+import { FICHA, FICHA_CABECERA, FICHA_CUERPO, FICHA_FLECHA, FICHA_ICONO, FICHA_RESUMEN } from "./estiloDeFicha";
 
 const LARGO_MAXIMO = 500;
 
@@ -59,25 +60,27 @@ export default function BiografiaDelPerfil({
   };
 
   return (
-    <div className="mb-3 w-full max-w-2xl rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60" data-testid="biografia-del-perfil">
+    <div className={`mb-3 ${FICHA}`} data-testid="biografia-del-perfil">
       <button
         type="button"
         onClick={() => setAbierta((v) => !v)}
         aria-expanded={abierta}
         data-guia="perfil-bio"
         data-testid="biografia-desplegar"
-        className="flex w-full items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-left text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-700/60"
+        className={FICHA_CABECERA}
       >
-        <span className="inline-flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-          Biografía
-          {esPropio && !escrita && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">· contá quién sos</span>}
+        <span className={FICHA_ICONO}>
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
         </span>
-        <ChevronDown className={`h-4 w-4 transition-transform ${abierta ? "rotate-180" : ""}`} aria-hidden="true" />
+        <span className="min-w-0">
+          Biografía
+          {esPropio && !escrita && <span className={`ml-2 ${FICHA_RESUMEN}`}>· contá quién sos</span>}
+        </span>
+        <ChevronDown className={`${FICHA_FLECHA} ${abierta ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
       <Transicion mostrar={abierta}>
-        <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-700">
+        <div className={FICHA_CUERPO}>
           {editando ? (
             <div className="space-y-2">
               <textarea

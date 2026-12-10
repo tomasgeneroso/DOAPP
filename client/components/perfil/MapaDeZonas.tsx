@@ -97,15 +97,15 @@ export default function MapaDeZonas({ centroInicial, guardadas, irA, alAgregar, 
   useEffect(() => {
     if (!listo || !L.current) return;
     capaNueva.current.clearLayers();
-    const estilo = { color: '#0284c7', weight: 3, fillOpacity: 0.2 };
+    const estilo = { color: '#036C91', weight: 3, fillOpacity: 0.2 };
     if (modo === 'radio' && centro) {
       L.current.circle(centro, { ...estilo, radius: km * 1000 }).addTo(capaNueva.current);
-      L.current.circleMarker(centro, { radius: 5, color: '#0284c7', fillOpacity: 1 }).addTo(capaNueva.current);
+      L.current.circleMarker(centro, { radius: 5, color: '#036C91', fillOpacity: 1 }).addTo(capaNueva.current);
     }
     if (modo === 'poligono' && puntos.length > 0) {
       if (puntos.length >= 3) L.current.polygon(puntos, estilo).addTo(capaNueva.current);
       else L.current.polyline(puntos, estilo).addTo(capaNueva.current);
-      puntos.forEach((p) => L.current.circleMarker(p, { radius: 5, color: '#0284c7', fillOpacity: 1 }).addTo(capaNueva.current));
+      puntos.forEach((p) => L.current.circleMarker(p, { radius: 5, color: '#036C91', fillOpacity: 1 }).addTo(capaNueva.current));
     }
   }, [listo, modo, centro, km, puntos]);
 

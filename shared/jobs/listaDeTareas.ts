@@ -64,3 +64,33 @@ export function requisitosNuevos(antes: unknown, despues: unknown): string[] {
 
 export const MOTIVO_REQUISITOS_FIJADOS_AL_CONTRATAR =
   'Los requisitos de finalización quedaron fijos desde que se contrató: lo que no estaba antes del contrato no se puede agregar después. Podés quitar uno, pero no sumar ni reescribir.';
+
+/**
+ * Marcar el avance de las tareas (pedido del dueño, 2026-12-10, hallazgo 24 del informe UX: «se deben habilitar a edición cuando inicie el trabajo»): las tareas se marcan
+ * («empecé», «terminé») y se les sube evidencia SOLO desde que el trabajo empezó. Antes de eso la lista se ve pero no se toca: sin contrato no hay nadie trabajando, y con un
+ * equipo que puede empezar incompleto alguien elegido veía los botones y marcaba tareas de un trabajo que todavía no arrancó.
+ *
+ *   estado del trabajo                                   marcar tareas
+ *   borrador / sin pagar / en revisión / abierto           NO (todavía no empezó)
+ *   con alguien elegido pero sin empezar                   NO (equipo incompleto esperando, o la hora de inicio no llegó)
+ *   en curso                                               sí
+ *   terminado                                              sí (quien trabaja puede corregir una marca; el reclamo mira lo marcado)
+ *   pausado                                                solo si ya había empezado
+ *   cancelado                                              NO
+ */
+export interface SituacionParaMarcar {
+  estadoDelTrabajo: string;
+  /** El trabajo ya empezó: está en curso o terminó, o hay un contrato que ya arrancó (un trabajo pausado después de empezar). */
+  empezo: boolean;
+}
+
+export const MOTIVO_TAREAS_SIN_EMPEZAR =
+  'Las tareas se pueden marcar desde que el trabajo empieza. Todavía no empezó: cuando arranque se habilitan para ir marcando el avance.';
+
+export function motivoParaNoMarcarTareas(s: SituacionParaMarcar): string | null {
+  if (s.estadoDelTrabajo === 'cancelled') return 'El trabajo está cancelado: sus tareas ya no se marcan.';
+  if (!s.empezo) return MOTIVO_TAREAS_SIN_EMPEZAR;
+  return null;
+}
+
+export const sePuedenMarcarTareas = (s: SituacionParaMarcar): boolean => motivoParaNoMarcarTareas(s) === null;

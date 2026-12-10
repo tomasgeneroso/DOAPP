@@ -67,7 +67,6 @@ describe('contratos libres de comisión: una sola regla', () => {
     const sueltos: string[] = [];
     const recorrer = (valor: unknown, ruta: string, idioma: RegExp) => {
       if (typeof valor === 'string') {
-        // `home.oferta` (la línea de la ventaja de lanzamiento de la portada, `VentajaDeLanzamiento`) también tiene que decir desde cuándo vale.
         if (/\{\{(usuarios|cupo)\}\}/.test(valor) && /\bPRO\b/.test(valor) && !idioma.test(valor)) sueltos.push(ruta);
       } else if (valor && typeof valor === 'object') {
         for (const [k, v] of Object.entries(valor)) recorrer(v, `${ruta}.${k}`, idioma);
@@ -79,9 +78,9 @@ describe('contratos libres de comisión: una sola regla', () => {
       if (!/fin de la beta/.test(leer(ruta))) sueltos.push(ruta);
     }
     expect(sueltos).toEqual([]);
-    // La portada cuenta la oferta al final (2026-12-10: «lo demás sigue estando»): la línea es `home.oferta`, que lleva la aclaración.
-    expect(leer('client/components/home/portada/VentajaDeLanzamiento.tsx')).toContain('home.oferta');
-    expect(leer('client/pages/Index.tsx')).toContain('<VentajaDeLanzamiento');
+    // La portada no cuenta la oferta (2026-12-10: «mostrarlo solo en "Estás en la beta de DOAPP"»): la cuenta el aviso de la beta, que lleva la aclaración.
+    expect(leer('client/pages/Index.tsx')).not.toContain('home.oferta');
+    expect(leer('client/pages/Index.tsx')).not.toContain('VentajaDeLanzamiento');
   });
 
   it('el mes de PRO del lanzamiento empieza con el lanzamiento: el barrido existe y lo corre el cron de cada hora', () => {

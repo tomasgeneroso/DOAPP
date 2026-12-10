@@ -67,7 +67,7 @@ export default function Pestanas<T extends string>({
               style={[
                 styles.opcion,
                 { height: alto },
-                elegida && { backgroundColor: isDarkMode ? 'rgba(14,165,233,0.18)' : colors.primary[100] },
+                elegida && { backgroundColor: isDarkMode ? 'rgba(21,144,187,0.18)' : colors.primary[100] },
               ]}
             >
               {o.icono}

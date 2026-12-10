@@ -153,6 +153,10 @@ export default function ListaDeTareasDelTrabajo({ jobId, version, onChanged }: {
         <Text style={[styles.nota, { color: themeColors.text.muted }]}>{lista.motivoParaNoAgregar}</Text>
       )}
 
+      {!lista.puedeMarcar && lista.soyTrabajador && !cerrado && !!lista.motivoParaNoMarcar && lista.tareas.length > 0 && (
+        <Text style={[styles.nota, { color: themeColors.text.muted }]}>{lista.motivoParaNoMarcar}</Text>
+      )}
+
       {mensaje && <Text style={{ color: mensaje.error ? colors.danger[700] : colors.success[700], fontSize: fontSize.sm, marginTop: spacing.xs }}>{mensaje.texto}</Text>}
 
       {lista.tareas.map((t) => {
@@ -174,7 +178,7 @@ export default function ListaDeTareasDelTrabajo({ jobId, version, onChanged }: {
             </View>
 
             <View style={styles.acciones}>
-              {lista.soyTrabajador && !cerrado && t.isUnlocked !== false && (
+              {lista.soyTrabajador && !cerrado && lista.puedeMarcar && t.isUnlocked !== false && (
                 <TouchableOpacity style={[styles.chico, { borderColor: themeColors.border }]} disabled={ocupado} onPress={() => void hacer(() => cambiarEstadoDeTarea(jobId, t.id, paso.a))} accessibilityRole="button">
                   <Text style={styles.chicoTexto}>{paso.texto}</Text>
                 </TouchableOpacity>

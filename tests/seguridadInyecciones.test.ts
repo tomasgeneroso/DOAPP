@@ -121,6 +121,31 @@ describe('inyecciones y archivos (sin base)', () => {
       expect(req.body.b).not.toMatch(/<script/i);
       expect(req.body.c).toBe('hola');
     });
+    it('la clave de panel no se «limpia»: una con «on…=» llegaba cortada y no abría el panel (1 de cada 1.300)', async () => {
+      const { xssProtection } = await import('../server/middleware/security');
+      const { generarClaveFuerte } = await import('../shared/seguridad/clave');
+      const claveConOnIgual = 'AbConXYZ=k7Qw!m2Rt@9Vd-3Hs_5Jc#8Nf$4Pg';
+      // Dirección de la clave de panel: queda tal cual (la genera el servidor y nunca se muestra).
+      const aPanel: any = { originalUrl: '/api/clave-de-panel/abrir', body: { clave: claveConOnIgual, claveActual: claveConOnIgual }, query: {}, params: {} };
+      xssProtection(aPanel, {} as any, () => undefined);
+      expect(aPanel.body.clave).toBe(claveConOnIgual);
+      expect(aPanel.body.claveActual).toBe(claveConOnIgual);
+      // Cualquier otra dirección sigue limpiando, aunque el campo se llame igual.
+      const aOtraParte: any = { originalUrl: '/api/posts', body: { clave: claveConOnIgual }, query: {}, params: {} };
+      xssProtection(aOtraParte, {} as any, () => undefined);
+      expect(aOtraParte.body.clave).not.toBe(claveConOnIgual);
+      // Y en el mismo pedido a la clave de panel, el resto de los campos sigue limpiándose.
+      const mezcla: any = { originalUrl: '/api/clave-de-panel/crear', body: { contrasena: 'jajavascript:vascript:x', clave: claveConOnIgual }, query: {}, params: {} };
+      xssProtection(mezcla, {} as any, () => undefined);
+      expect(mezcla.body.contrasena).not.toMatch(/javascript:/i);
+      // Toda clave que genera el servidor llega entera.
+      for (let i = 0; i < 3000; i++) {
+        const k = generarClaveFuerte();
+        const req: any = { originalUrl: '/api/clave-de-panel/abrir', body: { clave: k }, query: {}, params: {} };
+        xssProtection(req, {} as any, () => undefined);
+        expect(req.body.clave).toBe(k);
+      }
+    });
     it('mientras la CSP completa solo avisa, el subconjunto seguro ya se aplica (nginx y Cloudflare)', async () => {
       const { POLITICA_QUE_SE_APLICA_YA, cabecerasDelSitio } = await import('../shared/seguridad/csp');
       const c = Object.fromEntries(cabecerasDelSitio([], true));

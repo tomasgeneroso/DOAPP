@@ -7,8 +7,9 @@ import type { Page } from '@playwright/test';
  * Todas las tarjetas del contrato dicen lo mismo, siempre (pedido del dueño, 2026-12-05: «confirmé en la vista del trabajo desde "Contrato del trabajo" pero no se
  * actualizó "Estado del contrato". ¡Verificar que todo se sincronice siempre!»).
  *
- * La pantalla del trabajo muestra el contrato en varios lugares (la tarjeta lateral «Contrato del trabajo», el aviso «Confirmar trabajo hecho» y «Estado del
- * contrato» adentro del seguimiento) y cada uno leía su propia copia. Acá la persona deja abierto el trabajo SIN tiempo real (se corta el socket a propósito: es
+ * La pantalla del trabajo muestra el contrato en varios lugares (la tarjeta lateral «Contrato del trabajo», el aviso de arriba con el botón de confirmar y
+ * «Estado del contrato» adentro del seguimiento) y cada uno leía su propia copia. Desde el informe UX del 2026-12-05 el botón de confirmar está en UN solo
+ * lugar (el aviso de arriba; su rótulo sale de `confirmacionDelFin`): la tarjeta de adentro ya no lo repite. Acá la persona deja abierto el trabajo SIN tiempo real (se corta el socket a propósito: es
  * lo que pasa con una conexión mala) y confirma desde un lugar; los demás tienen que cambiar solos, sin recargar la página.
  */
 
@@ -57,7 +58,7 @@ async function queElTrabajadorYaTermino(paginaDelTrabajador: Page, jobId: string
 /** Lo que muestra la pantalla del trabajo sobre el contrato, mirado en cada lugar. */
 const embebido = (p: Page) => p.getByTestId('contrato-embebido');
 const botonDeLaTarjetaDelContrato = (p: Page) => embebido(p).getByTestId('terminar-el-trabajo');
-const avisoDeConfirmarArriba = (p: Page) => p.getByRole('button', { name: 'Confirmar trabajo hecho' });
+const avisoDeConfirmarArriba = (p: Page) => p.getByRole('button', { name: 'Confirmar y liberar el pago' });
 
 async function personasConTrabajo(page: Page, otraPersona: () => Promise<Page>) {
   const dueno = Persona.nueva(page, 'sincro');
@@ -71,15 +72,16 @@ async function personasConTrabajo(page: Page, otraPersona: () => Promise<Page>) 
 }
 
 test.describe('Sincronía del contrato · todas las tarjetas dicen lo mismo', () => {
-  test('S1 · confirmar desde «Confirmar trabajo hecho» actualiza también «Estado del contrato» (sin tiempo real y sin recargar)', async ({ page, otraPersona }, info) => {
+  test('S1 · confirmar desde el aviso de arriba actualiza también «Estado del contrato» (sin tiempo real y sin recargar)', async ({ page, otraPersona }, info) => {
     await sinTiempoReal(page);
     const { jobId, contractId } = await personasConTrabajo(page, otraPersona);
 
     await page.goto(`/jobs/${jobId}`);
     await expect(embebido(page)).toBeVisible({ timeout: 20_000 });
-    // Antes: la tarjeta de adentro ofrece cerrar (el trabajador ya avisó) y el aviso de arriba también.
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeVisible();
+    // Antes: el aviso de arriba ofrece cerrar (el trabajador ya avisó), la tarjeta de adentro dice «esperando» y no repite el botón.
     await expect(avisoDeConfirmarArriba(page)).toBeVisible();
+    await expect(embebido(page).getByText('Esperando confirmación')).not.toHaveCount(0);
+    await expect(botonDeLaTarjetaDelContrato(page)).toHaveCount(0);
     await marcarSinRecarga(page);
     await page.screenshot({ path: info.outputPath('antes.png'), fullPage: true });
 
@@ -87,29 +89,30 @@ test.describe('Sincronía del contrato · todas las tarjetas dicen lo mismo', ()
     await avisoDeConfirmarArriba(page).click();
     await expect.poll(async () => (await consulta<{ status: string }>('SELECT status FROM contracts WHERE id = $1', [contractId]))[0].status, { timeout: 15_000 }).toBe('completed');
 
-    // La tarjeta de adentro cambia SOLA: ya no pide confirmar ni dice «esperando».
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeHidden({ timeout: 15_000 });
-    await expect(embebido(page).getByText('Esperando confirmación')).toHaveCount(0);
+    // La tarjeta de adentro cambia SOLA: ya no dice «esperando» y el aviso de arriba se va.
+    await expect(embebido(page).getByText('Esperando confirmación')).toHaveCount(0, { timeout: 15_000 });
     await expect(avisoDeConfirmarArriba(page)).toBeHidden();
     expect(await seguiSinRecargar(page)).toBe(true);
     await page.screenshot({ path: info.outputPath('despues.png'), fullPage: true });
   });
 
-  test('S2 · confirmar desde «Confirmar y liberar el pago» (la tarjeta del contrato) actualiza el aviso de arriba y la tarjeta lateral (sin tiempo real)', async ({ page, otraPersona }, info) => {
+  test('S2 · hay UN solo botón para confirmar (el de arriba) y al tocarlo la tarjeta lateral dice «Completado» (sin tiempo real)', async ({ page, otraPersona }, info) => {
     await sinTiempoReal(page);
     const { jobId, contractId } = await personasConTrabajo(page, otraPersona);
 
     await page.goto(`/jobs/${jobId}`);
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeVisible({ timeout: 20_000 });
+    await expect(embebido(page)).toBeVisible({ timeout: 20_000 });
     await expect(avisoDeConfirmarArriba(page)).toBeVisible();
+    // Dos botones iguales que confirman lo mismo confundían: la tarjeta del contrato no repite el de arriba.
+    await expect(page.getByRole('button', { name: 'Confirmar y liberar el pago' })).toHaveCount(1);
+    await expect(botonDeLaTarjetaDelContrato(page)).toHaveCount(0);
     await marcarSinRecarga(page);
 
-    await botonDeLaTarjetaDelContrato(page).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+    await avisoDeConfirmarArriba(page).click();
     await expect.poll(async () => (await consulta<{ status: string }>('SELECT status FROM contracts WHERE id = $1', [contractId]))[0].status, { timeout: 15_000 }).toBe('completed');
 
     await expect(avisoDeConfirmarArriba(page)).toBeHidden({ timeout: 15_000 });
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeHidden();
+    await expect(botonDeLaTarjetaDelContrato(page)).toHaveCount(0);
     // La tarjeta lateral «Contrato del trabajo» dice «Completado».
     await expect(page.getByText('Completado').first()).toBeVisible();
     expect(await seguiSinRecargar(page)).toBe(true);
@@ -122,15 +125,16 @@ test.describe('Sincronía del contrato · todas las tarjetas dicen lo mismo', ()
     const { jobId, contractId } = await personasConTrabajo(page, otraPersona);
 
     await page.goto(`/jobs/${jobId}`);
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeVisible({ timeout: 20_000 });
+    await expect(avisoDeConfirmarArriba(page)).toBeVisible({ timeout: 20_000 });
+    await expect(embebido(page).getByText('Esperando confirmación')).not.toHaveCount(0);
     await marcarSinRecarga(page);
 
     // Pasa algo que esta pantalla no hizo (otra pestaña, otro dispositivo, la persona de soporte): se escribe en la base sin avisar a nadie.
     await consulta(`UPDATE contracts SET status = 'completed', client_confirmed = true, doer_confirmed = true WHERE id = $1`, [contractId]);
 
-    // El sondeo (cada 20 s) lo ve y las dos tarjetas lo muestran, sin recargar.
-    await expect(botonDeLaTarjetaDelContrato(page)).toBeHidden({ timeout: 45_000 });
-    await expect(avisoDeConfirmarArriba(page)).toBeHidden({ timeout: 10_000 });
+    // El sondeo (cada 20 s) lo ve y las tarjetas lo muestran, sin recargar.
+    await expect(avisoDeConfirmarArriba(page)).toBeHidden({ timeout: 45_000 });
+    await expect(embebido(page).getByText('Esperando confirmación')).toHaveCount(0, { timeout: 10_000 });
     await expect(page.getByText('Completado').first()).toBeVisible();
     expect(await seguiSinRecargar(page)).toBe(true);
     await page.screenshot({ path: info.outputPath('despues.png'), fullPage: true });

@@ -207,8 +207,8 @@ export default function AnalyticsContracts() {
               <Area
                 type="monotone"
                 dataKey="count"
-                stroke="#0EA5E9"
-                fill="#0EA5E9"
+                stroke="#1590BB"
+                fill="#1590BB"
                 fillOpacity={0.3}
                 name={t('admin.sidebar.contracts', 'Contracts')}
               />

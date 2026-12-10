@@ -21,7 +21,7 @@ Fecha: 2026-12-09 · Alcance: portada pública (`/`), textos de comisión (Térm
   - El dinero queda en DOAPP y se libera cuando el cliente confirma.
   - Si el cliente no confirma, se libera solo a las `AUTO_CONFIRMACION_HORAS` (24 h).
 - **Reclamos:** se pueden hacer durante `RECLAMO_DIRECTO_HORAS` (72 h), con el dinero congelado. El plazo para disputar es `DIAS_PARA_DISPUTAR`.
-- **Perfiles y trabajos:** las reseñas, los perfiles públicos (`/profesionales`) y los trabajos públicos (`/jobs/:id`) existen.
+- **Perfiles y trabajos:** las reseñas, los perfiles públicos (el buscador del inicio, pestaña «Perfiles») y los trabajos públicos (`/jobs/:id`) existen.
 - **Cuentas:** la misma cuenta puede contratar y postularse.
 - **Comisión:**
   - Fuera de la beta: `COMMISSION_RATES.free` en el plan gratuito y `COMMISSION_RATES.pro` con PRO, más `POLITICAS.CONTRATOS_LIBRES_POR_MES` contrato libre por mes.

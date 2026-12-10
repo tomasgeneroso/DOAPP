@@ -72,6 +72,14 @@ describe('interpretarListaDeTareas', () => {
     expect(l?.cambios).toHaveLength(1);
   });
 
+  it('las tareas se marcan solo si el servidor dice que el trabajo ya empezó (hallazgo 24); sin ese dato, no se ofrece', () => {
+    const base = { success: true, tasks: [], progress: 0, isOwner: false, isWorker: true };
+    const sinEmpezar = interpretarListaDeTareas({ ...base, puedeMarcar: false, motivoParaNoMarcar: 'Las tareas se pueden marcar desde que el trabajo empieza.' });
+    expect([sinEmpezar?.puedeMarcar, sinEmpezar?.motivoParaNoMarcar]).toEqual([false, 'Las tareas se pueden marcar desde que el trabajo empieza.']);
+    expect(interpretarListaDeTareas({ ...base, puedeMarcar: true })?.puedeMarcar).toBe(true);
+    expect(interpretarListaDeTareas(base)?.puedeMarcar).toBe(false);
+  });
+
   it('un estado raro de tarea no rompe: queda pendiente', () => {
     expect(interpretarListaDeTareas({ success: true, tasks: [{ id: 't1', title: 'A', status: 'raro' }] })?.tareas[0].status).toBe('pending');
   });

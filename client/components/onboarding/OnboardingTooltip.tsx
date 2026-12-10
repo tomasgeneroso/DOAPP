@@ -185,7 +185,7 @@ export default function OnboardingTooltip() {
             left: targetRect.left - 6,
             width: targetRect.width + 12,
             height: targetRect.height + 12,
-            boxShadow: '0 0 0 3px #0ea5e9, 0 0 0 6px rgba(14,165,233,0.3), 0 0 0 9999px rgba(0,0,0,0.65)',
+            boxShadow: '0 0 0 3px #1590BB, 0 0 0 6px rgba(21,144,187,0.3), 0 0 0 9999px rgba(0,0,0,0.65)',
             borderRadius: '10px',
           }}
         />
@@ -198,7 +198,7 @@ export default function OnboardingTooltip() {
         style={{
           top: position.top,
           left: position.left,
-          boxShadow: '0 0 0 2px #0ea5e9, 0 25px 50px -12px rgba(0,0,0,0.6)',
+          boxShadow: '0 0 0 2px #1590BB, 0 25px 50px -12px rgba(0,0,0,0.6)',
         }}
       >
         {/* Progress bar */}

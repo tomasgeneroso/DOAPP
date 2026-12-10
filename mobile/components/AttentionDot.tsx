@@ -11,7 +11,7 @@ import type { TaskPriority } from '../hooks/usePendingTasks';
 const COLOR: Record<TaskPriority, string> = {
   high: '#ef4444',
   medium: '#f59e0b',
-  low: '#0ea5e9',
+  low: '#1590BB',
 };
 
 export default function AttentionDot({

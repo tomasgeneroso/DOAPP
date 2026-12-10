@@ -44,7 +44,7 @@
     --error: #FCA5A5;
     --error-background: #450A0A;
     --info: #7DD3FC;
-    --info-background: #0C4A6E;
+    --info-background: #073A50;
   }
 
   * {
@@ -279,7 +279,7 @@ textarea:user-invalid,
   }
 
   .input-responsive:focus {
-    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12), 0 0 18px rgba(14, 165, 233, 0.07);
+    box-shadow: 0 0 0 3px rgba(21,144,187, 0.12), 0 0 18px rgba(21,144,187, 0.07);
   }
 
   /* ── Input spotlight glow on focus ──────────── */
@@ -292,7 +292,7 @@ textarea:user-invalid,
     position: absolute;
     inset: -3px;
     border-radius: 15px;
-    background: radial-gradient(ellipse at 50% 100%, rgba(14, 165, 233, 0.25), transparent 70%);
+    background: radial-gradient(ellipse at 50% 100%, rgba(21,144,187, 0.25), transparent 70%);
     opacity: 0;
     transition: opacity 0.3s ease;
     pointer-events: none;
@@ -354,7 +354,7 @@ textarea:user-invalid,
 
   /* ── Gradient text ───────────────────────────── */
   .gradient-text {
-    background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+    background: linear-gradient(135deg, #036C91 0%, #036C91 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -376,7 +376,7 @@ textarea:user-invalid,
 
   /* ── Hero / section backgrounds ─────────────── */
   .hero-gradient {
-    background: linear-gradient(135deg, #0c4a6e 0%, #0369a1 40%, #1d4ed8 100%);
+    background: linear-gradient(135deg, #073A50 0%, #035A78 40%, #035A78 100%);
   }
 
   .hero-gradient-soft {
@@ -411,7 +411,7 @@ textarea:user-invalid,
 
   /* ── Brand gradient surfaces ─────────────────── */
   .bg-brand-gradient {
-    background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+    background: linear-gradient(135deg, #036C91 0%, #036C91 100%);
   }
 
   .bg-brand-gradient-subtle {
@@ -458,7 +458,7 @@ textarea:user-invalid,
     --mouse-x: 50%;
     --mouse-y: 50%;
     --spotlight-opacity: 0;
-    --spotlight-color: rgba(14, 165, 233, 0.55);
+    --spotlight-color: rgba(21,144,187, 0.55);
     position: relative;
   }
 
@@ -507,7 +507,7 @@ input[type="tel"]:focus,
 input[type="search"]:focus,
 textarea:focus,
 select:focus {
-  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12), 0 0 20px rgba(14, 165, 233, 0.07);
+  box-shadow: 0 0 0 3px rgba(21,144,187, 0.12), 0 0 20px rgba(21,144,187, 0.07);
   outline: none;
 }
 
@@ -565,8 +565,8 @@ select:focus {
 }
 
 @keyframes btnPulse {
-  0%,100% { box-shadow: 0 0 0 0 rgba(2,132,199,0); }
-  50%     { box-shadow: 0 0 0 8px rgba(2,132,199,0.15); }
+  0%,100% { box-shadow: 0 0 0 0 rgba(3,108,145,0); }
+  50%     { box-shadow: 0 0 0 8px rgba(3,108,145,0.15); }
 }
 
 @keyframes iconFloat {
@@ -644,4 +644,161 @@ select:focus {
 }
 @media (prefers-reduced-motion: reduce) {
   .pestana-entra { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Capa de marca: la acción principal (pedido del dueño, 2026-12-10: «migrar todas las pantallas al diseño nuevo»).
+
+   Las más de 160 pantallas que ya existían dibujan sus botones sólidos con `bg-sky-600`, `bg-blue-600`, `bg-purple-600`, un degradé `from-sky-600`, etc. y
+   texto blanco. La marca (marketing/BRAND_GUIDELINES.md) pide la acción en naranja con texto noche (6.85:1; el blanco sobre naranja da menos de 3:1) y el
+   celeste solo como secundario. En vez de tocar cada pantalla, esta capa lo aplica a TODO botón, enlace-botón o envío de formulario que use un color sólido de
+   esos y tenga tamaño de botón (relleno vertical): un cartel o una tarjeta grande con degradé no es un botón y no se toca. `~=` mira la clase exacta, así que
+   `hover:bg-sky-600` (un botón de borde que se rellena al pasar el mouse) o `bg-sky-600/20` (una etiqueta tenue) NO entran. Un botón apagado conserva su estilo.
+   El texto blanco y los íconos de adentro heredan el color noche. Una pantalla nueva usa `ESTILO_BOTON_PRINCIPAL` o `.btn-primary` directamente.
+   Las familias de la lista salen de las que el diseño reemplaza en tailwind.config.ts (sky, blue, indigo) más las que antes se usaban de acento (purple, violet, orange).
+   --------------------------------------------------------------------------- */
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(
+  [class~="bg-sky-500"],
+  [class~="bg-sky-600"],
+  [class~="bg-sky-700"],
+  [class~="bg-blue-500"],
+  [class~="bg-blue-600"],
+  [class~="bg-blue-700"],
+  [class~="bg-indigo-500"],
+  [class~="bg-indigo-600"],
+  [class~="bg-indigo-700"],
+  [class~="bg-purple-500"],
+  [class~="bg-purple-600"],
+  [class~="bg-purple-700"],
+  [class~="bg-violet-500"],
+  [class~="bg-violet-600"],
+  [class~="bg-violet-700"],
+  [class~="bg-orange-500"],
+  [class~="bg-orange-600"],
+  [class~="bg-orange-700"],
+  [class~="from-sky-500"],
+  [class~="from-sky-600"],
+  [class~="from-sky-700"],
+  [class~="from-blue-500"],
+  [class~="from-blue-600"],
+  [class~="from-blue-700"],
+  [class~="from-indigo-500"],
+  [class~="from-indigo-600"],
+  [class~="from-indigo-700"],
+  [class~="from-purple-500"],
+  [class~="from-purple-600"],
+  [class~="from-purple-700"],
+  [class~="from-violet-500"],
+  [class~="from-violet-600"],
+  [class~="from-violet-700"],
+  [class~="from-orange-500"],
+  [class~="from-orange-600"],
+  [class~="from-orange-700"]
+):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--action-primary);
+  background-image: none;
+  color: var(--action-primary-foreground);
+}
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(
+  [class~="bg-sky-500"],
+  [class~="bg-sky-600"],
+  [class~="bg-sky-700"],
+  [class~="bg-blue-500"],
+  [class~="bg-blue-600"],
+  [class~="bg-blue-700"],
+  [class~="bg-indigo-500"],
+  [class~="bg-indigo-600"],
+  [class~="bg-indigo-700"],
+  [class~="bg-purple-500"],
+  [class~="bg-purple-600"],
+  [class~="bg-purple-700"],
+  [class~="bg-violet-500"],
+  [class~="bg-violet-600"],
+  [class~="bg-violet-700"],
+  [class~="bg-orange-500"],
+  [class~="bg-orange-600"],
+  [class~="bg-orange-700"],
+  [class~="from-sky-500"],
+  [class~="from-sky-600"],
+  [class~="from-sky-700"],
+  [class~="from-blue-500"],
+  [class~="from-blue-600"],
+  [class~="from-blue-700"],
+  [class~="from-indigo-500"],
+  [class~="from-indigo-600"],
+  [class~="from-indigo-700"],
+  [class~="from-purple-500"],
+  [class~="from-purple-600"],
+  [class~="from-purple-700"],
+  [class~="from-violet-500"],
+  [class~="from-violet-600"],
+  [class~="from-violet-700"],
+  [class~="from-orange-500"],
+  [class~="from-orange-600"],
+  [class~="from-orange-700"]
+):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]):hover {
+  background-color: #fb923c;
+  background-image: none;
+}
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(
+  [class~="bg-sky-500"],
+  [class~="bg-sky-600"],
+  [class~="bg-sky-700"],
+  [class~="bg-blue-500"],
+  [class~="bg-blue-600"],
+  [class~="bg-blue-700"],
+  [class~="bg-indigo-500"],
+  [class~="bg-indigo-600"],
+  [class~="bg-indigo-700"],
+  [class~="bg-purple-500"],
+  [class~="bg-purple-600"],
+  [class~="bg-purple-700"],
+  [class~="bg-violet-500"],
+  [class~="bg-violet-600"],
+  [class~="bg-violet-700"],
+  [class~="bg-orange-500"],
+  [class~="bg-orange-600"],
+  [class~="bg-orange-700"],
+  [class~="from-sky-500"],
+  [class~="from-sky-600"],
+  [class~="from-sky-700"],
+  [class~="from-blue-500"],
+  [class~="from-blue-600"],
+  [class~="from-blue-700"],
+  [class~="from-indigo-500"],
+  [class~="from-indigo-600"],
+  [class~="from-indigo-700"],
+  [class~="from-purple-500"],
+  [class~="from-purple-600"],
+  [class~="from-purple-700"],
+  [class~="from-violet-500"],
+  [class~="from-violet-600"],
+  [class~="from-violet-700"],
+  [class~="from-orange-500"],
+  [class~="from-orange-600"],
+  [class~="from-orange-700"]
+):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]) :is([class~="text-white"], [class*="text-white/"]) {
+  color: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+   Estados: verde y rojo con texto blanco que se lee (los de la marca: --success y --error).
+   El verde `emerald-500`/`green-500` con blanco da 2.5:1 y el rojo `red-500` 3.8:1 (el mínimo es 4.5:1): se oscurecen a #15803D (5.0:1) y #DC2626 (4.8:1).
+   Mismas reglas de arriba: solo botones sólidos con tamaño de botón y activos.
+   --------------------------------------------------------------------------- */
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is([class~="bg-emerald-500"], [class~="bg-emerald-600"], [class~="bg-green-500"], [class~="bg-green-600"]):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]) {
+  background-color: #15803d;
+  background-image: none;
+  color: #ffffff;
+}
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is([class~="bg-emerald-500"], [class~="bg-emerald-600"], [class~="bg-green-500"], [class~="bg-green-600"]):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]):hover {
+  background-color: #166534;
+}
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is([class~="bg-red-500"]):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]) {
+  background-color: #dc2626;
+  background-image: none;
+  color: #ffffff;
+}
+:is(button, a, [role="button"], input[type="submit"], input[type="button"]):is([class~="bg-red-500"]):is([class*="py-"], [class~="p-1"], [class~="p-1.5"], [class~="p-2"], [class~="p-2.5"], [class~="p-3"]):not(:disabled, [aria-disabled="true"]):hover {
+  background-color: #b91c1c;
 }

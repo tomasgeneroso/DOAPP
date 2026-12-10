@@ -1,5 +1,25 @@
 import type { Config } from 'tailwindcss';
 
+/**
+ * Escala de «cielo» de la marca (marketing/BRAND_GUIDELINES.md), pedido del dueño del 2026-12-10 («migrar todas las pantallas al diseño nuevo»).
+ * Reemplaza a las escalas `sky`, `blue` e `indigo` de Tailwind: las más de 160 pantallas que ya usaban `text-sky-600`, `bg-sky-50`, `ring-sky-500`, etc. toman
+ * los colores de la marca sin tocar una por una. El 400 es el cielo de la marca (solo sobre fondo oscuro) y el 600 es el cielo-texto (enlaces e información
+ * sobre fondo claro: 5.9:1 con blanco y 5.5:1 sobre #F5F7FA). La acción principal (naranja) no sale de esta escala: la aplica la capa de marca de `global.css`.
+ */
+const cielo = {
+  50: '#EAF7FC',
+  100: '#D3EEF9',
+  200: '#A9DDF2',
+  300: '#7ACBEA',
+  400: '#38B8E4',
+  500: '#1590BB',
+  600: '#036C91',
+  700: '#035A78',
+  800: '#044963',
+  900: '#073A50',
+  950: '#0B2433',
+};
+
 export default {
   darkMode: 'class',
   content: [
@@ -24,6 +44,9 @@ export default {
           fondo: '#F5F7FA',          // fondo claro de las pantallas operativas
           'texto-secundario': '#5B6B80',
         },
+        sky: cielo,
+        blue: cielo,
+        indigo: cielo,
         // ── Brand overrides matching design system ──────────────
         // These complement Tailwind's built-in sky/blue/orange/violet.
         // Dark-mode slate variants match the app's dark surfaces.
@@ -44,11 +67,11 @@ export default {
 
       // ── Gradient color stops ──────────────────────────────────
       backgroundImage: {
-        'gradient-brand':     'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
-        'gradient-warm':      'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+        'gradient-brand':     'linear-gradient(135deg, #036C91 0%, #0B1423 100%)',
+        'gradient-warm':      'linear-gradient(135deg, #F77B19 0%, #FB923C 100%)',
         'gradient-premium':   'linear-gradient(135deg, #7c3aed 0%, #db2777 100%)',
-        'gradient-hero':      'linear-gradient(135deg, #0c4a6e 0%, #0369a1 40%, #1d4ed8 100%)',
-        'gradient-card-soft': 'linear-gradient(135deg, #f0f9ff 0%, #eff6ff 100%)',
+        'gradient-hero':      'linear-gradient(135deg, #0B1423 0%, #152238 45%, #036C91 100%)',
+        'gradient-card-soft': 'linear-gradient(135deg, #EAF7FC 0%, #F5F7FA 100%)',
         'gradient-success':   'linear-gradient(135deg, #059669 0%, #16a34a 100%)',
       },
 
@@ -83,9 +106,9 @@ export default {
 
       // ── Shadows ────────────────────────────────────────────────
       boxShadow: {
-        'brand-sm': '0 1px 8px 0 rgba(2, 132, 199, 0.12)',
-        'brand-md': '0 4px 16px 0 rgba(2, 132, 199, 0.20)',
-        'brand-lg': '0 8px 32px 0 rgba(2, 132, 199, 0.28)',
+        'brand-sm': '0 1px 8px 0 rgba(3, 108, 145, 0.12)',
+        'brand-md': '0 4px 16px 0 rgba(3, 108, 145, 0.20)',
+        'brand-lg': '0 8px 32px 0 rgba(3, 108, 145, 0.28)',
         'card':     '0 1px 3px 0 rgba(0,0,0,0.04), 0 4px 12px 0 rgba(0,0,0,0.06)',
         'card-lg':  '0 4px 6px -1px rgba(0,0,0,0.06), 0 12px 32px -4px rgba(0,0,0,0.10)',
         'glass':    '0 8px 32px 0 rgba(31, 38, 135, 0.08)',
@@ -114,8 +137,8 @@ export default {
           '100%': { backgroundPosition: '200% 0' },
         },
         btnPulse: {
-          '0%, 100%': { boxShadow: '0 0 0 0 rgba(2,132,199,0)' },
-          '50%':      { boxShadow: '0 0 0 8px rgba(2,132,199,0.15)' },
+          '0%, 100%': { boxShadow: '0 0 0 0 rgba(247,123,25,0)' },
+          '50%':      { boxShadow: '0 0 0 8px rgba(247,123,25,0.18)' },
         },
       },
       animation: {

@@ -70,6 +70,9 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
   // Lo contesta el servidor (lo que no estaba en la lista antes del contrato no se puede agregar después): la pantalla no lo decide sola.
   const [puedeAgregar, setPuedeAgregar] = useState(true);
   const [motivoSinAgregar, setMotivoSinAgregar] = useState<string | null>(null);
+  // Marcar el avance de las tareas se habilita cuando el trabajo empieza (hallazgo 24, pedido del dueño 2026-12-10): lo contesta el servidor.
+  const [puedeMarcar, setPuedeMarcar] = useState(true);
+  const [motivoSinMarcar, setMotivoSinMarcar] = useState<string | null>(null);
   // Cambiar o quitar una tarea con alguien elegido se PIDE y lo acepta la otra parte (pedido del dueño, 2026-12-03). Lo contesta el servidor.
   const [modoDeCambio, setModoDeCambio] = useState<ModoDeCambio>('directo');
   const [motivoSinCambios, setMotivoSinCambios] = useState<string | null>(null);
@@ -117,6 +120,8 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
         setProgress(data.progress || 0);
         setPuedeAgregar(data.puedeAgregar !== false);
         setMotivoSinAgregar(data.motivoParaNoAgregar ?? null);
+        setPuedeMarcar(data.puedeMarcar !== false);
+        setMotivoSinMarcar(data.motivoParaNoMarcar ?? null);
         aplicarCambios(data);
       } else {
         setError(data.message);
@@ -506,6 +511,12 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
             </p>
           )}
 
+          {!puedeMarcar && !!motivoSinMarcar && tasks.length > 0 && (
+            <p className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300" data-testid="aviso-tareas-sin-empezar">
+              {motivoSinMarcar}
+            </p>
+          )}
+
           {/* Mobile progress bar */}
           {tasks.length > 0 && (
             <div className="sm:hidden mb-4 flex items-center gap-2">
@@ -549,7 +560,7 @@ export default function JobTasks({ jobId, isOwner, isWorker, jobStatus, singleDe
 
                     {/* Status icon / Action button */}
                     <div className="flex-shrink-0">
-                      {isWorker && task.isUnlocked && nextStatus ? (
+                      {isWorker && puedeMarcar && task.isUnlocked && nextStatus ? (
                         <button
                           onClick={() => handleUpdateStatus(task, nextStatus)}
                           disabled={isUpdating}

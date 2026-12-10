@@ -6,7 +6,8 @@ import { JOB_CATEGORIES } from "../../shared/constants/categories";
 import { searchLocations } from "../../shared/constants/locations";
 import { useMapboxGeocoding, hasMapboxToken } from "../hooks/useMapboxGeocoding";
 import analytics from "../utils/analytics";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { busquedaDeLaDireccion } from "../utils/buscarPerfiles";
 import { etiquetaBuscada, rutaDeEtiqueta } from "../../shared/etiquetas";
 
 interface SearchBarProps {
@@ -34,6 +35,9 @@ type PerfilBuscado = NonNullable<SearchFilters['userRole']>;
 export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) {
   const irA = useNavigate();
   const { t } = useTranslation();
+  // La dirección puede abrir el buscador ya en «Perfiles» y con un rubro (`/?buscar=perfiles&rubro=limpieza`): la portada lo usa en lugar de una página aparte.
+  const { search: direccion } = useLocation();
+  const pedidaPorLaDireccion = busquedaDeLaDireccion(direccion);
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
   const [category, setCategory] = useState("");
@@ -41,9 +45,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const [minBudget, setMinBudget] = useState<string>("");
   const [maxBudget, setMaxBudget] = useState<string>("");
   const [sortBy, setSortBy] = useState<SearchFilters['sortBy']>('date');
-  const [searchType, setSearchType] = useState<'jobs' | 'users'>('jobs');
+  const [searchType, setSearchType] = useState<'jobs' | 'users'>(pedidaPorLaDireccion.perfiles ? 'users' : 'jobs');
   const [userRole, setUserRole] = useState<PerfilBuscado>('all');
-  const [userRubro, setUserRubro] = useState("");
+  const [userRubro, setUserRubro] = useState(pedidaPorLaDireccion.rubro);
   const [userMinRating, setUserMinRating] = useState("");
   const [userLocation, setUserLocation] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -59,6 +63,14 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const querySuggestionsRef = useRef<HTMLDivElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Si la dirección cambia estando ya en el inicio (otro rubro de la portada), el buscador la sigue.
+  useEffect(() => {
+    const pedida = busquedaDeLaDireccion(direccion);
+    if (!pedida.perfiles) return;
+    setSearchType('users');
+    setUserRubro(pedida.rubro);
+  }, [direccion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

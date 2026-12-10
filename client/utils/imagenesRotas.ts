@@ -7,7 +7,7 @@
  *   2. Si sigue fallando: se reemplaza por un círculo con la inicial del nombre (el `alt`), en vez de la imagen rota o el texto «Avatar».
  * Solo toca imágenes que parecen fotos de perfil (rutas de avatares, Google, dicebear o con forma de círculo); las demás (fotos de un trabajo) no.
  */
-const COLORES = ['#0ea5e9', '#6366f1', '#8b5cf6', '#0d9488', '#d97706', '#e11d48'];
+const COLORES = ['#1590BB', '#6366f1', '#8b5cf6', '#0d9488', '#d97706', '#e11d48'];
 
 function esFotoDePerfil(img: HTMLImageElement): boolean {
   const src = img.currentSrc || img.src || '';

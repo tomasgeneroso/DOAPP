@@ -56,7 +56,7 @@ export default function AuthCallback() {
         </View>
       ) : (
         <View style={styles.centro}>
-          <ActivityIndicator size="large" color="#0284c7" />
+          <ActivityIndicator size="large" color="#036C91" />
           <Text style={[styles.texto, { color: themeColors.text.secondary }]}>Iniciando tu sesión…</Text>
         </View>
       )}
@@ -69,6 +69,6 @@ const styles = StyleSheet.create({
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   titulo: { fontSize: fontSize.xl, fontWeight: fontWeight.bold },
   texto: { fontSize: fontSize.base, textAlign: 'center' },
-  boton: { backgroundColor: '#0284c7', paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: borderRadius.lg },
+  boton: { backgroundColor: '#036C91', paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: borderRadius.lg },
   botonTexto: { color: '#fff', fontWeight: fontWeight.semibold, fontSize: fontSize.base },
 });

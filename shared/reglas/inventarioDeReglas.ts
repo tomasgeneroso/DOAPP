@@ -151,6 +151,80 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/listaDeTareas.test.ts', 'tests/integration/listaDeTareasCerrada.test.ts'],
   },
   {
+    id: 'tareas-se-marcan-desde-que-empieza-el-trabajo',
+    regla:
+      'El avance de las tareas (empecé, terminé) y su evidencia se habilitan desde que el trabajo EMPIEZA, para quien contrató y para quien trabaja; antes la lista se ve pero no se toca (con un equipo flexible esperando, ni siquiera con alguien ya elegido). Un trabajo pausado después de empezar conserva las tareas habilitadas; uno cancelado no.',
+    decidio: 'dueño, 2026-12-10 (hallazgo 24 del informe UX)',
+    vive: { archivo: 'shared/jobs/listaDeTareas.ts', marca: 'motivoParaNoMarcarTareas' },
+    puertas: [
+      { archivo: 'server/routes/tasks.ts', marca: 'TAREAS_SIN_EMPEZAR' },
+      { archivo: 'server/services/listaDeTareas.ts', marca: 'situacionParaMarcar' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/jobs/JobTasks.tsx', marca: 'puedeMarcar' },
+      { archivo: 'mobile/components/ListaDeTareasDelTrabajo.tsx', marca: 'puedeMarcar' },
+    ],
+    pruebas: ['tests/listaDeTareas.test.ts', 'tests/integration/tareasDesdeElInicio.test.ts', 'mobile/__tests__/cambiosConAceptacion.test.ts'],
+  },
+  {
+    id: 'diseno-de-la-marca-en-toda-la-app',
+    regla:
+      'Toda la app (web y celular) usa los colores de la marca: la acción principal es naranja con texto noche (el blanco sobre naranja no se lee), el celeste es la escala `cielo` (el 600 sobre fondo claro, el 400 solo sobre fondo oscuro), y los verdes y rojos con texto blanco se oscurecen hasta leerse (4.5:1). Una pantalla nueva usa los colores de la marca y no un azul propio.',
+    decidio: 'dueño, 2026-12-10 («mantener ese nuevo diseño consistentemente en toda la app» y «migrá todas al diseño nuevo»)',
+    vive: { archivo: 'tailwind.config.ts', marca: 'const cielo' },
+    puertas: [{ archivo: 'client/global.css', marca: 'Capa de marca: la acción principal' }],
+    pantallas: [
+      { archivo: 'client/components/ui/Button.tsx', marca: 'bg-marca-accion' },
+      { archivo: 'mobile/constants/theme.ts', marca: 'Cielo de la marca' },
+    ],
+    pruebas: ['tests/e2e-real/casos/marca-en-toda-la-app.spec.ts', 'tests/e2e-real/casos/portada-claro-y-oscuro.spec.ts', 'tests/portadaTextos.test.ts'],
+    pendiente:
+      'En la app del celular los botones sólidos siguen usando `colors.primary[600]` (ahora el cielo-texto de la marca) y no el naranja: cada pantalla arma su propio botón con estilos sueltos (unos 86), sin un componente común. Pasarlos al naranja con texto noche exige primero crear ese componente. Los correos (`shared/correos/plantillas.ts`) conservan su celeste.',
+  },
+  {
+    id: 'perfiles-se-buscan-en-el-buscador-del-inicio',
+    regla:
+      'Los perfiles se buscan en el buscador del inicio (pestaña «Perfiles»), no en una página aparte: la dirección vieja /profesionales redirige al buscador con la pestaña y el rubro puestos, y la portada (cada rubro y «Ver perfiles») apunta ahí. Un rubro que no existe se ignora.',
+    decidio: 'dueño, 2026-12-10 («/profesionales?rubro=limpieza no debe existir, esto debe llevarte directo al buscador del feed»)',
+    vive: { archivo: 'client/utils/buscarPerfiles.ts', marca: 'rutaDeBusquedaDePerfiles' },
+    puertas: [{ archivo: 'client/App.tsx', marca: 'RedirigirAPerfiles' }],
+    pantallas: [
+      { archivo: 'client/components/home/portada/QueNecesitasResolver.tsx', marca: 'rutaDeBusquedaDePerfiles' },
+      { archivo: 'client/components/SearchBar.tsx', marca: 'busquedaDeLaDireccion' },
+    ],
+    pruebas: ['tests/e2e-real/casos/perfiles-en-el-buscador-y-fichas-del-perfil.spec.ts'],
+  },
+  {
+    id: 'la-clave-de-panel-no-se-limpia',
+    regla:
+      'Un limpiador de entradas no toca un secreto que genera el servidor: la clave de panel (campos `clave` y `claveActual` de `/api/clave-de-panel`) llega tal cual a la comparación. `xssProtection` tomaba «on…=» por un manejador de HTML y cortaba lo que seguía: 1 de cada 1.300 claves generadas (0,077 %) no abría el panel. Las contraseñas NO entran en la excepción (las que ya existen se guardaron limpias; sacarlas del limpiador rompería esas cuentas).',
+    decidio: 'Claude, 2026-12-10 (por el recorrido de pruebas «No se pudo abrir el panel (400)»; a confirmar)',
+    vive: { archivo: 'server/middleware/security.ts', marca: 'CAMPOS_DE_CLAVE_DE_PANEL' },
+    puertas: [{ archivo: 'server/routes/claveDePanel.ts', marca: "router.post('/abrir'" }],
+    pantallas: [{ archivo: 'client/components/admin/ClaveDePanel.tsx', marca: 'claveActual' }],
+    pruebas: ['tests/seguridadInyecciones.test.ts'],
+  },
+  {
+    id: 'plazas-sin-cubrir-las-cobran-quienes-empiezan',
+    regla:
+      'Si una publicación pagada para varios admite empezar con menos (`partialStartAllowed !== false`) y el trabajo empieza con menos personas que lugares, el presupuesto de las plazas sin cubrir lo reparten por igual quienes empiezan (con 1 de 2, esa persona cobra el 100 %) y NO vuelve al saldo de quien publicó. Se avisa a las dos partes y queda anotado en el historial del precio del contrato. Lo que no es una plaza vacía (cotización menor, contrato cancelado, equipo completo exigido) se devuelve como siempre.',
+    decidio: 'dueño, 2026-12-10 (hallazgo 25 del informe UX: «si el trabajo puede arrancar con 1/2 entonces el 100 % será para el único postulado»)',
+    vive: { archivo: 'shared/jobs/plazasSinCubrir.ts', marca: 'repartirPorIgual' },
+    puertas: [
+      { archivo: 'server/services/presupuestoDelTrabajo.ts', marca: 'repartirPresupuestoSinCubrir' },
+      { archivo: 'server/routes/jobs.ts', marca: 'plazasSinCubrirRepartidas' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/CreateContractScreen.tsx', marca: 'textoDelFormularioSiEmpiezaConMenos' },
+      { archivo: 'client/pages/JobDetail.tsx', marca: 'textoParaQuienSePostula' },
+      { archivo: 'client/pages/JobApplicationSummary.tsx', marca: 'textoParaQuienSePostula' },
+      { archivo: 'client/pages/ContractDetail.tsx', marca: 'textoDeLaPartePorPlazasSinCubrir' },
+      { archivo: 'mobile/app/job/[id].tsx', marca: 'textoDeLaPublicacionSiEmpiezaConMenos' },
+      { archivo: 'mobile/app/job/apply/[id].tsx', marca: 'textoParaQuienSePostula' },
+    ],
+    pruebas: ['tests/plazasSinCubrir.test.ts', 'tests/integration/plazasSinCubrir.test.ts', 'tests/integration/equipoParcialSaldo.test.ts'],
+  },
+  {
     id: 'tareas-cambian-con-aceptacion',
     regla: 'Con alguien elegido, editar o quitar una tarea es un PEDIDO que acepta la otra parte (todas las personas elegidas si pide quien contrató).',
     decidio: 'dueño, 2026-12-03',
@@ -488,8 +562,8 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'beneficio-de-lanzamiento',
     regla:
-      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). Se cuenta en el aviso de la beta y, al final de la portada, en `VentajaDeLanzamiento` (su línea `home.oferta` dice «a partir del fin de la beta»). Historia: el 2026-12-08 el dueño pidió sacarlo de la portada; el 2026-12-09 un rediseño le dio una sección propia; el 2026-12-10 pidió dejar los dos primeros bloques nuevos y volver al diseño de antes, y después «sacar Tu tranquilidad…, ¿Por qué no arreglarlo por WhatsApp? y Tu próxima solución…; lo demás sigue estando»: la ventaja quedó. PENDIENTE de confirmar con el dueño: el 12-08 pidió sacar «Primeras 2.000 personas…» de la portada; esa línea sigue en la ventaja (sacarla = borrar `<VentajaDeLanzamiento>` de `Index.tsx`).',
-    decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: dueño, 2026-12-08 y 2026-12-10',
+      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). Se cuenta SOLO en el aviso «Estás en la beta de DOAPP» (`BetaBanner`, `BetaNotice`), no en la portada. Historia: el 2026-12-08 el dueño pidió sacarlo de la portada; el 2026-12-09 un rediseño le dio una sección propia; el 2026-12-10 pidió dejar los dos primeros bloques nuevos y volver al diseño de antes, después «sacar Tu tranquilidad…, ¿Por qué no arreglarlo por WhatsApp? y Tu próxima solución…; lo demás sigue estando» (la ventaja de lanzamiento quedó) y, al ver «Primeras 2.000» ahí, «mostrarlo solo en "Estás en la beta de DOAPP"»: la sección se borró (recuperable en a11fe00).',
+    decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: dueño, 2026-12-08 y 2026-12-10 (solo en el aviso de la beta)',
     vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
     puertas: [
       { archivo: 'server/services/exencionDeComision.ts', marca: 'enElPeriodoSinCostoDelLanzamiento' },
@@ -498,7 +572,6 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pantallas: [
       { archivo: 'client/components/BetaBanner.tsx', marca: 'beneficio-de-lanzamiento' },
       { archivo: 'client/components/BetaNotice.tsx', marca: 'PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES' },
-      { archivo: 'client/components/home/portada/VentajaDeLanzamiento.tsx', marca: 'home.oferta' },
       { archivo: 'mobile/app/(auth)/register.tsx', marca: 'a partir del fin de la beta' },
     ],
     pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/portadaTextos.test.ts', 'tests/contratosLibresSincronizados.test.ts'],

@@ -10,7 +10,7 @@ Rama: `staging`. No se agregaron dependencias. No se cambiaron permisos ni roles
 |---|---|
 | `HeroDeLaPortada.tsx` | El mensaje con dos líneas, el subtítulo, los CTAs **Necesito contratar** (acción, texto noche) y **Busco trabajo** (borde cielo), los tres sellos y el lema |
 | `mensajesDeLaPortada.ts` | Las variantes a/b/c/d para los experimentos (`?mensaje=`) |
-| `QueNecesitasResolver.tsx` | Las categorías reales (`JOB_CATEGORIES`) que llevan a `/profesionales?rubro=` |
+| `QueNecesitasResolver.tsx` | Las categorías reales (`JOB_CATEGORIES`) que llevan al buscador del inicio con la pestaña de perfiles y el rubro (`/?buscar=perfiles&rubro=#trabajos`) |
 | `TranquilidadDelAcuerdo.tsx` | Las dudas de cada lado, los mecanismos con los plazos de `POLITICAS` y lo que DOAPP no promete |
 | `ComparacionInformal.tsx` | DOAPP contra el arreglo informal |
 | `VentajaDeLanzamiento.tsx` | La oferta de lanzamiento, con la nota de la beta tomada de `usePlatformPhase` |
@@ -20,7 +20,7 @@ Rama: `staging`. No se agregaron dependencias. No se cambiaron permisos ni roles
 - "Cómo funciona" usa `Pestanas`.
 - Las tarjetas de trabajos llevan a `/jobs/:id`.
 - Los ejemplos llevan la nota "ejemplos ilustrativos".
-- `Profesionales.tsx` acepta `?rubro=` (solo si es una categoría válida).
+- El buscador del inicio (`SearchBar.tsx`) acepta `?buscar=perfiles&rubro=` (solo si es una categoría válida); la página `/profesionales` se eliminó el 2026-12-10 y redirige ahí.
 
 ### Marca y color
 

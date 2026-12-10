@@ -28,6 +28,9 @@ export interface ListaDeTareas {
   soyTrabajador: boolean;
   puedeAgregar: boolean;
   motivoParaNoAgregar: string | null;
+  /** Marcar el avance se habilita cuando el trabajo empieza (hallazgo 24). Sin el dato del servidor no se ofrece: mejor no mostrar un botón que mostrar uno que se rechaza. */
+  puedeMarcar: boolean;
+  motivoParaNoMarcar: string | null;
   modoDeCambio: ModoDeCambio;
   motivoSinCambios: string | null;
   cambios: CambioDeTarea[];
@@ -61,6 +64,8 @@ export function interpretarListaDeTareas(res: any): ListaDeTareas | null {
     soyTrabajador: res.isWorker === true,
     puedeAgregar: res.puedeAgregar === true,
     motivoParaNoAgregar: res.motivoParaNoAgregar ?? null,
+    puedeMarcar: res.puedeMarcar === true,
+    motivoParaNoMarcar: res.motivoParaNoMarcar ?? null,
     // Si el servidor no dice cómo se cambia, la app no ofrece cambiar: más vale no mostrar un botón que mostrar uno que el servidor rechaza.
     modoDeCambio: MODOS.includes(res.modoDeCambio) ? res.modoDeCambio : 'cerrado',
     motivoSinCambios: res.motivoSinCambios ?? null,

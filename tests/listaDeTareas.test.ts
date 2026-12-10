@@ -2,6 +2,9 @@ import { describe, it, expect } from '@jest/globals';
 import {
   motivoParaNoAgregarTareas,
   sePuedenAgregarTareas,
+  motivoParaNoMarcarTareas,
+  sePuedenMarcarTareas,
+  MOTIVO_TAREAS_SIN_EMPEZAR,
   requisitosNuevos,
   leerRequisitos,
   MOTIVO_LISTA_FIJADA_AL_CONTRATAR,
@@ -59,5 +62,28 @@ describe('requisitosNuevos', () => {
     expect(leerRequisitos('no es json')).toEqual([]);
     expect(leerRequisitos(['', '  ', 'X'])).toEqual(['X']);
     expect(leerRequisitos(null)).toEqual([]);
+  });
+});
+
+/**
+ * Hallazgo 24 del informe UX (pedido del dueño, 2026-12-10: «se deben habilitar a edición cuando inicie el trabajo»): las tareas se marcan desde que el trabajo empieza.
+ */
+describe('motivoParaNoMarcarTareas: estados × marcar el avance', () => {
+  it.each(['draft', 'pending_payment', 'pending_approval', 'open', 'paused'])('trabajo «%s» que no empezó: no se marca y dice cuándo se habilita', (estado) => {
+    expect(motivoParaNoMarcarTareas({ estadoDelTrabajo: estado, empezo: false })).toBe(MOTIVO_TAREAS_SIN_EMPEZAR);
+    expect(sePuedenMarcarTareas({ estadoDelTrabajo: estado, empezo: false })).toBe(false);
+  });
+
+  it.each(['in_progress', 'completed', 'paused', 'open'])('trabajo «%s» que ya empezó: se marca', (estado) => {
+    expect(motivoParaNoMarcarTareas({ estadoDelTrabajo: estado, empezo: true })).toBeNull();
+  });
+
+  it('cancelado no se marca ni habiendo empezado, con su propio motivo', () => {
+    expect(motivoParaNoMarcarTareas({ estadoDelTrabajo: 'cancelled', empezo: true })).toMatch(/cancelado/);
+  });
+
+  it('el motivo se dice en positivo: cuándo se habilita', () => {
+    expect(MOTIVO_TAREAS_SIN_EMPEZAR).toMatch(/cuando arranque se habilitan/);
+    expect(MOTIVO_TAREAS_SIN_EMPEZAR).not.toMatch(/no se puede|prohibido/i);
   });
 });

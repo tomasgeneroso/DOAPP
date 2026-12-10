@@ -182,10 +182,18 @@ export const sanitizeInput = (req: Request, res: Response, next: NextFunction) =
  * XSS Protection middleware
  * Sanitizes user input to prevent XSS attacks
  */
+/**
+ * Campos que llevan la clave de panel: la genera el servidor, se compara con su hash y nunca se muestra, así que no hay nada que limpiar. Limpiarla la
+ * cambia: «on…=» se toma por un manejador de HTML y se corta lo que sigue, y esa clave ya no abre el panel (le pasa a 1 de cada 1.300 claves generadas;
+ * lo encontró un recorrido de pruebas que a veces no podía abrir el panel). Las contraseñas NO entran acá: las que ya existen se guardaron limpias.
+ */
+const CAMPOS_DE_CLAVE_DE_PANEL = new Set(["clave", "claveActual"]);
+
 export const xssProtection = (req: Request, res: Response, next: NextFunction) => {
   // Basic XSS sanitization for common patterns
-  const sanitize = (obj: any): any => {
+  const sanitize = (obj: any, campo?: string): any => {
     if (typeof obj === "string") {
+      if (campo && CAMPOS_DE_CLAVE_DE_PANEL.has(campo) && String(req.originalUrl || req.url || "").startsWith("/api/clave-de-panel")) return obj;
       // Se repite hasta que no cambie nada: quitar una pasada deja armarse «javascript:» con «jajavascript:vascript:» (auditoría 2026-11-24).
       // Sigue siendo una red de contención: la defensa real es escapar al mostrar.
       let actual = obj;
@@ -201,12 +209,12 @@ export const xssProtection = (req: Request, res: Response, next: NextFunction) =
       return actual;
     }
     if (Array.isArray(obj)) {
-      return obj.map(sanitize);
+      return obj.map((x) => sanitize(x));
     }
     if (obj && typeof obj === "object") {
       const sanitized: any = {};
       for (const key in obj) {
-        sanitized[key] = sanitize(obj[key]);
+        sanitized[key] = sanitize(obj[key], key);
       }
       return sanitized;
     }

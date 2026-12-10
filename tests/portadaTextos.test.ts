@@ -43,19 +43,24 @@ describe('primer pantallazo de la portada', () => {
     }
   });
 
-  it('la oferta de lanzamiento no está en el primer pantallazo: va al final de la portada (VentajaDeLanzamiento) y dice desde cuándo vale', () => {
-    expect(hero).not.toContain('home.oferta');
-    expect(es.oferta).toContain('a partir del fin de la beta');
-    expect(en.oferta).toContain('end of the beta');
+  it('la oferta de lanzamiento no está en la portada: se cuenta SOLO en el aviso «Estás en la beta de DOAPP» (pedido del dueño, 2026-12-10)', () => {
+    for (const f of [hero, index]) {
+      expect(f).not.toContain('home.oferta');
+      expect(f).not.toContain('VentajaDeLanzamiento');
+      expect(f).not.toContain('oferta-de-lanzamiento');
+    }
+    expect(es.oferta).toBeUndefined();
+    expect(en.oferta).toBeUndefined();
+    expect(existsSync(join(process.cwd(), 'client/components/home/portada/VentajaDeLanzamiento.tsx'))).toBe(false);
   });
 
   /**
    * Pedido del dueño, 2026-12-10: «dejar section 1 y 2, lo demás dejar como antes» y después «sacar "Tu tranquilidad…", "¿Por qué no arreglarlo por
    * WhatsApp?", "Tu próxima solución o tu próxima oportunidad puede empezar acá"; lo demás sigue estando». Quedan el primer pantallazo, «¿Qué necesitás
-   * resolver hoy?», lo de antes (manchas de fondo, cómo funciona con colores por paso, ejemplos, pagos, trabajos) y, al final, la ventaja de lanzamiento y
-   * las preguntas frecuentes. Esas tres secciones no vuelven sin querer.
+   * resolver hoy?», lo de antes (manchas de fondo, cómo funciona con colores por paso, ejemplos, pagos, trabajos) y, al final, las preguntas frecuentes. Esas tres secciones no vuelven sin querer, ni la oferta de
+   * lanzamiento (después pidió: «mostrarlo solo en "Estás en la beta de DOAPP"»).
    */
-  it('la portada tiene los dos primeros bloques nuevos, lo de antes y al final la ventaja de lanzamiento y las preguntas; sin las tres secciones sacadas', () => {
+  it('la portada tiene los dos primeros bloques nuevos, lo de antes y al final las preguntas; sin las tres secciones sacadas ni la oferta', () => {
     expect(index).toContain('<HeroDeLaPortada');
     expect(index).toContain('<QueNecesitasResolver');
     expect(index.indexOf('<HeroDeLaPortada')).toBeLessThan(index.indexOf('<QueNecesitasResolver'));
@@ -65,7 +70,6 @@ describe('primer pantallazo de la portada', () => {
     for (const archivo of ['TranquilidadDelAcuerdo', 'ComparacionInformal', 'CierreDeLaPortada']) {
       expect(existsSync(join(process.cwd(), `client/components/home/portada/${archivo}.tsx`))).toBe(false);
     }
-    expect(index).toContain('<VentajaDeLanzamiento');
     expect(index).toContain('<PreguntasFrecuentes');
     expect(index.indexOf('<PreguntasFrecuentes')).toBeGreaterThan(index.indexOf('<QueNecesitasResolver'));
     // Lo de antes sigue: las manchas animadas y cómo funciona con un color distinto por paso.
@@ -93,7 +97,6 @@ describe('primer pantallazo de la portada', () => {
     for (const ruta of [
       'client/components/home/portada/HeroDeLaPortada.tsx',
       'client/components/home/portada/QueNecesitasResolver.tsx',
-      'client/components/home/portada/VentajaDeLanzamiento.tsx',
       'client/components/home/portada/PreguntasFrecuentes.tsx',
       'client/components/home/TrabajosDeEjemplo.tsx',
     ]) {

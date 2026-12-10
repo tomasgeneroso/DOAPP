@@ -168,7 +168,7 @@ export default function CompletarRegistro() {
   if (isLoading || !user) {
     return (
       <SafeAreaView style={[styles.contenedor, { backgroundColor: themeColors.background }]}>
-        <View style={styles.centro}><ActivityIndicator size="large" color="#0284c7" /></View>
+        <View style={styles.centro}><ActivityIndicator size="large" color="#036C91" /></View>
       </SafeAreaView>
     );
   }
@@ -223,7 +223,7 @@ export default function CompletarRegistro() {
         const activo = n === actual;
         return (
           <View key={p} style={styles.paso}>
-            <View style={[styles.punto, hecho ? { backgroundColor: '#10b981' } : activo ? { backgroundColor: '#0284c7' } : { backgroundColor: themeColors.border }]}>
+            <View style={[styles.punto, hecho ? { backgroundColor: '#10b981' } : activo ? { backgroundColor: '#036C91' } : { backgroundColor: themeColors.border }]}>
               {hecho ? <Check size={12} color="#fff" /> : <Text style={{ color: activo ? '#fff' : themeColors.text.muted, fontSize: 11, fontWeight: '700' }}>{n}</Text>}
             </View>
             <Text style={{ color: activo ? themeColors.text.primary : themeColors.text.muted, fontSize: 11, fontWeight: activo ? '700' : '400' }}>{p}</Text>
@@ -271,7 +271,7 @@ export default function CompletarRegistro() {
                     : 'Escribí tu nombre, tu número de DNI y elegí tu nombre de usuario. Es todo.'}
               </Text>
               {cargandoDatos ? (
-                <ActivityIndicator size="large" color="#0284c7" style={{ marginVertical: spacing.xl }} />
+                <ActivityIndicator size="large" color="#036C91" style={{ marginVertical: spacing.xl }} />
               ) : (
                 <>
                   {campoDe('nombres', 'Nombre/s', { mayus: 'words', deDoc: !!datos?.documento?.nombres })}
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   ayuda: { fontSize: fontSize.xs, marginTop: 4 },
   aviso: { fontSize: fontSize.xs, color: '#92400e', backgroundColor: '#fffbeb', borderColor: '#fde68a', borderWidth: 1, borderRadius: borderRadius.md, padding: spacing.md },
   error: { color: '#dc2626', fontSize: fontSize.sm, marginTop: 4 },
-  boton: { backgroundColor: '#0284c7', paddingVertical: spacing.md, borderRadius: borderRadius.lg, alignItems: 'center' },
+  boton: { backgroundColor: '#036C91', paddingVertical: spacing.md, borderRadius: borderRadius.lg, alignItems: 'center' },
   botonTexto: { color: '#fff', fontWeight: fontWeight.semibold, fontSize: fontSize.base },
   botonSecundario: { borderWidth: 1, paddingVertical: spacing.md, borderRadius: borderRadius.lg, alignItems: 'center' },
   botonSecundarioTexto: { fontWeight: fontWeight.semibold, fontSize: fontSize.base },

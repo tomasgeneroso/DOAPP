@@ -57,6 +57,8 @@ import { ConsultaAbiertaDelContrato } from "../components/OfertasYaHechas";
 import { instanteDeLoEscrito, valorDelCampoLocal } from "../../shared/fechas/horaLocal";
 import CambioDePresupuestoEnCurso from "../components/jobs/CambioDePresupuestoEnCurso";
 import { textoDeAceptacion } from "../../shared/contratos/aceptacion";
+import { sePuedeDarPorTerminado } from "../../shared/jobs/coherenciaDeEstados";
+import { textoDeLaPartePorPlazasSinCubrir } from "../../shared/jobs/plazasSinCubrir";
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
 import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA, AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA, AVISO_DE_EMPEZAR_ANTES, AVISO_DE_FINALIZAR_ANTES, DESCRIPCION_DEL_EMPAREJAMIENTO, MINUTOS_DE_ESPERA_PARA_EMPEZAR, sePuedeEmpezarAntes, terminaAntesDeLaHora, textoDeTerminar, confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
 
@@ -617,6 +619,11 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
   // Handle both Sequelize (client/doer relations) and raw ID formats
   const isClient = (contract.client?.id || contract.clientId) === (user?.id);
   const isDoer = (contract.doer?.id || contract.doerId) === (user?.id);
+  // Embebido en el trabajo, el botón de confirmar de ARRIBA aparece recién con la hora de fin (quien contrató) o 5 minutos antes (quien trabaja): hasta
+  // entonces el de esta tarjeta es el único. Esconderlo siempre dejaba a quien contrató sin botón al «Finalizar antes» (lo encontró el recorrido F22).
+  const botonDeConfirmarYaEstaArriba = embebido && (isClient
+    ? sePuedeDarPorTerminado(contract.endDate, contract)
+    : isDoer && !!contract.endDate && Date.now() >= new Date(contract.endDate).getTime() - 5 * 60_000);
   const escrowPayment = payments.find((p) => p.status === "held_escrow");
   // Antes de la hora de fin el botón de terminar se llama «Finalizar antes» (regla del dueño, 2026-12-05): las dos partes confirman y no se mueve nada más.
   const puedeEmpezarAntesElTrabajo =
@@ -850,6 +857,16 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                   <span className="text-gray-600 dark:text-gray-400">{t('contracts.price', 'Price')}:</span>
                   <span className="font-semibold text-gray-900 dark:text-white">${Number(contract.price || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
+                {(() => {
+                  // El trabajo empezó con menos personas: el presupuesto de las plazas vacías se repartió y el precio de partida cambió (regla del 2026-12-10).
+                  const historia = (contract as any).priceModificationHistory;
+                  const reparto = Array.isArray(historia) ? [...historia].reverse().find((x: any) => String(x?.reason || '').startsWith('plazas_sin_cubrir')) : null;
+                  return reparto ? (
+                    <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="parte-por-plazas-sin-cubrir">
+                      {textoDeLaPartePorPlazasSinCubrir(Number(reparto.previousPrice) || 0, Number(reparto.newPrice) || 0)}
+                    </p>
+                  ) : null;
+                })()}
                 <div className="flex justify-between">
                   <span className="text-gray-600 dark:text-gray-400">{t('contracts.commission', 'Commission')}:</span>
                   <span className="font-semibold text-gray-900 dark:text-white">${Number(contract.commission || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
@@ -1183,8 +1200,8 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                         {/* Soy quien debe revisar → botones confirmar/rechazar */}
                         {contract.confirmationProposedBy !== user?.id && (isClient || isDoer) && (
                           <div className="space-y-2">
-                            {/* Embebido en la ficha del trabajo, el botón de confirmar ya está ahí con el mismo rótulo: no se repite. */}
-                            {!(embebido && (isDoer ? !contract.doerConfirmed : !contract.clientConfirmed)) && !(isDoer ? contract.doerConfirmed : contract.clientConfirmed) && (
+                            {/* Embebido en la ficha del trabajo, si el botón de confirmar ya está ARRIBA con el mismo rótulo no se repite (ver `botonDeConfirmarYaEstaArriba`). */}
+                            {!botonDeConfirmarYaEstaArriba && !(isDoer ? contract.doerConfirmed : contract.clientConfirmed) && (
                               <>
                                 <button data-testid="terminar-el-trabajo" onClick={handleConfirmCompletion} disabled={confirmingWork} className="w-full bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
                                   {confirmingWork ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CheckCircle className="h-5 w-5" />}

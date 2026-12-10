@@ -1,7 +1,7 @@
 import { Op } from 'sequelize';
 import { Contract } from '../models/sql/Contract.model.js';
 import { conSistema } from '../db/contextoRls.js';
-import type { SituacionDeLaLista } from '../../shared/jobs/listaDeTareas.js';
+import type { SituacionDeLaLista, SituacionParaMarcar } from '../../shared/jobs/listaDeTareas.js';
 import { elPedidoVencio } from '../../shared/jobs/cambiosDelTrabajo.js';
 
 /**
@@ -41,4 +41,18 @@ export async function elContratoTermino(job: { id: string; status: string; endDa
 /** En qué situación está la lista de tareas de un trabajo ahora mismo (ver `shared/jobs/listaDeTareas.ts`). «Hay contrato» = hay al menos una persona elegida. */
 export async function situacionDeLaLista(job: { id: string; status: string; selectedWorkers?: unknown }): Promise<SituacionDeLaLista> {
   return { estadoDelTrabajo: String(job.status), hayContrato: (await elegidosDelTrabajo(job)).length > 0 };
+}
+
+/** Estados de un contrato que ya empezó (el trabajo se hizo o se está haciendo). */
+const CONTRATO_YA_EMPEZADO = ['in_progress', 'awaiting_confirmation', 'completed', 'disputed', 'in_review'];
+
+/**
+ * ¿El trabajo ya empezó? En curso o terminado sí; pausado, abierto o cancelado depende de si algún contrato llegó a arrancar. El estado del trabajo sigue al del contrato (los dos pasan a «en
+ * curso» juntos), pero se pregunta también a los contratos: un trabajo pausado después de empezar sigue siendo uno que empezó.
+ */
+export async function situacionParaMarcar(job: { id: string; status: string }): Promise<SituacionParaMarcar> {
+  const estado = String(job.status);
+  if (estado === 'in_progress' || estado === 'completed') return { estadoDelTrabajo: estado, empezo: true };
+  const empezados = await conSistema(() => Contract.count({ where: { jobId: job.id, status: { [Op.in]: CONTRATO_YA_EMPEZADO } } as any }));
+  return { estadoDelTrabajo: estado, empezo: empezados > 0 };
 }

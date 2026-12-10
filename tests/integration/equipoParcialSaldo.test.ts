@@ -75,7 +75,20 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     expect(r.status === 200 ? 'ok' : `${r.status}: ${r.body.message}`).toBe('ok');
     return r;
   };
+  /** Empezar con los elegidos por la ruta: con una publicación que admite empezar con menos, lo de las plazas sin cubrir se REPARTE (ver tests/integration/plazasSinCubrir.test.ts). */
   const empezarConLosElegidos = (trabajo: any) => request(app).post(`/api/jobs/${trabajo.id}/start-with-current`).set(con(cliente)).send({});
+  /**
+   * El camino de la DEVOLUCIÓN de lo que no se usó, que sigue existiendo (el hallazgo 25 reparte las plazas sin cubrir solo si la publicación admitía empezar con menos): una
+   * publicación que no lo admitía, o sin ningún contrato que se pueda ajustar. Las pruebas de abajo miran cómo queda ese dinero en el libro (pendiente, liquidado,
+   * bloqueado, sin retiro), así que cierran el equipo igual que la ruta pero con la publicación marcada como que exigía el equipo completo.
+   */
+  const empezarDevolviendo = async (trabajo: any) => {
+    await Job.update({ partialStartAllowed: false } as any, { where: { id: trabajo.id } });
+    const elegidos = ((await Job.findByPk(trabajo.id)) as any).selectedWorkers.length;
+    await Job.update({ status: 'in_progress', maxWorkers: elegidos } as any, { where: { id: trabajo.id } });
+    const d = await devolverPresupuestoSinUsar(String(trabajo.id), { lugaresPedidos: 2 });
+    return { status: 200, body: { message: `Empezó. ${d.aviso ?? ''}`, saldoAFavor: d.devuelto, saldoAFavorPendiente: d.pendiente === true, saldoAFavorDesde: d.disponibleDesde ?? null } };
+  };
   const miSaldo = async () => (await request(app).get('/api/balance').set(con(cliente))).body;
   const saldo = async () => Number(((await User.findByPk(cliente.id, { attributes: ['balanceArs'] })) as any).balanceArs) || 0;
   const asientos = async () => (await BalanceTransaction.findAll({ where: { userId: cliente.id } as any, order: [['createdAt', 'ASC']] })) as any[];
@@ -199,7 +212,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     // el trabajador elegido acepta su contrato (condición para empezar con menos)
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
 
-    const r = await empezarConLosElegidos(trabajo);
+    const r = await empezarDevolviendo(trabajo);
 
     expect([r.status, r.body.message]).toEqual([200, expect.any(String)]);
     expect([r.body.saldoAFavor, r.body.saldoAFavorPendiente]).toEqual([2500, true]);
@@ -239,7 +252,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     await aprobarBien(pa);
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
 
-    const r = await empezarConLosElegidos(trabajo);
+    const r = await empezarDevolviendo(trabajo);
 
     expect([r.body.saldoAFavor, r.body.saldoAFavorPendiente, r.body.saldoAFavorDesde]).toEqual([2500, false, null]);
     expect(await saldo()).toBe(2500);
@@ -251,7 +264,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     const { trabajo, pago, pa } = await armar();
     await aprobarBien(pa);
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
-    expect((await empezarConLosElegidos(trabajo)).status).toBe(200);
+    expect((await empezarDevolviendo(trabajo)).status).toBe(200);
     await Payment.update({ status: 'refunded', refundedAmount: 5000 } as any, { where: { id: pago.id } });
     const antes = await avisosAlAdmin('Un saldo a favor pendiente no se pudo liquidar');
 
@@ -270,7 +283,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     const { trabajo, pa } = await armar();
     await aprobarBien(pa);
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
-    await empezarConLosElegidos(trabajo);
+    await empezarDevolviendo(trabajo);
     const demorado = async () => (await auditarSaldos()).hallazgos.filter((h) => h.invariante === 2 && h.userId === String(cliente.id));
     // aunque el asiento tenga más de un día, está esperando la liberación por diseño
     await BalanceTransaction.update({ createdAt: new Date(Date.now() - 3 * 86_400_000) } as any, { where: { userId: cliente.id }, silent: true } as any);
@@ -289,7 +302,8 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     const { trabajo, pa } = await armar();
     await aprobarBien(pa);
     expect(await asientos()).toHaveLength(0);
-    await Job.update({ status: 'in_progress' } as any, { where: { id: trabajo.id } });
+    // Una publicación que exigía el equipo completo (no reparte las plazas sin cubrir): lo que no se usó vuelve a quien publicó.
+    await Job.update({ status: 'in_progress', partialStartAllowed: false } as any, { where: { id: trabajo.id } });
 
     expect(await devolverPresupuestosSinUsar()).toBeGreaterThanOrEqual(1);
     expect(await saldo()).toBe(0);
@@ -360,7 +374,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     const { trabajo, pa } = await armar();
     expect((await aprobar(pa)).status).toBe(200);
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
-    expect((await empezarConLosElegidos(trabajo)).status).toBe(200);
+    expect((await empezarDevolviendo(trabajo)).status).toBe(200);
     await liquidarSaldosPendientes(despuesDeLaLiberacion());
 
     expect(await retiros()).toBe(antesDeRetiros);

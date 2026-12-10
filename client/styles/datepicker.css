@@ -30,7 +30,7 @@
 
 /* Header del calendario */
 .react-datepicker__header {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #1590BB 0%, #036C91 100%);
   border-bottom: none;
   padding: 0 0 0.25rem 0;
   border-radius: 0;
@@ -38,7 +38,7 @@
 }
 
 .dark .react-datepicker__header {
-  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  background: linear-gradient(135deg, #035A78 0%, #044963 100%);
 }
 
 /* Mes y año (renderCustomHeader override — kept as fallback) */
@@ -113,7 +113,7 @@
 
 .react-datepicker__day:hover {
   background: #f0f9ff;
-  color: #0369a1;
+  color: #035A78;
   transform: scale(1.05);
 }
 
@@ -125,22 +125,22 @@
 /* Día seleccionado */
 .react-datepicker__day--selected,
 .react-datepicker__day--keyboard-selected {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #1590BB 0%, #036C91 100%);
   color: white;
   font-weight: 600;
   transform: scale(1.05);
-  box-shadow: 0 4px 6px -1px rgba(14, 165, 233, 0.3);
+  box-shadow: 0 4px 6px -1px rgba(21,144,187, 0.3);
 }
 
 .dark .react-datepicker__day--selected,
 .dark .react-datepicker__day--keyboard-selected {
-  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  background: linear-gradient(135deg, #035A78 0%, #044963 100%);
   box-shadow: 0 4px 6px -1px rgba(3, 105, 161, 0.5);
 }
 
 .react-datepicker__day--selected:hover,
 .react-datepicker__day--keyboard-selected:hover {
-  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  background: linear-gradient(135deg, #036C91 0%, #035A78 100%);
 }
 
 /* Día de hoy: el de Argentina (clase que pone RangoDeFechas). El que marca la librería según el aparato queda como un día común. */
@@ -150,15 +150,15 @@
 
 /* Día de hoy */
 .es-hoy-en-argentina {
-  border: 2px solid #0ea5e9;
+  border: 2px solid #1590BB;
   background: transparent;
-  color: #0ea5e9;
+  color: #1590BB;
   font-weight: 600;
 }
 
 .dark .es-hoy-en-argentina {
-  border-color: #38bdf8;
-  color: #38bdf8;
+  border-color: #38B8E4;
+  color: #38B8E4;
 }
 
 /* Días deshabilitados */
@@ -226,12 +226,12 @@
 }
 
 .react-datepicker__header--time {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #1590BB 0%, #036C91 100%);
   padding: 0.75rem;
 }
 
 .dark .react-datepicker__header--time {
-  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  background: linear-gradient(135deg, #035A78 0%, #044963 100%);
 }
 
 .react-datepicker__header--time .react-datepicker-time__header {
@@ -254,7 +254,7 @@
 
 .react-datepicker__time-list-item:hover {
   background: #f0f9ff;
-  color: #0369a1;
+  color: #035A78;
 }
 
 .dark .react-datepicker__time-list-item:hover {
@@ -263,13 +263,13 @@
 }
 
 .react-datepicker__time-list-item--selected {
-  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  background: linear-gradient(135deg, #1590BB 0%, #036C91 100%);
   color: white;
   font-weight: 600;
 }
 
 .dark .react-datepicker__time-list-item--selected {
-  background: linear-gradient(135deg, #0369a1 0%, #075985 100%);
+  background: linear-gradient(135deg, #035A78 0%, #044963 100%);
 }
 
 .react-datepicker__time-list-item--disabled {
@@ -287,19 +287,19 @@
 }
 
 .react-datepicker-popper[data-placement^="bottom"] .react-datepicker__triangle {
-  border-bottom-color: #0ea5e9;
+  border-bottom-color: #1590BB;
 }
 
 .dark .react-datepicker-popper[data-placement^="bottom"] .react-datepicker__triangle {
-  border-bottom-color: #0369a1;
+  border-bottom-color: #035A78;
 }
 
 .react-datepicker-popper[data-placement^="top"] .react-datepicker__triangle {
-  border-top-color: #0ea5e9;
+  border-top-color: #1590BB;
 }
 
 .dark .react-datepicker-popper[data-placement^="top"] .react-datepicker__triangle {
-  border-top-color: #0369a1;
+  border-top-color: #035A78;
 }
 
 /* Animación de entrada */
@@ -381,7 +381,7 @@
    una banda continua más clara. Cada día es una celda cuadrada SIN separación, así la banda no se corta; el círculo y el medio tramo de
    banda detrás de los extremos se dibujan con ::before / ::after (dentro de la celda, detrás del número). */
 .rango-calendario {
-  --rango-circulo: #0369a1;
+  --rango-circulo: #035A78;
   --rango-banda: #dbeafe;
   --rango-texto-banda: #1e3a8a;
   box-shadow: none !important;
@@ -390,8 +390,8 @@
 }
 
 .dark .rango-calendario {
-  --rango-circulo: #0ea5e9;
-  --rango-banda: rgba(14, 165, 233, 0.22);
+  --rango-circulo: #1590BB;
+  --rango-banda: rgba(21,144,187, 0.22);
   --rango-texto-banda: #e0f2fe;
 }
 
@@ -464,7 +464,7 @@
 }
 
 .rango-calendario .react-datepicker__day:hover::after {
-  background: rgba(14, 165, 233, 0.16);
+  background: rgba(21,144,187, 0.16);
 }
 
 /* Banda entre el inicio y el fin (también mientras se elige el fin: `in-selecting-range`), del mismo alto que los círculos. */
@@ -485,7 +485,7 @@
 
 .rango-calendario .react-datepicker__day--in-range:hover::after,
 .rango-calendario .react-datepicker__day--in-selecting-range:hover::after {
-  background: rgba(14, 165, 233, 0.28);
+  background: rgba(21,144,187, 0.28);
 }
 
 /* Extremos: celda transparente, círculo sólido detrás del número y medio tramo de banda hacia el lado del rango. */

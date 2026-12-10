@@ -4,7 +4,7 @@
 
 1. **Entender** (hero): qué es DOAPP y para quién, en 5 segundos. Dos caminos.
 2. **Elegir camino:**
-   - "Necesito contratar" → categorías (`#necesito-contratar`) → "Contar lo que necesito" (`/contracts/create`) o "Ver perfiles" (`/profesionales?rubro=`).
+   - "Necesito contratar" → categorías (`#necesito-contratar`) → "Contar lo que necesito" (`/contracts/create`) o "Ver perfiles" (`/?buscar=perfiles&rubro=#trabajos`, el buscador del inicio; `/profesionales` redirige ahí).
    - "Busco trabajo" → trabajos disponibles (`#trabajos`) → detalle público (`/jobs/:id`).
 3. **Confiar:** cómo funciona, la tranquilidad del acuerdo (mecanismos reales y plazos), la comparación con el arreglo informal y "lo que DOAPP no promete".
 4. **Incentivo:** la oferta de lanzamiento, que aparece *después* de la propuesta de valor.

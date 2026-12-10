@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   appealTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 8 },
   appealDesc: { fontSize: 14, color: '#6b7280', lineHeight: 20, marginBottom: 16 },
   textArea: { backgroundColor: '#f9fafb', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, padding: 14, fontSize: 15, color: '#111827', minHeight: 130, marginBottom: 16 },
-  submitBtn: { backgroundColor: '#2563eb', borderRadius: 12, padding: 14, alignItems: 'center' },
+  submitBtn: { backgroundColor: '#036C91', borderRadius: 12, padding: 14, alignItems: 'center' },
   submitBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   successBox: { alignItems: 'center', padding: 16 },
   successIcon: { fontSize: 48, marginBottom: 12 },
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
   successText: { fontSize: 14, color: '#6b7280', textAlign: 'center', lineHeight: 20 },
   supportCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 16, alignItems: 'center' },
   supportText: { fontSize: 14, color: '#6b7280', marginBottom: 6 },
-  supportEmail: { fontSize: 15, color: '#2563eb', fontWeight: '600' },
+  supportEmail: { fontSize: 15, color: '#036C91', fontWeight: '600' },
   logoutBtn: { borderWidth: 1, borderColor: '#d1d5db', backgroundColor: '#fff', borderRadius: 12, padding: 14, alignItems: 'center' },
   logoutBtnText: { color: '#374151', fontSize: 15, fontWeight: '600' },
 });

@@ -57,7 +57,7 @@ export default function PuertaDelPanel({ children }: { children: ReactNode }) {
   return (
     <View style={[styles.fondo, { backgroundColor: colors.background }]} testID="puerta-del-panel">
       <View style={[styles.tarjeta, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        {paso === 'revisando' && <ActivityIndicator color="#0284c7" />}
+        {paso === 'revisando' && <ActivityIndicator color="#036C91" />}
         {paso === 'sin-clave' && (
           <Text style={[styles.texto, { color: colors.text.secondary }]}>
             Para usar la administración necesitás tu clave de panel. Creala en la web: entrá a doapparg.com/admin, guardala y volvé acá.
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 17, fontWeight: '700' },
   texto: { fontSize: 14, lineHeight: 20 },
   campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  boton: { backgroundColor: '#0284c7', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  boton: { backgroundColor: '#036C91', borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   apagado: { opacity: 0.5 },
   textoDelBoton: { color: '#fff', fontWeight: '600', fontSize: 15 },
   nota: { fontSize: 13, textAlign: 'center' },

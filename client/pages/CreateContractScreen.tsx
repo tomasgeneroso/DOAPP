@@ -35,6 +35,7 @@ import RangoDeFechas from "@/components/ui/RangoDeFechas";
 import TareasDelTrabajo from "@/components/jobs/TareasDelTrabajo";
 import EstimadoDelPago from "@/components/jobs/EstimadoDelPago";
 import { leerTareasDeCreacion, type TareaDeCreacion } from "../../shared/jobs/tareasDeCreacion";
+import { textoDelFormularioSiEmpiezaConMenos } from "../../shared/jobs/plazasSinCubrir";
 import LocationAutocomplete from "@/components/ui/LocationAutocomplete";
 import CalleYNumero from "@/components/ui/CalleYNumero";
 import MontoEnPesos from "@/components/ui/MontoEnPesos";
@@ -1233,6 +1234,9 @@ export default function CreateContractScreen() {
                     <input type="radio" name="partialStartAllowed" checked={partialStartAllowed} onChange={() => setPartialStartAllowed(true)} className="mt-0.5" />
                     <span><strong>No</strong>: puede empezar igual con menos de lo requerido (por ejemplo 1 de {maxWorkers}).</span>
                   </label>
+                  {partialStartAllowed && (
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-empezar-con-menos">{textoDelFormularioSiEmpiezaConMenos(maxWorkers)}</p>
+                  )}
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los trabajadores lo ven antes de postularse.</p>
                 </fieldset>
               )}

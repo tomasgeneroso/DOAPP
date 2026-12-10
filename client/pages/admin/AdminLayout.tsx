@@ -470,7 +470,7 @@ export default function AdminLayout() {
             <button
               onClick={toggleTheme}
               className="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none"
-              style={{ backgroundColor: isDark ? '#0ea5e9' : '#cbd5e1' }}
+              style={{ backgroundColor: isDark ? '#1590BB' : '#cbd5e1' }}
             >
               <span
                 className={`inline-flex h-4 w-4 transform items-center justify-center rounded-full bg-white shadow-sm transition-transform ${

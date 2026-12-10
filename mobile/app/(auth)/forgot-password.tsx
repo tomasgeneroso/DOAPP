@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   button: {
-    backgroundColor: '#0ea5e9',
+    backgroundColor: '#1590BB',
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backLinkText: {
-    color: '#0ea5e9',
+    color: '#1590BB',
     fontSize: 16,
   },
   successIcon: {

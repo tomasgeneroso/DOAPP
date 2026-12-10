@@ -228,7 +228,7 @@ export default function AnalyticsTickets() {
                 }}
               />
               <Legend />
-              <Bar dataKey="count" fill="#0EA5E9" name={t('admin.sidebar.tickets', 'Tickets')} />
+              <Bar dataKey="count" fill="#1590BB" name={t('admin.sidebar.tickets', 'Tickets')} />
             </BarChart>
           </ResponsiveContainer>
         </div>

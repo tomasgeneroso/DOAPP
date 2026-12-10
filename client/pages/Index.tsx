@@ -21,14 +21,13 @@ import WorkInProgress from "../components/jobs/WorkInProgress";
 import TrabajosDeEjemplo from "../components/home/TrabajosDeEjemplo";
 import HeroDeLaPortada, { ESTILO_BOTON_PRINCIPAL, ESTILO_BOTON_SECUNDARIO, irA } from "../components/home/portada/HeroDeLaPortada";
 import QueNecesitasResolver from "../components/home/portada/QueNecesitasResolver";
-import VentajaDeLanzamiento from "../components/home/portada/VentajaDeLanzamiento";
 import PreguntasFrecuentes from "../components/home/portada/PreguntasFrecuentes";
 import { elegirMensaje } from "../components/home/portada/mensajesDeLaPortada";
 import { fetchWithAuth } from "../utils/fetchWithAuth";
 
 import PerfilesDestacados from "../components/home/PerfilesDestacados";
 import ParaMi, { parametrosParaMi, tieneAlgoParaMi } from "../components/home/ParaMi";
-import { TarjetaDePerfil, type Tarjeta } from "./Profesionales";
+import TarjetaDePerfil, { type Tarjeta } from "../components/profile/TarjetaDePerfil";
 
 const handleSpotlightMove = (e: React.MouseEvent<HTMLElement>) => {
   const el = e.currentTarget as HTMLElement;
@@ -110,7 +109,7 @@ export default function Index() {
         }, 100);
       }
     }
-  }, [location.hash, jobsLoading]);
+  }, [location.hash, location.search, jobsLoading]);
 
   const fetchMyJobs = async () => {
     if (!user?.id) {
@@ -356,7 +355,7 @@ export default function Index() {
         <>
           {/* Animated blobs — fixed so they drift while user scrolls */}
           <div className="fixed inset-0 pointer-events-none overflow-hidden opacity-40 dark:opacity-100" style={{ zIndex: 0 }}>
-            <div style={{ position:'absolute', width:'55vw', height:'60vh', top:'5%', left:'-8%', background:'radial-gradient(ellipse at center, rgba(14,165,233,0.22) 0%, transparent 65%)', animation:'blobFloat1 9s ease-in-out infinite', willChange:'transform' }} />
+            <div style={{ position:'absolute', width:'55vw', height:'60vh', top:'5%', left:'-8%', background:'radial-gradient(ellipse at center, rgba(21,144,187,0.22) 0%, transparent 65%)', animation:'blobFloat1 9s ease-in-out infinite', willChange:'transform' }} />
             <div style={{ position:'absolute', width:'50vw', height:'55vh', bottom:'8%', right:'-5%', background:'radial-gradient(ellipse at center, rgba(249,115,22,0.18) 0%, transparent 65%)', animation:'blobFloat2 12s ease-in-out infinite', willChange:'transform' }} />
             <div style={{ position:'absolute', width:'45vw', height:'45vh', top:'40%', left:'28%', background:'radial-gradient(ellipse at center, rgba(99,102,241,0.15) 0%, transparent 65%)', animation:'blobFloat3 10s ease-in-out infinite', willChange:'transform' }} />
           </div>
@@ -732,7 +731,7 @@ export default function Index() {
 
         {/* Search bar para usuarios logueados — siempre visible, ARRIBA de los resultados (de trabajos y de perfiles) */}
         {user && (
-          <div className="mt-8 px-2" data-onboarding="search">
+          <div id="trabajos" className="mt-8 px-2 scroll-mt-20 outline-none" data-onboarding="search">
             <SearchBar
               onSearch={handleSearch}
               onSearchChange={handleSearchChange}
@@ -951,11 +950,10 @@ export default function Index() {
         )}
       </div>{/* end Search+Jobs wrapper */}
 
-      {/* Después de mostrar qué es DOAPP y los trabajos: la ventaja de lanzamiento y las dudas (pedido del dueño, 2026-12-10: se sacan solo «Tu tranquilidad…», «¿Por qué no arreglarlo por WhatsApp?» y el cierre). */}
+      {/* Después de mostrar qué es DOAPP y los trabajos: las dudas (pedido del dueño, 2026-12-10: se sacan «Tu tranquilidad…», «¿Por qué no arreglarlo por WhatsApp?» y el cierre, y la oferta de lanzamiento queda SOLO en el aviso «Estás en la beta de DOAPP»). */}
       {showVisitor && (
         <div style={{ position: 'relative', zIndex: 1 }}>
           <div className="w-full border-t border-slate-200 dark:border-white/10" />
-          <VentajaDeLanzamiento mensaje={mensaje.clave} />
           <PreguntasFrecuentes />
         </div>
       )}

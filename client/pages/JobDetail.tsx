@@ -50,6 +50,7 @@ import { POLITICAS } from "../../shared/constants/policies";
 import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
 import { esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
 import { sePuedeDarPorTerminado, AVISO_DE_CONTRATO_FALTANTE } from "../../shared/jobs/coherenciaDeEstados";
 import { SuspendedNotice, CancellationMark } from "../components/CancellationLadder";
 import { mostrarRating } from "../../shared/rating/display";
@@ -2052,7 +2053,7 @@ export default function JobDetail() {
                   <p className="mt-2 text-xs text-purple-700 dark:text-purple-300">
                     {(job as any).partialStartAllowed === false
                       ? `Necesita los ${job.maxWorkers} trabajadores sí o sí para iniciar el trabajo: no empieza hasta cubrir todos los lugares.`
-                      : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma.`}
+                      : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers || 1)}`}
                   </p>
                   {isOwnJob &&
                     job.status === "open" &&
@@ -3460,7 +3461,7 @@ export default function JobDetail() {
                       Este trabajo es para <strong>{job.maxWorkers} trabajadores</strong> ({job.selectedWorkers?.length || 0} de {job.maxWorkers} elegidos). El total de ${Number(job.price).toLocaleString("es-AR")} se divide entre ellos: cada uno cobra ${precioDeUnLugar(job as any).toLocaleString("es-AR")}.{" "}
                       {(job as any).partialStartAllowed === false
                         ? `Necesita los ${job.maxWorkers} trabajadores: no empieza hasta cubrir todos los lugares.`
-                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma.`}
+                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma. ${textoParaQuienSePostula(job.maxWorkers || 1)}`}
                     </p>
                   )}
                   {hasApplied ? (

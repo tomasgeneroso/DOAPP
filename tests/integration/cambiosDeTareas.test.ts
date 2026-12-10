@@ -100,13 +100,19 @@ describe('sin nadie elegido: se cambia y se quita directo, y queda anotado', () 
 });
 
 describe('con alguien elegido: el cambio se pide y lo acepta la otra parte', () => {
-  it('quien contrató NO puede editar ni borrar directo (409) y quien trabaja sigue cambiando el estado', async () => {
+  it('quien contrató NO puede editar ni borrar directo (409) y quien trabaja cambia el estado desde que el trabajo empieza (antes, 409: hallazgo 24)', async () => {
     const { cliente, trabajador, job, t1 } = await escenario();
     const editar = await request(app).put(`${base(job)}/${t1.id}`).set(con(cliente)).send({ title: 'Otro título' });
     expect([editar.status, editar.body.code]).toEqual([409, 'CAMBIO_CON_ACEPTACION']);
     const borrar = await request(app).delete(`${base(job)}/${t1.id}`).set(con(cliente));
     expect([borrar.status, borrar.body.code]).toEqual([409, 'CAMBIO_CON_ACEPTACION']);
     expect((await tareaHoy(t1)).title).toBe('Pintar el living');
+    // Con el trabajo todavía sin empezar el estado de una tarea no se toca (pedido del dueño, 2026-12-10)…
+    const antes = await request(app).put(`${base(job)}/${t1.id}`).set(con(trabajador)).send({ status: 'in_progress' });
+    expect([antes.status, antes.body.code]).toEqual([409, 'TAREAS_SIN_EMPEZAR']);
+    // …y desde que empieza, quien trabaja lo cambia como siempre.
+    await Job.update({ status: 'in_progress' } as any, { where: { id: job.id } });
+    await conSistema(() => Contract.update({ status: 'in_progress' } as any, { where: { jobId: job.id } }));
     const estado = await request(app).put(`${base(job)}/${t1.id}`).set(con(trabajador)).send({ status: 'in_progress' });
     expect(estado.status).toBe(200);
   });

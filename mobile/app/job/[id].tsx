@@ -58,6 +58,7 @@ import { getContractsByJob, confirmContract, getAllContractsByJob, type Contrato
 import HuboProblemas, { AvisoDeProblemaAbierto, type ProblemaAbierto } from '../../components/HuboProblemas';
 import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmacion';
 import { precioDeUnLugar } from '../../../shared/jobs/precioDelLugar';
+import { textoDeLaPublicacionSiEmpiezaConMenos } from '../../../shared/jobs/plazasSinCubrir';
 import { Job, Proposal, UserSummary, Contract } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { getCategoryById } from '../../services/jobs';
@@ -573,7 +574,7 @@ export default function JobDetailScreen() {
               <Users size={18} color={themeColors.text.secondary} />
               <Text style={[styles.infoText, { color: themeColors.text.primary }]}>
                 {job.maxWorkers} trabajadores · el total se divide: ${precioDeUnLugar(job).toLocaleString('es-AR')} para cada uno
-                {(job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ' · puede empezar con menos si el cliente lo confirma'}
+                {(job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers)}`}
               </Text>
             </View>
           )}

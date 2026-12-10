@@ -6,6 +6,14 @@ import { Notification } from '../models/sql/Notification.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { disponibleDesdeDeLaPublicacion } from './liberacionDeSaldo.js';
 import { avisarProblemasDeDinero } from './controlesDeDinero.js';
+import { avisarPorTodosLados } from './avisarPorTodosLados.js';
+import {
+  avisoParaQuienPublico,
+  avisoParaQuienTrabaja,
+  MOTIVO_DEL_REPARTO,
+  montosConElReparto,
+  porcentajeDelPresupuesto,
+} from '../../shared/jobs/plazasSinCubrir.js';
 
 /**
  * El presupuesto de una publicación PAGADA, repartido entre los trabajadores que se eligen.
@@ -23,6 +31,11 @@ import { avisarProblemasDeDinero } from './controlesDeDinero.js';
  * liberación (unos diez días): hasta entonces lo que sobró es un asiento «pending» que NO suma al saldo (no se puede usar ni retirar). Al llegar la fecha,
  * `liquidarSaldosPendientes` lo pasa a saldo y recién ahí el cliente lo tiene. Si el pago original ya está liberado (o no es de Mercado Pago), se suma al
  * saldo en el momento.
+ *
+ * EXCEPCIÓN (el dueño, 2026-12-10, hallazgo 25: «si el trabajo puede arrancar con 1/2 entonces el 100 % será para el único postulado»): si la publicación
+ * admite empezar con menos (`partialStartAllowed !== false`) y el equipo se cierra por haber empezado con menos personas, el presupuesto de las plazas
+ * sin cubrir NO vuelve a quien publicó: lo reparten por igual los contratos que empezaron (`repartirPresupuestoSinCubrir`; con 1 de 2, esa persona
+ * cobra el 100 %). Todo lo demás (cotización menor, un contrato cancelado, una publicación que exigía el equipo completo) sigue devolviéndose como arriba.
  */
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -93,9 +106,106 @@ export interface PresupuestoDevuelto {
   aviso?: string;
   /** La notificación creada, por si quien llama quiere emitirla por socket. */
   notificacion?: { toJSON: () => unknown };
+  /** Si el equipo empezó con menos y la publicación lo admitía: lo de las plazas sin cubrir NO volvió al saldo, se repartió entre quienes empiezan. */
+  repartido?: PresupuestoRepartido;
+}
+
+export interface PresupuestoRepartido {
+  /** Lo que se sumó a los contratos de quienes empiezan (el presupuesto de las plazas sin cubrir). */
+  monto: number;
+  personas: number;
+  lugares: number;
+  /** Texto para quien publicó. */
+  aviso: string;
 }
 
 const NADA: PresupuestoDevuelto = { devuelto: 0, pagado: 0, contratado: 0 };
+
+/** Estados de un contrato cuyo monto todavía se puede ajustar: ya no cobró ni se cerró. */
+const ESTADOS_QUE_SE_PUEDEN_AJUSTAR = ['pending', 'ready', 'accepted', 'in_progress', 'awaiting_confirmation'];
+
+/**
+ * Un trabajo para varios que empieza con menos de los pedidos y cuya publicación lo admitía (`partialStartAllowed`): el presupuesto de las plazas sin cubrir NO vuelve al saldo de quien
+ * publicó, lo reparten por igual quienes empiezan (con 1 de 2, esa persona cobra el 100 %). Es la regla del dueño del 2026-12-10 (hallazgo 25 del informe UX; ver
+ * `shared/jobs/plazasSinCubrir.ts`, donde están la tabla de estados, la cuenta y los textos).
+ *
+ * Mismas garantías que la devolución: un candado por trabajo (el mismo que usa contratar y cambiar el presupuesto), todo o nada, e idempotente: lo que queda sin asignar sale de los
+ * contratos y del libro, así que repetirlo (la ruta y el barrido a la vez) no suma dos veces. Devuelve null si no corresponde repartir (equipo abierto, un solo lugar, la publicación
+ * exigía el equipo completo, no hay sobrante o no queda ningún contrato que se pueda ajustar: en ese caso sigue la devolución de siempre).
+ */
+export async function repartirPresupuestoSinCubrir(jobId: string, opciones: { lugaresPedidos?: number } = {}): Promise<PresupuestoRepartido | null> {
+  const hecho = await conSistema(() =>
+    sequelize.transaction(async (t) => {
+      await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:clave))', { replacements: { clave: `presupuesto:${jobId}` }, transaction: t });
+      const job: any = await Job.findByPk(jobId, { transaction: t });
+      if (!job || !equipoCerrado(job) || job.partialStartAllowed === false) return null;
+      const lugares = Number(opciones.lugaresPedidos ?? job.maxWorkers) || 1;
+      if (lugares <= 1) return null;
+
+      const vigentes = await Contract.count({ where: { jobId: job.id, status: { [Op.notIn]: ESTADOS_SIN_PRESUPUESTO } } as never, transaction: t });
+      if (vigentes >= lugares) return null; // el equipo está completo: lo que sobre es una cotización menor, no una plaza vacía
+      const contratos: any[] = await Contract.findAll({ where: { jobId: job.id, status: { [Op.in]: ESTADOS_QUE_SE_PUEDEN_AJUSTAR } } as never, order: [['createdAt', 'ASC']], transaction: t });
+      if (contratos.length === 0) return null;
+
+      const sobrante = await presupuestoSinAsignar(job);
+      if (sobrante < 0.01) return null;
+
+      const presupuesto = Number(job.price) || 0;
+      const antes = contratos.map((c) => Number(c.price) || 0);
+      const despues = montosConElReparto(antes, sobrante);
+      const ahora = new Date();
+      for (const [i, c] of contratos.entries()) {
+        await c.update(
+          {
+            price: despues[i],
+            allocatedAmount: despues[i],
+            percentageOfBudget: porcentajeDelPresupuesto(despues[i], presupuesto),
+            // La comisión ya se cobró al publicar y no se toca (T&C 7.16).
+            totalPrice: r2(despues[i] + (Number(c.commission) || 0)),
+            originalPrice: c.originalPrice || antes[i],
+            priceModificationHistory: [
+              ...(c.priceModificationHistory || []),
+              { previousPrice: antes[i], newPrice: despues[i], modifiedBy: String(job.clientId), modifiedAt: ahora, reason: MOTIVO_DEL_REPARTO, paymentDifference: 0 },
+            ],
+          } as never,
+          { transaction: t },
+        );
+      }
+      const asignaciones = (Array.isArray(job.workerAllocations) ? job.workerAllocations : []).map((a: any) => {
+        const i = contratos.findIndex((c) => String(c.doerId) === String(a.workerId));
+        return i >= 0 ? { ...a, allocatedAmount: despues[i], percentage: porcentajeDelPresupuesto(despues[i], presupuesto) } : a;
+      });
+      job.workerAllocations = asignaciones;
+      job.changed('workerAllocations', true);
+      const asignado = asignaciones.reduce((suma: number, a: any) => suma + (Number(a.allocatedAmount) || 0), 0);
+      job.allocatedTotal = asignado;
+      job.remainingBudget = Math.max(0, r2(presupuesto - asignado));
+      await job.save({ transaction: t });
+
+      return { job, contratos, antes, despues, sobrante, lugares, presupuesto };
+    }),
+  );
+  if (!hecho) return null;
+
+  // Los avisos van DESPUÉS de confirmar: si fallan, el reparto ya está hecho y queda escrito en cada contrato.
+  const { job, contratos, antes, despues, sobrante, lugares, presupuesto } = hecho;
+  const personas = contratos.length;
+  for (const [i, c] of contratos.entries()) {
+    const aviso = avisoParaQuienTrabaja({ titulo: job.title, presupuesto, personas, lugares, antes: antes[i], ahora: despues[i] });
+    try {
+      await avisarPorTodosLados({ userId: String(c.doerId), titulo: aviso.titulo, mensaje: aviso.mensaje, ruta: `/contracts/${c.id}`, categoria: 'contract', tipo: 'success', relatedModel: 'Contract', relatedId: String(c.id) });
+    } catch (e) {
+      console.error('[presupuesto] no se pudo avisar del reparto a quien trabaja:', (e as Error).message);
+    }
+  }
+  const paraQuienPublico = avisoParaQuienPublico({ titulo: job.title, presupuesto, personas, lugares });
+  try {
+    await avisarPorTodosLados({ userId: String(job.clientId), titulo: paraQuienPublico.titulo, mensaje: paraQuienPublico.mensaje, ruta: `/jobs/${job.id}`, categoria: 'payment', relatedModel: 'Job', relatedId: String(job.id) });
+  } catch (e) {
+    console.error('[presupuesto] no se pudo avisar del reparto a quien publicó:', (e as Error).message);
+  }
+  return { monto: sobrante, personas, lugares, aviso: paraQuienPublico.mensaje };
+}
 
 /**
  * Deja a favor del cliente lo que sobró del presupuesto, si el equipo ya está cerrado. Idempotente: lo sobrante se calcula de los contratos y del
@@ -105,6 +215,9 @@ const NADA: PresupuestoDevuelto = { devuelto: 0, pagado: 0, contratado: 0 };
  * Es a favor PENDIENTE mientras Mercado Pago no libere el pago original (ver arriba) y saldo en el momento si ya lo liberó. NO crea ningún pedido de retiro.
  */
 export async function devolverPresupuestoSinUsar(jobId: string, opciones: { lugaresPedidos?: number } = {}): Promise<PresupuestoDevuelto> {
+  // Primero lo que manda la regla del dueño (2026-12-10): si la publicación admitía empezar con menos, las plazas sin cubrir las cobran quienes empiezan y no hay nada que devolver.
+  const repartido = await repartirPresupuestoSinCubrir(jobId, opciones);
+  if (repartido) return { ...NADA, repartido };
   return sequelize.transaction(async (t) => {
     await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:clave))', { replacements: { clave: `presupuesto:${jobId}` }, transaction: t });
     const job = (await Job.findByPk(jobId, { transaction: t })) as any;

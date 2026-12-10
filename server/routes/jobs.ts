@@ -2686,7 +2686,8 @@ router.post("/:id/start-with-current", protect, async (req: AuthRequest, res: Re
 
     res.json({
       success: true,
-      message: `El trabajo empieza con ${elegidos.length} trabajador${elegidos.length > 1 ? "es" : ""}. Se cerraron las vacantes que faltaban.${devolucion.aviso ? ` ${devolucion.aviso} No se retira solo: el retiro lo pedís vos.` : ""}`,
+      message: `El trabajo empieza con ${elegidos.length} trabajador${elegidos.length > 1 ? "es" : ""}. Se cerraron las vacantes que faltaban.${devolucion.repartido ? ` Como la publicación admitía empezar con menos, el presupuesto de las plazas sin cubrir se reparte entre quienes empiezan${elegidos.length === 1 ? " (esa persona cobra el 100 %)" : ""}: no queda saldo a favor.` : ""}${devolucion.aviso ? ` ${devolucion.aviso} No se retira solo: el retiro lo pedís vos.` : ""}`,
+      plazasSinCubrirRepartidas: devolucion.repartido ? { monto: devolucion.repartido.monto, personas: devolucion.repartido.personas, lugares: devolucion.repartido.lugares } : null,
       saldoAFavor: devolucion.devuelto,
       saldoAFavorPendiente: devolucion.pendiente === true,
       saldoAFavorDesde: devolucion.disponibleDesde ?? null,

@@ -141,7 +141,7 @@ export default function AdminDashboard() {
     {
       title: 'Pagos a verificar',
       icon: CreditCard,
-      color: '#0ea5e9',
+      color: '#1590BB',
       route: '/admin/payments',
       count: undefined,
       roles: ['owner', 'super_admin', 'admin'],

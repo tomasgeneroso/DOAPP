@@ -278,7 +278,7 @@ export default function SiteMap() {
         className: 'custom-job-marker',
         html: `
           <div style="
-            background-color: #0ea5e9;
+            background-color: #1590BB;
             width: 32px;
             height: 32px;
             border-radius: 50%;
@@ -310,12 +310,12 @@ export default function SiteMap() {
           <p style="font-size: 12px; color: #64748b; margin-bottom: 8px;">
             ${job.location}
           </p>
-          <p style="font-weight: 600; color: #0ea5e9; font-size: 14px; margin-bottom: 8px;">
+          <p style="font-weight: 600; color: #1590BB; font-size: 14px; margin-bottom: 8px;">
             $${job.price?.toLocaleString('es-AR')} ARS
           </p>
           <a href="/jobs/${job.id}" style="
             display: inline-block;
-            background-color: #0ea5e9;
+            background-color: #1590BB;
             color: white;
             padding: 6px 12px;
             border-radius: 6px;

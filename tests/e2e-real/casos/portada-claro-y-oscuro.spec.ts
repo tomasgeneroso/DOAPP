@@ -6,7 +6,7 @@ import { test, expect } from '../ayudas/base';
  * consistentemente en toda la app»), en un navegador real y sin sesión:
  *  - la primera visita sigue la preferencia del sistema (no se fuerza el oscuro) y el botón de la cabecera cambia el modo;
  *  - el modo elegido se recuerda al recargar;
- *  - se sacaron «Tu tranquilidad…», «¿Por qué no arreglarlo por WhatsApp?» y «Tu próxima solución…»; siguen la ventaja de lanzamiento y las preguntas;
+ *  - se sacaron «Tu tranquilidad…», «¿Por qué no arreglarlo por WhatsApp?» y «Tu próxima solución…»; sigue la de preguntas, y la oferta de lanzamiento NO está (solo la cuenta el aviso de la beta);
  *  - en cada modo y en cada ancho (320, 390 y 1440) nada se sale de la pantalla y los textos principales se leen (contraste mínimo 4.5:1).
  */
 const ANCHOS = [320, 390, 1440] as const;
@@ -68,8 +68,8 @@ test('portada: primera visita según el sistema, botón de modo, modo recordado 
   for (const frase of ['Tu tranquilidad', '¿Por qué no arreglarlo por WhatsApp?', 'Tu próxima solución o tu próxima oportunidad puede empezar acá']) {
     await expect(page.getByText(frase, { exact: false })).toHaveCount(0);
   }
-  await expect(page.getByRole('heading', { name: 'Empezá con una ventaja.' })).toBeVisible();
-  await expect(page.getByTestId('oferta-de-lanzamiento')).toContainText('a partir del fin de la beta');
+  await expect(page.getByRole('heading', { name: 'Empezá con una ventaja.' })).toHaveCount(0);
+  await expect(page.getByTestId('oferta-de-lanzamiento')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /preguntas frecuentes/i }).first()).toBeVisible();
 
   // Un toque y pasa a oscuro; recargar lo recuerda; otro toque y vuelve.
@@ -105,14 +105,14 @@ for (const modo of ['claro', 'oscuro'] as const) {
       expect(await sinDesborde(page)).toBe(true);
 
       // Texto principal de cada bloque: contraste mínimo de lectura (si el fondo es un degradado no se puede medir y se mira en la captura).
-      for (const selector of ['h1', '#titulo-ventaja', 'main h2', 'footer a', 'p:has-text("Transferencia bancaria")', 'p:has-text("CVU o CBU")', 'p:has-text("Primeras 2.000")', 'summary']) {
+      for (const selector of ['h1', 'main h2', 'footer a', 'p:has-text("Transferencia bancaria")', 'p:has-text("CVU o CBU")', 'summary']) {
         const contraste = await contrasteDe(page, selector);
         if (contraste !== null) expect([selector, contraste >= 4.5]).toEqual([selector, true]);
         else info.annotations.push({ type: 'sin-medir', description: selector });
       }
 
-      // El botón principal de la ventaja lleva texto oscuro sobre naranja en los dos modos.
-      const boton = page.getByRole('link', { name: 'Crear cuenta gratis' }).last();
+      // El botón principal («Necesito contratar») lleva texto oscuro sobre naranja en los dos modos.
+      const boton = page.getByRole('link', { name: 'Necesito contratar' }).first();
       await boton.scrollIntoViewIfNeeded();
       const colores = await boton.evaluate((el) => ({ fondo: getComputedStyle(el).backgroundColor, texto: getComputedStyle(el).color }));
       expect(colores.fondo).toBe('rgb(247, 123, 25)');

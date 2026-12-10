@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { JOB_CATEGORIES } from '../../../../shared/constants/categories';
 import { analytics } from '../../../utils/analytics';
 import { ESTILO_BOTON_PRINCIPAL } from './HeroDeLaPortada';
+import { rutaDeBusquedaDePerfiles } from '../../../utils/buscarPerfiles';
 
 /**
  * Destino de «Necesito contratar»: por dónde empezar a resolver algo. Dos caminos que existen hoy y se pueden recorrer sin cuenta: mirar quién hace
@@ -30,7 +31,7 @@ export default function QueNecesitasResolver({ mensaje }: { mensaje: string }) {
           {rubros.map((c) => (
             <li key={c.id}>
               <Link
-                to={`/profesionales?rubro=${encodeURIComponent(c.id)}`}
+                to={rutaDeBusquedaDePerfiles(c.id)}
                 onClick={() => analytics.portadaRubro(c.id, mensaje)}
                 className="flex min-h-[3rem] items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:border-marca-cielo-texto/60 hover:bg-marca-cielo/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:border-white/10 dark:bg-marca-superficie dark:text-slate-100 dark:shadow-none dark:hover:border-marca-cielo/60 dark:focus-visible:ring-marca-cielo"
               >
@@ -46,7 +47,7 @@ export default function QueNecesitasResolver({ mensaje }: { mensaje: string }) {
             {t('portada.queNecesitas.publicar', 'Contar lo que necesito')}
           </Link>
           <Link
-            to="/profesionales"
+            to={rutaDeBusquedaDePerfiles()}
             onClick={() => analytics.portadaCamino('perfiles', 'que_necesitas', mensaje)}
             className="inline-flex min-h-[3.25rem] items-center justify-center rounded-xl border border-slate-300 px-6 py-3.5 text-base font-semibold text-slate-800 transition-colors hover:border-marca-cielo-texto hover:text-marca-cielo-texto focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-cielo-texto dark:border-white/20 dark:text-white dark:hover:border-marca-cielo dark:hover:text-marca-cielo dark:focus-visible:ring-marca-cielo"
           >

@@ -21,7 +21,7 @@ export default function AdminLayout() {
     <Stack
       screenOptions={{
         headerStyle: {
-          backgroundColor: '#0284c7', // sky-600
+          backgroundColor: '#036C91', // sky-600
         },
         headerTintColor: '#fff',
         headerTitleStyle: {
