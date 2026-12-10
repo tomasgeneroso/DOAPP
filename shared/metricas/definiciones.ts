@@ -17,6 +17,26 @@ export const MINUTOS_PARA_VISITA_NUEVA = 30;
 /** Cuánto se guarda el registro de uso (13 meses: alcanza para comparar con el mismo mes del año anterior). */
 export const DIAS_QUE_SE_GUARDA_EL_USO = 400;
 
+/**
+ * Contadores diarios de la búsqueda (`usage_counters`; sin texto, sin personas, sin IP: igual que los de la descarga del APK). Una búsqueda es un pedido con texto a
+ * `GET /api/users/directory` o `GET /api/jobs?query=`; un listado sin texto no cuenta.
+ */
+export const CONTADORES_DE_BUSQUEDA = {
+  perfiles: 'busq_perfiles',
+  perfilesSinResultados: 'busq_perfiles_vacia',
+  perfilesCorregidas: 'busq_perfiles_corr',
+  trabajos: 'busq_trabajos',
+  trabajosSinResultados: 'busq_trabajos_vacia',
+  /** Tardó menos que `MS_DE_BUSQUEDA_RAPIDA`. */
+  rapida: 'busq_ms_rapida',
+  /** Entre rápida y lenta. */
+  normal: 'busq_ms_normal',
+  /** Tardó `MS_DE_BUSQUEDA_LENTA` o más. */
+  lenta: 'busq_ms_lenta',
+} as const;
+export const MS_DE_BUSQUEDA_RAPIDA = 300;
+export const MS_DE_BUSQUEDA_LENTA = 1000;
+
 export type Unidad = 'numero' | 'porcentaje' | 'segundos' | 'pesos' | 'horas' | 'decimal';
 
 export interface Indice {
@@ -45,6 +65,10 @@ export const DEFINICIONES = {
   pegajosidad: d('DAU/MAU', 'porcentaje', 'Promedio diario de personas activas dividido las activas del mes.', 'Qué parte de la gente del mes entra un día cualquiera. En DOAPP nadie contrata servicios todos los días: mirá más la repetición de contratos.'),
   duracionDeVisita: d('Duración media de una visita', 'segundos', 'Tiempo con la pantalla en uso dividido la cantidad de visitas (30 días). Una visita nueva empieza tras 30 minutos sin actividad.', 'Más tiempo no siempre es mejor: miralo junto con el embudo.'),
   visitasPorPersona: d('Frecuencia de visitas', 'decimal', 'Visitas de los últimos 30 días divididas las personas activas del mes.', 'Cuántas veces por mes vuelve cada persona.'),
+  // ── Búsqueda (contadores diarios SIN texto ni personas: solo cuántas búsquedas hubo, cuántas no encontraron nada y cuánto tardaron) ──
+  busquedasSinResultados: d('Búsquedas sin resultados', 'porcentaje', 'De las búsquedas con texto (perfiles y trabajos) de los últimos 30 días, cuántas no devolvieron nada.', 'Cuánta gente busca y se va con las manos vacías: si sube, falta oferta en ese rubro o la búsqueda no entiende lo que se escribe.'),
+  busquedasCorregidas: d('Búsquedas de perfiles corregidas', 'porcentaje', 'De las búsquedas de perfiles de 30 días, cuántas solo encontraron algo al corregir un error de tipeo («electricsta» → «electricista»).', 'Cuánto ayuda la corrección: si es alta, la gente escribe mal o el vocabulario de oficios se queda corto.'),
+  busquedasLentas: d('Búsquedas lentas', 'porcentaje', `De las búsquedas con texto de 30 días, cuántas tardaron ${MS_DE_BUSQUEDA_LENTA / 1000} segundo o más en el servidor.`, 'La búsqueda tolerante hace más cuentas: si esto sube, hay que optimizarla antes de que se note.'),
   primeraApertura: d('Primera apertura de la app', 'porcentaje', 'Teléfonos que abrieron la app por primera vez divididos las descargas del APK (30 días).', 'Cuántas descargas terminan en una app abierta. Una misma persona puede descargar dos veces.'),
   retencion1: d('Retención al día 1', 'porcentaje', 'De quienes se registraron, cuántos volvieron justo al día siguiente.', 'Si la primera experiencia convence.'),
   retencion7: d('Retención al día 7', 'porcentaje', 'De quienes se registraron, cuántos volvieron justo a los 7 días.', 'Si queda una razón para volver en la semana.'),
@@ -79,6 +103,7 @@ export type ClaveDeIndice = keyof typeof DEFINICIONES;
 export const SECCIONES: Array<{ id: string; titulo: string; claves: ClaveDeIndice[] }> = [
   { id: 'uso', titulo: 'Uso y regreso', claves: ['dau', 'wau', 'mau', 'pegajosidad', 'visitasPorPersona', 'duracionDeVisita', 'retencion1', 'retencion7', 'retencion30', 'abandono', 'primeraApertura'] },
   { id: 'mercado', titulo: 'Salud del mercado', claves: ['cubiertas', 'conPostulaciones', 'horasHastaPostulacion', 'clientesQueRepiten', 'trabajadoresQueRepiten', 'trabajadoresPorCliente', 'cancelados', 'conReclamo', 'calificacion', 'recomiendan'] },
+  { id: 'busqueda', titulo: 'Búsqueda', claves: ['busquedasSinResultados', 'busquedasCorregidas', 'busquedasLentas'] },
   { id: 'conversion', titulo: 'Conversión y avisos', claves: ['conversion', 'conversionPro', 'avisosAbiertos'] },
   { id: 'dinero', titulo: 'Dinero', claves: ['volumen', 'ingresos', 'tasaDeIngreso', 'arpu', 'arppu', 'ltv'] },
 ];

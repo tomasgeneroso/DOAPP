@@ -18,7 +18,9 @@ jest.mock('../../server/services/email.js', () => ({
   default: new Proxy({}, { get: () => async () => true }),
 }));
 
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
+import { sequelize } from '../../server/config/database.js';
+import { CONTADORES_DE_BUSQUEDA } from '../../shared/metricas/definiciones.js';
 import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
@@ -51,6 +53,10 @@ describe('búsqueda tolerante: perfiles y trabajos', () => {
     await perfil('albanil', { name: 'José Ñandú', role: 'doer', profession: 'Albañil', workCategories: ['construccion'], rating: 4.1 });
     await perfil('disenador', { name: 'Camila Ríos', role: 'doer', profession: 'Diseñadora web', workCategories: ['tecnologia'], rating: 4.3 });
     await perfil('cliente', { name: 'Clara Cliente', role: 'client', profession: 'Electricista', workCategories: [] });
+    // Cuentas que NO pueden trabajar todavía (correo sin confirmar, registro a medias, sin correo): no se muestran en la búsqueda.
+    await perfil('sinconfirmar', { name: 'Raúl Sinconfirmar', role: 'doer', profession: 'Electricista', workCategories: ['electricidad'], isVerified: false });
+    await perfil('amedias', { name: 'Ana Amedias', role: 'doer', profession: 'Electricista', workCategories: ['electricidad'], registrationPending: true });
+    await perfil('sincorreo', { name: 'Omar Sincorreo', role: 'doer', profession: 'Electricista', workCategories: ['electricidad'], email: '' });
 
     const cliente = await crearUsuario({ name: `Dueña ${marca}` });
     idsDeUsuarios.push(cliente.id);
@@ -121,6 +127,14 @@ describe('búsqueda tolerante: perfiles y trabajos', () => {
       expect(await perfilesPara('Electricista')).not.toContain('cliente');
     });
 
+    it('solo aparece quien puede trabajar: sin el correo confirmado, con el registro a medias o sin correo no se muestra', async () => {
+      const visibles = await perfilesPara('Electricista');
+      for (const oculto of ['sinconfirmar', 'amedias', 'sincorreo']) expect({ oculto, aparece: visibles.includes(oculto) }).toEqual({ oculto, aparece: false });
+      // ni por oficio ni por tipeo ni sin texto
+      const todos = await perfilesPara('', { role: 'all' });
+      for (const oculto of ['sinconfirmar', 'amedias', 'sincorreo']) expect(todos).not.toContain(oculto);
+    });
+
     it('con un rubro elegido el texto sigue acotando', async () => {
       expect(await perfilesPara('electricsta', { rubro: 'plomeria' })).toEqual([]);
       expect((await perfilesPara('electricsta', { rubro: 'electricidad' })).sort()).toEqual(['marcos', 'sinoficio']);
@@ -137,6 +151,43 @@ describe('búsqueda tolerante: perfiles y trabajos', () => {
       // eslint-disable-next-line no-console
       console.table(tabla);
       expect(tabla.length).toBe(CASOS_DE_PERFILES.length);
+    });
+  });
+
+  describe('contadores de búsqueda (sin texto ni personas)', () => {
+    const totales = async (): Promise<Record<string, number>> => {
+      const filas: any[] = await sequelize.query(`SELECT name, SUM(total)::int AS total FROM usage_counters WHERE name LIKE 'busq%' GROUP BY name`, { type: QueryTypes.SELECT });
+      return Object.fromEntries(filas.map((f) => [f.name, Number(f.total)]));
+    };
+    const pausa = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const suma = (t: Record<string, number>, nombres: string[]) => nombres.reduce((s, n) => s + (t[n] ?? 0), 0);
+    const LATENCIAS = [CONTADORES_DE_BUSQUEDA.rapida, CONTADORES_DE_BUSQUEDA.normal, CONTADORES_DE_BUSQUEDA.lenta];
+
+    it('una búsqueda con texto suma sus contadores; un listado sin texto no suma nada', async () => {
+      await pausa(500); // lo que dejaron las pruebas anteriores (se anota sin esperar)
+      const antes = await totales();
+      await request(app).get('/api/users/directory').query({ q: 'electricsta' }); // corregida
+      await request(app).get('/api/users/directory').query({ q: 'xqzwv' }); // sin resultados
+      await request(app).get('/api/users/directory').query({}); // listado: no es una búsqueda
+      await request(app).get('/api/jobs').query({ query: 'xqzwv', status: 'open' }); // trabajos sin resultados
+      await pausa(800);
+      const despues = await totales();
+      const C = CONTADORES_DE_BUSQUEDA;
+      const delta = (n: string) => (despues[n] ?? 0) - (antes[n] ?? 0);
+      expect(delta(C.perfiles)).toBe(2);
+      expect(delta(C.perfilesSinResultados)).toBe(1);
+      expect(delta(C.perfilesCorregidas)).toBe(1);
+      expect(delta(C.trabajos)).toBe(1);
+      expect(delta(C.trabajosSinResultados)).toBe(1);
+      expect(suma(despues, LATENCIAS) - suma(antes, LATENCIAS)).toBe(3); // una por búsqueda
+    });
+
+    it('lo único que se guarda son los nombres fijos de los contadores: nunca lo que se escribió', async () => {
+      const t = await totales();
+      const permitidos = new Set<string>(Object.values(CONTADORES_DE_BUSQUEDA));
+      expect(Object.keys(t).filter((n) => !permitidos.has(n))).toEqual([]);
+      const columnas: any[] = await sequelize.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'usage_counters' ORDER BY column_name`, { type: QueryTypes.SELECT });
+      expect(columnas.map((c) => c.column_name)).toEqual(['day', 'name', 'total']);
     });
   });
 

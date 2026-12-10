@@ -1,7 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { diaArgentino } from './registroDeUso.js';
-import { mediana, promedio, proporcion, type AdopcionDeFuncion, type Indice, type MetricasDeProducto } from '../../shared/metricas/definiciones.js';
+import { CONTADORES_DE_BUSQUEDA, mediana, promedio, proporcion, type AdopcionDeFuncion, type Indice, type MetricasDeProducto } from '../../shared/metricas/definiciones.js';
 
 /**
  * Índices de producto (qué es cada uno: shared/metricas/definiciones.ts). Solo devuelve TOTALES: ninguna consulta trae nombres, correos ni ids.
@@ -94,6 +94,17 @@ export async function metricasDeProducto(ahora: Date = new Date()): Promise<Metr
   const [descargas, aperturas] = await Promise.all([contador('apk_download'), contador('app_first_open')]);
   const primeraApertura = proporcion(aperturas, descargas, 'Todavía no hay descargas del APK contadas (30 días).');
   if (primeraApertura.valor !== null) primeraApertura.valor = Math.min(100, primeraApertura.valor);
+
+  // Búsqueda: contadores del día sin texto ni personas (`anotarBusqueda`, `registroDeUso.ts`).
+  const C = CONTADORES_DE_BUSQUEDA;
+  const [bPerfiles, bPerfilesVacias, bPerfilesCorregidas, bTrabajos, bTrabajosVacias, lRapidas, lNormales, lLentas] = await Promise.all([
+    contador(C.perfiles), contador(C.perfilesSinResultados), contador(C.perfilesCorregidas), contador(C.trabajos), contador(C.trabajosSinResultados),
+    contador(C.rapida), contador(C.normal), contador(C.lenta),
+  ]);
+  const sinBusquedas = 'Todavía no hay búsquedas con texto contadas (30 días).';
+  const busquedasSinResultados = proporcion(bPerfilesVacias + bTrabajosVacias, bPerfiles + bTrabajos, sinBusquedas);
+  const busquedasCorregidas = proporcion(bPerfilesCorregidas, bPerfiles, 'Todavía no hay búsquedas de perfiles con texto contadas (30 días).');
+  const busquedasLentas = proporcion(lLentas, lRapidas + lNormales + lLentas, sinBusquedas);
 
   // ───────── Conversión ─────────
   const embudoFila = await una<Record<string, string>>(
@@ -219,6 +230,9 @@ export async function metricasDeProducto(ahora: Date = new Date()): Promise<Metr
       duracionDeVisita: promedio(n(mes?.segundos), n(mes?.visitas), sinUso),
       visitasPorPersona: promedio(n(mes?.visitas), personasMes, sinUso),
       primeraApertura,
+      busquedasSinResultados,
+      busquedasCorregidas,
+      busquedasLentas,
       retencion1,
       retencion7,
       retencion30,

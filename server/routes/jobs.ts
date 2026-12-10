@@ -65,6 +65,7 @@ import { sanearRubros, sanearPunto, sanearRadio, leerAreasPedidas, puntoEnArea }
 import { algunaEtiquetaContiene } from "../services/etiquetas.js";
 import { interpretarBusqueda } from "../../shared/busqueda/tolerancia.js";
 import { condicionDeTexto } from "../utils/busquedaTolerante.js";
+import { anotarBusqueda } from "../services/registroDeUso.js";
 import {
   bloqueoParaCambiarElPrecio,
   contratosVigentesDelTrabajo,
@@ -145,6 +146,7 @@ const normalizeLocation = (location: string): string => {
 // @access  Public
 router.get("/", async (req: Request, res: Response): Promise<void> => {
   try {
+    const inicioDeLaBusqueda = Date.now();
     const {
       status,
       category,
@@ -193,8 +195,15 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     });
 
     // Check cache first (cache for 60 seconds for search results)
+    // Medición sin texto ni personas (`/admin/metricas`): solo una búsqueda de trabajos con texto cuenta, también la que sale de la caché.
+    const esBusquedaDeTrabajos = typeof searchQuery === 'string' && searchQuery.trim() !== '' && type !== 'users';
+    const contarBusqueda = (cantidad: number) => {
+      if (esBusquedaDeTrabajos) void anotarBusqueda({ tipo: 'trabajos', sinResultados: cantidad === 0, ms: Date.now() - inicioDeLaBusqueda });
+    };
+
     const cachedResult = cacheService.get(cacheKey);
     if (cachedResult) {
+      contarBusqueda(Array.isArray((cachedResult as any).jobs) ? (cachedResult as any).jobs.length : 1);
       res.json(cachedResult);
       return;
     }
@@ -427,6 +436,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     // Cache the result for 60 seconds
     cacheService.set(cacheKey, response, 60);
 
+    contarBusqueda(plainJobs.length);
     res.json(response);
   } catch (error: any) {
     res.status(500).json({

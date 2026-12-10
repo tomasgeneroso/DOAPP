@@ -20,6 +20,7 @@ import { conSistema } from "../db/contextoRls.js";
 import { esRubroValido, etiquetaDeRubro } from "../../shared/perfiles/zonaDeTrabajo.js";
 import { interpretarBusqueda, type BusquedaInterpretada } from "../../shared/busqueda/tolerancia.js";
 import { condicionDeTexto, ordenPorCoincidencia } from "../utils/busquedaTolerante.js";
+import { anotarBusqueda } from "../services/registroDeUso.js";
 
 /**
  * Las zonas de trabajo como las ve cualquier persona: el nombre y el radio. La forma marcada en el mapa (el centro de un radio o los vértices de un polígono) NO sale: un radio
@@ -97,7 +98,13 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
     const limit = Math.min(48, Math.max(1, parseInt(String(req.query.limit)) || 12));
     const comodin = (s: string) => sequelize.escape("%" + s.replace(/[\\%_]/g, (c) => "\\" + c) + "%");
 
-    const condiciones: any[] = [{ isBanned: false }, { mergedIntoId: null }];
+    // Solo se muestra a quien puede trabajar o contratar: registro terminado y correo confirmado (`correoConfirmado`: `is_verified` y un correo cargado). Una cuenta a medio
+    // registrar no puede aceptar un contrato, así que mostrarla en una búsqueda es mostrar a alguien a quien no se puede contratar.
+    const inicioDeLaBusqueda = Date.now();
+    const condiciones: any[] = [
+      { isBanned: false }, { mergedIntoId: null },
+      { registrationPending: false }, { isVerified: true }, { email: { [Op.and]: [{ [Op.ne]: null }, { [Op.ne]: "" }] } },
+    ];
     if (role === "worker") condiciones.push({ role: { [Op.in]: ["doer", "both"] } });
     else if (role === "client") condiciones.push({ role: { [Op.in]: ["client", "both", "user"] } });
     if (rubro && esRubroValido(rubro)) {
@@ -133,6 +140,8 @@ router.get("/directory", async (req: Request, res: Response): Promise<void> => {
       }
     }
     const { count, rows } = resultado;
+    // Medición sin texto ni personas: cuántas búsquedas, cuántas sin resultado, cuántas corregidas y cuánto tardaron (`/admin/metricas`). Un listado sin texto no es una búsqueda.
+    if (q) void anotarBusqueda({ tipo: "perfiles", sinResultados: count === 0, corregida: corregida !== null, ms: Date.now() - inicioDeLaBusqueda });
 
     res.json({
       success: true,

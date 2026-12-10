@@ -17,7 +17,7 @@ import { sequelize } from '../../server/config/database.js';
 import { ActivityDay } from '../../server/models/sql/ActivityDay.model.js';
 import { UsageCounter } from '../../server/models/sql/UsageCounter.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
-import { anotarLatido, borrarUsoViejo, diaArgentino, sumarAlContador } from '../../server/services/registroDeUso.js';
+import { anotarBusqueda, anotarLatido, borrarUsoViejo, diaArgentino, sumarAlContador } from '../../server/services/registroDeUso.js';
 import { metricasDeProducto } from '../../server/services/metricasDeProducto.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
@@ -157,8 +157,19 @@ describe('índices de producto', () => {
       await sumarAlContador('apk_download', haceDias(2));
       await sumarAlContador('app_first_open', haceDias(1));
 
+      // Búsquedas (solo contadores: sin texto ni personas): 4 de perfiles (1 sin resultados, 1 corregida, 1 lenta) y 2 de trabajos (1 sin resultados).
+      await anotarBusqueda({ tipo: 'perfiles', sinResultados: false, ms: 120 }, haceDias(2));
+      await anotarBusqueda({ tipo: 'perfiles', sinResultados: true, ms: 150 }, haceDias(2));
+      await anotarBusqueda({ tipo: 'perfiles', sinResultados: false, corregida: true, ms: 450 }, haceDias(2));
+      await anotarBusqueda({ tipo: 'perfiles', sinResultados: false, ms: 1500 }, haceDias(2));
+      await anotarBusqueda({ tipo: 'trabajos', sinResultados: false, ms: 90 }, haceDias(1));
+      await anotarBusqueda({ tipo: 'trabajos', sinResultados: true, ms: 80 }, haceDias(1));
+
       const m = await metricasDeProducto(AHORA);
       const i = m.indices;
+      expect([i.busquedasSinResultados.de, i.busquedasSinResultados.sobre]).toEqual([2, 6]);
+      expect([i.busquedasCorregidas.de, i.busquedasCorregidas.sobre]).toEqual([1, 4]);
+      expect([i.busquedasLentas.de, i.busquedasLentas.sobre]).toEqual([1, 6]);
       expect(i.mau.valor).toBe(3);
       expect(i.wau.valor).toBe(1);
       // 6 visitas y 600 segundos entre tres personas.

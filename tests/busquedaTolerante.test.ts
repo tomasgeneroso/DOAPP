@@ -10,6 +10,8 @@ import {
 } from '../shared/busqueda/tolerancia.js';
 import { JOB_CATEGORIES } from '../shared/constants/categories.js';
 import { LETRAS_CON_TILDE, LETRAS_SIN_TILDE } from '../server/utils/busquedaTolerante.js';
+import { contadoresDeUnaBusqueda } from '../server/services/registroDeUso.js';
+import { CONTADORES_DE_BUSQUEDA, MS_DE_BUSQUEDA_LENTA, MS_DE_BUSQUEDA_RAPIDA } from '../shared/metricas/definiciones.js';
 
 /**
  * Búsqueda tolerante (informe de staging, 2026-12-10: «electricsta» devolvió cero). Esta prueba fija el módulo que interpreta lo escrito; lo que responden la ruta de perfiles y la
@@ -117,6 +119,30 @@ describe('interpretar lo escrito', () => {
   it('un texto larguísimo se recorta (no se arma una consulta gigante)', () => {
     const b = interpretarBusqueda('plomero '.repeat(40));
     expect(b.grupos.length).toBeLessThanOrEqual(6);
+  });
+});
+
+describe('contadores de búsqueda: qué se anota (sin texto)', () => {
+  const C = CONTADORES_DE_BUSQUEDA;
+  it('una búsqueda normal de perfiles suma la búsqueda y su velocidad', () => {
+    expect(contadoresDeUnaBusqueda({ tipo: 'perfiles', sinResultados: false, ms: 120 })).toEqual([C.perfiles, C.rapida]);
+  });
+  it('sin resultados y corregida suman lo suyo (la corrección solo existe en perfiles)', () => {
+    expect(contadoresDeUnaBusqueda({ tipo: 'perfiles', sinResultados: true, corregida: true, ms: 400 })).toEqual([C.perfiles, C.perfilesSinResultados, C.perfilesCorregidas, C.normal]);
+    expect(contadoresDeUnaBusqueda({ tipo: 'trabajos', sinResultados: true, corregida: true, ms: 50 })).toEqual([C.trabajos, C.trabajosSinResultados, C.rapida]);
+  });
+  it('la velocidad se parte en rápida, normal y lenta con los límites de la definición', () => {
+    const velocidad = (ms: number) => contadoresDeUnaBusqueda({ tipo: 'trabajos', sinResultados: false, ms }).slice(-1)[0];
+    expect(velocidad(MS_DE_BUSQUEDA_RAPIDA - 1)).toBe(C.rapida);
+    expect(velocidad(MS_DE_BUSQUEDA_RAPIDA)).toBe(C.normal);
+    expect(velocidad(MS_DE_BUSQUEDA_LENTA - 1)).toBe(C.normal);
+    expect(velocidad(MS_DE_BUSQUEDA_LENTA)).toBe(C.lenta);
+  });
+  it('los nombres de los contadores caben en la columna (40) y son fijos: no llevan nada de lo que se escribe', () => {
+    for (const nombre of Object.values(C)) {
+      expect(nombre.length).toBeLessThanOrEqual(40);
+      expect(nombre).toMatch(/^busq_[a-z_]+$/);
+    }
   });
 });
 
