@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { ShieldCheck, Clock, CheckCircle, ChevronDown } from 'lucide-react';
 import Transicion from './ui/Transicion';
+import { DesgloseDelCobroDetalle } from './DesgloseDelCobro';
 import { frasesDeLiquidacion, TITULO_DEL_ESTADO, type LiquidacionDelContrato } from '../../shared/pagos/liquidacion';
 
 /**
@@ -41,6 +42,13 @@ export default function LiquidacionDelPago({ liquidacion, rol = 'otro' }: { liqu
             ))}
           </ul>
           {liquidacion.esEstimado && <p className="mt-1.5 text-[11px] opacity-75">Las fechas son una estimación: se confirman cuando el trabajo se da por terminado.</p>}
+          {/* De dónde sale tu cobro (solo para quien trabajó): tu parte, lo devuelto por reclamos y lo que figura registrado. */}
+          {liquidacion.cobro && (
+            <div className="mt-3">
+              <p className="mb-1.5 font-semibold">Cómo se calcula tu cobro</p>
+              <DesgloseDelCobroDetalle desglose={liquidacion.cobro} />
+            </div>
+          )}
         </div>
       </Transicion>
     </div>

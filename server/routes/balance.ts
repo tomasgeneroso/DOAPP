@@ -10,6 +10,7 @@ import { Payment } from "../models/sql/Payment.model.js";
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { respuestaDeErrorDeDinero } from '../services/controlesDeDinero.js';
+import { desgloseDelCobro } from '../services/desgloseDelCobro.js';
 import { enmascararCbu, etiquetaDelDestino, huellaDelDestino, leerDestinoDelPerfil, validarDestino, type DestinoDeRetiro } from '../../shared/pagos/destinoDeRetiro.js';
 import { decryptCBU } from '../utils/encryption.js';
 
@@ -192,7 +193,7 @@ router.get("/transactions", protect, async (req: AuthRequest, res: Response): Pr
         {
           model: Contract,
           as: 'relatedContract',
-          attributes: ['price', 'status']
+          attributes: ['id', 'price', 'status', 'allocatedAmount', 'doerId', 'jobId']
         },
         {
           model: Payment,
@@ -205,10 +206,18 @@ router.get("/transactions", protect, async (req: AuthRequest, res: Response): Pr
     const totalCount = await BalanceTransaction.count({ where });
     // Un cobro es UNA línea: si quedó repetida de antes (pendiente y además terminada), se muestra solo la terminada.
     const visibles = await cobrosSinRepetir(String(userId), transactions);
+    // Cada cobro dice de dónde sale su cifra: su parte, lo devuelto por reclamos, lo que corresponde y lo registrado (hallazgo 21 del informe UX, 2026-12-05).
+    const conDesglose = await Promise.all(visibles.map(async (t: any) => {
+      const json = typeof t.toJSON === 'function' ? t.toJSON() : { ...t };
+      if (t.type === 'payment' && Number(t.amount) > 0 && t.relatedContractId && t.relatedContract) {
+        json.desglose = await desgloseDelCobro(t.relatedContract, t);
+      }
+      return json;
+    }));
 
     res.status(200).json({
       success: true,
-      transactions: visibles,
+      transactions: conDesglose,
       pagination: {
         total: totalCount,
         limit: Number(limit),
@@ -361,7 +370,7 @@ router.get("/summary", protect, async (req: AuthRequest, res: Response): Promise
         {
           model: Contract,
           as: 'relatedContract',
-          attributes: ['price', 'status']
+          attributes: ['id', 'price', 'status', 'allocatedAmount', 'doerId', 'jobId']
         }
       ]
     });

@@ -4,6 +4,7 @@ import { ShieldCheck, Clock, CheckCircle, ChevronDown, ChevronUp } from 'lucide-
 import { useTheme } from '../context/ThemeContext';
 import { frasesDeLiquidacion, TITULO_DEL_ESTADO, type LiquidacionDelContrato } from '../../shared/pagos/liquidacion';
 import { spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
+import { DesgloseDelCobroDetalle } from './DesgloseDelCobro';
 
 /**
  * «Cuándo se liquida el dinero»: qué pasa con el pago del contrato (en custodia, esperando confirmación, liberado) y desde cuándo lo puede retirar el trabajador.
@@ -40,6 +41,13 @@ export default function LiquidacionDelPago({ liquidacion, rol = 'otro' }: { liqu
             </Text>
           ))}
           {liquidacion.esEstimado && <Text style={[styles.nota, { color: tema.text.secondary }]}>Las fechas son una estimación: se confirman cuando el trabajo se da por terminado.</Text>}
+          {/* De dónde sale tu cobro (solo para quien trabajó): tu parte, lo devuelto por reclamos y lo que figura registrado. */}
+          {liquidacion.cobro && (
+            <View style={{ marginTop: spacing.sm }}>
+              <Text style={[styles.frase, { color: '#064e3b', fontWeight: fontWeight.semibold }]}>Cómo se calcula tu cobro</Text>
+              <DesgloseDelCobroDetalle desglose={liquidacion.cobro} />
+            </View>
+          )}
         </View>
       )}
     </View>

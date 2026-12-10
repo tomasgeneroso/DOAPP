@@ -25,6 +25,7 @@ import {
 import type { BalanceTransaction } from "@/types";
 import { esAFavorPendiente, fechaDeLiquidacion } from "../../shared/pagos/aFavorPendiente";
 import { cambiaElSaldo, descripcionDelMovimiento, estadoDelCobro } from '../../shared/pagos/cobroEnEspera';
+import DesgloseDelCobroPlegable from '../components/DesgloseDelCobro';
 import { esUnPagoConSaldo, textoDelSaldoAntesYDespues } from '../../shared/pagos/saldoDelPago';
 
 export default function BalancePage() {
@@ -422,6 +423,8 @@ export default function BalancePage() {
                               })}
                             </span>
                           </div>
+                          {/* De dónde sale el monto de un cobro por un trabajo (hallazgo 21 del informe UX). */}
+                          <DesgloseDelCobroPlegable desglose={(transaction as any).desglose} />
                         </div>
                       </div>
                       <div className="text-right">

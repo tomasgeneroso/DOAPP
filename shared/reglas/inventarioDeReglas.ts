@@ -404,6 +404,28 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pruebas: ['tests/resumenDePublicacion.test.ts', 'tests/integration/panelDePublicacionesVinculos.test.ts'],
   },
   {
+    id: 'el-cobro-del-trabajador-explica-su-cifra',
+    regla:
+      'Todo cobro de quien trabajó dice de dónde sale su cifra: su parte del trabajo, lo devuelto a quien contrató por un reclamo, lo que le corresponde cobrar y lo que figura registrado. La comisión, el IVA y el costo del medio de pago no se le descuentan (los pagó quien contrató). Si lo registrado no coincide con lo que corresponde, se dice cuánto falta o cuánto sobra y que no es el total (un pago parcial nunca se presenta como el total). Lo ve SOLO quien trabajó, en el historial y en la ficha del contrato.',
+    decidio: 'dueño, 2026-12-10 («21: sí»; hallazgo 21 del informe UX 2026-12-05: contrato de $15.000 y cobro registrado de $10.377 sin explicación)',
+    vive: { archivo: 'shared/pagos/desgloseDelCobro.ts', marca: 'export function armarDesgloseDelCobro' },
+    puertas: [
+      { archivo: 'server/services/desgloseDelCobro.ts', marca: 'montoParaElTrabajador' },
+      { archivo: 'server/routes/balance.ts', marca: 'desgloseDelCobro(t.relatedContract' },
+      { archivo: 'server/routes/contracts.ts', marca: 'desgloseParaQuienMira(contract' },
+    ],
+    pantallas: [
+      { archivo: 'client/components/DesgloseDelCobro.tsx', marca: 'desglose-del-cobro' },
+      { archivo: 'client/pages/BalancePage.tsx', marca: 'DesgloseDelCobroPlegable' },
+      { archivo: 'client/components/LiquidacionDelPago.tsx', marca: 'liquidacion.cobro' },
+      { archivo: 'mobile/components/DesgloseDelCobro.tsx', marca: 'desglose-del-cobro' },
+      { archivo: 'mobile/app/balance.tsx', marca: 'DesgloseDelCobroPlegable' },
+      { archivo: 'mobile/components/LiquidacionDelPago.tsx', marca: 'liquidacion.cobro' },
+    ],
+    pruebas: ['tests/desgloseDelCobro.test.ts', 'tests/integration/desgloseDelCobro.test.ts'],
+    pendiente: 'No dice POR QUÉ el equipo registró un monto distinto al que corresponde (el pago manual del equipo lo escribe la persona del equipo): soporte lo revisa.',
+  },
+  {
     id: 'promocion-de-perfil-se-activa-al-pagar',
     regla:
       'Una promoción de perfil no pasa por revisión: se activa sola al pagarse. Sin pagar dice «Reservado, falta pagar», nadie del equipo la aprueba (409), no cuenta entre los avisos para revisar, y quien la reservó ve en el inicio cuántos días le faltan pagar con el enlace para pagarlos.',
@@ -466,7 +488,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'beneficio-de-lanzamiento',
     regla:
-      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). El beneficio se cuenta SOLO en el aviso de la beta, no en la portada (el 2026-12-08 el dueño pidió sacarlo de la portada; el 2026-12-09 un rediseño le dio una sección propia; el 2026-12-10 pidió dejar los dos primeros bloques de la portada nueva y volver al diseño de antes en el resto, y esa sección se sacó).',
+      'Las primeras personas que completan el registro y confirman el correo reciben un contrato libre de comisión una sola vez y un mes de PRO gratis (un DNI, un beneficio). Se usan a partir del fin de la beta: si el lugar se da en la beta, el mes de PRO empieza con el lanzamiento (un barrido corre el mes de quien lo recibió antes). Se cuenta en el aviso de la beta y, al final de la portada, en `VentajaDeLanzamiento` (su línea `home.oferta` dice «a partir del fin de la beta»). Historia: el 2026-12-08 el dueño pidió sacarlo de la portada; el 2026-12-09 un rediseño le dio una sección propia; el 2026-12-10 pidió dejar los dos primeros bloques nuevos y volver al diseño de antes, y después «sacar Tu tranquilidad…, ¿Por qué no arreglarlo por WhatsApp? y Tu próxima solución…; lo demás sigue estando»: la ventaja quedó. PENDIENTE de confirmar con el dueño: el 12-08 pidió sacar «Primeras 2.000 personas…» de la portada; esa línea sigue en la ventaja (sacarla = borrar `<VentajaDeLanzamiento>` de `Index.tsx`).',
     decidio: 'dueño, 2026-11-06; cuándo se usa: dueño, 2026-12-08 y 2026-12-09; dónde se cuenta: dueño, 2026-12-08 y 2026-12-10',
     vive: { archivo: 'server/services/exencionDeComision.ts', marca: 'otorgarContratosLibres' },
     puertas: [
@@ -476,6 +498,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     pantallas: [
       { archivo: 'client/components/BetaBanner.tsx', marca: 'beneficio-de-lanzamiento' },
       { archivo: 'client/components/BetaNotice.tsx', marca: 'PRIMEROS_USUARIOS_CON_CONTRATOS_LIBRES' },
+      { archivo: 'client/components/home/portada/VentajaDeLanzamiento.tsx', marca: 'home.oferta' },
       { archivo: 'mobile/app/(auth)/register.tsx', marca: 'a partir del fin de la beta' },
     ],
     pruebas: ['tests/integration/exencionDeComision.test.ts', 'tests/portadaTextos.test.ts', 'tests/contratosLibresSincronizados.test.ts'],

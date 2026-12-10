@@ -40,6 +40,7 @@ import { get } from '../services/api';
 import { BalanceTransaction, WithdrawalRequest, Invoice } from '../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
 import { descripcionDelMovimiento, estadoDelCobro } from '../../shared/pagos/cobroEnEspera';
+import DesgloseDelCobroPlegable from '../components/DesgloseDelCobro';
 
 type TabType = 'transactions' | 'withdrawals' | 'invoices';
 
@@ -552,6 +553,8 @@ export default function BalanceScreen() {
                         {tx.metadata?.disponibleDesde ? ` · pasa a tu saldo el ${fechaDeLiquidacion(String(tx.metadata.disponibleDesde))}` : ''}
                       </Text>
                     )}
+                    {/* De dónde sale el monto de un cobro por un trabajo (hallazgo 21 del informe UX). */}
+                    <DesgloseDelCobroPlegable desglose={(tx as any).desglose} />
                   </View>
                   <Text
                     style={[

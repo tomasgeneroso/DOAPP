@@ -29,8 +29,11 @@ dotenv.config({ path: path.join(carpeta, '../../.env') });
 
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const pesos = (n: unknown) => `$${(Number(n) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const ES_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const quien = async (id?: string | null) => {
   if (!id) return '(nadie anotado)';
+  // Un asiento hecho por el sistema trae `actor.id = 'system'` (no es una cuenta): buscarlo como id daba «invalid input syntax for type uuid» y cortaba toda la salida.
+  if (!ES_ID.test(String(id))) return `${id} (automático, no es una cuenta)`;
   const u: any = await User.findByPk(id, { attributes: ['id', 'name', 'email', 'role'] });
   return u ? `${u.name} <${u.email}> [${u.role}]` : `usuario ${id} (ya no existe)`;
 };
@@ -63,6 +66,25 @@ async function mostrarPublicacion(jobId: string) {
   const logs: any[] = await AuditLog.findAll({ where: { targetId: ids } as any, order: [['createdAt', 'ASC']], limit: 100 });
   console.log(`   auditoría (${logs.length}):`);
   for (const l of logs) console.log(`     ${new Date(l.createdAt).toLocaleString('es-AR')} · ${l.targetModel} · ${l.action} · ${await quien(l.performedBy)} · ${l.description}`);
+
+  // TODOS los pagos del trabajo, no solo el que figura como «de la publicación»: un trabajo que se canceló y se volvió a pagar tiene uno por cada intento, y
+  // sin verlos juntos no se distingue un pago doble de un pago nuevo después de una devolución.
+  const pagos: any[] = await Payment.findAll({
+    where: { [Op.or]: [{ jobId }, ...(j.publicationPaymentId ? [{ id: j.publicationPaymentId }] : [])] } as any,
+    attributes: ['id', 'paymentType', 'status', 'amount', 'currency', 'paymentMethod', 'createdAt', 'refundedAmount'],
+    order: [['createdAt', 'ASC']],
+  });
+  console.log(`   pagos del trabajo (${pagos.length}):`);
+  for (const p of pagos) {
+    const vigente = String(p.id) === String(j.publicationPaymentId) ? ' ← el que figura en la publicación' : '';
+    console.log(`     ${new Date(p.createdAt).toLocaleString('es-AR')} · ${p.id} · ${p.paymentType} · ${p.status} · ${pesos(p.amount)} ${p.currency || ''} · ${p.paymentMethod || '-'}${Number(p.refundedAmount) > 0 ? ` · devuelto ${pesos(p.refundedAmount)}` : ''}${vigente}`);
+  }
+  // Y el libro de saldo de quien publicó que nombra este trabajo: se ve qué se acreditó y qué se descontó por cada intento.
+  const idsDePagos = new Set(pagos.map((p) => String(p.id)));
+  const libro: any[] = await BalanceTransaction.findAll({ where: { userId: j.clientId } as any, order: [['createdAt', 'ASC']], limit: 500 });
+  const delTrabajo = libro.filter((m) => String(m.metadata?.jobId ?? '') === String(jobId) || String(m.metadata?.relatedId ?? '') === String(jobId) || idsDePagos.has(String(m.metadata?.pagoId ?? '')) || idsDePagos.has(String(m.metadata?.pagoOrigenId ?? '')));
+  console.log(`   movimientos de saldo de quien publicó que nombran este trabajo (${delTrabajo.length}):`);
+  for (const m of delTrabajo) console.log(`     ${new Date(m.createdAt).toLocaleString('es-AR')} · ${m.id} · ${m.type} · ${m.status} · ${pesos(m.amount)} · saldo ${pesos(m.balanceBefore)} → ${pesos(m.balanceAfter)} · ${m.description}`);
 }
 
 async function mostrarMovimiento(m: any) {

@@ -8,9 +8,9 @@ export type { LiquidacionDelContrato };
 const HORA = 3_600_000;
 
 /** El pago que respalda el contrato: el suyo, o —en los trabajos de varios lugares y las cotizaciones— el de la publicación. */
-async function pagoQueRespalda(contrato: any): Promise<Payment | null> {
+export async function pagoQueRespalda(contrato: any): Promise<Payment | null> {
   try {
-    const atributos = ['id', 'status', 'approvedAt', 'paidAt', 'createdAt', 'moneyReleaseDate', 'paymentMethod'];
+    const atributos = ['id', 'status', 'approvedAt', 'paidAt', 'createdAt', 'moneyReleaseDate', 'paymentMethod', 'refundedAmount'];
     const propio = await Payment.findOne({ where: { contractId: contrato.id } as any, attributes: atributos, order: [['createdAt', 'ASC']] });
     if (propio) return propio;
     const pubId = contrato.job?.publicationPaymentId ?? null;

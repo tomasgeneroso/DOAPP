@@ -22,6 +22,7 @@ import { socketService } from "../index.js";
 import { Op, literal } from 'sequelize';
 import { calculateCommission } from "../services/commissionService.js";
 import { liquidacionDelContrato } from "../services/liquidacionDelContrato.js";
+import { desgloseParaQuienMira } from "../services/desgloseDelCobro.js";
 import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCubierto.js";
 import { buildContractEvidence, evidenceToHtml } from "../services/contractEvidence.js";
 import { buildDailyLog, diasDelContrato, marcarDiasAlFinalizar } from "../services/dailyLog.js";
@@ -272,7 +273,7 @@ router.get("/by-job/:jobId", protect, async (req: AuthRequest, res: Response): P
       success: true,
       contract: { ...(contract.toJSON() as any), aceptacion: await aceptacionDelContrato(contract) },
       // Cuándo se libera el dinero y desde cuándo lo puede retirar el trabajador (los «Detalles del pago»).
-      liquidacion: await liquidacionDelContrato(contract),
+      liquidacion: { ...(await liquidacionDelContrato(contract)), cobro: await desgloseParaQuienMira(contract as any, userId) },
       // «Hubo problemas durante el trabajo» abierto en este contrato (para no ofrecer otro aviso y decir que el pago no se libera solo).
       problemaAbierto: await resumenDelProblemaDelContrato(String(contract.id), { id: userId, adminRole: req.user.adminRole }),
     });
@@ -945,7 +946,7 @@ router.get("/:id", protect, async (req: AuthRequest, res: Response): Promise<voi
     if (isParticipant) plano.problemaAbierto = await resumenDelProblemaDelContrato(String(contract.id), { id: String(req.user.id), adminRole: req.user.adminRole });
 
     // Cuándo se libera el dinero y desde cuándo lo puede retirar el trabajador (los «Detalles del pago»).
-    plano.liquidacion = await liquidacionDelContrato(contract);
+    plano.liquidacion = { ...(await liquidacionDelContrato(contract)), cobro: await desgloseParaQuienMira(contract as any, req.user.id) };
     plano.aceptacion = await aceptacionDelContrato(contract);
 
     // En qué está el contrato dicho para quien lo mira (el mismo estado que ve el equipo). Un administrador que lo mira ve el estado como lo ve el equipo en sus listas.

@@ -6,6 +6,8 @@
  * Los tiempos son los de los T&C: 7.6 (si nadie confirma, a las `AUTO_CONFIRMACION_HORAS` de la hora de fin se da por terminado y se libera el pago) y la
  * retención posterior (`DIAS_PARA_DISPUTAR`, el plazo del Cliente para reclamar) más el plazo en que la pasarela libera el pago a la Plataforma.
  */
+import type { DesgloseDelCobro } from './desgloseDelCobro';
+
 export type EstadoDeLaLiquidacion = 'sin_pago' | 'en_custodia' | 'esperando_confirmacion' | 'liberado' | 'devuelto';
 
 export interface LiquidacionDelContrato {
@@ -21,6 +23,8 @@ export interface LiquidacionDelContrato {
   diasDeReclamo: number;
   /** Cuándo la pasarela libera el pago original a la Plataforma, si todavía no lo hizo (ISO). */
   liberaLaPasarelaEl: string | null;
+  /** Solo para quien trabajó en el contrato: de dónde sale lo que cobra y si coincide con lo registrado (hallazgo 21 del informe UX). */
+  cobro?: DesgloseDelCobro | null;
 }
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
