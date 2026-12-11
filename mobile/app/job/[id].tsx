@@ -65,6 +65,7 @@ import { Job, Proposal, UserSummary, Contract } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { getCategoryById } from '../../services/jobs';
 import { resumenDeCancelacion, type RespuestaDeCancelacion } from '../../utils/resumenDeCancelacion';
+import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -484,6 +485,9 @@ export default function JobDetailScreen() {
         showsVerticalScrollIndicator={false}
       >
       <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+        {/* La primera foto del trabajo o, si no subieron ninguna, la ilustración del rubro (como en la web). */}
+        <ImagenDelTrabajo trabajo={job} style={styles.imagenDelTrabajo} />
+
         {/* Status Badge & Job Code */}
         <View style={styles.badgesRow}>
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(job.status) + '20' }]}>
@@ -1225,6 +1229,7 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.sm,
   },
   scrollContent: { padding: spacing.lg, paddingBottom: spacing['3xl'] },
+  imagenDelTrabajo: { height: 190, borderRadius: borderRadius.xl, marginBottom: spacing.lg },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   errorText: { fontSize: fontSize.lg, fontWeight: fontWeight.medium, marginTop: spacing.lg, marginBottom: spacing.xl },
   retryButton: {

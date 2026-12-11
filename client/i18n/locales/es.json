@@ -1153,7 +1153,9 @@
     "allowCounterOffers": "Permitir contraofertas",
     "allowCounterOffersHint": "Si lo desactivás, solo pueden postularse al precio que fijaste.",
     "noTaskAssigned": "Sin tarea asignada",
-    "photos": "Fotos del trabajo"
+    "photos": "Fotos del trabajo",
+    "sinFotosIlustracion": "No subiste fotos: se muestra la ilustración del rubro.",
+    "agregarFotos": "Agregar fotos"
   },
   "contracts": {
     "title": "Contratos",

@@ -27,6 +27,7 @@ import Logo from '../../components/ui/Logo';
 import LocationAutocomplete from '../../components/ui/LocationAutocomplete';
 import MediosDePago from '../../components/ui/MediosDePago';
 import TrabajosParaVos from '../../components/TrabajosParaVos';
+import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 import { parametrosParaMi, tieneAlgoParaMi, etiquetaDeRubro } from '../../../shared/perfiles/zonaDeTrabajo';
 
 type HomeTab = 'jobs' | 'users';
@@ -473,6 +474,9 @@ export default function HomeScreen() {
         onPress={() => router.push(`/job/${item.id || item.id}`)}
         activeOpacity={0.7}
       >
+        {/* La foto del trabajo o, sin fotos, la ilustración del rubro (como en la web). */}
+        <ImagenDelTrabajo trabajo={item} style={styles.imagenDelTrabajo} />
+
         {/* Rubro y precio, como en la web */}
         <View style={styles.jobCardTop}>
           {!!item.category && (
@@ -1156,6 +1160,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   // Job Card
+  imagenDelTrabajo: {
+    height: 140,
+    marginTop: -spacing.xl,
+    marginHorizontal: -spacing.xl,
+    marginBottom: spacing.md,
+  },
   jobCard: {
     backgroundColor: colors.card.light,
     borderRadius: borderRadius.xl,

@@ -1,4 +1,5 @@
 import DetalleDeCotizacion from "../components/proposals/DetalleDeCotizacion";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import AvatarConInicial from "@/components/ui/AvatarConInicial";
 import CarruselDeFotos from "../components/jobDetail/CarruselDeFotos";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -2011,6 +2012,20 @@ export default function JobDetail() {
                     editarHref={`/jobs/${job.id}/edit`}
                     alAbrir={(url, alt) => openImage(url, alt)}
                   />
+                </div>
+              )}
+              {/* Sin fotos: la ilustración del rubro, para que el trabajo no quede sin imagen. A quien lo publicó se le dice que puede subir las suyas. */}
+              {!(Array.isArray((job as any).images) && (job as any).images.length > 0) && (
+                <div className="mt-4" data-testid="ilustracion-del-trabajo">
+                  <ImagenDelTrabajo trabajo={job as any} prioridad className="aspect-[16/7] w-full rounded-xl" />
+                  {isOwnJob && (
+                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                      {t("jobs.sinFotosIlustracion", "No subiste fotos: se muestra la ilustración del rubro.")}{" "}
+                      <Link to={`/jobs/${job.id}/edit`} className="font-semibold text-sky-700 underline dark:text-sky-400">
+                        {t("jobs.agregarFotos", "Agregar fotos")}
+                      </Link>
+                    </p>
+                  )}
                 </div>
               )}
 

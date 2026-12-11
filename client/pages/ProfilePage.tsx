@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import useVisitaDePromocion from '../hooks/useVisitaDePromocion';
 import { Helmet } from 'react-helmet-async';
@@ -1403,26 +1404,12 @@ export default function ProfilePage() {
                           className="block p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-sky-300 dark:hover:border-sky-600 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors cursor-pointer"
                         >
                           <div className="flex gap-4">
-                            {/* Job Image */}
-                            {contract.job?.image && (
-                              <div className="flex-shrink-0">
-                                <img
-                                  src={getImageUrl(contract.job.image)}
-                                  alt={contract.job.title}
-                                  className="w-24 h-24 object-cover rounded-lg"
-                                  // Si el archivo no carga (se borró del servidor, ruta rota) no se deja el cuadro roto con el texto alternativo: se muestra el ícono de la categoría.
-                                  onError={(ev) => {
-                                    ev.currentTarget.style.display = 'none';
-                                    ev.currentTarget.nextElementSibling?.classList.remove('hidden');
-                                  }}
-                                />
-                                <div
-                                  className="hidden w-24 h-24 rounded-lg bg-slate-100 dark:bg-slate-700 items-center justify-center text-4xl [&:not(.hidden)]:flex"
-                                  aria-hidden="true"
-                                >
-                                  {contract.job?.categoryIcon || '📋'}
-                                </div>
-                              </div>
+                            {/* Imagen: la foto del trabajo o, si no tenía, la ilustración de su rubro (antes, sin foto, la fila quedaba sin imagen). */}
+                            {contract.job && (
+                              <ImagenDelTrabajo
+                                trabajo={{ images: contract.job.image ? [contract.job.image] : [], category: contract.job.category, title: contract.job.title }}
+                                className="h-24 w-24 flex-shrink-0 rounded-lg"
+                              />
                             )}
 
                             {/* Job Info */}

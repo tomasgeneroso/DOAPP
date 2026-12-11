@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import InfoIcono from "../components/ui/InfoIcono";
 import { getImageUrl } from '@/utils/imageUrl';
 import BotonReclamo from "@/components/pagos/BotonReclamo";
@@ -320,8 +321,9 @@ export default function ContractsScreen() {
                         : 'border-slate-200 bg-white hover:shadow-lg dark:border-slate-700 dark:bg-slate-800'
                     }`}
                   >
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex-1">
+                    <div className="flex items-start justify-between gap-4 mb-4">
+                      <ImagenDelTrabajo trabajo={contract.job} className="h-16 w-24 shrink-0 rounded-lg" />
+                      <div className="flex-1 min-w-0">
                         <h3
                           className={`mb-2 text-lg font-bold ${
                             sinPagar

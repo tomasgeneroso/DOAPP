@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
 import InfoIcono from "../components/ui/InfoIcono";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
@@ -1143,6 +1144,7 @@ export default function MyJobsScreen() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex-1">
                         <div className="flex items-start gap-3 mb-2">
+                          <ImagenDelTrabajo trabajo={job} className="h-14 w-20 shrink-0 rounded-lg" />
                           <Link
                             to={`/jobs/${job.id}`}
                             className="text-lg font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
@@ -1382,6 +1384,7 @@ export default function MyJobsScreen() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex-1">
                         <div className="flex items-start gap-3 mb-2">
+                          <ImagenDelTrabajo trabajo={proposal.job} className="h-14 w-20 shrink-0 rounded-lg" />
                           <Link
                             to={`/jobs/${proposal.job.id}`}
                             className="text-lg font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors"

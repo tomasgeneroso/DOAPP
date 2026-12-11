@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e1526"/>
+      <stop offset="1" stop-color="#0B1423"/>
+    </linearGradient>
+    <radialGradient id="h" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#475569" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#475569" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#f)"/>
+  <circle cx="540" cy="40" r="150" fill="#475569" opacity="0.12"/>
+  <circle cx="70" cy="330" r="110" fill="#CBD5E1" opacity="0.07"/>
+  <circle cx="320" cy="180" r="170" fill="url(#h)"/>
+  <path d="M110 78 Q112.16 87.84 122 90 Q112.16 92.16 110 102 Q107.84 92.16 98 90 Q107.84 87.84 110 78 Z" fill="#CBD5E1" opacity="0.55"/>
+  <path d="M540 261 Q541.62 268.38 549 270 Q541.62 271.62 540 279 Q538.38 271.62 531 270 Q538.38 268.38 540 261 Z" fill="#CBD5E1" opacity="0.45"/>
+  <path d="M500 104 Q501.08 108.92 506 110 Q501.08 111.08 500 116 Q498.92 111.08 494 110 Q498.92 108.92 500 104 Z" fill="#F8FAFC" opacity="0.5"/>
+  <g transform="translate(200 60) scale(1.2)">
+    <path d="M100 14 L166 38 V92 C166 138 136 170 100 186 C64 170 34 138 34 92 V38 Z" fill="#475569"/>
+    <path d="M100 14 L166 38 V92 C166 138 136 170 100 186 Z" fill="#0F172A" opacity="0.35"/>
+    <path d="M78 92 v-14 a22 22 0 0 1 44 0 v14" stroke="#E2E8F0" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <rect x="66" y="90" width="68" height="56" rx="10" fill="#CBD5E1"/>
+    <circle cx="100" cy="112" r="8" fill="#0B1423"/>
+    <rect x="96" y="114" width="8" height="18" rx="3" fill="#0B1423"/></g>
+</svg>

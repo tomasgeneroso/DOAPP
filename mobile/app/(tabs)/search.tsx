@@ -22,6 +22,7 @@ import { useMiUbicacion } from '../../hooks/useMiUbicacion';
 import { useAuth } from '../../context/AuthContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
+import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 
 type SearchTab = 'jobs' | 'users';
 type OrdenDeTrabajos = 'recientes' | 'cercanos';
@@ -174,6 +175,7 @@ export default function SearchScreen() {
       onPress={() => router.push(`/job/${item.id || item.id}`)}
       activeOpacity={0.7}
     >
+      <ImagenDelTrabajo trabajo={item} style={styles.imagenDelTrabajo} />
       <View style={styles.jobHeader}>
         <View style={[styles.categoryBadge, { backgroundColor: themeColors.primary[50] }]}>
           <Text style={[styles.categoryBadgeText, { color: themeColors.primary[600] }]}>{item.category}</Text>
@@ -560,6 +562,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   // Job card
+  imagenDelTrabajo: { height: 120, marginTop: -spacing.lg, marginHorizontal: -spacing.lg, marginBottom: spacing.md },
   jobCard: {
     borderRadius: borderRadius.xl,
     padding: spacing.lg,

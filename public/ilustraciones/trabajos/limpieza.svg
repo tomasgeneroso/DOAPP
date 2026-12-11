@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-hidden="true">
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#054635"/>
+      <stop offset="1" stop-color="#0B1423"/>
+    </linearGradient>
+    <radialGradient id="h" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#10B981" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#f)"/>
+  <circle cx="540" cy="40" r="150" fill="#10B981" opacity="0.12"/>
+  <circle cx="70" cy="330" r="110" fill="#6EE7B7" opacity="0.07"/>
+  <circle cx="320" cy="180" r="170" fill="url(#h)"/>
+  <path d="M110 78 Q112.16 87.84 122 90 Q112.16 92.16 110 102 Q107.84 92.16 98 90 Q107.84 87.84 110 78 Z" fill="#6EE7B7" opacity="0.55"/>
+  <path d="M540 261 Q541.62 268.38 549 270 Q541.62 271.62 540 279 Q538.38 271.62 531 270 Q538.38 268.38 540 261 Z" fill="#6EE7B7" opacity="0.45"/>
+  <path d="M500 104 Q501.08 108.92 506 110 Q501.08 111.08 500 116 Q498.92 111.08 494 110 Q498.92 108.92 500 104 Z" fill="#F8FAFC" opacity="0.5"/>
+  <g transform="translate(200 60) scale(1.2)">
+    <path d="M36 92 h92 l-12 86 h-68 z" fill="#10B981"/>
+    <path d="M36 92 h92 l-2 14 h-88 z" fill="#6EE7B7" opacity="0.8"/>
+    <path d="M44 92 a38 38 0 0 1 76 0" stroke="#6EE7B7" stroke-width="7" fill="none"/>
+    <circle cx="66" cy="84" r="14" fill="#F8FAFC" opacity="0.85"/>
+    <circle cx="90" cy="78" r="10" fill="#F8FAFC" opacity="0.7"/>
+    <circle cx="106" cy="86" r="6" fill="#F8FAFC" opacity="0.6"/>
+    <rect x="142" y="100" width="40" height="78" rx="10" fill="#6EE7B7"/>
+    <rect x="150" y="122" width="24" height="16" rx="4" fill="#F8FAFC" opacity="0.8"/>
+    <rect x="152" y="80" width="20" height="22" rx="3" fill="#6EE7B7"/>
+    <path d="M152 84 h-16 l-10 -10" stroke="#6EE7B7" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M176 32 Q178.52 43.48 190 46 Q178.52 48.52 176 60 Q173.48 48.52 162 46 Q173.48 43.48 176 32 Z" fill="#F8FAFC" opacity="0.9"/>
+    <path d="M30 41 Q31.62 48.38 39 50 Q31.62 51.62 30 59 Q28.38 51.62 21 50 Q28.38 48.38 30 41 Z" fill="#F8FAFC" opacity="0.6"/></g>
+</svg>

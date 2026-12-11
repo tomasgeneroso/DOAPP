@@ -30,6 +30,7 @@ import { estadoDePublicacion } from '../../shared/jobs/estadoDePublicacion';
 import SituacionDeLaOperacion from '../components/SituacionDeLaOperacion';
 import { useEventoEnVivo, useRecargaJuntada } from '../hooks/useSocket';
 import { relojArgentino, textoDelCalendario } from '../../shared/fechas/zonaArgentina';
+import ImagenDelTrabajo from '../components/ImagenDelTrabajo';
 
 const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -357,6 +358,7 @@ export default function MyJobsScreen() {
       style={[styles.jobCard, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}
       onPress={() => router.push(`/job/${item.id}`)}
     >
+      <ImagenDelTrabajo trabajo={item} style={styles.imagenDelTrabajo} />
       <View style={styles.jobHeader}>
         {/* Con el trabajo en curso, terminado o cancelado el estado que importa es el de punta a punta (abajo): «Completado» junto a «Terminado: DOAPP le paga…» confundía. */}
         {['in_progress', 'completed', 'cancelled'].includes(String(item.status)) && (item as any).situacion ? (
@@ -850,7 +852,10 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
+  },
+
+
+
   listContent: {
     padding: spacing.lg,
     paddingBottom: spacing['3xl'],
@@ -860,7 +865,9 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xl,
     borderWidth: 1,
     marginBottom: spacing.md,
+    overflow: 'hidden',
   },
+  imagenDelTrabajo: { height: 110, marginTop: -spacing.lg, marginHorizontal: -spacing.lg, marginBottom: spacing.md },
   jobHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

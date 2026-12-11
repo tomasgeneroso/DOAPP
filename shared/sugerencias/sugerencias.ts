@@ -330,6 +330,9 @@ export interface TrabajoSugerido {
   location?: string | null;
   neighborhood?: string | null;
   startDate: string;
+  /** Para la imagen de la tarjeta (shared/jobs/imagenDelTrabajo.ts): la primera foto o, sin fotos, la ilustración del rubro. */
+  category?: string | null;
+  images?: string[] | null;
   client?: { rating?: number | string; reviewsCount?: number } | null;
   sugerencia?: EtiquetasDeUnTrabajoSugerido & { invitado: boolean };
 }

@@ -156,7 +156,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
         {
           model: Job,
           as: 'job',
-          attributes: ['id', 'title', 'summary', 'location', 'neighborhood', 'postalCode']
+          // category e images: la imagen de la tarjeta (la primera foto o la ilustración del rubro, shared/jobs/imagenDelTrabajo.ts).
+          attributes: ['id', 'title', 'summary', 'location', 'neighborhood', 'postalCode', 'category', 'images']
         },
         // Con `id`: la tarjeta decide «Como Cliente» o «Como Trabajador» comparando con quien mira; sin él, todas decían
         // «Como Trabajador» (informe UX 2026-12-05, hallazgo 18).

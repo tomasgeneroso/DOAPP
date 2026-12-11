@@ -8,6 +8,7 @@ import { pedirTrabajosSugeridos } from '../services/sugerencias';
 import { useCarruselInfinito } from '../hooks/useCarruselInfinito';
 import { useMiUbicacion } from '../hooks/useMiUbicacion';
 import { textoDeUbicacion } from '../../shared/busqueda/enLaPantalla';
+import ImagenDelTrabajo from './ImagenDelTrabajo';
 import {
   AVISO_DEL_ORIGEN_DEL_PUNTO,
   AYUDA_DE_TRABAJOS_SUGERIDOS,
@@ -53,6 +54,7 @@ export default function TrabajosParaVos() {
         testID="trabajo-sugerido"
         style={[styles.tarjeta, { backgroundColor: themeColors.background, borderColor: themeColors.border }]}
       >
+        <ImagenDelTrabajo trabajo={job} style={styles.imagen} />
         <View style={styles.cabecera}>
           {job.sugerencia?.invitado ? (
             <View style={[styles.insignia, { backgroundColor: colors.success[100] }]} testID="trabajo-te-invitaron">
@@ -176,7 +178,8 @@ const styles = StyleSheet.create({
   cargandoMas: { alignSelf: 'center', marginHorizontal: spacing.md },
   vacio: { fontSize: fontSize.sm, padding: spacing.md, borderRadius: borderRadius.lg, marginTop: spacing.sm },
   lista: { gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xs },
-  tarjeta: { width: 260, borderWidth: 1, borderRadius: borderRadius.xl, padding: spacing.md, gap: spacing.sm },
+  tarjeta: { width: 260, borderWidth: 1, borderRadius: borderRadius.xl, padding: spacing.md, gap: spacing.sm, overflow: 'hidden' },
+  imagen: { height: 110, marginTop: -spacing.md, marginHorizontal: -spacing.md },
   cabecera: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   insignia: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: borderRadius.sm },
   insigniaTexto: { fontSize: 10, fontWeight: fontWeight.bold },

@@ -1,4 +1,5 @@
 import { useAuth } from "../hooks/useAuth";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import MisPublicacionesSinPublicar from "../components/jobs/MisPublicacionesSinPublicar";
 import { Helmet } from "react-helmet-async";
 import { Link, useLocation } from "react-router-dom";
@@ -630,12 +631,13 @@ export default function Index() {
             ) : (
               <>
                 <div className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                  {jobs.slice(0, 6).map((job) => (
+                  {jobs.slice(0, 6).map((job, i) => (
                     <Link
                       key={`visitor-job-${job.id}`}
                       to={`/jobs/${job.id}`}
                       className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800/80 p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-sky-400 dark:hover:border-sky-500/60 hover:shadow-xl hover:shadow-sky-100 dark:hover:shadow-sky-900/30"
                     >
+                      <ImagenDelTrabajo trabajo={job} prioridad={i < 3} className="-mx-5 -mt-5 mb-4 h-36" />
                       <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
                         ${job.price.toLocaleString('es-AR')}
                       </div>
@@ -704,6 +706,8 @@ export default function Index() {
                   onMouseMove={handleSpotlightMove}
                   onMouseLeave={handleSpotlightLeave}
                 >
+                  <ImagenDelTrabajo trabajo={job} className="-mx-6 -mt-6 mb-4 h-32" />
+
                   {/* Badge de estado */}
                   <div className="absolute top-4 left-4 z-10">
                     <span className="px-3 py-1 text-xs font-bold bg-orange-500 text-white rounded-full">
@@ -717,7 +721,7 @@ export default function Index() {
                   </div>
 
                   {/* Título */}
-                  <h3 className="mb-2 mt-8 pr-20 text-lg font-bold text-orange-900 dark:text-orange-100 group-hover:text-orange-700">
+                  <h3 className="mb-2 pr-20 text-lg font-bold text-orange-900 dark:text-orange-100 group-hover:text-orange-700">
                     {job.title}
                   </h3>
 
@@ -919,6 +923,8 @@ export default function Index() {
                       onMouseMove={handleSpotlightMove}
                       onMouseLeave={handleSpotlightLeave}
                     >
+                      <ImagenDelTrabajo trabajo={job} prioridad={index < 3} className="-mx-6 -mt-6 mb-4 h-36" />
+
                       {/* Precio */}
                       <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
                         ${job.price.toLocaleString("es-AR")}

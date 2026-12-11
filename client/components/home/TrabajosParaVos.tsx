@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { Link } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Sparkles, Star } from 'lucide-react';
 import Transicion from '../ui/Transicion';
@@ -156,8 +157,9 @@ export default function TrabajosParaVos() {
               <li key={job.id} data-testid="trabajo-sugerido" className="flex w-72 shrink-0 snap-start">
                 <Link
                   to={`/jobs/${job.id}`}
-                  className="flex w-full flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-sky-400 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-900"
+                  className="flex w-full flex-col gap-2 overflow-hidden rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-sky-400 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:border-slate-700 dark:bg-slate-900"
                 >
+                  <ImagenDelTrabajo trabajo={job} className="-mx-4 -mt-4 mb-1 h-28" />
                   <div className="flex flex-wrap items-center gap-1.5">
                     {job.sugerencia?.invitado && (
                       <span data-testid="trabajo-te-invitaron" className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200">

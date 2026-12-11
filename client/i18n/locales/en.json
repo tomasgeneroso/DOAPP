@@ -1095,6 +1095,8 @@
     "allowCounterOffersHint": "If you disable it, applicants can only apply at the price you set.",
     "noTaskAssigned": "No task assigned",
     "photos": "Job photos",
+    "sinFotosIlustracion": "You did not upload photos: the category illustration is shown.",
+    "agregarFotos": "Add photos",
     "budgetLabel": "Budget (ARS)",
     "quotable": "To be quoted (the applicant proposes the price)",
     "conflictingTaskSchedule": "Conflicting task schedule:",
