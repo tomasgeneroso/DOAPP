@@ -4,6 +4,8 @@ import { Job } from '../models/sql/Job.model.js';
 import { User } from '../models/sql/User.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
 import { conSistema } from '../db/contextoRls.js';
+import { avisarEnElChat } from './avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 
 /**
  * Etiquetar a los trabajadores en la publicación de un trabajo terminado (pedido del dueño, 2026-11-22).
@@ -143,8 +145,18 @@ export async function presentarEtiquetados<T extends { taggedUsers?: string[] }>
 }
 
 /** Les avisa a las personas etiquetadas (un aviso por persona). No frena la publicación si falla. */
-export async function avisarEtiquetas(publicacionId: string, titulo: string, autorNombre: string, etiquetados: string[]): Promise<void> {
+export async function avisarEtiquetas(
+  publicacionId: string,
+  titulo: string,
+  autorNombre: string,
+  etiquetados: string[],
+  /** El trabajo de la publicación: con él, la etiqueta también queda en el chat de ese trabajo entre quien publica y cada etiquetado. */
+  enElChat?: { autorId: string; trabajoId: string },
+): Promise<void> {
   for (const id of etiquetados) {
+    if (enElChat?.trabajoId) {
+      await avisarEnElChat({ ...avisos.etiqueta(titulo, publicacionId), jobId: enElChat.trabajoId, deId: enElChat.autorId, paraId: id });
+    }
     try {
       await Notification.create({
         recipientId: id,

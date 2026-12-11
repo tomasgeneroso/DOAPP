@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { aCoordenada, puntoDeUnaZona } from '../utils/coordenadas';
 import { useTranslation } from 'react-i18next';
 import { Helmet } from 'react-helmet-async';
@@ -426,10 +427,11 @@ export default function SiteMap() {
 
           {/* Selected Job Card */}
           {selectedJob && (
-            <div className="absolute bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-80 bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 p-4 z-20">
+            <div className="absolute bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-80 overflow-hidden bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 p-4 z-20">
+              <ImagenDelTrabajo trabajo={selectedJob} className="-mx-4 -mt-4 mb-3 h-28" />
               <button
                 onClick={() => setSelectedJob(null)}
-                className="absolute top-2 right-2 p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full"
+                className="absolute top-2 right-2 z-10 p-1 bg-white/90 hover:bg-slate-100 dark:bg-slate-800/90 dark:hover:bg-slate-700 rounded-full"
               >
                 <X className="h-4 w-4 text-slate-500" />
               </button>

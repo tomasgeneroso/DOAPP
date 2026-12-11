@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { getImageUrl } from "../../utils/imageUrl";
 import AvatarConInicial from "@/components/ui/AvatarConInicial";
 import { useTranslation } from "react-i18next";
@@ -233,6 +234,8 @@ export default function WorkInProgress() {
             key={job.id}
             className="rounded-2xl border-2 border-amber-400 dark:border-amber-500 bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-900/20 dark:to-amber-800/20 p-6 shadow-md"
           >
+            <ImagenDelTrabajo trabajo={job} className="-mx-6 -mt-6 mb-4 h-28 rounded-t-2xl" />
+
             {/* Job Header */}
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">

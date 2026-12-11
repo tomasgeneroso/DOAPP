@@ -15,6 +15,8 @@ import { checkPermission } from "../middleware/checkPermission.js";
 import { PERMISSIONS } from "../config/permissions.js";
 import { Op } from 'sequelize';
 import { POLITICAS } from '../../shared/constants/policies.js';
+import { avisarEnElChatDelContrato } from '../services/avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 import { estadoDelReclamo, TIPOS_DE_ACUERDO } from '../../shared/disputes/reclamo.js';
 import {
   camposDeReclamoNuevo,
@@ -227,6 +229,9 @@ router.post(
           details: `Categoría: ${disputeCategory}. Las partes tienen ${POLITICAS.RECLAMO_DIRECTO_HORAS} h para arreglarlo (hasta ${reclamo.negotiationDeadline.toISOString()}). Prioridad si escala: ${autoPriority} (${autoPriorityReason})${evidence.length > 0 ? `. ${evidence.length} archivo(s) adjunto(s)` : ''}`,
         }],
       });
+
+      // El reclamo arranca entre las partes: queda en el chat del trabajo para que lo hablen ahí.
+      await avisarEnElChatDelContrato(contract, String(userId), avisos.reclamo(POLITICAS.RECLAMO_DIRECTO_HORAS, String(contract.id)));
 
       // Update contract status
       contract.status = "disputed";

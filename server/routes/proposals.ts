@@ -32,6 +32,8 @@ import { POLITICAS } from "../../shared/constants/policies.js";
 import { avisarContratoAlChatDelEquipo, sincronizarChatDelEquipo } from "../services/chatDelEquipo.js";
 import { contratar, ContratacionFrenada } from "../services/contratacion.js";
 import { escaparHtml } from "../utils/escaparHtml.js";
+import { avisarEnElChat } from '../services/avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 
 
 const router = express.Router();
@@ -156,7 +158,7 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
         {
           model: Job,
           as: 'job',
-          attributes: ['id', 'title', 'description', 'summary', 'price', 'location', 'category', 'status', 'startDate', 'endDate']
+          attributes: ['id', 'title', 'description', 'summary', 'price', 'location', 'category', 'status', 'startDate', 'endDate', 'images']
         },
         {
           model: User,
@@ -1063,6 +1065,9 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
     socketService.notifyDashboardRefresh(proposal.freelancerId);
     socketService.notifyDashboardRefresh(req.user.id);
 
+    // La contratación también queda en el chat del trabajo (además de la notificación de abajo).
+    await avisarEnElChat({ ...avisos.elegido((contract as any).price ?? proposal.proposedPrice, String(contract.id)), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.freelancerId) });
+
     // Create persistent notification for the freelancer
     const notification = await Notification.create({
       recipientId: proposal.freelancerId,
@@ -1222,6 +1227,8 @@ router.put(
       proposal.status = "rejected";
       proposal.rejectionReason = rejectionReason;
       await proposal.save();
+      // La tarjeta de la postulación cambia de estado y, además, queda un aviso nuevo: así le llega como mensaje sin leer.
+      await avisarEnElChat({ ...avisos.noElegido(), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.freelancerId) });
 
       // Update the chat message metadata to reflect rejected status
       await ChatMessage.update(
@@ -1325,6 +1332,7 @@ router.put(
       proposal.status = "withdrawn";
       proposal.withdrawnReason = withdrawnReason;
       await proposal.save();
+      await avisarEnElChat({ ...avisos.postulacionRetirada(), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.clientId) });
 
       // Update the chat message metadata to reflect withdrawn status
       await ChatMessage.update(

@@ -10,6 +10,8 @@ import { ocultarContacto, ocultarDireccion } from './privacidadTrabajo.js';
 import { sePuedeVolverAPostular } from '../../shared/jobs/cambioDePresupuesto.js';
 import { laHoraDeInicioYaPaso } from '../../shared/contratos/inicioYFinDelContrato.js';
 import { etiquetaDeRubro } from '../../shared/perfiles/zonaDeTrabajo.js';
+import { avisarEnElChat } from './avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 import {
   INVITACIONES_POR_DIA_Y_PERSONA_QUE_INVITA, INVITACIONES_POR_DIA_Y_TRABAJADOR, MAXIMO_DE_CANDIDATOS, MAXIMO_DE_INVITACIONES_POR_TRABAJO, TARJETAS_POR_PAGINA,
   avisoDeLaInvitacion, bloqueDeUnTrabajo, coincidenciaDeRubro, compararTrabajadoresSugeridos, compararTrabajosSugeridos, escalonDeCercania, estaCerca, intercalarPro,
@@ -236,6 +238,8 @@ export async function invitarAPostularse(job: Job, quienInvita: { id: string; na
     await conSistema(() => invitacion.destroy()).catch(() => undefined);
     throw e;
   }
+  // Además de la notificación, la invitación queda en el chat del trabajo: desde ahí la persona pregunta lo que necesite antes de postularse.
+  await avisarEnElChat({ ...avisos.invitacion(), jobId: String(job.id), deId: String(quienInvita.id), paraId: String(persona.id) });
   return { ok: true, invitacionId: String(invitacion.id) };
 }
 

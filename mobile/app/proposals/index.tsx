@@ -19,6 +19,7 @@ import { getMyProposals, withdrawProposal } from '../../services/proposals';
 import { leerLista } from '../../services/respuesta';
 import { Proposal, Job } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
+import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 
 export default function ProposalsScreen() {
   const router = useRouter();
@@ -137,6 +138,7 @@ export default function ProposalsScreen() {
 
     return (
       <View style={[styles.proposalCard, { backgroundColor: themeColors.card, borderColor: themeColors.border }]}>
+        <ImagenDelTrabajo trabajo={job} style={{ height: 110 }} />
         <TouchableOpacity
           style={styles.proposalContent}
           onPress={() => router.push(`/job/${job?.id || job?.id}`)}

@@ -19,6 +19,8 @@ import {
 } from "../services/postWorkRating.js";
 import { recalculateUserRatings } from "../services/userRatings.js";
 import { conSistema } from "../db/contextoRls.js";
+import { avisarEnElChatDelContrato } from '../services/avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 
 const router = Router();
 
@@ -132,6 +134,8 @@ router.post(
 
       // Update reviewed user's rating
       await recalculateUserRatings(reviewedId);
+      // La reseña también queda en el chat del trabajo (el comentario privado nunca: solo lo ve quien la recibe).
+      await avisarEnElChatDelContrato(contract, String(reviewerId), avisos.resena(rating, String(contract.id)));
 
       // Notify reviewed user
       try {
@@ -461,6 +465,7 @@ router.post(
 
       // Ya está completa: impacta en el promedio del reseñado
       await recalculateUserRatings(reviewedId);
+      await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.resena(rating, String(contract.id)));
       await clearPostWorkRatingNotification(req.user.id, contract.id.toString());
 
       try {

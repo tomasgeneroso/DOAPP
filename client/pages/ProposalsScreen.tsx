@@ -1,4 +1,5 @@
 import DetalleDeCotizacion from "../components/proposals/DetalleDeCotizacion";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import InfoIcono from "../components/ui/InfoIcono";
 import { useEffect, useState } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
@@ -227,8 +228,9 @@ export default function ProposalsScreen() {
                         to={`/proposals/${proposal.id}`}
                         className="block bg-white dark:bg-slate-800 rounded-xl border-2 border-sky-200 dark:border-sky-800 p-6 hover:shadow-lg transition-shadow"
                       >
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex-1">
+                        <div className="flex items-start justify-between gap-4 mb-4">
+                          <ImagenDelTrabajo trabajo={proposal.job} className="h-16 w-24 shrink-0 rounded-lg" />
+                          <div className="flex-1 min-w-0">
                             <h3 className="text-lg font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400">
                               {proposal.job.title}
                             </h3>
@@ -312,8 +314,9 @@ export default function ProposalsScreen() {
                         to={`/proposals/${proposal.id}`}
                         className="block bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-6 hover:shadow-lg transition-shadow"
                       >
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex-1">
+                        <div className="flex items-start justify-between gap-4 mb-4">
+                          <ImagenDelTrabajo trabajo={proposal.job} className="h-16 w-24 shrink-0 rounded-lg" />
+                          <div className="flex-1 min-w-0">
                             <h3 className="text-lg font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400">
                               {proposal.job.title}
                             </h3>

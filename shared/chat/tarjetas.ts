@@ -12,7 +12,8 @@ const SON_SOLO_AVISO = ['direct_proposal_accepted', 'direct_proposal_rejected', 
 /** ¿Es una postulación (tarjeta con estado y botones) o un aviso? Los avisos del equipo se dibujaban como postulaciones «Pendientes» y vacías. */
 export function esTarjetaDePostulacion(mensaje: string, metadata: MetadataDeTarjeta | null | undefined): boolean {
   const accion = metadata?.action ?? '';
-  if (SON_SOLO_AVISO.includes(accion)) return false;
+  // Los avisos de cada acción del trabajo (server/services/avisosEnElChat.ts) son siempre avisos.
+  if (SON_SOLO_AVISO.includes(accion) || accion.startsWith('aviso_')) return false;
   return Boolean(metadata?.proposalId) || SON_POSTULACION.includes(accion) || String(mensaje).startsWith('direct_proposal');
 }
 

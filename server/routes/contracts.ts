@@ -38,6 +38,8 @@ import { reportarProblema, ErrorDeProblema, resumenDelProblemaDelContrato, contr
 import { aceptacionDelContrato } from "../services/aceptacion.js";
 import { motivoParaNoEmpezarAntes } from "../services/cicloDelContrato.js";
 import { fechaDelPedido, diaArgentino } from '../../shared/fechas/zonaArgentina.js';
+import { avisarEnElChatDelContrato } from '../services/avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 
 const router = express.Router();
 
@@ -1052,6 +1054,8 @@ router.put("/:id/accept", protect, requireEmailConfirmado, async (req: AuthReque
 
     // Send email notification
     const emailService = (await import('../services/email.js')).default;
+    // Cada aceptación queda en el chat del trabajo (además del correo y la notificación).
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.contratoAceptado(!!bothAccepted, String(contract.id)));
     const job = contract.job as any;
     const jobTitle = job?.title || 'Contrato';
 
@@ -1312,6 +1316,7 @@ router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Pr
       // Si había un aviso de «hubo problemas» abierto y quien contrató confirma, el problema queda resuelto.
       if (isClient) await alConfirmarQuienContrato(String(contract.id)).catch(() => {});
       void avisarContratoAlChatDelEquipo(String(contract.id), (n) => (isClient ? `🤝 Quien contrató aceptó el fin del trabajo de ${n}; falta que ${n} confirme.` : `✅ ${n} avisó que terminó el trabajo; falta que quien contrató lo acepte.`), isClient ? 'cliente_acepto' : 'trabajador_termino');
+      await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.finConfirmado(true, String(contract.id)));
 
       // Notificar a la otra parte
       const emailService = (await import('../services/email.js')).default;
@@ -1480,6 +1485,7 @@ router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Pr
 
     if (isClient) await alConfirmarQuienContrato(String(contract.id)).catch(() => {});
     void avisarContratoAlChatDelEquipo(String(contract.id), (n) => `🎉 El trabajo de ${n} quedó completado: las dos partes confirmaron.`, 'contrato_completado');
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.finConfirmado(false, String(contract.id)));
 
     // El trabajo termina cuando terminaron todos sus contratos vigentes (ya no cuentan los cancelados ni rechazados).
     if (job) await completarTrabajoSiTerminaron(String(job.id));
@@ -1571,6 +1577,7 @@ router.post("/:id/reject-confirmation", protect, async (req: AuthRequest, res: R
     });
     contract.confirmationHistory = history;
     await contract.save();
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.finRechazado(reason.trim(), String(contract.id)));
 
     // Auto-crear disputa
     const Dispute = (await import('../models/sql/Dispute.model.js')).default;
@@ -1850,6 +1857,8 @@ router.post("/:id/request-cancellation", protect, async (req: AuthRequest, res: 
     socketService.notifyDashboardRefresh(contract.clientId.toString());
     socketService.notifyDashboardRefresh(contract.doerId.toString());
 
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.pedidoDeCancelacion(reason, String(contract.id)));
+
     res.json({
       success: true,
       message: "Solicitud de cancelación enviada. Un administrador la revisará.",
@@ -2100,6 +2109,7 @@ router.post("/:id/worker-unavailable", protect, async (req: AuthRequest, res: Re
           sentVia: ['in_app'],
         } as any);
       }
+      await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.noPuedeHacerlo(String(motivo), String(contract.id)));
 
       res.json({
         success: true,
@@ -2164,6 +2174,7 @@ router.post("/:id/worker-unavailable", protect, async (req: AuthRequest, res: Re
         ? `El precio del trabajo ($${(r.aFavor || 0).toLocaleString('es-AR')}) quedó a tu favor, pendiente de liquidar: pasa a tu saldo el ${new Date(r.pendienteHasta).toLocaleDateString('es-AR')}, cuando Mercado Pago libera el pago original (hasta entonces no lo podés usar ni retirar). La comisión de publicación no se devuelve porque ya hubo un trabajador seleccionado; retirar el saldo a tu banco no tiene costo.`
         : `El precio del trabajo ($${(r.aFavor || 0).toLocaleString('es-AR')}) quedó como saldo a favor. La comisión de publicación no se devuelve porque ya hubo un trabajador seleccionado; retirar el saldo a tu banco no tiene costo.`
     };
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.canceladoPorqueNoPuede(String(contract.id)));
 
     res.json({
       success: true,
@@ -2297,6 +2308,7 @@ router.post("/:id/request-extension", protect, async (req: AuthRequest, res: Res
     contract.extensionApprovedAt = undefined;
 
     await contract.save();
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.pedidoDeMasTiempo(extensionDays, extensionNotes, String(contract.id)));
 
     // *** NOTIFICACIÓN MEJORADA: Crear notificación persistente para el trabajador ***
     await NotificationModel.create({
@@ -2451,6 +2463,7 @@ router.post("/:id/approve-extension", protect, async (req: AuthRequest, res: Res
     }
 
     await contract.save();
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.masTiempoAprobado(String(contract.id)));
 
     // *** Crear notificación persistente para el cliente (quien solicitó) ***
     await NotificationModel.create({
@@ -2571,6 +2584,7 @@ router.post("/:id/reject-extension", protect, async (req: AuthRequest, res: Resp
     contract.extensionNotes = reason || "Solicitud de extensión rechazada";
 
     await contract.save();
+    await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.masTiempoRechazado(String(contract.id)));
 
     await logEvento({
       action: 'CONTRACT_EXTENSION_REJECTED',
@@ -2835,6 +2849,7 @@ router.post("/:id/confirm-pairing", protect, async (req: AuthRequest, res: Respo
       contract.status = 'in_progress';
       contract.actualStartDate = new Date();
       await contract.save();
+      await avisarEnElChatDelContrato(contract, String(req.user.id), avisos.inicioConfirmado(String(contract.id)));
 
       const locMsg = contract.locationVerificationStatus === 'verified'
         ? ' Ubicaciones verificadas correctamente.'

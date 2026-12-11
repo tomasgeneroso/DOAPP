@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
@@ -277,8 +278,9 @@ export default function ProposalsDetail() {
                   key={proposal.id}
                   className="rounded-xl bg-white dark:bg-slate-800 p-6 border border-slate-200 dark:border-slate-700 hover:shadow-lg transition-shadow"
                 >
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex-1">
+                  <div className="flex items-start justify-between gap-4 mb-4">
+                    <ImagenDelTrabajo trabajo={proposal.job} className="h-16 w-24 shrink-0 rounded-lg" />
+                    <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-3 mb-2">
                         <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
                           {proposal.job.title}

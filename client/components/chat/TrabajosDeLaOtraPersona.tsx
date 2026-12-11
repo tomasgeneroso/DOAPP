@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DollarSign, Loader2 } from 'lucide-react';
@@ -78,6 +79,7 @@ export default function TrabajosDeLaOtraPersona({ personaId, nombre }: { persona
           <div className="grid max-h-96 gap-3 overflow-y-auto">
             {trabajos.map((trabajo) => (
               <div key={trabajo.id} className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900">
+                <ImagenDelTrabajo trabajo={trabajo} className="h-14 w-20 shrink-0 rounded-lg" />
                 <div className="min-w-0 flex-1">
                   <h4 className="truncate font-semibold text-slate-900 dark:text-white">{trabajo.title}</h4>
                   <p className="mt-1 line-clamp-1 text-sm text-slate-600 dark:text-slate-400">{trabajo.description}</p>

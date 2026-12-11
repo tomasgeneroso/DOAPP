@@ -317,7 +317,7 @@ router.post(
         contractRatings: linkedJob && contratoDelTrabajo ? await puntuacionesElegidas(String(req.user.id), String(linkedJob), incluirPuntuaciones) : [],
       });
       if (etiquetados.length > 0) {
-        await avisarEtiquetas(post.id, post.title, (req.user as any).name || 'Alguien', etiquetados);
+        await avisarEtiquetas(post.id, post.title, (req.user as any).name || 'Alguien', etiquetados, linkedJob ? { autorId: String(req.user.id), trabajoId: String(linkedJob) } : undefined);
       }
 
       const populatedPost = await Post.findByPk(post.id, {
@@ -417,7 +417,7 @@ router.put("/:id/etiquetas", protect, async (req: AuthRequest, res: Response): P
     await post.save();
 
     const nuevos = quedan.filter((id) => !antes.has(id));
-    if (nuevos.length > 0) await avisarEtiquetas(post.id, post.title, (req.user as any).name || "Alguien", nuevos);
+    if (nuevos.length > 0) await avisarEtiquetas(post.id, post.title, (req.user as any).name || "Alguien", nuevos, { autorId: String(req.user.id), trabajoId });
 
     res.json({ success: true, etiquetados: quedan, noEtiquetados: r.noPermiten.filter((id) => !antes.has(id)).length });
   } catch (error: any) {
