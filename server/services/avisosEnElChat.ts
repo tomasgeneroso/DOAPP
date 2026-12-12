@@ -16,6 +16,7 @@ import { Op } from 'sequelize';
 import { Conversation } from '../models/sql/Conversation.model.js';
 import { ChatMessage } from '../models/sql/ChatMessage.model.js';
 import { Job } from '../models/sql/Job.model.js';
+import { Contract } from '../models/sql/Contract.model.js';
 import { User } from '../models/sql/User.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { textoDelAviso, type AvisoDelChat } from '../../shared/chat/avisosDelTrabajo.js';
@@ -61,7 +62,7 @@ async function conversacionDelTrabajo(jobId: string, a: string, b: string): Prom
  * Deja el aviso en el chat del trabajo entre `deId` (quien hizo la acción: el mensaje sale a su nombre) y `paraId` (a quien le toca leerlo).
  * Devuelve el id de la conversación, o null si no se pudo (nunca lanza).
  */
-export async function avisarEnElChat(aviso: AvisoDelChat & { jobId: string; deId: string; paraId: string }): Promise<string | null> {
+export async function avisarEnElChat(aviso: AvisoDelChat & { jobId: string; deId: string; paraId: string; paraLosDos?: boolean }): Promise<string | null> {
   const de = String(aviso.deId);
   const para = String(aviso.paraId);
   if (!aviso.jobId || !de || !para || de === para) return null;
@@ -87,20 +88,23 @@ export async function avisarEnElChat(aviso: AvisoDelChat & { jobId: string; deId
       conversacion.lastMessage = texto.resumen.slice(0, 200);
       conversacion.lastMessageAt = new Date();
       const noLeidos = { ...((conversacion.unreadCount as Record<string, number> | null) || {}) };
-      noLeidos[para] = (Number(noLeidos[para]) || 0) + 1;
+      // Un aviso de DOAPP (no lo hizo ninguna de las partes) es nuevo para las dos.
+      const destinatarios = aviso.paraLosDos ? [para, de] : [para];
+      for (const id of destinatarios) noLeidos[id] = (Number(noLeidos[id]) || 0) + 1;
       conversacion.unreadCount = noLeidos as any;
       conversacion.changed('unreadCount', true);
       // Una conversación archivada vuelve a la lista: llegó algo nuevo de ese trabajo.
       if ((conversacion as any).archived) (conversacion as any).archived = false;
       await conversacion.save();
-      return { conversacionId: String(conversacion.id), mensaje: mensaje.toJSON(), totales: await noLeidosDe(para) };
+      const totales = await Promise.all(destinatarios.map(async (id) => ({ id, ...(await noLeidosDe(id)) })));
+      return { conversacionId: String(conversacion.id), mensaje: mensaje.toJSON(), totales };
     });
     if (!resultado) return null;
 
     const socket = await emisor();
     if (socket) {
       socket.emitir(`conversation:${resultado.conversacionId}`, 'message:new', resultado.mensaje);
-      socket.noLeidos(para, resultado.totales.cantidad, resultado.totales.conversaciones);
+      for (const t of resultado.totales) socket.noLeidos(t.id, t.cantidad, t.conversaciones);
     }
     return resultado.conversacionId;
   } catch (e) {
@@ -121,4 +125,27 @@ export async function avisarEnElChatDelContrato(
   const de = String(deId);
   if (de !== cliente && de !== trabajador) return null; // acciones del equipo o del sistema: las cuentan sus propias notificaciones
   return avisarEnElChat({ ...aviso, jobId: String(contrato.jobId), deId: de, paraId: de === cliente ? trabajador : cliente });
+}
+
+/** Un aviso que no hizo ninguna de las partes (lo hizo DOAPP: un administrador o el reloj del reclamo). Les llega a las dos. */
+export async function avisarDeDoappEnElChatDelContrato(
+  contrato: { jobId?: unknown; clientId?: unknown; doerId?: unknown } | null | undefined,
+  aviso: AvisoDelChat,
+): Promise<string | null> {
+  if (!contrato?.jobId || !contrato.clientId || !contrato.doerId) return null;
+  return avisarEnElChat({ ...aviso, jobId: String(contrato.jobId), deId: String(contrato.clientId), paraId: String(contrato.doerId), paraLosDos: true });
+}
+
+/**
+ * Los pasos de un reclamo: el contrato se busca acá. Con `deId` (una de las partes) sale a su nombre y le llega a la otra; sin `deId`,
+ * es de DOAPP y les llega a las dos. Nunca lanza.
+ */
+export async function avisarEnElChatDelReclamo(contratoId: unknown, deId: string | null, aviso: AvisoDelChat): Promise<string | null> {
+  try {
+    const contrato = await conSistema(() => Contract.findByPk(String(contratoId), { attributes: ['id', 'jobId', 'clientId', 'doerId'] }));
+    return deId ? await avisarEnElChatDelContrato(contrato, deId, aviso) : await avisarDeDoappEnElChatDelContrato(contrato, aviso);
+  } catch (e) {
+    console.warn(`⚠️ No se pudo dejar el aviso «${aviso.accion}» del reclamo en el chat:`, (e as Error)?.message);
+    return null;
+  }
 }

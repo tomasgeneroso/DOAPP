@@ -8,6 +8,8 @@ import { Notification } from '../models/sql/Notification.model.js';
 import { resolverDisputa, volverElContrato } from './disputeResolution.js';
 import { logMoneyEvent } from '../utils/auditLog.js';
 import { logger } from './logger.js';
+import { avisarEnElChatDelReclamo } from './avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { estadoDelReclamo, plazoDeReclamo, TIPOS_DE_ACUERDO } from '../../shared/disputes/reclamo.js';
 
@@ -20,6 +22,9 @@ import { estadoDelReclamo, plazoDeReclamo, TIPOS_DE_ACUERDO } from '../../shared
 
 const HORAS = POLITICAS.RECLAMO_DIRECTO_HORAS;
 const $ = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`;
+
+/** «Devolver una parte al cliente ($5.000)»: así se nombra una propuesta en el chat. */
+const propuestaEscrita = (p: { tipo: TipoAcuerdo; monto?: number }) => `${TIPOS_DE_ACUERDO[p.tipo].titulo}${p.monto ? ` (${$(p.monto)})` : ''}`;
 
 function log(d: Dispute, action: string, performedBy: string | null, details?: string) {
   d.logs = [...(d.logs || []), { action, performedBy: performedBy as any, timestamp: new Date(), details }];
@@ -104,6 +109,7 @@ export async function proponerAcuerdo(
   log(d, 'Propuesta de acuerdo', userId, `${TIPOS_DE_ACUERDO[p.tipo].titulo}${monto ? ` · ${$(monto)}` : ''}${propuesta.nota ? ` · ${propuesta.nota}` : ''}`);
   await d.save();
 
+  await avisarEnElChatDelReclamo(d.contractId, String(userId), avisos.acuerdoPropuesto(propuestaEscrita(propuesta), propuesta.nota, String(d.id)));
   const otra = String(d.initiatedBy) === String(userId) ? d.against : d.initiatedBy;
   await avisar(
     String(otra),
@@ -127,6 +133,7 @@ export async function rechazarAcuerdo(d: Dispute, userId: string, nota?: string)
   log(d, 'Propuesta rechazada', userId, `${TIPOS_DE_ACUERDO[p.tipo].titulo}${nota ? ` · ${String(nota).slice(0, 500)}` : ''}`);
   await d.save();
   await avisar(String(p.propuestoPor), 'Rechazaron tu propuesta', `La otra parte no acepto: ${TIPOS_DE_ACUERDO[p.tipo].titulo.toLowerCase()}.${nota ? ` Dijo: "${String(nota).slice(0, 300)}"` : ''} El reclamo pasa a un administrador de DOAPP, que va a revisarlo y decidir.`, d.id);
+  await avisarEnElChatDelReclamo(d.contractId, String(userId), avisos.acuerdoRechazado(propuestaEscrita(p), nota, String(d.id)));
   // «No acepto» = no hay acuerdo entre las partes: el reclamo pasa a resolución de un administrador (pedido del dueño, 2026-11-22). La propuesta rechazada queda en el registro.
   await escalarReclamo(d, { sistema: 'propuesta_rechazada' });
   return { ok: true };
@@ -169,6 +176,7 @@ export async function aceptarAcuerdo(d: Dispute, userId: string): Promise<{ ok: 
     log(d, 'Acuerdo aceptado', userId, TIPOS_DE_ACUERDO.rehacer.titulo);
     await d.save();
 
+    await avisarEnElChatDelReclamo(d.contractId, String(userId), avisos.acuerdoAceptado(propuestaEscrita(p), true, String(d.id)));
     void avisarContratoAlChatDelEquipo(String(d.contractId), (n) => `🤝 Las partes acordaron rehacer el trabajo de ${n}: el reclamo se cerró y el trabajo sigue.`, 'reclamo_cerrado_por_acuerdo');
     for (const parte of [d.initiatedBy, d.against]) {
       await avisar(String(parte), 'Reclamo cerrado por acuerdo', `${TIPOS_DE_ACUERDO.rehacer.titulo}. El contrato sigue en curso.`, d.id, 'success');
@@ -186,6 +194,7 @@ export async function aceptarAcuerdo(d: Dispute, userId: string): Promise<{ ok: 
   log(d, 'Acuerdo aceptado, esperando ejecucion', userId, `${TIPOS_DE_ACUERDO[p.tipo].titulo}${p.monto ? ` · ${$(p.monto)}` : ''}`);
   await d.save();
 
+  await avisarEnElChatDelReclamo(d.contractId, String(userId), avisos.acuerdoAceptado(propuestaEscrita(p), false, String(d.id)));
   for (const parte of [d.initiatedBy, d.against]) {
     await avisar(
       String(parte),
@@ -260,6 +269,7 @@ export async function retirarReclamo(d: Dispute, userId: string, nota?: string):
   log(d, 'Reclamo retirado', userId, nota ? String(nota).slice(0, 500) : undefined);
   await d.save();
 
+  await avisarEnElChatDelReclamo(d.contractId, String(userId), avisos.reclamoRetirado(String(d.id)));
   void avisarContratoAlChatDelEquipo(String(d.contractId), (n) => `↩️ Se retiró el reclamo del trabajo de ${n}: el trabajo sigue como estaba.`, 'reclamo_retirado');
   await avisar(String(d.against), 'Retiraron el reclamo', 'La otra parte retiro el reclamo. El contrato sigue como estaba y el pago deja de estar congelado.', d.id, 'success');
   return { ok: true };
@@ -316,6 +326,12 @@ export async function escalarReclamo(
   );
   await d.save();
 
+  // Al rechazar una propuesta el aviso del rechazo ya dice que pasa a un administrador: no se repite.
+  if (motivo === 'pedido_de_parte') {
+    await avisarEnElChatDelReclamo(d.contractId, performedBy, avisos.pidioUnAdministrador(String(d.id)));
+  } else if (motivo === 'plazo_vencido' || motivo === 'intervencion_admin') {
+    await avisarEnElChatDelReclamo(d.contractId, null, avisos.intervieneUnAdministrador(motivo, HORAS, String(d.id)));
+  }
   void avisarContratoAlChatDelEquipo(String(d.contractId), (n) => `⚖️ El reclamo del trabajo de ${n} pasa a un administrador de DOAPP${motivo === 'propuesta_rechazada' ? ' (no hubo acuerdo entre las partes)' : motivo === 'plazo_vencido' ? ' (venció el plazo de las partes)' : ''}.`, 'reclamo_escalado');
   const texto = motivo === 'plazo_vencido'
     ? `Pasaron ${HORAS} horas sin acuerdo entre las partes. Un administrador va a revisar el reclamo y decidir. Vas a poder seguir escribiendo y adjuntando pruebas.`
@@ -373,6 +389,7 @@ export async function revisarReclamosDirectos(ahora = new Date()): Promise<{ avi
         for (const parte of [d.initiatedBy, d.against]) {
           await avisar(String(parte), `Quedan ${horas} h para arreglar el reclamo`, `Si en ${horas} horas no hay acuerdo, interviene un administrador y decide con lo que haya en el reclamo. Todavia pueden proponer un acuerdo o retirarlo.`, d.id, 'warning');
         }
+        await avisarEnElChatDelReclamo(d.contractId, null, avisos.reclamoPorVencer(horas, String(d.id)));
         log(d, 'aviso_reclamo', null, `Aviso a las dos partes · quedan ${horas} h`);
         await d.save();
         avisados++;

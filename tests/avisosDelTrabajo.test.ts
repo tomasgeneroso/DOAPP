@@ -23,6 +23,12 @@ describe('avisos de cada acción del trabajo en el chat', () => {
       avisos.noPuedeHacerlo('Enfermo', 'c1'), avisos.canceladoPorqueNoPuede('c1'),
       avisos.pedidoDeMasTiempo(3, 'Lluvia', 'c1'), avisos.masTiempoAprobado('c1'), avisos.masTiempoRechazado('c1'),
       avisos.resena(5, 'c1'),
+      avisos.acuerdoPropuesto('Devolver una parte al cliente ($5.000)', 'Faltó una mano', 'd1'),
+      avisos.acuerdoRechazado('Rehacer el trabajo', null, 'd1'), avisos.acuerdoAceptado('Rehacer el trabajo', true, 'd1'),
+      avisos.acuerdoAceptado('Devolver todo el precio al cliente', false, 'd1'), avisos.reclamoRetirado('d1'),
+      avisos.pidioUnAdministrador('d1'), avisos.intervieneUnAdministrador('plazo_vencido', 72, 'd1'),
+      avisos.intervieneUnAdministrador('intervencion_admin', 72, 'd1'), avisos.reclamoPorVencer(24, 'd1'),
+      avisos.reclamoResuelto('Se devuelve la mitad.', 'd1'), avisos.reclamoResuelto(null, 'd1'),
     ];
     for (const aviso of todos) {
       const partes = textoDelAviso(aviso, 'Trabajo', nombres).mensaje.split('||');
@@ -39,5 +45,15 @@ describe('avisos de cada acción del trabajo en el chat', () => {
   it('un aviso nunca se muestra como tarjeta de postulación, aunque traiga proposalId', () => {
     expect(esTarjetaDePostulacion('x', { action: 'aviso_elegido', proposalId: 'p1' } as any)).toBe(false);
     expect(esTarjetaDePostulacion('x', { proposalId: 'p1' } as any)).toBe(true);
+  });
+
+  it('los pasos del reclamo enlazan a la disputa y dicen qué se propuso', () => {
+    const aviso = avisos.acuerdoPropuesto('Devolver una parte al cliente ($5.000)', 'Faltó una mano', 'd1');
+    expect(aviso.datos).toEqual({ disputeId: 'd1' });
+    const { mensaje } = textoDelAviso(aviso, 'T', nombres);
+    expect(mensaje).toContain('$5.000');
+    expect(mensaje).toContain('Faltó una mano');
+    expect(mensaje).toContain('Si Bruno la acepta');
+    expect(textoDelAviso(avisos.reclamoResuelto('Se devuelve la mitad.', 'd1'), 'T', nombres).mensaje).toContain('Se devuelve la mitad.');
   });
 });

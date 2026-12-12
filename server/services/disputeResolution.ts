@@ -1,5 +1,7 @@
 import { Dispute } from '../models/sql/Dispute.model.js';
 import { avisarContratoAlChatDelEquipo } from './chatDelEquipo.js';
+import { avisarDeDoappEnElChatDelContrato } from './avisosEnElChat.js';
+import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 import { Contract } from '../models/sql/Contract.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
@@ -311,6 +313,8 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
     logs,
   } as any);
 
+  // También en el chat del trabajo entre las dos partes, con la misma resolución que ya les llega en la notificación.
+  await avisarDeDoappEnElChatDelContrato(contract as any, avisos.reclamoResuelto(p.resolucion, String(dispute.id)));
   void avisarContratoAlChatDelEquipo(String(contract.id), (n) => `✅ Se resolvió el reclamo del trabajo de ${n}.`, 'reclamo_resuelto');
 
   await logMoneyEvent({

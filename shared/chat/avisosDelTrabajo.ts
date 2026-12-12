@@ -24,7 +24,14 @@ export type AccionDelAviso =
   | 'pedido_de_mas_tiempo'
   | 'mas_tiempo_aprobado'
   | 'mas_tiempo_rechazado'
-  | 'resena';
+  | 'resena'
+  | 'acuerdo_propuesto'
+  | 'acuerdo_rechazado'
+  | 'acuerdo_aceptado'
+  | 'reclamo_retirado'
+  | 'reclamo_escalado'
+  | 'reclamo_por_vencer'
+  | 'reclamo_resuelto';
 
 export interface AvisoDelChat {
   accion: AccionDelAviso;
@@ -35,6 +42,7 @@ export interface AvisoDelChat {
 }
 
 const pesos = (n: unknown) => `$${(Number(n) || 0).toLocaleString('es-AR')} ARS`;
+const conNota = (base: string, nota?: string | null) => (nota && nota.trim() ? `${base}\n**Nota:** ${nota.trim().slice(0, 400)}` : base);
 const conMotivo = (base: string, motivo?: string | null) => (motivo && motivo.trim() ? `${base}\n**Motivo:** ${motivo.trim().slice(0, 400)}` : base);
 
 export const avisos = {
@@ -132,6 +140,61 @@ export const avisos = {
     encabezado: '⭐ {de} dejó una reseña a {para}',
     detalle: Number(puntaje) > 0 ? `**Puntaje:** ${Number(puntaje)} de 5` : undefined,
     datos: { contractId: contratoId },
+  }),
+
+  // ── Los pasos del reclamo (disputa). `propuesta` llega ya escrita: «Devolver una parte al cliente ($5.000)». ──
+  acuerdoPropuesto: (propuesta: string, nota: string | null | undefined, disputaId: string): AvisoDelChat => ({
+    accion: 'acuerdo_propuesto',
+    encabezado: '🤝 {de} propuso un acuerdo',
+    detalle: conNota(`**Propuesta:** ${propuesta}\nSi {para} la acepta, el reclamo se cierra. Si no, pasa a un administrador de DOAPP.`, nota),
+    datos: { disputeId: disputaId },
+  }),
+  acuerdoRechazado: (propuesta: string, nota: string | null | undefined, disputaId: string): AvisoDelChat => ({
+    accion: 'acuerdo_rechazado',
+    encabezado: '{de} no aceptó la propuesta de acuerdo',
+    detalle: conNota(`**Propuesta:** ${propuesta}\nComo no hubo acuerdo, el reclamo pasa a un administrador de DOAPP, que va a revisarlo y decidir.`, nota),
+    datos: { disputeId: disputaId },
+  }),
+  acuerdoAceptado: (propuesta: string, sinPlata: boolean, disputaId: string): AvisoDelChat => ({
+    accion: 'acuerdo_aceptado',
+    encabezado: '✅ {de} aceptó el acuerdo',
+    detalle: sinPlata
+      ? `**Acuerdo:** ${propuesta}\nEl reclamo se cerró y el trabajo sigue en curso.`
+      : `**Acuerdo:** ${propuesta}\nUn administrador de DOAPP ejecuta la transacción: ningún pago sale sin que una persona lo revise.`,
+    datos: { disputeId: disputaId },
+  }),
+  reclamoRetirado: (disputaId: string): AvisoDelChat => ({
+    accion: 'reclamo_retirado',
+    encabezado: '↩️ {de} retiró el reclamo',
+    detalle: 'El contrato sigue como estaba y el pago deja de estar congelado.',
+    datos: { disputeId: disputaId },
+  }),
+  pidioUnAdministrador: (disputaId: string): AvisoDelChat => ({
+    accion: 'reclamo_escalado',
+    encabezado: '⚖️ {de} pidió que intervenga un administrador',
+    detalle: 'Un administrador de DOAPP va a revisar el reclamo y decidir. Se pueden seguir sumando pruebas en el reclamo.',
+    datos: { disputeId: disputaId },
+  }),
+  // Los que siguen no los hace ninguna de las partes: van a nombre de DOAPP y les llegan a las dos.
+  intervieneUnAdministrador: (porque: 'plazo_vencido' | 'intervencion_admin', horas: number, disputaId: string): AvisoDelChat => ({
+    accion: 'reclamo_escalado',
+    encabezado: '⚖️ Interviene un administrador de DOAPP',
+    detalle: porque === 'plazo_vencido'
+      ? `Pasaron ${horas} horas sin acuerdo entre las partes. Un administrador va a revisar el reclamo y decidir.`
+      : 'Un administrador decidió intervenir en el reclamo antes del plazo. Va a revisarlo y decidir.',
+    datos: { disputeId: disputaId },
+  }),
+  reclamoPorVencer: (horas: number, disputaId: string): AvisoDelChat => ({
+    accion: 'reclamo_por_vencer',
+    encabezado: `⏳ Quedan ${horas} h para arreglar el reclamo`,
+    detalle: 'Si no hay acuerdo, interviene un administrador de DOAPP. Todavía se puede proponer un acuerdo o retirar el reclamo.',
+    datos: { disputeId: disputaId },
+  }),
+  reclamoResuelto: (resolucion: string | null | undefined, disputaId: string): AvisoDelChat => ({
+    accion: 'reclamo_resuelto',
+    encabezado: '✅ DOAPP resolvió el reclamo',
+    detalle: String(resolucion || '').trim() ? `**Resolución:** ${String(resolucion).trim().slice(0, 600)}` : 'El detalle está en el reclamo.',
+    datos: { disputeId: disputaId },
   }),
 };
 
