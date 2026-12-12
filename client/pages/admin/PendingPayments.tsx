@@ -789,7 +789,7 @@ export default function PendingPayments() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(aprobar ? '✅ Publicación aprobada.' : '✅ Publicación rechazada.');
+        alert((aprobar ? '✅ Publicación aprobada.' : '✅ Publicación rechazada.') + (data.avisoAlAdmin ? `\n\n⚠️ ${data.avisoAlAdmin}` : ''));
         loadVerificationPayments();
       } else {
         alert(data.message || 'No se pudo resolver la publicación');
@@ -869,7 +869,7 @@ export default function PendingPayments() {
         alert(
           (quedoVerificado
             ? "✅ Comprobante verificado. El pago salió de 'Pendiente' y ahora aparece en la pestaña 'Verificado' (siguiente paso: verificar el escrow)."
-            : "✅ Comprobante verificado. Este pago no tiene garantía que verificar: quedó 'Completado' (lo ves en la pestaña 'Todos'). Ya no figura en 'Pendiente'.") + duplicado
+            : "✅ Comprobante verificado. Este pago no tiene garantía que verificar: quedó 'Completado' (lo ves en la pestaña 'Todos'). Ya no figura en 'Pendiente'.") + duplicado + (data.avisoAlAdmin ? `\n\n⚠️ ${data.avisoAlAdmin}` : '')
         );
         setApproveModalPaymentId(null);
         // Va a la pestaña donde quedó el pago; si ya estaba en esa, el efecto de la pestaña no se dispara y la lista se recarga a mano.

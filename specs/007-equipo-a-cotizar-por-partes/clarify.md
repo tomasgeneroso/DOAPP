@@ -15,7 +15,7 @@ Cada pregunta tiene opciones y una recomendación con su motivo. Respondé con e
 
 **Recomendación**: B, porque reutiliza lo que ya funciona (cotizar, pagar y contratar un lugar) y no inventa un reparto. Si el cliente quiere ver todo junto, el proyecto lo muestra.
 
-**Respuesta**: _(pendiente)_
+**Respuesta**: **B** (dueño, 2026-12-12): «mejor C1-B. Entonces si es a cotizar o por cotización, es para un solo trabajador». Implementado lo que no depende de C2–C5: crear una publicación a cotizar con más de un lugar se rechaza (400 `A_COTIZAR_UN_TRABAJADOR`) y el formulario web y móvil lo fija en 1 (`shared/jobs/modalidadDePrecio.ts`, `tests/integration/aCotizarUnTrabajador.test.ts`). Las publicaciones a cotizar viejas con varios lugares no se reescriben. El agrupador de proyecto y la fecha de fin por tarea esperan C2–C5.
 
 ---
 
@@ -76,3 +76,4 @@ Cada pregunta tiene opciones y una recomendación con su motivo. Respondé con e
 | # | Decisión | Fecha |
 |---|---|---|
 | D-QA-04 | Un equipo a cotizar no es una bolsa que se reparte: cada parte (trabajo) tiene su propia cotización, trabajador y fechas; cada tarea tiene fecha de fin. | 2026-12-12 |
+| C1 = B | Publicaciones separadas unidas en un proyecto; a cotizar es para un solo trabajador (aplicado al crear). | 2026-12-12 |

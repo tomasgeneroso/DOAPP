@@ -5,7 +5,7 @@ import { Notification } from '../models/sql/Notification.model.js';
 import emailService from '../services/email.js';
 import { Op } from 'sequelize';
 import { fallaDeTarea } from '../services/avisarFalla.js';
-import { HORAS_PARA_DEFINIR_EL_FIN, puedeVolverAPublicarse } from '../../shared/jobs/fechaDeFinFlexible.js';
+import { HORAS_PARA_DEFINIR_EL_FIN, puedeVolverAPublicarse, seCancelaPorFaltaDeFin, vencimientoDelFin, enHoraArgentina } from '../../shared/jobs/fechaDeFinFlexible.js';
 
 /**
  * Cron job para suspender trabajos con fecha final flexible (endDateFlexible = true)
@@ -16,6 +16,92 @@ import { HORAS_PARA_DEFINIR_EL_FIN, puedeVolverAPublicarse } from '../../shared/
  *
  * Se ejecuta cada hora.
  */
+/**
+ * Cancela sola una publicación por no tener la fecha de fin a tiempo (estado `suspended`) y le avisa a quien publicó. La usan el barrido de cada
+ * hora y la aprobación de un administrador (D-QA-02).
+ */
+export async function suspenderPorFaltaDeFin(job: any): Promise<void> {
+  if (!job.client && job.clientId) job.client = await User.findByPk(job.clientId, { attributes: ['id', 'name', 'email'] });
+  // Cambiar estado a suspended
+  job.status = 'suspended';
+  await job.save();
+
+  const client = job.client as any;
+
+  // Notificación al cliente
+  await Notification.create({
+    recipientId: job.clientId,
+    type: 'warning',
+    category: 'jobs',
+    title: 'Se canceló tu publicación: faltó la fecha de fin',
+    message: `La publicación de "${job.title}" se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio. Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.`,
+    relatedModel: 'Job',
+    relatedId: job.id,
+    actionText: 'Editar trabajo',
+    data: {
+      jobId: job.id,
+      reason: 'missing_end_date',
+    },
+    read: false,
+  });
+
+  // Email al cliente
+  if (client?.email) {
+    await emailService.sendEmail({
+      to: client.email,
+      subject: `⚠️ Se canceló tu publicación: ${job.title}`,
+      html: `
+        <h2>Se canceló tu publicación</h2>
+        <p>La publicación de <strong>"${job.title}"</strong> se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio.</p>
+        <p>Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.</p>
+        <p>
+          <a href="${process.env.CLIENT_URL}/jobs/${job.id}/edit"
+             style="display: inline-block; padding: 12px 24px; background-color: #f59e0b; color: white; text-decoration: none; border-radius: 8px; font-weight: bold;">
+            Editar trabajo
+          </a>
+        </p>
+        <p style="color: #666; font-size: 12px;">
+          Cuando guardes la fecha nueva, la publicación vuelve a estar visible.
+        </p>
+      `,
+    });
+  }
+}
+
+/** Cuánto antes del vencimiento se le avisa al administrador que aprueba (decisión del dueño, 2026-12-12). */
+export const AVISO_AL_ADMIN_MINUTOS = 60;
+
+export interface RevisionDelFinAlPublicar {
+  /** Ya estaba vencida: se canceló en el momento, como lo habría hecho el barrido. */
+  suspendida: boolean;
+  /** Le falta menos de una hora para vencer: el aviso para el administrador. */
+  avisoAlAdmin: string | null;
+}
+
+/**
+ * D-QA-02 (dueño, 2026-12-12): cuando un administrador aprueba una publicación (o su pago), se corre la misma regla del barrido SOLO para ese
+ * trabajo, en vez de esperar a la próxima hora en punto. Si ya venció, se cancela en el momento; si vence en menos de una hora, se le avisa al
+ * administrador. No hay un barrido más frecuente.
+ */
+export async function revisarElFinAlPublicar(job: any, ahora = new Date()): Promise<RevisionDelFinAlPublicar> {
+  if (!job || job.status !== 'open' || !job.endDateFlexible || job.endDate || !job.startDate) return { suspendida: false, avisoAlAdmin: null };
+  if (seCancelaPorFaltaDeFin(job, ahora)) {
+    await suspenderPorFaltaDeFin(job);
+    return {
+      suspendida: true,
+      avisoAlAdmin: `Se aprobó, pero se canceló sola en el momento: no tiene fecha de fin y el plazo para cargarla venció el ${enHoraArgentina(vencimientoDelFin(job.startDate))}. Se le avisó a quien publicó.`,
+    };
+  }
+  const falta = vencimientoDelFin(job.startDate).getTime() - ahora.getTime();
+  if (falta < AVISO_AL_ADMIN_MINUTOS * 60_000) {
+    return {
+      suspendida: false,
+      avisoAlAdmin: `Atención: no tiene fecha de fin y el plazo para cargarla vence el ${enHoraArgentina(vencimientoDelFin(job.startDate))} (en ${Math.max(1, Math.round(falta / 60_000))} min). Si no la carga, se cancela sola.`,
+    };
+  }
+  return { suspendida: false, avisoAlAdmin: null };
+}
+
 export function startSuspendFlexibleEndDateJob() {
   // Ejecutar cada hora: 0 * * * *
   cron.schedule('0 * * * *', async () => {
@@ -51,51 +137,7 @@ export function startSuspendFlexibleEndDateJob() {
 
         for (const job of jobsToSuspend) {
           try {
-            // Cambiar estado a suspended
-            job.status = 'suspended';
-            await job.save();
-
-            const client = job.client as any;
-
-            // Notificación al cliente
-            await Notification.create({
-              recipientId: job.clientId,
-              type: 'warning',
-              category: 'jobs',
-              title: 'Se canceló tu publicación: faltó la fecha de fin',
-              message: `La publicación de "${job.title}" se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio. Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.`,
-              relatedModel: 'Job',
-              relatedId: job.id,
-              actionText: 'Editar trabajo',
-              data: {
-                jobId: job.id,
-                reason: 'missing_end_date',
-              },
-              read: false,
-            });
-
-            // Email al cliente
-            if (client?.email) {
-              await emailService.sendEmail({
-                to: client.email,
-                subject: `⚠️ Se canceló tu publicación: ${job.title}`,
-                html: `
-                  <h2>Se canceló tu publicación</h2>
-                  <p>La publicación de <strong>"${job.title}"</strong> se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio.</p>
-                  <p>Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.</p>
-                  <p>
-                    <a href="${process.env.CLIENT_URL}/jobs/${job.id}/edit"
-                       style="display: inline-block; padding: 12px 24px; background-color: #f59e0b; color: white; text-decoration: none; border-radius: 8px; font-weight: bold;">
-                      Editar trabajo
-                    </a>
-                  </p>
-                  <p style="color: #666; font-size: 12px;">
-                    Cuando guardes la fecha nueva, la publicación vuelve a estar visible.
-                  </p>
-                `,
-              });
-            }
-
+            await suspenderPorFaltaDeFin(job);
             console.log(`⏸️  [CRON] Trabajo "${job.title}" (${job.id}) suspendido por falta de fecha final`);
           } catch (error) {
             fallaDeTarea('suspendFlexibleEndDateJobs', `❌ [CRON] Error suspendiendo trabajo ${job.id}:`, error);

@@ -230,7 +230,7 @@ export default function AdminJobManager() {
         // Refrescar la lista
         fetchJobs();
         fetchStats();
-        alert(`Publicación ${status === 'approved' ? 'aprobada' : 'rechazada'} exitosamente`);
+        alert(`Publicación ${status === 'approved' ? 'aprobada' : 'rechazada'} exitosamente${data.avisoAlAdmin ? `\n\n⚠️ ${data.avisoAlAdmin}` : ''}`);
       } else {
         alert(`Error: ${data.message}`);
       }

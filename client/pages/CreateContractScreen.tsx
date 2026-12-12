@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense, useId, isValidElement, cloneElement, type ReactElement } from "react";
+import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
 import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
 import { motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from "../../shared/jobs/fechaDeFinFlexible";
 import { borrarBorrador, guardarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
@@ -143,6 +144,10 @@ export default function CreateContractScreen() {
   const [latitude, setLatitude] = useState<number | null>(borrador?.latitude ?? null);
   const [longitude, setLongitude] = useState<number | null>(borrador?.longitude ?? null);
   const [isQuotable, setIsQuotable] = useState(borrador?.isQuotable ?? false); // "A cotizar" option
+  // D-QA-04: a cotizar es para un solo trabajador (shared/jobs/modalidadDePrecio.ts).
+  useEffect(() => {
+    if (isQuotable && maxWorkers > LUGARES_A_COTIZAR) setMaxWorkers(LUGARES_A_COTIZAR);
+  }, [isQuotable, maxWorkers]);
 
   /**
    * Pago al terminar. Dos estados: si la opcion existe y si el cliente la
@@ -1223,8 +1228,9 @@ export default function CreateContractScreen() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setMaxWorkers(Math.min(5, maxWorkers + 1))}
-                    disabled={maxWorkers >= 5}
+                    onClick={() => setMaxWorkers(Math.min(isQuotable ? LUGARES_A_COTIZAR : 5, maxWorkers + 1))}
+                    disabled={maxWorkers >= (isQuotable ? LUGARES_A_COTIZAR : 5)}
+                    data-testid="sumar-trabajador"
                     className="w-10 h-10 rounded-lg border border-gray-300 dark:border-slate-600 flex items-center justify-center text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     +
@@ -1234,6 +1240,9 @@ export default function CreateContractScreen() {
                   {maxWorkers === 1 ? t('contracts.oneWorker', '1 worker') : t('contracts.nWorkers', '{{count}} workers', { count: maxWorkers })}
                 </span>
               </div>
+              {isQuotable && (
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-300" data-testid="a-cotizar-un-trabajador">{MENSAJE_A_COTIZAR_UN_TRABAJADOR}</p>
+              )}
               {maxWorkers > 1 && (
                 <div className="mt-3 p-3 rounded-lg bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800">
                   <p className="text-sm text-sky-700 dark:text-sky-300">

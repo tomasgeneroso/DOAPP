@@ -622,6 +622,13 @@ router.put(
       // El muro público se guarda en memoria un minuto: sin esto, una publicación recién aprobada no aparece hasta que pasa.
       cacheService.delPattern('jobs:*');
 
+      // D-QA-02: «No lo sé aún» se revisa ahora para este trabajo (vencida → se cancela sola; vence en menos de una hora → aviso al admin).
+      let revisionDelFin: { suspendida: boolean; avisoAlAdmin: string | null } = { suspendida: false, avisoAlAdmin: null };
+      if (status === 'approved') {
+        const { revisarElFinAlPublicar } = await import('../../jobs/suspendFlexibleEndDateJobs.js');
+        revisionDelFin = await revisarElFinAlPublicar(job);
+      }
+
       /**
        * La plata. Rechazar una publicación pagada la dejaba en "cancelled" con
        * el dinero en escrow para siempre; aprobar la cancelación del cliente
@@ -727,6 +734,9 @@ router.put(
         data: updatedJob,
         liquidacion,
         ...(resultadoLiquidacion || {}),
+        // D-QA-02: el plazo de la fecha de fin, revisado en el momento de aprobar.
+        avisoAlAdmin: revisionDelFin.avisoAlAdmin,
+        canceladaPorFaltaDeFin: revisionDelFin.suspendida,
       });
     } catch (error: any) {
       console.error('Error updating job status:', error);

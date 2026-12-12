@@ -83,6 +83,7 @@ import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 import { reactivarRequiereRevision } from '../../shared/jobs/reactivarPublicacion.js';
+import { motivoDeLugaresACotizar, A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio.js';
 import { motivoDeCodigoPostalDeOtraProvincia } from '../../shared/geo/provinciaDelCodigoPostal.js';
 import { puedeVolverAPublicarse, motivoDelFinFlexibleFueraDePlazo, FIN_FLEXIBLE_FUERA_DE_PLAZO } from '../../shared/jobs/fechaDeFinFlexible.js';
 
@@ -1189,6 +1190,12 @@ router.post(
       // Parse and validate maxWorkers (1-5)
       let maxWorkers = parseInt(req.body.maxWorkers) || 1;
       maxWorkers = Math.max(1, Math.min(5, maxWorkers));
+      // D-QA-04: a cotizar es para un solo trabajador. Se rechaza en vez de recortar: recortarlo en silencio publicaría otra cosa de la que pidió.
+      const motivoDeLugares = motivoDeLugaresACotizar(pricingMode === 'quote', maxWorkers);
+      if (motivoDeLugares) {
+        res.status(400).json({ success: false, code: A_COTIZAR_UN_TRABAJADOR, message: motivoDeLugares });
+        return;
+      }
 
       // Parse endDateFlexible - defaults to false
       const endDateFlexible = req.body.endDateFlexible === 'true' || req.body.endDateFlexible === true;
@@ -2829,12 +2836,13 @@ router.patch("/:id/resume", protect, async (req: AuthRequest, res: Response): Pr
     // revisión editando una publicación pausada.
     const { moduloActivo } = await import("../services/moduleFlags.js");
     const { MODULO_APROBACION_DE_PUBLICACIONES } = await import("../../shared/constants/modulos.js");
-    // D-M05 (dueño, 2026-12-12): sin cambios, pagada y con la fecha vigente vuelve publicada; si no, a revisión. shared/jobs/reactivarPublicacion.ts
+    // D-M05 (dueño, 2026-12-12): sin cambios, ya publicada (moderada una vez) y con la fecha vigente vuelve publicada; si no, a revisión. shared/jobs/reactivarPublicacion.ts
     const requiereRevision = reactivarRequiereRevision({
       moduloDeAprobacionActivo: await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true),
       pausadaPorAdmin: !!(job as any).pausedByAdmin,
       conCambiosSinRevisar: job.previousStatus === "pending_approval",
-      pagada: !!(job as any).publicationPaid,
+      // Al pausar se guarda el estado de antes (abierta o en revisión); editarla en pausa lo pasa a 'pending_approval'.
+      yaPublicada: job.previousStatus === "open",
       inicio: job.startDate,
     });
     job.status = requiereRevision ? "pending_approval" : "open";

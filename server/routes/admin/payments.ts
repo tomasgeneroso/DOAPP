@@ -1585,6 +1585,8 @@ const MP_NO_RESPONDE = {
  */
 router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    // D-QA-02: aviso para el administrador si la publicación con «No lo sé aún» vence en menos de una hora (o ya se canceló).
+    let avisoDelFinAlAdmin: string | null = null;
     const { paymentId } = req.params;
     const { notes, proofId, proofUrl, bankReference, transferAmount, transferDate, senderBankName } = req.body;
     const adminId = req.user.id;
@@ -1799,6 +1801,11 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
         job.status = 'open';
         job.publicationPaid = true;
         await job.save();
+        // D-QA-02: con «No lo sé aún», la regla del plazo corre ahora para este trabajo.
+        {
+          const { revisarElFinAlPublicar } = await import('../../jobs/suspendFlexibleEndDateJobs.js');
+          avisoDelFinAlAdmin = (await revisarElFinAlPublicar(job)).avisoAlAdmin;
+        }
 
         // Notify job owner
         await Notification.create({
@@ -1928,6 +1935,7 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
       newStatus,
       // Si el número de operación ya figuraba en otro pago: se aprobó igual, pero quedó marcado como comprobante duplicado.
       comprobanteDuplicado: repetida,
+      avisoAlAdmin: avisoDelFinAlAdmin,
       data: {
         payment: payment.toJSON(),
         proof: proof?.toJSON()

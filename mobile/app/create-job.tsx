@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
 import {
   View,
   Text,
@@ -197,7 +198,7 @@ export default function CreateJobScreen() {
         ...(entregaUnica
           ? {}
           : { tasks: tareas.filter((t) => t.title.trim()).map((t) => ({ title: t.title.trim(), dueDate: diaParaElServidor(t.dueDate) || null })) }),
-        maxWorkers: parseInt(maxWorkers) || 1,
+        maxWorkers: aCotizar ? LUGARES_A_COTIZAR : parseInt(maxWorkers) || 1,
         completionRequirements: requirements.filter(r => r.trim()),
       };
 
@@ -702,12 +703,13 @@ export default function CreateJobScreen() {
                 ]}
                 placeholder="1"
                 placeholderTextColor={themeColors.text.muted}
-                value={maxWorkers}
+                value={aCotizar ? String(LUGARES_A_COTIZAR) : maxWorkers}
                 onChangeText={setMaxWorkers}
+                editable={!aCotizar}
                 keyboardType="numeric"
               />
               <Text style={[styles.helperText, { color: themeColors.text.muted }]}>
-                Para trabajos que requieren múltiples personas
+                {aCotizar ? MENSAJE_A_COTIZAR_UN_TRABAJADOR : 'Para trabajos que requieren múltiples personas'}
               </Text>
             </View>
 

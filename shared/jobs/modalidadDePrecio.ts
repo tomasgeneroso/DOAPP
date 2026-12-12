@@ -36,7 +36,22 @@ export const COMO_SE_COTIZA =
   'Este trabajo es a cotizar: no tiene precio publicado. Mandá tu cotización con el importe y el detalle; si el cliente la acepta y la paga, se crea el contrato.';
 
 /**
- * Un equipo a cotizar todavía no tiene un total para repartir. Cómo se reparte cuando el cliente acepta cotizaciones de varias personas NO está definido como
+ * D-QA-04 (dueño, 2026-12-12, opción C1-B de specs/007-equipo-a-cotizar-por-partes/clarify.md): «si es a cotizar o por cotización, es para un solo
+ * trabajador». Para varias personas con su propio presupuesto (un plomero y un albañil) se publica un trabajo a cotizar para cada una. Las publicaciones
+ * a cotizar que ya existen con varios lugares no se tocan (no se reescriben datos históricos).
+ */
+export const LUGARES_A_COTIZAR = 1;
+export const A_COTIZAR_UN_TRABAJADOR = 'A_COTIZAR_UN_TRABAJADOR';
+export const MENSAJE_A_COTIZAR_UN_TRABAJADOR =
+  'Una publicación a cotizar es para un solo trabajador. Si necesitás varias personas, cada una con su presupuesto (por ejemplo un plomero y un albañil), publicá un trabajo a cotizar para cada una, o publicalo con precio fijo para el equipo.';
+
+/** Al crear: null si la cantidad de lugares es válida para la modalidad; si no, el motivo. */
+export function motivoDeLugaresACotizar(aCotizar: boolean, lugares: number): string | null {
+  return aCotizar && lugares > LUGARES_A_COTIZAR ? MENSAJE_A_COTIZAR_UN_TRABAJADOR : null;
+}
+
+/**
+ * Publicaciones viejas (anteriores a D-QA-04): un equipo a cotizar todavía no tiene un total para repartir. Cómo se reparte cuando el cliente acepta cotizaciones de varias personas NO está definido como
  * regla de producto (decisión pendiente QA-006-04 en specs/006-informe-ux-2026-12-05/spec.md): acá no se promete ningún reparto, solo se dice lo que es cierto.
  */
 export function repartoDeUnEquipoACotizar(maxWorkers: number): string {

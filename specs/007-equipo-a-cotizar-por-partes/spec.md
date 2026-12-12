@@ -1,6 +1,6 @@
 # Especificación 007 — Equipo a cotizar por partes, con fecha de fin por tarea
 
-- **Estado**: en clarificación
+- **Estado**: en clarificación (C1 respondida: B; faltan C2–C5)
 - **Fecha**: 2026-12-12
 - **Confirmada por**: _(pendiente)_
 - **Origen**: decisión D-QA-04 del informe QA 006 (dueño, 2026-12-12)

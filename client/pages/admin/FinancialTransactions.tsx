@@ -345,7 +345,7 @@ export default function FinancialTransactions() {
 
       const data = await response.json();
       if (data.success) {
-        alert(t('admin.financial.paymentApprovedSuccess', 'Payment approved successfully'));
+        alert(t('admin.financial.paymentApprovedSuccess', 'Payment approved successfully') + (data.avisoAlAdmin ? `\n\n⚠️ ${data.avisoAlAdmin}` : ''));
         loadTransactions();
         loadStats();
       } else {
