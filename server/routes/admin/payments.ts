@@ -1587,6 +1587,7 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
   try {
     // D-QA-02: aviso para el administrador si la publicación con «No lo sé aún» vence en menos de una hora (o ya se canceló).
     let avisoDelFinAlAdmin: string | null = null;
+    let canceladaPorFaltaDeFin = false;
     const { paymentId } = req.params;
     const { notes, proofId, proofUrl, bankReference, transferAmount, transferDate, senderBankName } = req.body;
     const adminId = req.user.id;
@@ -1804,14 +1805,18 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
         // D-QA-02: con «No lo sé aún», la regla del plazo corre ahora para este trabajo.
         {
           const { revisarElFinAlPublicar } = await import('../../jobs/suspendFlexibleEndDateJobs.js');
-          avisoDelFinAlAdmin = (await revisarElFinAlPublicar(job)).avisoAlAdmin;
+          const revision = await revisarElFinAlPublicar(job);
+          avisoDelFinAlAdmin = revision.avisoAlAdmin;
+          canceladaPorFaltaDeFin = revision.suspendida;
         }
 
-        // Notify job owner
+        // Notify job owner. H-08: si se canceló sola al aprobar, el aviso de cancelación ya le explica qué hacer; acá no se le dice «publicado».
         await Notification.create({
           recipientId: job.clientId,
           title: 'Pago aprobado',
-          message: `Tu pago para publicar "${job.title}" fue aprobado. ¡El trabajo está ahora publicado!`,
+          message: canceladaPorFaltaDeFin
+            ? `Tu pago para publicar "${job.title}" fue aprobado, pero la publicación no quedó visible: falta la fecha de fin y el plazo para cargarla ya venció. Editala y elegí una fecha nueva para publicarla.`
+            : `Tu pago para publicar "${job.title}" fue aprobado. ¡El trabajo está ahora publicado!`,
           type: 'success',
           category: 'payment',
           relatedId: job.id,
@@ -1936,6 +1941,7 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
       // Si el número de operación ya figuraba en otro pago: se aprobó igual, pero quedó marcado como comprobante duplicado.
       comprobanteDuplicado: repetida,
       avisoAlAdmin: avisoDelFinAlAdmin,
+      canceladaPorFaltaDeFin,
       data: {
         payment: payment.toJSON(),
         proof: proof?.toJSON()

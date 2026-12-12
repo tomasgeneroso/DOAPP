@@ -1879,7 +1879,9 @@ export default function JobDetail() {
                                     ? t("status.cancelled", "Cancelled")
                                     : job.status === "draft"
                                       ? t("status.draft", "Draft")
-                                      : job.status}
+                                      : job.status === "suspended"
+                                        ? t("status.suspended", "Cancelada: falta la fecha de fin")
+                                        : job.status}
                     </span>
                     <div className="flex items-center gap-1">
                       <MapPin className="h-4 w-4" />

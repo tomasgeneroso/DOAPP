@@ -57,6 +57,10 @@ const TEXTOS: Record<string, PorRol> = {
     trabajador: { etiqueta: 'Abierto', explicacion: 'Está en el muro y se puede postular.', tono: 'bien' },
   },
   pausada: { etiqueta: 'Pausado', explicacion: 'No se muestra en el muro hasta que se reanude.', tono: 'atencion' },
+  suspendida: {
+    cliente: { etiqueta: 'Se canceló sola: falta la fecha de fin', explicacion: 'No cargaste la fecha de fin a tiempo. Editá el trabajo y elegí la fecha de fin o un inicio más adelante para volver a publicarlo.', tono: 'atencion' },
+    trabajador: { etiqueta: 'No disponible', explicacion: 'La publicación no está en el muro por ahora.', tono: 'cierre' },
+  },
   en_curso_sin_contrato: { etiqueta: 'En curso', explicacion: 'El trabajo está en marcha.', tono: 'info' },
   terminada_sin_contrato: { etiqueta: 'Terminado', explicacion: 'El trabajo terminó.', tono: 'cierre' },
   // «Esperando pago» cambia según qué falta del pago de la publicación (se resuelve en `esperandoPago`).

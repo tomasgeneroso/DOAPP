@@ -256,7 +256,8 @@
     "rejected": "Rechazado",
     "ready": "Listo",
     "awaitingConfirmation": "Esperando confirmación",
-    "pendingApproval": "Pendiente de aprobación"
+    "pendingApproval": "Pendiente de aprobación",
+    "suspended": "Cancelada: falta la fecha de fin"
   },
   "dashboard": {
     "completeProfile": {
@@ -793,7 +794,8 @@
       "pending": "Pendiente",
       "approved": "Aprobado",
       "rejected": "Rechazado",
-      "disputed": "En Disputa"
+      "disputed": "En Disputa",
+      "suspended": "Cancelada: falta la fecha de fin"
     },
     "detail": {
       "publishedBy": "Publicado por",

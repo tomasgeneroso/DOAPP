@@ -4,6 +4,8 @@ import EliminarTrabajoDefinitivamente from "../../components/admin/EliminarTraba
 import { useTranslation } from "react-i18next";
 import { Briefcase, CheckCircle, XCircle, Clock, Eye, Search, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, FileText, Download, Bell, Pause, Play, Ban, Plus, UserCheck, UserX, ExternalLink } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useAuth } from "../../hooks/useAuth";
+import { puedeModerarPublicaciones, SIN_PERMISO_PARA_MODERAR } from "../../../shared/admin/rolesDeModeracion";
 import IdBadge from "../../components/admin/IdBadge";
 import { statusDescription, jobStatusDescriptions } from "../../utils/statusDescriptions";
 import { getImageUrl } from "@/utils/imageUrl";
@@ -88,6 +90,9 @@ type SortField = 'title' | 'category' | 'budget' | 'status' | 'date' | 'user';
 type SortDirection = 'asc' | 'desc' | null;
 
 export default function AdminJobManager() {
+  // H-07: quien no modera (Soporte, Marketing, DPO) no ve botones que el servidor le rechaza.
+  const { user: quienMira } = useAuth();
+  const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
   const { t } = useTranslation();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<JobStats>({ total: 0, pending: 0, approved: 0, rejected: 0 });
@@ -508,6 +513,11 @@ export default function AdminJobManager() {
         <title>Gestión de Publicaciones - Admin | DoApp</title>
         <meta name="robots" content="noindex, nofollow" />
       </Helmet>
+      {!puedeModerar && (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300" data-testid="sin-permiso-para-moderar">
+          {SIN_PERMISO_PARA_MODERAR}
+        </p>
+      )}
       {/* Real-time connection indicator */}
       <div className="flex items-center justify-between">
         <div>
@@ -807,7 +817,7 @@ export default function AdminJobManager() {
                             <EliminarTrabajoDefinitivamente trabajoId={job.id} titulo={job.title} token={localStorage.getItem("token")} alBorrar={() => { fetchJobs(); fetchStats(); }} />
                           </div>
                         </div>
-                      ) : (['draft', 'pending', 'pending_payment', 'pending_approval'].includes(job.status) && !job.publicationPaid && !job.paymentProof) ? (
+                      ) : (['draft', 'pending', 'pending_payment', 'pending_approval'].includes(job.status) && !job.publicationPaid && !job.paymentProof && (job as any).pricingMode !== 'quote') ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300 cursor-help" title="Esperando pago: la publicación no fue abonada ni tiene comprobante subido todavía.">
                           Esperando pago
                         </span>
@@ -908,7 +918,7 @@ export default function AdminJobManager() {
                         </Link>
 
                         {/* Aprobar/Rechazar para pendientes */}
-                        {(job.status === 'pending' || job.status === 'pending_approval') && (
+                        {puedeModerar && (job.status === 'pending' || job.status === 'pending_approval') && (
                           <>
                             <button
                               onClick={() => handleApprove(job.id)}
@@ -930,7 +940,7 @@ export default function AdminJobManager() {
                         )}
 
                         {/* Pausar: cualquier publicación activa/pendiente (no terminal ni ya pausada) */}
-                        {!['cancelled', 'completed', 'paused', 'suspended', 'rejected', 'draft'].includes(job.status) && (
+                        {puedeModerar && !['cancelled', 'completed', 'paused', 'suspended', 'rejected', 'draft'].includes(job.status) && (
                           <button
                             onClick={() => handlePause(job.id, job.title, job.client)}
                             className="text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 transform hover:scale-110 transition-all duration-150"
@@ -942,7 +952,7 @@ export default function AdminJobManager() {
                         )}
 
                         {/* Reanudar para publicaciones pausadas */}
-                        {(job.status === 'paused' || job.status === 'suspended') && !job.pendingNewPrice && (
+                        {puedeModerar && (job.status === 'paused' || job.status === 'suspended') && !job.pendingNewPrice && (
                           <button
                             onClick={() => handleResume(job.id)}
                             className="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300 transform hover:scale-110 transition-all duration-150"
@@ -954,7 +964,7 @@ export default function AdminJobManager() {
                         )}
 
                         {/* Cancelar para publicaciones no canceladas */}
-                        {job.status !== 'cancelled' && job.status !== 'completed' && (
+                        {puedeModerar && job.status !== 'cancelled' && job.status !== 'completed' && (
                           <button
                             onClick={() => handleCancel(job.id, job.title, job.client)}
                             className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transform hover:scale-110 transition-all duration-150"

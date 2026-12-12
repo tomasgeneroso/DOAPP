@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useAuth } from '../../hooks/useAuth';
+import { puedeModerarPublicaciones } from '../../../shared/admin/rolesDeModeracion';
 import { Loader2, RefreshCw, AlertTriangle, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import Transicion from "../../components/ui/Transicion";
 
@@ -111,7 +112,9 @@ const COLUMNAS: Array<{ clave: string; rotulo: string; ordenable: boolean }> = [
 ];
 
 export default function JobBoard() {
-  const { token } = useAuth();
+  const { token, user: quienMira } = useAuth();
+  // H-07: aprobar la cancelación pasa por la misma ruta que modera; los otros roles no ven el botón.
+  const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
   const [filas, setFilas] = useState<Fila[]>([]);
   const [resumen, setResumen] = useState<Record<string, number>>({});
   const [filtro, setFiltro] = useState('todos');
@@ -352,14 +355,14 @@ export default function JobBoard() {
                           {f.motivoCancelacion && (
                             <p className="text-xs text-slate-600 dark:text-slate-300 italic">"{f.motivoCancelacion}"</p>
                           )}
-                          <button
+                          {puedeModerar && <button
                             type="button"
                             disabled={accionando === f.id}
                             onClick={() => aprobarCancelacion(f)}
                             className="text-xs px-2.5 py-1 rounded-md bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50"
                           >
                             {accionando === f.id ? 'Devolviendo…' : 'Aprobar cancelación y devolver saldo'}
-                          </button>
+                          </button>}
                         </div>
                       )}
                     </td>

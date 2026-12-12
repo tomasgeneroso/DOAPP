@@ -103,4 +103,12 @@ describe('trabajo a cotizar: sin precio cero ni deuda ficticia', () => {
     expect(((await Job.findByPk(t.id)) as any).title).toBe('Trabajo a cotizar editado');
     expect(((await Job.findByPk(t.id)) as any).allowCounterOffers).toBe(true);
   });
+
+  it('M06 (servidor): quien publicó no puede cotizar ni proponer precio en su propio trabajo, y no se crea nada', async () => {
+    const t = await aCotizar();
+    const r = await postularse(t.id, cliente, 12000);
+    expect(r.status).toBe(400);
+    expect(r.body.message).toContain('tu propio trabajo');
+    expect(await Proposal.count({ where: { jobId: t.id } })).toBe(0);
+  });
 });

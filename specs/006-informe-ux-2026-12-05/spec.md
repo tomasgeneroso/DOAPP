@@ -131,3 +131,20 @@ Dictamen del informe: no promover. Lo que se contrastó con el código y se corr
 - H-03: después de la próxima hora en punto, L2755 queda cancelada (suspendida) con una sola notificación; a la hora siguiente sigue igual.
 - H-04: Corrientes, barrio Centro y J5402DBP: el aviso dice qué pasó con el código.
 - D-QA-02 completo, con la clave del panel.
+
+## Regresión del 2026-12-12 sobre `dd9d076` (informe final consolidado de QA, con ZIP de evidencias)
+
+Dictamen del informe: no promover (H-08 confirmado y D-QA-02 sin validar entero). Lo que se contrastó con el código:
+
+| Hallazgo | Contraste con el código | Corrección | Prueba |
+|---|---|---|---|
+| H-08 Medio: al aprobar con el plazo vencido, «aprobada y ya está visible» + «se canceló sola» (D7322) | Confirmado (captura `D7322_doble_aviso.jpg`). La ruta de aprobación corría la revisión del fin (D-QA-02), que suspendía y avisaba, y después igual creaba la notificación de aprobada. La aprobación del pago decía «¡El trabajo está ahora publicado!». | Si se canceló al aprobar: no se manda «aprobada», el socket dice `suspended` y el admin lee «aprobada, pero se canceló sola…». En el pago: «el pago fue aprobado, pero la publicación no quedó visible…». | `aprobarConPlazoVencido` (falla con el código anterior: 2 avisos) |
+| H-07 Medio: Soporte ve «Aprobar» | Confirmado: las pantallas no miraban el rol; el servidor rechazaba bien. | Una sola lista de roles que moderan (`shared/admin/rolesDeModeracion.ts`), usada por las rutas `/:id/status` y `/:id/action` y por Moderación, Pagos pendientes y el tablero de publicaciones. No cambia ningún permiso. | `aprobarConPlazoVencido` (Soporte: 403 al aprobar y al pausar, sin cambios), `suspendidaNoEsDeuda` |
+| H-06 Bajo: `suspended` sin traducir | Confirmado: faltaba la clave y la rama en la ficha. | «Cancelada: falta la fecha de fin», el mismo texto que ya usaba la app móvil. | Typecheck |
+| H-09 Medio: rótulos de pago en a cotizar y suspendidas | Confirmado en tres lugares: (1) el estado de punta a punta no conocía `suspended` y lo mandaba a «Esperando pago» → «Falta pagar la publicación»; (2) Moderación marcaba «Esperando pago» a toda publicación en revisión sin pago, también a las a cotizar; (3) el expediente mostraba $0 y «Todavía no se pagó». | Estado `suspendida` con su texto para cada rol; Moderación excluye a cotizar; el expediente dice «A cotizar · Precio a definir» y que se cobra al aceptar una cotización. Sin tocar lógica financiera. | `suspendidaNoEsDeuda` |
+| H-05 Bajo (hipótesis): código postal reemplazado durante la geocodificación | No reproducido. Mismo hueco que H-04 en otro camino: al ubicar la calle en el mapa, el código postal se reemplazaba sin aviso (coincide con W3400CEI). | Aviso con el código anterior y el nuevo. Sigue como hipótesis hasta repetirlo con latencia controlada. | Typecheck |
+| M06 servidor | Faltaba la prueba: proponer en un trabajo propio. | — | `aCotizarSinPrecioCero` (400, sin propuesta creada) |
+
+Pruebas de servidor que QA no pudo hacer por API y ya están cubiertas en la suite: PUT con precio sobre a cotizar (`aCotizarUnTrabajador`), POST a cotizar con 2 o más lugares (`aCotizarUnTrabajador`), CP de otra provincia (`finFlexibleDentroDelPlazo`), propuesta propia (`aCotizarSinPrecioCero`), ronda desactualizada (`tarjetasDePropuestasRetiradas`).
+
+**Fuera de alcance**: la auditoría nocturna de saldos (posible doble devolución histórica) no se investigó en esta ronda; necesita su propia revisión con autorización del dueño y sin recalcular contratos cerrados.

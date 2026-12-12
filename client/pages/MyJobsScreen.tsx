@@ -604,6 +604,7 @@ export default function MyJobsScreen() {
       pending_approval: t('jobs.status.pending_approval', 'Pendiente de Aprobación'),
       completed: t('jobs.status.completed', 'Completado'),
       cancelled: t('jobs.status.cancelled', 'Cancelado'),
+      suspended: t('jobs.status.suspended', 'Cancelada: falta la fecha de fin'),
       in_progress: t('jobs.status.in_progress', 'En Progreso'),
       pending: t('jobs.status.pending', 'Pendiente'),
       approved: t('jobs.status.approved', 'Aprobada'),

@@ -995,7 +995,8 @@
       "pending": "Pending",
       "approved": "Approved",
       "rejected": "Rejected",
-      "disputed": "Disputed"
+      "disputed": "Disputed",
+      "suspended": "Cancelled: missing end date"
     },
     "detail": {
       "publishedBy": "Published by",
@@ -2908,7 +2909,8 @@
     "rejected": "Rejected",
     "ready": "Ready",
     "awaitingConfirmation": "Awaiting confirmation",
-    "pendingApproval": "Pending approval"
+    "pendingApproval": "Pending approval",
+    "suspended": "Cancelled: missing end date"
   },
   "search": {
     "jobsTooltip": "Search available jobs by category, location, or description",

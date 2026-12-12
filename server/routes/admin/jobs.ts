@@ -1,6 +1,7 @@
 import express, { Response } from 'express';
 import { protect } from '../../middleware/auth.js';
 import { requireAdminRole, requireRole } from '../../middleware/permissions.js';
+import { ROLES_QUE_MODERAN_PUBLICACIONES } from '../../../shared/admin/rolesDeModeracion.js';
 import type { AuthRequest } from '../../types/index.js';
 import { Job } from '../../models/sql/Job.model.js';
 import { Contract } from '../../models/sql/Contract.model.js';
@@ -521,7 +522,7 @@ router.put(
   protect,
   // Aprobar, rechazar y cancelar una publicación mueve plata (liquida la cancelación): no es para
   // cualquier rol administrativo (marketing, soporte, dpo...).
-  requireRole('admin', 'super_admin', 'owner'),
+  requireRole(...ROLES_QUE_MODERAN_PUBLICACIONES),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { id } = req.params;
@@ -686,7 +687,8 @@ router.put(
       if (updatedJob) {
         // Notify job owner
         socketService.notifyJobUpdate(job.id, job.clientId, {
-          action: status === 'approved' ? 'approved' : 'rejected',
+          // H-08: aprobada pero cancelada en el momento por falta de fecha de fin: no se anuncia como aprobada.
+          action: status === 'approved' ? (revisionDelFin.suspendida ? 'suspended' : 'approved') : 'rejected',
           job: updatedJob.toJSON(),
         });
 
@@ -694,9 +696,10 @@ router.put(
         socketService.notifyJobStatusChanged(updatedJob.toJSON(), previousStatus);
       }
 
-      // Create notification for job owner
+      // Create notification for job owner. H-08 (informe del 12/12): si al aprobarla se canceló sola por falta de fecha de fin, quien publicó ya
+      // recibió ese aviso (suspenderPorFaltaDeFin); decirle además «aprobada y ya está visible» se contradice con su estado.
       const { Notification } = await import('../../models/sql/Notification.model.js');
-      const notification = await Notification.create({
+      if (!revisionDelFin.suspendida) await Notification.create({
         recipientId: job.clientId,
         title: status === 'approved' ? 'Publicación aprobada' : status === 'rejected' ? 'Publicación rechazada' : 'Cancelación aprobada',
         message: (() => {
@@ -729,7 +732,9 @@ router.put(
       res.json({
         success: true,
         message: status === 'approved'
-          ? 'Publicación aprobada'
+          ? revisionDelFin.suspendida
+            ? 'Publicación aprobada, pero se canceló sola en el momento: no tiene fecha de fin y el plazo para cargarla ya venció.'
+            : 'Publicación aprobada'
           : `${status === 'rejected' ? 'Publicación rechazada' : 'Cancelación aprobada'} y ${resultadoLiquidacion?.pendienteHasta ? 'devolución a favor del cliente, pendiente de liquidar hasta que Mercado Pago libere el pago' : 'saldo devuelto al cliente'}`,
         data: updatedJob,
         liquidacion,
@@ -755,7 +760,7 @@ router.put(
 router.put(
   '/:id/action',
   protect,
-  requireRole('admin', 'super_admin', 'owner'),
+  requireRole(...ROLES_QUE_MODERAN_PUBLICACIONES),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { id } = req.params;

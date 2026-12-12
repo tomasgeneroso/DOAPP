@@ -54,6 +54,8 @@ import {
   Briefcase,
 } from "lucide-react";
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
+import { useAuth } from '../../hooks/useAuth';
+import { puedeModerarPublicaciones, SIN_PERMISO_PARA_MODERAR } from '../../../shared/admin/rolesDeModeracion';
 
 interface WorkerPaymentInfo {
   workerId: string;
@@ -288,6 +290,9 @@ function PorQueNoApareceEsteContrato({ texto }: { texto: string }) {
 }
 
 export default function PendingPayments() {
+  // H-07: aprobar o rechazar una publicación es de quien modera; los demás roles ven el estado sin el botón.
+  const { user: quienMira } = useAuth();
+  const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
   // Main tab state: "app" = Pagos a la App, "workers" = Pagos a Trabajadores
   const { t } = useTranslation();
   // Si se llega desde otra pantalla con `?tab=` se abre esa pestaña (por ejemplo desde «Transacciones financieras»).
@@ -2117,7 +2122,10 @@ export default function PendingPayments() {
                                 </>
                               )}
                               {/* El pago ya está cobrado y lo que espera es la PUBLICACIÓN: se aprueba o rechaza desde acá. */}
-                              {payment.situacion?.estadoFinal?.clave === 'esperando_aprobacion' && (payment.situacion.trabajoId || payment.enlaces?.trabajo?.id) && (
+                              {!puedeModerar && payment.situacion?.estadoFinal?.clave === 'esperando_aprobacion' && (
+                                <span className="text-xs text-slate-500 dark:text-slate-400" data-testid="sin-permiso-para-moderar">{SIN_PERMISO_PARA_MODERAR}</span>
+                              )}
+                              {puedeModerar && payment.situacion?.estadoFinal?.clave === 'esperando_aprobacion' && (payment.situacion.trabajoId || payment.enlaces?.trabajo?.id) && (
                                 <>
                                   <button
                                     onClick={() => resolverPublicacion(String(payment.situacion.trabajoId || payment.enlaces.trabajo.id), payment.enlaces?.trabajo?.title || payment.displayInfo?.title || 'esta publicación', true)}
