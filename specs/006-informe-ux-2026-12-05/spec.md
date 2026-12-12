@@ -61,6 +61,7 @@
 
 - **Estado**: corregido en la rama `claude/epic-knuth-hronx3` y probado **localmente** (pruebas unitarias e integración con Postgres aislado). **Sin verificar en staging** y **sin confirmación del dueño**: la especificación sigue **abierta**.
 - **Regla de evidencia**: según el informe, «no declarar una prueba aprobada por la existencia de un botón o por ver el código». Por eso cada caso dice qué prueba lo cubre, y nada se da por aprobado en staging.
+- **Suite de integración completa (Postgres aislado, 2026-12-12)**: 218 de 220 archivos y 2465 de 2466 pruebas pasan. Fallan `sugerencias.test.ts` (borrado en cascada de invitaciones) y `webhooksMercadoPago.test.ts` (limpieza del usuario de prueba), y fallan igual con el código anterior (`18bacbd`): no los causa esta regresión y quedan anotados como problemas encontrados en el camino.
 - **No se tocó**: reglas fiscales (M04), datos históricos, contratos cerrados (no se recalculan) ni la regla de reparto para un equipo a cotizar (D-QA-04).
 
 ### Defectos
