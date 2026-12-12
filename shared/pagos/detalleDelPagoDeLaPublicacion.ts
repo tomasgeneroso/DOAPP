@@ -35,6 +35,8 @@ export interface EntradaDelDetalle {
     rejectedReason?: string | null;
     cancelledAt?: Date | string | null;
     cancellationReason?: string | null;
+    /** «quote» = a cotizar: no se paga al publicar. */
+    pricingMode?: string | null;
   };
   pago: null | {
     id?: string;
@@ -42,6 +44,8 @@ export interface EntradaDelDetalle {
     amount?: number | string | null;
     platformFee?: number | string | null;
     platformFeePercentage?: number | string | null;
+    /** Lo cobrado por procesamiento, SIN IVA (Payment.processingCharge). Null en pagos anteriores a ese cargo. */
+    processingCharge?: number | string | null;
     paymentMethod?: string | null;
     mercadopagoPaymentId?: string | null;
     mercadopagoVerifiedAt?: Date | string | null;
@@ -72,7 +76,11 @@ export interface EventoDeHistoria {
 }
 
 export interface DetalleDelPagoDeLaPublicacion {
+  /** Las partes del cobro según el pago guardado (QA-006-09). Vacío sin pago. */
+  partes: ParteDelCobro[];
   estadoDelPago: string;
+  /** A cotizar y sin ningún pago: no hay importe que mostrar (nunca «$0»). QA-006-01. */
+  aCotizarSinPago?: boolean;
   monto: number;
   /** El IMPORTE que cobra DOAPP (en pesos). */
   comision: number;
@@ -122,6 +130,8 @@ const YA_PUBLICADO = ['open', 'in_progress', 'completed', 'paused', 'disputed'];
 
 function aprobacionDelPago(e: EntradaDelDetalle): AprobacionDelDetalle {
   const p = e.pago;
+  // A cotizar: no hay pago pendiente, hay una cotización por aceptar (QA-006-01). `sin_dato` no se dibuja como «Pago por aprobar».
+  if (!p && !e.trabajo.publicationPaid && e.trabajo.pricingMode === 'quote') return { modo: 'sin_dato', cuando: null, quien: null, texto: 'A cotizar: el pago se hace al aceptar una cotización.' };
   if (!p) return { modo: 'pendiente', cuando: null, quien: null, texto: 'Todavía no hay un pago.' };
   if (p.approvedAt) {
     const quien = e.verNombres ? p.approvedByName ?? null : null;
@@ -159,7 +169,13 @@ function aprobacionDelTrabajo(e: EntradaDelDetalle): AprobacionDelDetalle {
     return { modo: 'pendiente', cuando: null, quien: null, texto: 'Está en revisión: la tiene que aprobar un administrador.' };
   }
   if (t.publicationPaid && YA_PUBLICADO.includes(t.status)) {
-    return { modo: 'automatico', cuando: iso(t.publicationPaidAt), quien: null, texto: 'Automática: quedó publicada apenas se confirmó el pago.' };
+    const cuando = iso(t.publicationPaidAt);
+    if (cuando) return { modo: 'automatico', cuando, quien: null, texto: 'Automática: quedó publicada apenas se confirmó el pago.' };
+    // QA-006-09: sin la fecha guardada, la publicación automática fue al confirmarse el pago; si tampoco está esa, se dice que no quedó registrada.
+    const delPago = e.pago ? iso(e.pago.approvedAt ?? e.pago.mercadopagoVerifiedAt) : null;
+    return delPago
+      ? { modo: 'automatico', cuando: delPago, quien: null, texto: 'Automática: quedó publicada apenas se confirmó el pago (la fecha es la de la aprobación del pago).' }
+      : { modo: 'automatico', cuando: null, quien: null, texto: 'Automática: quedó publicada apenas se confirmó el pago. No quedó registrada la fecha.' };
   }
   if (t.status === 'cancelled') {
     return { modo: 'no_llego', cuando: null, quien: null, texto: 'No llegó a aprobarse: se canceló antes.' };
@@ -220,16 +236,50 @@ function armarLaHistoria(e: EntradaDelDetalle, d: Omit<DetalleDelPagoDeLaPublica
   });
 }
 
+/** Una parte del cobro, tal como quedó en el pago guardado. */
+export interface ParteDelCobro {
+  clave: 'precio' | 'comision' | 'iva_comision' | 'procesamiento' | 'sin_identificar';
+  rotulo: string;
+  monto: number;
+}
+
+const IVA_DEL_COBRO = 0.21;
+const r2c = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Informe QA 006, QA-006-09: B4163 cobró $15.841,48 por un precio de $15.000 con comisión 0 %, y el detalle no decía qué eran los $841,48. Las partes
+ * salen del pago guardado (comisión, procesamiento sin IVA) y su IVA; lo que no cierra se muestra como «sin identificar», sin suponer qué es.
+ */
+export function partesDelCobro(p: { total: number; precio: number; comision: number; procesamientoSinIva: number | null }): ParteDelCobro[] {
+  const partes: ParteDelCobro[] = [{ clave: 'precio', rotulo: 'Precio del trabajo', monto: r2c(p.precio) }];
+  partes.push({ clave: 'comision', rotulo: 'Comisión de DOAPP', monto: r2c(p.comision) });
+  const ivaComision = r2c(p.comision * IVA_DEL_COBRO);
+  if (ivaComision > 0) partes.push({ clave: 'iva_comision', rotulo: 'IVA de la comisión (21 %)', monto: ivaComision });
+  if (p.procesamientoSinIva && p.procesamientoSinIva > 0) {
+    partes.push({ clave: 'procesamiento', rotulo: 'Costo de procesamiento del pago (con IVA)', monto: r2c(p.procesamientoSinIva * (1 + IVA_DEL_COBRO)) });
+  }
+  const resto = r2c(p.total - partes.reduce((a, x) => a + x.monto, 0));
+  if (Math.abs(resto) >= 0.01) {
+    partes.push({ clave: 'sin_identificar', rotulo: resto > 0 ? 'Diferencia sin identificar en el pago guardado' : 'Diferencia a favor sin identificar en el pago guardado', monto: resto });
+  }
+  return partes;
+}
+
 export function armarDetalleDelPagoDeLaPublicacion(e: EntradaDelDetalle): DetalleDelPagoDeLaPublicacion {
   const p = e.pago;
   const monto = num(p?.amount ?? e.trabajo.price);
   const comision = num(p?.platformFee);
   const tasa = num(p?.platformFeePercentage);
+  const aCotizarSinPago = !p && !e.trabajo.publicationPaid && e.trabajo.pricingMode === 'quote';
   const base = {
-    estadoDelPago: e.trabajo.publicationPaid ? 'Pagado' : p ? rotuloDelEstadoDeUnPago(p.status).rotulo : 'Esperando pago',
+    estadoDelPago: e.trabajo.publicationPaid ? 'Pagado' : p ? rotuloDelEstadoDeUnPago(p.status).rotulo : aCotizarSinPago ? 'A cotizar: sin pago hasta aceptar una cotización' : 'Esperando pago',
+    aCotizarSinPago,
     monto,
     comision,
     tasaDeComision: tasa,
+    partes: p && !aCotizarSinPago
+      ? partesDelCobro({ total: monto, precio: num(e.trabajo.price), comision, procesamientoSinIva: p.processingCharge == null ? null : num(p.processingCharge) })
+      : [],
     metodo: rotuloDelMetodo(p?.paymentMethod),
     pagadoConSaldo: pagadoConSaldo(p?.paymentMethod),
     saldo: pagadoConSaldo(p?.paymentMethod) ? p?.saldo ?? null : null,

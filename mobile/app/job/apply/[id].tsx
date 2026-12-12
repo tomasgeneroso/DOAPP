@@ -9,6 +9,7 @@ import { get, post } from '../../../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { lugaresDelTrabajo, precioDeUnLugar } from '../../../../shared/jobs/precioDelLugar';
 import { textoParaQuienSePostula } from '../../../../shared/jobs/plazasSinCubrir';
+import { esACotizar, precioParaMostrar, repartoDeUnEquipoACotizar } from '../../../../shared/jobs/modalidadDePrecio';
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from '../../../../shared/momentos/momentos';
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from '../../../../shared/contratos/inicioYFinDelContrato';
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from '../../../../shared/pagos/cobroEnEspera';
@@ -122,7 +123,9 @@ export default function JobApplyScreen() {
               <View style={styles.jobMeta}>
                 <DollarSign size={14} color={themeColors.text.muted} />
                 <Text style={[styles.jobMetaText, { color: colors.primary[600] }]}>
-                  {lugaresDelTrabajo(job) > 1
+                  {esACotizar(job)
+                    ? `${precioParaMostrar(job)}: indicá abajo el importe que cotizás`
+                    : lugaresDelTrabajo(job) > 1
                     ? `Para vos (un lugar): $${precioDeUnLugar(job).toLocaleString('es-AR')} ARS`
                     : `Presupuesto: $${Number(job.price).toLocaleString('es-AR')} ARS`}
                 </Text>
@@ -133,12 +136,14 @@ export default function JobApplyScreen() {
                     Este trabajo busca {lugaresDelTrabajo(job)} trabajadores ({Array.isArray(job.selectedWorkers) ? job.selectedWorkers.length : 0} de {lugaresDelTrabajo(job)} ya elegidos): tu postulación queda como propuesta y el cliente elige a quiénes contrata.
                   </Text>
                   <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>
-                    El total de ${Number(job.price).toLocaleString('es-AR')} se divide entre los trabajadores: si te eligen, cobrás ${precioDeUnLugar(job).toLocaleString('es-AR')} (si al elegirte el cliente reparte distinto, lo ves en tu contrato).
+                    {esACotizar(job)
+                      ? repartoDeUnEquipoACotizar(lugaresDelTrabajo(job))
+                      : `El total de $${Number(job.price).toLocaleString('es-AR')} se divide entre los trabajadores: si te eligen, cobrás $${precioDeUnLugar(job).toLocaleString('es-AR')} (si al elegirte el cliente reparte distinto, lo ves en tu contrato).`}
                   </Text>
                   <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>
                     {job.partialStartAllowed === false
                       ? `Necesita los ${lugaresDelTrabajo(job)} trabajadores para empezar: no arranca hasta cubrir todos los lugares, aunque a vos te hayan elegido.`
-                      : `Puede empezar con menos de ${lugaresDelTrabajo(job)} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugaresDelTrabajo(job))}`}
+                      : `Puede empezar con menos de ${lugaresDelTrabajo(job)} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugaresDelTrabajo(job), esACotizar(job))}`}
                   </Text>
                 </View>
               )}

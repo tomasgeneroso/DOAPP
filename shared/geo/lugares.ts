@@ -1,3 +1,4 @@
+import { codigoPostalDeLaProvincia } from './provinciaDelCodigoPostal.js';
 import { IDIOMA_PHOTON, URL_PHOTON_BUSQUEDA, URL_PHOTON_INVERSO, lugaresDePhoton, normalizarCodigoPostal, pedirAPhoton, separarCalleYAltura } from './direcciones.js';
 
 /**
@@ -111,7 +112,9 @@ export async function detallesDeUbicacion(lat: unknown, lon: unknown, opciones: 
   if (cerca.length === 0) return null;
   // Barrio, ciudad y provincia del punto más cercano; el código postal, del más cercano que lo tenga cargado.
   const p = cerca[0];
-  const codigoPostal = cerca.map((x) => normalizarCodigoPostal(x.postcode)).find((cp) => !!cp) || null;
+  // QA-006-06: el código tiene que ser de la provincia del punto (un CPA de otra provincia, J5402DBP en un punto de Corrientes, se descarta).
+  const provinciaDelPunto = txt(p.state);
+  const codigoPostal = cerca.map((x) => normalizarCodigoPostal(x.postcode)).find((cp) => !!cp && codigoPostalDeLaProvincia(cp, provinciaDelPunto)) || null;
   return { codigoPostal, barrio: barrioDe(p), ciudad: ciudadDe(p), provincia: txt(p.state) };
 }
 

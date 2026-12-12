@@ -16,6 +16,7 @@ import {
   type RespuestaDePagina,
   type TrabajoSugerido,
 } from '../../../shared/sugerencias/sugerencias';
+import { precioParaMostrar } from '../../../shared/jobs/modalidadDePrecio';
 
 /**
  * «Trabajos para vos» (pedido del dueño, 2026-12-10): para quien ofrece servicios, un carrusel infinito con trabajos que van con sus intereses (rubros) y están cerca. Si
@@ -167,7 +168,7 @@ export default function TrabajosParaVos() {
                       </span>
                     )}
                     {job.sugerencia?.pro && <span className="rounded bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 text-[10px] font-bold text-white">PRO</span>}
-                    <span className="ml-auto text-sm font-bold text-slate-900 dark:text-white">${Number(job.price).toLocaleString('es-AR')}</span>
+                    <span className="ml-auto text-sm font-bold text-slate-900 dark:text-white">{precioParaMostrar(job as any)}</span>
                   </div>
                   <h4 className="line-clamp-2 text-base font-bold text-slate-900 dark:text-white">{job.title}</h4>
                   {etiquetas.length > 0 && (

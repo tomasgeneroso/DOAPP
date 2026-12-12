@@ -33,3 +33,34 @@ export function puedeVolverAPublicarse(t: Fechas, ahora = new Date()): boolean {
   if (t.endDate) return new Date(t.endDate) > inicio;
   return !seCancelaPorFaltaDeFin({ ...t, endDateFlexible: true }, ahora);
 }
+
+const ZONA = 'America/Argentina/Buenos_Aires';
+/** «12/12/2026, 18:30 (hora de Argentina)». */
+export function enHoraArgentina(d: Date | string): string {
+  const t = new Date(d);
+  const fecha = t.toLocaleDateString('es-AR', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric' });
+  const hora = t.toLocaleTimeString('es-AR', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${fecha}, ${hora} (hora de Argentina)`;
+}
+
+/** El plazo para cargar la fecha de fin, para mostrarlo al marcar «No lo sé aún» (QA-006-02). */
+export function textoDelPlazoDelFin(inicio: Date | string): string {
+  return `Tenés hasta el ${enHoraArgentina(vencimientoDelFin(inicio))} para cargar la fecha de fin.`;
+}
+
+export const FIN_FLEXIBLE_FUERA_DE_PLAZO = 'FIN_FLEXIBLE_FUERA_DE_PLAZO';
+
+/**
+ * Informe QA 006, QA-006-02: L2755 se publicó con «No lo sé aún» y el inicio a menos de 24 h, o sea, ya nacía vencida. La misma regla que
+ * cancela sola la publicación (`seCancelaPorFaltaDeFin`) decide si se puede guardar así: si no, se pide la fecha de fin o un inicio posterior.
+ * Devuelve el motivo, o null si entra.
+ */
+export function motivoDelFinFlexibleFueraDePlazo(t: Fechas, ahora = new Date()): string | null {
+  if (!seCancelaPorFaltaDeFin(t, ahora) || !t.startDate) return null;
+  const minimo = new Date(ahora.getTime() + MS + 60_000);
+  return (
+    `Con «No lo sé aún» la fecha de fin se carga hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio, y para este inicio ` +
+    `(${enHoraArgentina(t.startDate)}) el plazo venció el ${enHoraArgentina(vencimientoDelFin(t.startDate))}. ` +
+    `Cargá la fecha de fin o elegí un inicio a partir del ${enHoraArgentina(minimo)}.`
+  );
+}

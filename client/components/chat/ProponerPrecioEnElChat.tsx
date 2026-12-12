@@ -8,7 +8,15 @@ export interface TrabajoParaProponer {
   id: string;
   title: string;
   price: number;
+  /** Quién lo publicó: un trabajo propio no se ofrece (M06 del informe QA 006). */
+  clientId?: string | null;
 }
+
+/** El id de quien publicó, venga como `clientId` o como `client` (objeto o id). */
+const duenoDe = (j: any): string | null => {
+  const c = j?.clientId ?? (typeof j?.client === 'object' ? j?.client?.id : j?.client);
+  return c ? String(c) : null;
+};
 
 interface Props {
   /** El id del trabajo de esta conversación, si tiene uno: se pide, va primero y viene elegido. */
@@ -25,7 +33,7 @@ interface Props {
  */
 export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }: Props) {
   const { t } = useTranslation();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [abiertos, setAbiertos] = useState<TrabajoParaProponer[]>([]);
   const [cargando, setCargando] = useState(true);
   const [trabajoDeLaConversacion, setTrabajoDeLaConversacion] = useState<TrabajoParaProponer | null>(null);
@@ -45,9 +53,9 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
       .then((r) => r.json())
       .then((datos) => {
         if (!vigente || !datos.success || !datos.job) return;
-        const trabajo: TrabajoParaProponer = { id: String(datos.job.id), title: datos.job.title, price: Number(datos.job.price) };
+        const trabajo: TrabajoParaProponer = { id: String(datos.job.id), title: datos.job.title, price: Number(datos.job.price), clientId: duenoDe(datos.job) };
         setTrabajoDeLaConversacion(trabajo);
-        setElegido((actual) => actual ?? trabajo);
+        if (!(user?.id && trabajo.clientId && String(trabajo.clientId) === String(user.id))) setElegido((actual) => actual ?? trabajo);
       })
       .catch(() => {
         /* sin respuesta: se puede elegir entre los trabajos abiertos de la lista */
@@ -64,7 +72,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
     fetch('/api/jobs?status=open&limit=50', { headers: { Authorization: `Bearer ${token}` }, credentials: 'include' })
       .then((r) => r.json())
       .then((datos) => {
-        if (vigente && datos.success) setAbiertos(datos.jobs || []);
+        if (vigente && datos.success) setAbiertos((datos.jobs || []).map((j: any) => ({ id: String(j.id), title: j.title, price: Number(j.price), clientId: duenoDe(j) })));
       })
       .catch(() => {
         /* sin respuesta: queda solo el trabajo de la conversación, si lo hay */
@@ -77,9 +85,11 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
     };
   }, [token]);
 
+  // M06 (informe QA 006): no se ofrece un trabajo propio — el servidor lo rechaza («No puedes enviar una propuesta a tu propio trabajo»).
+  const esMio = (j: TrabajoParaProponer) => !!user?.id && !!j.clientId && String(j.clientId) === String(user.id);
   const opciones: TrabajoParaProponer[] = [
-    ...(trabajoDeLaConversacion ? [trabajoDeLaConversacion] : []),
-    ...abiertos.filter((j) => j.id !== trabajoDeLaConversacion?.id),
+    ...(trabajoDeLaConversacion && !esMio(trabajoDeLaConversacion) ? [trabajoDeLaConversacion] : []),
+    ...abiertos.filter((j) => j.id !== trabajoDeLaConversacion?.id && !esMio(j)),
   ];
 
   const enviar = async () => {

@@ -19,6 +19,10 @@ import { laHoraDeInicioYaPaso, MOTIVO_DE_HORA_DE_INICIO_PASADA } from '../../sha
  * acá adentro, no en quien la llama. `tests/unaSolaPuertaParaContratar.test.ts` frena a quien quiera crear un contrato por otro lado.
  */
 
+/** Una tarjeta del chat de una ronda que ya terminó (QA-006-05). */
+export const PROPUESTA_DESACTUALIZADA = 'PROPUESTA_DESACTUALIZADA';
+export const MENSAJE_PROPUESTA_DESACTUALIZADA = 'Esta tarjeta es de una postulación anterior: ya no se puede aceptar, rechazar ni retirar. Mirá la postulación más reciente.';
+
 export type QuienElige = 'cliente' | 'automatica' | 'directa';
 
 export class ContratacionFrenada extends Error {
@@ -38,6 +42,8 @@ export interface Eleccion {
   tarea?: string;
   /** Otros datos del contrato (código de emparejamiento). */
   datosDelContrato?: Record<string, unknown>;
+  /** Ronda de la postulación que se acepta (la de la tarjeta del chat). Si se da y ya no es la vigente, no se contrata (QA-006-05). */
+  ronda?: number;
 }
 
 export interface PedidoDeContratacion {
@@ -122,9 +128,19 @@ export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaC
             approvedBy: p.reparacion && propuesta.approvedBy ? propuesta.approvedBy : p.porQuien,
             approvedAt: p.reparacion ? propuesta.approvedAt ?? propuesta.createdAt ?? ahora : ahora,
           } as any,
-          { where: { id: propuesta.id, status: { [Op.in]: p.reparacion ? ['pending', 'approved'] : ['pending'] } } as any, transaction: t },
+          {
+            where: {
+              id: propuesta.id,
+              status: { [Op.in]: p.reparacion ? ['pending', 'approved'] : ['pending'] },
+              ...(e.ronda !== undefined ? { round: e.ronda } : {}),
+            } as any,
+            transaction: t,
+          },
         );
-        if (tomadas !== 1) throw new ContratacionFrenada('POSTULACION_NO_PENDIENTE', 'Esta postulación ya no está pendiente.');
+        if (tomadas !== 1) {
+          if (e.ronda !== undefined && Number(propuesta.round) !== e.ronda) throw new ContratacionFrenada(PROPUESTA_DESACTUALIZADA, MENSAJE_PROPUESTA_DESACTUALIZADA);
+          throw new ContratacionFrenada('POSTULACION_NO_PENDIENTE', 'Esta postulación ya no está pendiente.');
+        }
 
         const porcentaje = presupuesto > 0 ? (e.monto / presupuesto) * 100 : 0;
         contratos.push(

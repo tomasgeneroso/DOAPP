@@ -293,6 +293,8 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   // Quién aceptó cada postulación, pie de las fotos de un trabajo y dirección de destino (2026-11-27).
   { label: 'proposals.approved_by', sql: `ALTER TABLE proposals ADD COLUMN IF NOT EXISTS approved_by VARCHAR(12)` },
   { label: 'proposals.approved_at', sql: `ALTER TABLE proposals ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ` },
+  // QA-006-05: ronda de la postulación. Espejo de migrations/20261212100000-ronda-de-la-postulacion.cjs.
+  { label: 'proposals.round', sql: `ALTER TABLE proposals ADD COLUMN IF NOT EXISTS round INTEGER NOT NULL DEFAULT 1` },
   { label: 'jobs.image_captions', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS image_captions JSONB NOT NULL DEFAULT '{}'::jsonb` },
   { label: 'jobs.destination', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS destination JSONB` },
   // Pedido de cambio de presupuesto que espera la respuesta de las personas elegidas (2026-11-27).

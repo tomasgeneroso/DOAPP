@@ -44,6 +44,7 @@ import { OfertaDeCompartir, TrabajosRealizados, useTrabajosCompartidos, type Tra
 import { relojArgentino, instanteDelReloj } from '../../shared/fechas/zonaArgentina';
 import { borrarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
 import { contarMisTrabajos, estaPendienteDePago as pendienteDePago, grupoDeMiTrabajo, type GrupoDeMiTrabajo } from "../../shared/jobs/gruposDeMisTrabajos";
+import { precioParaMostrar } from '../../shared/jobs/modalidadDePrecio';
 
 interface Job {
   id: string;
@@ -1200,7 +1201,7 @@ export default function MyJobsScreen() {
                       </div>
                       <div className="text-right ml-4">
                         <p className="text-2xl font-bold text-sky-600">
-                          ${job.price.toLocaleString()} ARS
+                          {precioParaMostrar(job as any)}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">{t('common.price', 'Precio')}</p>
                       </div>

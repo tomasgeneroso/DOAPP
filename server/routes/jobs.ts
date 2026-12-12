@@ -82,7 +82,8 @@ import { ErrorDeDinero } from "../services/controlesDeDinero.js";
 import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.js";
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
-import { puedeVolverAPublicarse } from '../../shared/jobs/fechaDeFinFlexible.js';
+import { motivoDeCodigoPostalDeOtraProvincia } from '../../shared/geo/provinciaDelCodigoPostal.js';
+import { puedeVolverAPublicarse, motivoDelFinFlexibleFueraDePlazo, FIN_FLEXIBLE_FUERA_DE_PLAZO } from '../../shared/jobs/fechaDeFinFlexible.js';
 
 const router = express.Router();
 
@@ -1210,6 +1211,14 @@ router.post(
           return;
         }
       }
+      // QA-006-06: el código postal no puede ser de otra provincia que la ubicación (la letra del CPA dice la provincia).
+      {
+        const otraProvincia = motivoDeCodigoPostalDeOtraProvincia(req.body.location, req.body.postalCode);
+        if (otraProvincia) {
+          res.status(400).json({ success: false, code: 'CODIGO_POSTAL_DE_OTRA_PROVINCIA', message: otraProvincia });
+          return;
+        }
+      }
 
       // Tareas (pasos para terminar el trabajo, cada una con su día): solo con «entrega por tareas», y dentro de las fechas del trabajo.
       const tareasLeidas: ResultadoDeTareas = singleDelivery
@@ -1227,6 +1236,15 @@ router.post(
           message: "La fecha de fin es requerida si no seleccionaste 'Todavía no lo sé'",
         });
         return;
+      }
+
+      // QA-006-02: con «No lo sé aún» y el inicio a menos de 24 h, la publicación nacería ya vencida (la cancelaría sola el barrido). No se guarda así.
+      if (endDateFlexible) {
+        const motivo = motivoDelFinFlexibleFueraDePlazo({ startDate: fechaDelPedido(req.body.startDate), endDate: null, endDateFlexible: true });
+        if (motivo) {
+          res.status(400).json({ success: false, code: FIN_FLEXIBLE_FUERA_DE_PLAZO, message: motivo });
+          return;
+        }
       }
 
       // Check for overlapping jobs with same category type
@@ -1313,7 +1331,8 @@ router.post(
         startDate: req.body.startDate,
         endDate: endDateFlexible ? null : req.body.endDate,
         endDateFlexible,
-        allowCounterOffers: !(req.body.allowCounterOffers === 'false' || req.body.allowCounterOffers === false),
+        // A cotizar no hay precio publicado del que apartarse: «sin contraofertas» dejaba rechazar TODA cotización (cualquier importe difiere de $0). Se ignora (QA-006-04).
+        allowCounterOffers: pricingMode === 'quote' ? true : !(req.body.allowCounterOffers === 'false' || req.body.allowCounterOffers === false),
         remoteOk: req.body.remoteOk === 'true',
         images: imageUrls,
         clientId: req.user.id, // Sequelize uses camelCase foreign keys
@@ -1553,6 +1572,8 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     // Coerce the counter-offer flag from a FormData string to a boolean
     if (updateData.allowCounterOffers !== undefined) {
       updateData.allowCounterOffers = !(updateData.allowCounterOffers === 'false' || updateData.allowCounterOffers === false);
+      // A cotizar no se puede cerrar a contraofertas: no hay precio publicado (QA-006-04).
+      if ((job as any).pricingMode === 'quote') updateData.allowCounterOffers = true;
     }
 
     // Coerce coordinates from FormData strings to numbers (null when cleared)
@@ -1579,6 +1600,13 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
       }
       updateData.addressStreet = calle || null;
       updateData.addressNumber = numero || null;
+    }
+    if (updateData.location !== undefined || updateData.postalCode !== undefined) {
+      const otraProvincia = motivoDeCodigoPostalDeOtraProvincia(updateData.location ?? job.location, updateData.postalCode !== undefined ? updateData.postalCode : (job as any).postalCode);
+      if (otraProvincia) {
+        res.status(400).json({ success: false, code: 'CODIGO_POSTAL_DE_OTRA_PROVINCIA', message: otraProvincia });
+        return;
+      }
     }
 
     // Process uploaded images (new images)
@@ -1717,6 +1745,20 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     const finalStartDate = req.body.startDate ? fechaDelPedido(req.body.startDate) : new Date(job.startDate);
     const finalEndDateFlexible = newEndDateFlexible !== undefined ? newEndDateFlexible : jobEndDateFlexible;
     const finalEndDate = finalEndDateFlexible ? null : (req.body.endDate ? fechaDelPedido(req.body.endDate, 'final') : (job.endDate ? new Date(job.endDate) : null));
+
+    // QA-006-02: la misma regla que cancela sola la publicación decide si se puede guardar sin fecha de fin. Solo mientras nadie fue elegido
+    // (el barrido tampoco toca un trabajo con personas elegidas).
+    {
+      const flexibleAlFinal = req.body.endDateFlexible !== undefined ? newEndDateFlexible : jobEndDateFlexible && !req.body.endDate;
+      const sinElegidos = !Array.isArray(job.selectedWorkers) || job.selectedWorkers.length === 0;
+      const motivo = sinElegidos && flexibleAlFinal
+        ? motivoDelFinFlexibleFueraDePlazo({ startDate: finalStartDate, endDate: null, endDateFlexible: true })
+        : null;
+      if (motivo) {
+        res.status(400).json({ success: false, code: FIN_FLEXIBLE_FUERA_DE_PLAZO, message: motivo, requiresDateUpdate: true });
+        return;
+      }
+    }
 
     // Only check overlap if dates or category have changed
     const datesChanged = req.body.startDate || req.body.endDate || newEndDateFlexible !== undefined;

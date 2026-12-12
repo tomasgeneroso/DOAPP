@@ -42,6 +42,7 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
       rejectedReason: (job as any).rejectedReason,
       cancelledAt: (job as any).cancelledAt,
       cancellationReason: (job as any).cancellationReason,
+      pricingMode: (job as any).pricingMode,
     },
     pago: pago
       ? {
@@ -50,6 +51,7 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
           amount: (pago as any).amount,
           platformFee: (pago as any).platformFee,
           platformFeePercentage: (pago as any).platformFeePercentage,
+          processingCharge: (pago as any).processingCharge,
           paymentMethod: (pago as any).paymentMethod,
           mercadopagoPaymentId: (pago as any).mercadopagoPaymentId,
           mercadopagoVerifiedAt: (pago as any).mercadopagoVerifiedAt,

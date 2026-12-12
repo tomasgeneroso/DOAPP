@@ -121,6 +121,15 @@ export class Proposal extends Model {
   @Column(DataType.STRING(20))
   status!: ProposalStatus;
 
+  /**
+   * Ronda de la postulación (QA-006-05): hay una sola fila por trabajo y trabajador, y volver a postularse la reabre. Cada reapertura suma 1, y cada
+   * tarjeta del chat guarda la ronda en la que se mandó: una tarjeta de una ronda terminada no puede aceptar, rechazar ni retirar la vigente.
+   */
+  @AllowNull(false)
+  @Default(1)
+  @Column(DataType.INTEGER)
+  round!: number;
+
   // ============================================
   // COUNTER OFFER
   // ============================================

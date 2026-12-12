@@ -30,11 +30,36 @@ import { calculateCommission } from "../services/commissionService.js";
 import { esContraoferta, lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar.js";
 import { POLITICAS } from "../../shared/constants/policies.js";
 import { avisarContratoAlChatDelEquipo, sincronizarChatDelEquipo } from "../services/chatDelEquipo.js";
-import { contratar, ContratacionFrenada } from "../services/contratacion.js";
+import { PROPUESTA_DESACTUALIZADA, MENSAJE_PROPUESTA_DESACTUALIZADA, contratar, ContratacionFrenada } from "../services/contratacion.js";
 import { escaparHtml } from "../utils/escaparHtml.js";
 import { avisarEnElChat } from '../services/avisosEnElChat.js';
 import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 
+
+
+/** La ronda que manda la tarjeta del chat (body.ronda). Sin ronda (pantallas que no son el chat, clientes viejos) se toma la vigente. */
+function rondaPedida(req: AuthRequest): number | undefined {
+  const r = (req.body ?? {}).ronda;
+  if (r === undefined || r === null || r === '') return undefined;
+  const n = Number(r);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * Cambia SOLO la tarjeta del chat de esa ronda, sumando a lo que ya decía (no borra contraoferta, ronda ni el resto). Las tarjetas anteriores a la
+ * columna no tienen ronda: cuentan como ronda 1 y la vigente es la más reciente. Las de rondas terminadas conservan su estado (QA-006-05).
+ */
+export async function marcarTarjetasDeLaRonda(proposalId: string, ronda: number, cambios: Record<string, unknown>): Promise<void> {
+  await sequelize.query(
+    `UPDATE chat_messages SET metadata = COALESCE(metadata, '{}'::jsonb) || CAST(:cambios AS jsonb), updated_at = NOW()
+      WHERE id = (
+        SELECT id FROM chat_messages
+         WHERE type = 'system' AND metadata->>'proposalId' = :proposalId AND metadata->>'action' = 'job_application'
+           AND COALESCE(NULLIF(metadata->>'ronda', '')::int, 1) = :ronda
+         ORDER BY created_at DESC LIMIT 1)`,
+    { replacements: { cambios: JSON.stringify(cambios), proposalId, ronda } },
+  );
+}
 
 const router = express.Router();
 
@@ -476,6 +501,19 @@ router.post(
         return;
       }
 
+      // Una postulación sin importe nunca puede contratarse (la aprobación pide más de cero): se frena al crearla. A cotizar no hay precio publicado
+      // al que postularse, así que la postulación ES el importe que cotiza esa persona (informe QA 006, QA-006-04).
+      if (!(Number(proposedPrice) > 0)) {
+        res.status(400).json({
+          success: false,
+          code: (job as any).pricingMode === 'quote' ? 'COTIZACION_SIN_IMPORTE' : 'PRECIO_INVALIDO',
+          message: (job as any).pricingMode === 'quote'
+            ? 'Este trabajo es a cotizar: indicá el importe que cotizás (mayor a cero).'
+            : 'El precio propuesto tiene que ser mayor a cero.',
+        });
+        return;
+      }
+
       // Verificar que no haya enviado una propuesta previamente
       const existingProposal = await Proposal.findOne({
         where: {
@@ -495,7 +533,8 @@ router.post(
       // Detectar si es contraoferta (precio diferente al publicado PARA ESE LUGAR: en un trabajo de 2 lugares de $10.000, pedir $5.000 es el precio publicado, no una contraoferta).
       const lugares = lugaresDelTrabajo(job);
       const precioDelLugar = precioDeUnLugar(job);
-      const isCounterOffer = esContraoferta(job, proposedPrice);
+      // A cotizar no hay precio publicado: lo que manda cada persona es su cotización, no una contraoferta (antes «Precio original: $0»). QA-006-04.
+      const isCounterOffer = (job as any).pricingMode === 'quote' ? false : esContraoferta(job, proposedPrice);
 
       // Respetar la configuración del dueño: si el trabajo no permite contraofertas,
       // la propuesta debe coincidir con el precio publicado.
@@ -516,7 +555,7 @@ router.post(
         originalJobPrice: precioDelLugar,
       };
       const proposal = existingProposal
-        ? await existingProposal.update({ ...datosDeLaPropuesta, status: 'pending', cancellationReason: null, rejectionReason: null, withdrawnReason: null } as any)
+        ? await existingProposal.update({ ...datosDeLaPropuesta, status: 'pending', round: (Number((existingProposal as any).round) || 1) + 1, cancellationReason: null, rejectionReason: null, withdrawnReason: null } as any)
         : await Proposal.create({
             jobId: jobId,
             freelancerId: req.user.id,
@@ -580,6 +619,7 @@ router.post(
           proposalStatus: 'pending',
           action: "job_application",
           isCounterOffer,
+          ronda: Number((proposal as any).round) || 1,
         },
       });
 
@@ -796,6 +836,12 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
       return;
     }
 
+    const ronda = rondaPedida(req);
+    if (ronda !== undefined && ronda !== (Number((proposal as any).round) || 1)) {
+      res.status(409).json({ success: false, code: PROPUESTA_DESACTUALIZADA, message: MENSAJE_PROPUESTA_DESACTUALIZADA });
+      return;
+    }
+
     if (proposal.status === "approved") {
       // Idempotent: find existing contract and return success
       const existingContract = await Contract.findOne({
@@ -995,6 +1041,7 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
         inicio: startDate,
         fin: endDate,
         tarea: assignedTaskName,
+        ronda,
         datosDelContrato: {
           pairingCode: Math.floor(100000 + Math.random() * 900000).toString(),
           pairingGeneratedAt: new Date(),
@@ -1020,30 +1067,7 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
 
     // Update the chat message metadata to reflect approved status
     try {
-      const chatMessageToUpdate = await ChatMessage.findOne({
-        where: {
-          type: 'system',
-          [Op.and]: [
-            sequelize.where(
-              sequelize.fn('jsonb_extract_path_text', sequelize.col('metadata'), 'proposalId'),
-              proposal.id
-            )
-          ]
-        }
-      });
-
-      if (chatMessageToUpdate) {
-        await chatMessageToUpdate.update({
-          metadata: {
-            ...chatMessageToUpdate.metadata,
-            proposalStatus: 'approved',
-            contractId: contract.id,
-          }
-        });
-        console.log(`✅ Chat message ${chatMessageToUpdate.id} updated with approved status`);
-      } else {
-        console.log(`⚠️ No chat message found for proposal ${proposal.id}`);
-      }
+      await marcarTarjetasDeLaRonda(String(proposal.id), Number((proposal as any).round) || 1, { proposalStatus: 'approved', contractId: String(contract.id) });
     } catch (chatUpdateError) {
       console.error('⚠️ Error updating chat message (non-critical):', chatUpdateError);
       // Continue - this is not critical for the approval process
@@ -1195,7 +1219,7 @@ router.put(
         return;
       }
 
-      const { rejectionReason } = req.body;
+      const { rejectionReason } = req.body ?? {};
 
       const proposal = await Proposal.findByPk(req.params.id);
 
@@ -1216,6 +1240,13 @@ router.put(
         return;
       }
 
+      const ronda = rondaPedida(req);
+      const rondaVigente = Number((proposal as any).round) || 1;
+      if (ronda !== undefined && ronda !== rondaVigente) {
+        res.status(409).json({ success: false, code: PROPUESTA_DESACTUALIZADA, message: MENSAJE_PROPUESTA_DESACTUALIZADA });
+        return;
+      }
+
       if (proposal.status !== "pending") {
         res.status(400).json({
           success: false,
@@ -1224,29 +1255,21 @@ router.put(
         return;
       }
 
-      proposal.status = "rejected";
-      proposal.rejectionReason = rejectionReason;
-      await proposal.save();
+      // Se cambia con la condición en el mismo UPDATE (sigue pendiente y en la misma ronda): una aceptación o una reapertura a la vez no se pisan.
+      const [cambiadas] = await Proposal.update(
+        { status: 'rejected', rejectionReason: rejectionReason ?? null } as any,
+        { where: { id: proposal.id, status: 'pending', round: rondaVigente } as any },
+      );
+      if (cambiadas !== 1) {
+        res.status(409).json({ success: false, code: 'POSTULACION_NO_PENDIENTE', message: "Esta propuesta no puede ser rechazada: ya cambió." });
+        return;
+      }
+      await proposal.reload();
       // La tarjeta de la postulación cambia de estado y, además, queda un aviso nuevo: así le llega como mensaje sin leer.
       await avisarEnElChat({ ...avisos.noElegido(), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.freelancerId) });
 
       // Update the chat message metadata to reflect rejected status
-      await ChatMessage.update(
-        {
-          metadata: {
-            jobId: proposal.jobId,
-            proposalId: proposal.id,
-            action: 'job_application',
-            proposalStatus: 'rejected',
-          }
-        },
-        {
-          where: {
-            type: 'system',
-            'metadata.proposalId': proposal.id,
-          }
-        }
-      );
+      await marcarTarjetasDeLaRonda(String(proposal.id), Number((proposal as any).round) || 1, { proposalStatus: 'rejected' });
 
       // Send real-time notifications via Socket.io
       socketService.notifyProposalUpdate(
@@ -1300,7 +1323,7 @@ router.put(
         return;
       }
 
-      const { withdrawnReason } = req.body;
+      const { withdrawnReason } = req.body ?? {};
 
       const proposal = await Proposal.findByPk(req.params.id);
 
@@ -1321,6 +1344,13 @@ router.put(
         return;
       }
 
+      const ronda = rondaPedida(req);
+      const rondaVigente = Number((proposal as any).round) || 1;
+      if (ronda !== undefined && ronda !== rondaVigente) {
+        res.status(409).json({ success: false, code: PROPUESTA_DESACTUALIZADA, message: MENSAJE_PROPUESTA_DESACTUALIZADA });
+        return;
+      }
+
       if (proposal.status !== "pending") {
         res.status(400).json({
           success: false,
@@ -1329,28 +1359,20 @@ router.put(
         return;
       }
 
-      proposal.status = "withdrawn";
-      proposal.withdrawnReason = withdrawnReason;
-      await proposal.save();
+      // Se cambia con la condición en el mismo UPDATE (sigue pendiente y en la misma ronda): una aceptación o una reapertura a la vez no se pisan.
+      const [cambiadas] = await Proposal.update(
+        { status: 'withdrawn', withdrawnReason: withdrawnReason ?? null } as any,
+        { where: { id: proposal.id, status: 'pending', round: rondaVigente } as any },
+      );
+      if (cambiadas !== 1) {
+        res.status(409).json({ success: false, code: 'POSTULACION_NO_PENDIENTE', message: "Esta propuesta no puede ser retirada: ya cambió." });
+        return;
+      }
+      await proposal.reload();
       await avisarEnElChat({ ...avisos.postulacionRetirada(), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.clientId) });
 
       // Update the chat message metadata to reflect withdrawn status
-      await ChatMessage.update(
-        {
-          metadata: {
-            jobId: proposal.jobId,
-            proposalId: proposal.id,
-            action: 'job_application',
-            proposalStatus: 'withdrawn',
-          }
-        },
-        {
-          where: {
-            type: 'system',
-            'metadata.proposalId': proposal.id,
-          }
-        }
-      );
+      await marcarTarjetasDeLaRonda(String(proposal.id), Number((proposal as any).round) || 1, { proposalStatus: 'withdrawn' });
 
       // Send real-time notifications via Socket.io
       socketService.notifyProposalUpdate(

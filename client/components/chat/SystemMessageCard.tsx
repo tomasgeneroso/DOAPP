@@ -42,6 +42,10 @@ interface SystemMessageCardProps {
       proposalStatus?: 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'cancelled';
       /** Se quitó porque cambió el presupuesto del trabajo: esa persona puede postularse de nuevo. */
       quitadaPorPresupuesto?: boolean;
+      /** Ronda de la postulación en la que se mandó esta tarjeta (QA-006-05). */
+      ronda?: number;
+      /** La tarjeta es de una ronda que ya terminó: no ofrece acciones. */
+      rondaAnterior?: boolean;
       action?: string;
       autoSelected?: boolean;
       isCounterOffer?: boolean;
@@ -162,6 +166,8 @@ export const SystemMessageCard: React.FC<SystemMessageCardProps> = ({
   // Optimistic status: the card must reflect the new state immediately after acting,
   // without waiting for the refetch/socket to deliver the updated metadata.
   const [localStatus, setLocalStatus] = useState<string | undefined>(undefined);
+  // La tarjeta manda su ronda: si es de una postulación anterior, el servidor responde 409 y no toca la vigente (QA-006-05).
+  const conRonda = message.metadata?.ronda !== undefined ? { ronda: message.metadata.ronda } : {};
 
   // Single dialog slot replacing the native confirm()/alert() calls.
   // `acknowledge: true` renders it as a plain OK notice.
@@ -307,6 +313,7 @@ export const SystemMessageCard: React.FC<SystemMessageCardProps> = ({
       const response = await fetch(`/api/proposals/${message.metadata?.proposalId}/approve`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(conRonda),
       });
       const result = await response.json();
       if (!result.success) {
@@ -352,6 +359,7 @@ export const SystemMessageCard: React.FC<SystemMessageCardProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify(conRonda),
       });
 
       const result = await response.json();
@@ -403,6 +411,7 @@ export const SystemMessageCard: React.FC<SystemMessageCardProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify(conRonda),
       });
 
       const result = await response.json();
@@ -442,6 +451,7 @@ export const SystemMessageCard: React.FC<SystemMessageCardProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify(conRonda),
       });
 
       const result = await response.json();

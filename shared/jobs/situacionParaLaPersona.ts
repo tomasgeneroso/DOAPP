@@ -47,6 +47,10 @@ const TEXTOS: Record<string, PorRol> = {
   esperando_confirmacion: { etiqueta: 'Esperando confirmación', explicacion: 'Las dos partes tienen que confirmar que el trabajo terminó. Si nadie confirma, se da por terminado solo pasado el plazo.', tono: 'atencion' },
   contrato_en_proceso: { etiqueta: 'En curso', explicacion: 'El trabajo está en marcha.', tono: 'info' },
   contrato_por_empezar: { etiqueta: 'Por empezar', explicacion: 'El contrato está listo y arranca en la fecha de inicio.', tono: 'info' },
+  sin_publicar: {
+    cliente: { etiqueta: 'Sin publicar', explicacion: 'Es a cotizar: no tenés que pagar nada ahora. Para publicarla falta completar tu registro.', tono: 'atencion' },
+    trabajador: { etiqueta: 'Sin publicar', explicacion: 'Todavía no está publicada.', tono: 'espera' },
+  },
   esperando_aprobacion: { etiqueta: 'En revisión', explicacion: 'Un administrador revisa la publicación. Cuando la aprueba, aparece en el muro.', tono: 'espera' },
   abierta: {
     cliente: { etiqueta: 'Publicado: esperando trabajador', explicacion: 'Está en el muro. Cuando alguien se postule, lo ves y elegís.', tono: 'bien' },

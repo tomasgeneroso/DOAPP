@@ -7,6 +7,7 @@ import {
   ubicarCodigoPostal,
   type ContextoDeZona,
 } from "../../shared/geo/coherenciaDeDireccion";
+import { codigoPostalDeLaProvincia, provinciaDelCodigoPostal } from "../../shared/geo/provinciaDelCodigoPostal";
 
 /**
  * Deja la dirección CONGRUENTE cuando la persona cambia el barrio o el código postal a mano (pedido del dueño, 2026-11-13): se ubica lo escrito y cambian con
@@ -73,6 +74,12 @@ export function useCoherenciaDeDireccion(p: Params) {
   const completarDesdeCodigoPostal = useCallback(
     async (codigo: string) => {
       const mio = ++turno.current;
+      // QA-006-06: un código de otra provincia (la letra del CPA) no cambia la provincia elegida: se avisa y no se toca nada.
+      if (p.zona.provincia && !codigoPostalDeLaProvincia(codigo, p.zona.provincia)) {
+        setUbicando(false);
+        setAviso({ tipo: "problema", texto: `El código postal ${codigo.toUpperCase()} es de ${provinciaDelCodigoPostal(codigo)}, no de ${p.zona.provincia}. Revisalo o cambiá primero la ubicación.` });
+        return;
+      }
       setUbicando(true);
       setAviso(null);
       try {
@@ -108,8 +115,9 @@ export function useCoherenciaDeDireccion(p: Params) {
    */
   const alUbicarPorElTexto = useCallback(
     async (lat: number, lon: number) => {
+      const mio = ++turno.current;
       const d = await detallesDeUbicacion(lat, lon);
-      if (!d) return;
+      if (!d || mio !== turno.current) return; // una respuesta vieja no pisa lo que la persona cambió después (QA-006-06)
       const mismaCiudad = !p.zona.ciudad || !d.ciudad || d.ciudad.trim().toLowerCase() === p.zona.ciudad.trim().toLowerCase();
       if (!mismaCiudad) {
         setAviso({ tipo: "problema", texto: `Esa calle y ese número cayeron en ${d.ciudad}${d.provincia ? `, ${d.provincia}` : ""} y no en ${p.zona.ciudad}. Revisá el nombre de la calle o marcá el punto a mano en el mapa.` });
@@ -123,5 +131,14 @@ export function useCoherenciaDeDireccion(p: Params) {
     [p.zona.ciudad],
   );
 
-  return { aviso, ubicando, completarDesdeBarrio, completarDesdeCodigoPostal, alUbicarPorElTexto, limpiarAviso: () => setAviso(null) };
+  return {
+    aviso,
+    ubicando,
+    completarDesdeBarrio,
+    completarDesdeCodigoPostal,
+    alUbicarPorElTexto,
+    limpiarAviso: () => setAviso(null),
+    /** Un aviso desde la pantalla (QA-006-06: la calle elegida es de otra zona). */
+    avisarProblema: (texto: string) => setAviso({ tipo: "problema", texto }),
+  };
 }

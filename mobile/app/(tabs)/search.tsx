@@ -23,6 +23,7 @@ import { useAuth } from '../../context/AuthContext';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
+import { precioParaMostrar, esACotizar } from '../../../shared/jobs/modalidadDePrecio';
 
 type SearchTab = 'jobs' | 'users';
 type OrdenDeTrabajos = 'recientes' | 'cercanos';
@@ -180,7 +181,7 @@ export default function SearchScreen() {
         <View style={[styles.categoryBadge, { backgroundColor: themeColors.primary[50] }]}>
           <Text style={[styles.categoryBadgeText, { color: themeColors.primary[600] }]}>{item.category}</Text>
         </View>
-        <Text style={[styles.jobPrice, { color: themeColors.primary[600] }]}>{formatPrice(item.budget || item.price)}</Text>
+        <Text style={[styles.jobPrice, { color: themeColors.primary[600] }]}>{esACotizar(item as any) ? precioParaMostrar(item as any) : formatPrice(item.budget || item.price)}</Text>
       </View>
       <Text style={[styles.jobTitle, { color: themeColors.text.primary }]} numberOfLines={2}>{item.title}</Text>
       <View style={styles.locationRow}>

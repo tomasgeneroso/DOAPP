@@ -17,6 +17,7 @@ import {
   type OrigenDelPunto,
   type TrabajoSugerido,
 } from '../../shared/sugerencias/sugerencias';
+import { precioParaMostrar } from '../../shared/jobs/modalidadDePrecio';
 
 /**
  * «Trabajos para vos» en la app (pedido del dueño, 2026-12-10): para quien ofrece servicios, un carrusel infinito con trabajos que van con sus intereses (rubros) y están cerca.
@@ -66,7 +67,7 @@ export default function TrabajosParaVos() {
               <Text style={[styles.insigniaTexto, { color: colors.warning[700] }]}>PRO</Text>
             </View>
           ) : null}
-          <Text style={[styles.precio, { color: themeColors.text.primary }]}>${Number(job.price).toLocaleString('es-AR')}</Text>
+          <Text style={[styles.precio, { color: themeColors.text.primary }]}>{precioParaMostrar(job as any)}</Text>
         </View>
         <Text style={[styles.titulo, { color: themeColors.text.primary }]} numberOfLines={2}>{job.title}</Text>
         {etiquetas.length > 0 && (

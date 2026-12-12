@@ -31,6 +31,7 @@ import PerfilesDestacados from "../components/home/PerfilesDestacados";
 import TrabajosParaVos from "../components/home/TrabajosParaVos";
 import ParaMi, { parametrosParaMi, tieneAlgoParaMi } from "../components/home/ParaMi";
 import TarjetaDePerfil, { type Tarjeta } from "../components/profile/TarjetaDePerfil";
+import { precioParaMostrar } from '../../shared/jobs/modalidadDePrecio';
 
 const handleSpotlightMove = (e: React.MouseEvent<HTMLElement>) => {
   const el = e.currentTarget as HTMLElement;
@@ -639,7 +640,7 @@ export default function Index() {
                     >
                       <ImagenDelTrabajo trabajo={job} prioridad={i < 3} className="-mx-5 -mt-5 mb-4 h-36" />
                       <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
-                        ${job.price.toLocaleString('es-AR')}
+                        {precioParaMostrar(job as any)}
                       </div>
                       <h3 className="mb-1 pr-20 text-base font-bold text-slate-900 dark:text-white group-hover:text-sky-700 dark:group-hover:text-sky-400 transition-colors">
                         {job.title}
@@ -717,7 +718,7 @@ export default function Index() {
 
                   {/* Precio */}
                   <div className="absolute right-4 top-4 rounded-full bg-gradient-to-r from-orange-500 to-orange-600 px-3 py-1 text-sm font-bold text-white shadow-lg">
-                    ${job.price.toLocaleString("es-AR")}
+                    {precioParaMostrar(job as any)}
                   </div>
 
                   {/* Título */}
@@ -927,7 +928,7 @@ export default function Index() {
 
                       {/* Precio */}
                       <div className="absolute right-4 top-4 rounded-full bg-sky-500 px-3 py-1 text-sm font-bold text-white shadow-lg shadow-sky-500/30">
-                        ${job.price.toLocaleString("es-AR")}
+                        {precioParaMostrar(job as any)}
                       </div>
 
                       {/* Título */}

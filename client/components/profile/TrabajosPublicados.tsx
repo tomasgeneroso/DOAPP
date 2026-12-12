@@ -94,7 +94,7 @@ export default function TrabajosPublicados({ userId, esPropio, token }: { userId
         ) : (
           <ul className="space-y-3">
             {(trabajos ?? []).map((j) => {
-              const estado = estadoDePublicacion({ id: j.id, status: j.status });
+              const estado = estadoDePublicacion({ id: j.id, status: j.status, pricingMode: (j as any).pricingMode });
               return (
                 <li key={j.id} className="animate-fadeIn">
                   <Link

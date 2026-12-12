@@ -51,7 +51,8 @@ import { POLITICAS } from "../../shared/constants/policies";
 import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
 import { esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
-import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
+import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula, equipoEnFormacion, textoDelRepartoAplicado } from "../../shared/jobs/plazasSinCubrir";
+import { avisoDeCancelacion } from "../../shared/jobs/avisoDeCancelacion";
 import { sePuedeDarPorTerminado, AVISO_DE_CONTRATO_FALTANTE } from "../../shared/jobs/coherenciaDeEstados";
 import { SuspendedNotice, CancellationMark } from "../components/CancellationLadder";
 import { mostrarRating } from "../../shared/rating/display";
@@ -86,6 +87,7 @@ import ComoFuncionaElPago from "../components/pagos/ComoFuncionaElPago";
 import { rutaAnterior } from "../utils/rutaAnterior";
 import Transicion from "../components/ui/Transicion";
 import DetallesDelPago from "../components/jobs/DetallesDelPago";
+import { esACotizar, precioParaMostrar, PRECIO_A_DEFINIR, COMO_SE_COTIZA, repartoDeUnEquipoACotizar } from "../../shared/jobs/modalidadDePrecio";
 import ComprobantesDelPagoEquipo from "../components/jobs/ComprobantesDelPagoEquipo";
 import EstadoDeConfirmaciones from "../components/contracts/EstadoDeConfirmaciones";
 import CodigoDeEmparejamiento from "../components/contracts/CodigoDeEmparejamiento";
@@ -193,6 +195,10 @@ export default function JobDetail() {
 
   // El servidor contestó que este trabajo no tiene ningún contrato (distinto de «todavía no llegó» y de «no se pudo preguntar»).
   const [contratoInexistente, setContratoInexistente] = useState(false);
+  // QA-006-08: en qué está la consulta de los contratos. Mientras carga no se dice que los lugares están libres ni que falló; el error, solo si falla.
+  type CargaDeContratos = "sin_pedir" | "cargando" | "listo" | "error";
+  const [cargaDelContrato, setCargaDelContrato] = useState<CargaDeContratos>("sin_pedir");
+  const [cargaDelEquipo, setCargaDelEquipo] = useState<CargaDeContratos>("sin_pedir");
 
   // All contracts for team jobs (to check if all workers confirmed)
   const [allContractsData, setAllContractsData] = useState<{
@@ -592,6 +598,7 @@ export default function JobDetail() {
     // Only fetch if there are selected workers (contracts exist)
     if (!job.selectedWorkers || job.selectedWorkers.length === 0) return;
 
+    setCargaDelEquipo((c) => (c === "listo" ? c : "cargando"));
     try {
       const response = await fetch(
         `/api/contracts/all-by-job/${job.id}`,
@@ -610,9 +617,13 @@ export default function JobDetail() {
           allDoerConfirmed: data.allDoerConfirmed,
           allCompleted: data.allCompleted,
         });
+        setCargaDelEquipo("listo");
+      } else {
+        setCargaDelEquipo((c) => (c === "listo" ? c : "error"));
       }
     } catch (err) {
       console.error("Error fetching all contracts:", err);
+      setCargaDelEquipo((c) => (c === "listo" ? c : "error"));
     }
   }, [job, token]);
 
@@ -655,6 +666,7 @@ export default function JobDetail() {
         }
       }
 
+      setCargaDelContrato((c) => (c === "listo" ? c : "cargando"));
       try {
         // Fetch contract by job ID
         const response = await fetch(
@@ -667,6 +679,8 @@ export default function JobDetail() {
         );
         const data = await response.json();
         setContratoInexistente(response.status === 404);
+        // 404 es una respuesta («no hay contrato tuyo»), no un fallo.
+        setCargaDelContrato(response.ok || response.status === 404 ? "listo" : "error");
         if (data.success && data.contract) {
           setLiquidacion(data.liquidacion ?? null);
           setContractData({
@@ -687,6 +701,7 @@ export default function JobDetail() {
         }
       } catch (err) {
         console.error("Error fetching contract data:", err);
+        setCargaDelContrato((c) => (c === "listo" ? c : "error"));
       }
     };
 
@@ -936,6 +951,12 @@ export default function JobDetail() {
       return;
     }
 
+    // A cotizar no se postula al precio publicado (no hay): se manda una cotización (QA-006-04).
+    if (esACotizar(job as any)) {
+      const clienteId = typeof job?.client === "object" ? job?.client?.id : (job as any)?.clientId ?? job?.postedBy;
+      navigate(`/quotes/new?recipientId=${clienteId}&jobId=${id}`);
+      return;
+    }
     navigate(`/jobs/${id}/apply`);
   };
 
@@ -1880,8 +1901,8 @@ export default function JobDetail() {
                     </span>
                   </div>
                 </div>
-                <div className="rounded-full bg-gradient-to-r from-sky-500 to-sky-600 px-4 py-2 text-xl font-bold text-white shadow-lg shadow-sky-500/30">
-                  ${Number(job.price || 0).toLocaleString("es-AR")}
+                <div className="rounded-full bg-gradient-to-r from-sky-500 to-sky-600 px-4 py-2 text-xl font-bold text-white shadow-lg shadow-sky-500/30" data-testid="precio-del-trabajo">
+                  {precioParaMostrar(job as any)}
                 </div>
               </div>
 
@@ -2070,9 +2091,18 @@ export default function JobDetail() {
                     </p>
                   )}
                   <p className="mt-2 text-xs text-purple-700 dark:text-purple-300">
-                    {(job as any).partialStartAllowed === false
+                    {/* QA-006-07: con el equipo ya cerrado se cuenta lo pactado en los contratos, no la regla vigente (no se recalcula un contrato cerrado). */}
+                    {!equipoEnFormacion(job.status) && allContractsData
+                      ? textoDelRepartoAplicado({
+                          lugares: job.maxWorkers || 1,
+                          presupuesto: Number(job.price) || 0,
+                          montos: allContractsData.contracts.filter((x) => !["cancelled", "rejected"].includes(String(x.status))).map((x) => Number(x.price) || 0),
+                        })
+                      : !equipoEnFormacion(job.status)
+                      ? null
+                      : (job as any).partialStartAllowed === false
                       ? `Necesita los ${job.maxWorkers} trabajadores sí o sí para iniciar el trabajo: no empieza hasta cubrir todos los lugares.`
-                      : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers || 1)}`}
+                      : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers || 1, esACotizar(job as any))}`}
                   </p>
                   {isOwnJob &&
                     job.status === "open" &&
@@ -2222,18 +2252,28 @@ export default function JobDetail() {
                               {(job.maxWorkers || 1) > 1 ? "Total del trabajo" : t("common.price", "Price")}:
                             </span>
                             <span className="font-semibold text-gray-900 dark:text-white">
-                              $
-                              {Number(
-                                // En un equipo el total es el del trabajo; el contrato de cada uno se ve en su fila.
-                                (job.maxWorkers || 1) > 1 ? (job.price || 0) : (contractData?.price || job.price || 0),
-                              ).toLocaleString("es-AR", {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
+                              {esACotizar(job as any) && !contractData?.price
+                                ? PRECIO_A_DEFINIR
+                                : `$${Number(
+                                    // En un equipo el total es el del trabajo; el contrato de cada uno se ve en su fila.
+                                    (job.maxWorkers || 1) > 1 ? (job.price || 0) : (contractData?.price || job.price || 0),
+                                  ).toLocaleString("es-AR", {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}`}
                             </span>
                           </div>
-                          {/* Trabajo para varios: lo que cobra cada uno y los lugares sin cubrir (por ejemplo 2.500 + 2.500, o 5.000 + 0) */}
-                          {(job.maxWorkers || 1) > 1 && (
+                          {/* Trabajo para varios: lo que cobra cada uno y los lugares sin cubrir (por ejemplo 2.500 + 2.500, o 5.000 + 0). A cotizar no hay montos todavía. */}
+                          {(job.maxWorkers || 1) > 1 && esACotizar(job as any) && (
+                            <p className="rounded-lg bg-slate-50 dark:bg-slate-700/40 p-2 text-sm" data-testid="reparto-a-cotizar">{repartoDeUnEquipoACotizar(job.maxWorkers || 1)}</p>
+                          )}
+                          {(job.maxWorkers || 1) > 1 && !esACotizar(job as any) && (job.selectedWorkers?.length ?? 0) > 0 && !allContractsData && cargaDelEquipo !== "error" && (
+                            <p className="rounded-lg bg-slate-50 dark:bg-slate-700/40 p-2 text-sm text-slate-500 animate-pulse" data-testid="reparto-cargando">Cargando los contratos del equipo…</p>
+                          )}
+                          {(job.maxWorkers || 1) > 1 && !esACotizar(job as any) && (job.selectedWorkers?.length ?? 0) > 0 && !allContractsData && cargaDelEquipo === "error" && (
+                            <p className="rounded-lg bg-amber-50 dark:bg-amber-900/20 p-2 text-sm text-amber-900 dark:text-amber-100" data-testid="reparto-no-cargo">No pudimos cargar los contratos del equipo, así que no mostramos los lugares. Probá de nuevo con «Reintentar».</p>
+                          )}
+                          {(job.maxWorkers || 1) > 1 && !esACotizar(job as any) && ((job.selectedWorkers?.length ?? 0) === 0 || !!allContractsData) && (
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-700/40 p-2 text-sm">
                               {Array.from({ length: job.maxWorkers || 1 }, (_, i) => {
                                 // Los lugares salen de los contratos vigentes (uno cancelado ya no ocupa un lugar).
@@ -2245,7 +2285,11 @@ export default function JobDetail() {
                                   <div key={i} className="flex justify-between gap-3 py-0.5" data-testid="reparto-por-lugar">
                                     <span className="min-w-0 text-gray-600 dark:text-gray-400">
                                       Lugar {i + 1}{c ? ` · ${c.doerName}` : " · libre"}
-                                      {!c && <span className="block text-xs text-slate-500 dark:text-slate-400">todavía sin trabajador elegido · monto automático</span>}
+                                      {!c && (
+                                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                          {equipoEnFormacion(job.status) ? "todavía sin trabajador elegido · monto automático" : "no se cubrió · sin contrato"}
+                                        </span>
+                                      )}
                                     </span>
                                     <span className={`shrink-0 font-semibold ${c ? "text-gray-900 dark:text-white" : "text-slate-500 dark:text-slate-400"}`}>
                                       ${Number(c ? c.price || 0 : automatico).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -2265,7 +2309,9 @@ export default function JobDetail() {
                                 );
                               })()}
                               <p className="mt-1 border-t border-slate-200 pt-1 text-xs text-slate-500 dark:border-slate-600 dark:text-slate-400" data-testid="reparto-automatico-ayuda">
-                                El total se reparte en partes iguales entre los {job.maxWorkers} lugares. Si un trabajador se postula con otro monto, se muestra el suyo.
+                                {equipoEnFormacion(job.status)
+                                  ? `El total se reparte en partes iguales entre los ${job.maxWorkers} lugares. Si un trabajador se postula con otro monto, se muestra el suyo.`
+                                  : "Lo que muestra cada lugar es lo pactado en su contrato."}
                               </p>
                             </div>
                           )}
@@ -2749,7 +2795,10 @@ export default function JobDetail() {
                         </div>
                         {isOwnJob && renderConfirmarTodo()}
                       </div>
-                    ) : faltaElContrato ? null : job.selectedWorkers && job.selectedWorkers.length > 0 && ["in_progress", "completed"].includes(String(job.status)) ? (
+                    ) : faltaElContrato ? null : job.selectedWorkers && job.selectedWorkers.length > 0 && ["in_progress", "completed"].includes(String(job.status)) &&
+                      (cargaDelContrato === "cargando" || cargaDelEquipo === "cargando" || ((isOwnJob || isWorkerOnJob) && cargaDelContrato === "sin_pedir" && cargaDelEquipo === "sin_pedir")) ? (
+                      <div className="rounded-lg bg-white dark:bg-slate-800 p-4 text-sm text-slate-500 animate-pulse" data-testid="contrato-cargando">Cargando el contrato…</div>
+                    ) : job.selectedWorkers && job.selectedWorkers.length > 0 && ["in_progress", "completed"].includes(String(job.status)) ? (
                       // Ya hay trabajadores elegidos y el trabajo está en curso (o terminado): decir «va a aparecer cuando haya un trabajador» era falso. Se dice lo que pasa y se puede reintentar.
                       <div className="rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20" data-testid="contrato-no-cargo">
                         <p className="text-sm text-amber-900 dark:text-amber-100">
@@ -3484,10 +3533,13 @@ export default function JobDetail() {
                   {/* Antes de postularse: es un trabajo de varios trabajadores, el total se reparte y se aclara si puede empezar con menos. */}
                   {!hasApplied && (job.maxWorkers || 1) > 1 && (
                     <p role="note" className="rounded-xl border border-purple-200 bg-purple-50 p-3 text-sm text-purple-900 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-100" data-testid="aviso-previo-varios-lugares">
-                      Este trabajo es para <strong>{job.maxWorkers} trabajadores</strong> ({job.selectedWorkers?.length || 0} de {job.maxWorkers} elegidos). El total de ${Number(job.price).toLocaleString("es-AR")} se divide entre ellos: cada uno cobra ${precioDeUnLugar(job as any).toLocaleString("es-AR")}.{" "}
+                      Este trabajo es para <strong>{job.maxWorkers} trabajadores</strong> ({job.selectedWorkers?.length || 0} de {job.maxWorkers} elegidos).{" "}
+                      {esACotizar(job as any)
+                        ? "Es a cotizar: todavía no tiene precio. Cada persona manda su cotización y el importe se define cuando el cliente acepta una. "
+                        : `El total de $${Number(job.price).toLocaleString("es-AR")} se divide entre ellos: cada uno cobra $${precioDeUnLugar(job as any).toLocaleString("es-AR")}. `}
                       {(job as any).partialStartAllowed === false
                         ? `Necesita los ${job.maxWorkers} trabajadores: no empieza hasta cubrir todos los lugares.`
-                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma. ${textoParaQuienSePostula(job.maxWorkers || 1)}`}
+                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma. ${textoParaQuienSePostula(job.maxWorkers || 1, esACotizar(job as any))}`}
                     </p>
                   )}
                   {hasApplied ? (
@@ -3560,13 +3612,17 @@ export default function JobDetail() {
                             : t("jobs.applying", "Applying...")}
                         </>
                       ) : user ? (
-                        t("jobs.applyToJob", "Apply to job")
+                        esACotizar(job as any) ? t("jobs.sendQuote", "Enviar cotización") : t("jobs.applyToJob", "Apply to job")
                       ) : (
                         t("jobs.loginToApply", "Log in to apply")
                       )}
                     </button>
                   )}
-                  {(job as any).allowCounterOffers === false && (
+                  {/* A cotizar no hay «precio publicado» al que postularse: se cotiza (QA-006-04). */}
+                  {esACotizar(job as any) && !hasApplied && (
+                    <p className="mt-2 text-xs text-center text-sky-700 dark:text-sky-300" data-testid="como-se-cotiza">{COMO_SE_COTIZA}</p>
+                  )}
+                  {(job as any).allowCounterOffers === false && !esACotizar(job as any) && (
                     <p className="mt-2 text-xs text-center text-amber-600 dark:text-amber-400">
                       {t('jobs.noCounterOffersWarning', '⚠️ Este trabajo no acepta contraofertas: te postulás al precio publicado.')}
                     </p>
@@ -4689,11 +4745,17 @@ export default function JobDetail() {
                 />
 
                 {/* Aviso de cancelación: tardía (mitad al trabajador) o cuánto falta para que lo sea */}
+                {/* QA-006-03: el aviso sale de la misma regla que liquida (elegidos, hora y plata retenida), no solo de la hora. */}
                 {esCancelacionTardia() ? (
-                  <div className="mt-3 rounded-xl border border-amber-300 dark:border-amber-600/50 bg-amber-50 dark:bg-amber-900/20 p-3">
+                  <div data-testid="aviso-de-cancelacion" className="mt-3 rounded-xl border border-amber-300 dark:border-amber-600/50 bg-amber-50 dark:bg-amber-900/20 p-3">
                     <p className="text-xs text-amber-800 dark:text-amber-200">
                       <AlertTriangle className="inline h-3 w-3 mr-1" />
-                      {t("jobs.actions.cantCancel")}
+                      {avisoDeCancelacion({
+                        elegidos: Array.isArray(job.selectedWorkers) ? job.selectedWorkers.length : 0,
+                        lugares: Number((job as any).maxWorkers) || 1,
+                        horasHastaInicio: horasHastaInicio(),
+                        hayPlataRetenida: Boolean((job as any).publicationPaid) && Number(job.price) > 0,
+                      })}
                     </p>
                   </div>
                 ) : (
@@ -5568,6 +5630,8 @@ export default function JobDetail() {
           timeRemaining={getTimeUntilCancelDeadline()}
           tardia={esCancelacionTardia()}
           hayTrabajador={Array.isArray(job.selectedWorkers) && job.selectedWorkers.length > 0}
+          trabajadores={Array.isArray(job.selectedWorkers) ? job.selectedWorkers.length : 0}
+          lugares={Number((job as any).maxWorkers) || 1}
           reason={cancellationReason}
           onReasonChange={setCancellationReason}
           publicationAmount={job.publicationAmount}

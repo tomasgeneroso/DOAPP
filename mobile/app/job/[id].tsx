@@ -60,12 +60,13 @@ import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmac
 import TrabajadoresSugeridos from '../../components/TrabajadoresSugeridos';
 import AvisoDeInvitacion from '../../components/AvisoDeInvitacion';
 import { precioDeUnLugar } from '../../../shared/jobs/precioDelLugar';
-import { textoDeLaPublicacionSiEmpiezaConMenos } from '../../../shared/jobs/plazasSinCubrir';
+import { textoDeLaPublicacionSiEmpiezaConMenos, equipoEnFormacion } from '../../../shared/jobs/plazasSinCubrir';
 import { Job, Proposal, UserSummary, Contract } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { getCategoryById } from '../../services/jobs';
 import { resumenDeCancelacion, type RespuestaDeCancelacion } from '../../utils/resumenDeCancelacion';
 import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
+import { precioParaMostrar, esACotizar } from '../../../shared/jobs/modalidadDePrecio';
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -513,7 +514,7 @@ export default function JobDetailScreen() {
         {/* Title, Price & Category */}
         <Text style={[styles.title, { color: themeColors.text.primary }]}>{job.title}</Text>
         <Text style={[styles.price, { color: themeColors.primary[600] }]}>
-          {formatPrice(job.price || job.budget)}
+          {esACotizar(job as any) ? precioParaMostrar(job as any) : formatPrice(job.price || job.budget)}
         </Text>
         <View style={[styles.categoryBadge, { backgroundColor: themeColors.primary[50] }]}>
           <Text style={[styles.categoryText, { color: themeColors.primary[600] }]}>
@@ -580,7 +581,8 @@ export default function JobDetailScreen() {
               <Users size={18} color={themeColors.text.secondary} />
               <Text style={[styles.infoText, { color: themeColors.text.primary }]}>
                 {job.maxWorkers} trabajadores · el total se divide: ${precioDeUnLugar(job).toLocaleString('es-AR')} para cada uno
-                {(job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers)}`}
+                {/* QA-006-07: la regla de las plazas sin cubrir se explica mientras el equipo se arma; con el trabajo ya empezado vale lo pactado en los contratos. */}
+                {!equipoEnFormacion(job.status) ? ' · lo que cobra cada persona es lo pactado en su contrato' : (job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers, esACotizar(job as any))}`}
               </Text>
             </View>
           )}
@@ -634,7 +636,7 @@ export default function JobDetailScreen() {
               <View style={styles.infoGridItem}>
                 <Text style={[styles.infoGridLabel, { color: themeColors.text.secondary }]}>Precio</Text>
                 <Text style={[styles.infoGridValue, { color: themeColors.text.primary }]}>
-                  {formatPrice(job.price || job.budget)}
+                  {esACotizar(job as any) ? precioParaMostrar(job as any) : formatPrice(job.price || job.budget)}
                 </Text>
               </View>
               <View style={styles.infoGridItem}>

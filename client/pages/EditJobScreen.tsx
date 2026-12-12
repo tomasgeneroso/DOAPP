@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
+import { motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from "../../shared/jobs/fechaDeFinFlexible";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -114,6 +116,8 @@ export default function EditJobScreen() {
   const [originalEndDate, setOriginalEndDate] = useState("");
   const [endDateFlexible, setEndDateFlexible] = useState(false);
   const [allowCounterOffers, setAllowCounterOffers] = useState(true);
+  // A cotizar: no hay precio publicado, así que no se ofrece cerrar a contraofertas (QA-006-04; el servidor lo fuerza igual).
+  const [aCotizar, setACotizar] = useState(false);
   const [overlapWarning, setOverlapWarning] = useState<{ message: string; jobTitle: string } | null>(null);
   const [userJobs, setUserJobs] = useState<any[]>([]);
 
@@ -203,6 +207,7 @@ export default function EditJobScreen() {
           setEndDate(job.endDate ? new Date(job.endDate).toISOString() : "");
           setEndDateFlexible(job.endDateFlexible || false);
           setAllowCounterOffers(job.allowCounterOffers !== false);
+          setACotizar(job.pricingMode === 'quote');
           setExistingImages(job.images || []);
           setPiesDeLasQueEstaban(job.imageCaptions || {});
           setDestino(job.destination || null);
@@ -319,6 +324,8 @@ export default function EditJobScreen() {
    * Cambiar el barrio o el código postal a mano deja la dirección congruente (pedido del dueño, 2026-11-13): se ubica lo escrito y cambian con ello el mapa, la
    * ciudad y el código postal (o el barrio); si la calle de antes ya no corresponde, se borra y se avisa.
    */
+  // QA-006-06: cada elección de dirección es un turno; la respuesta de una elección anterior que llega tarde no pisa la nueva.
+  const turnoDeLaDireccion = useRef(0);
   const coherencia = useCoherenciaDeDireccion({
     zona: contextoDeCalles,
     hayCalle: !!addressStreet.trim(),
@@ -350,25 +357,32 @@ export default function EditJobScreen() {
     if (l.codigoPostal) setPostalCode(l.codigoPostal);
     else if (cambioLaZona || l.calle) setPostalCode("");
     if (!l.barrio || !l.codigoPostal) {
+      const mio = ++turnoDeLaDireccion.current;
       const d = await detallesDeUbicacion(l.lat, l.lon);
-      if (d) {
+      if (d && mio === turnoDeLaDireccion.current) {
         if (!l.barrio && d.barrio) setNeighborhood(d.barrio);
-        if (!l.codigoPostal && d.codigoPostal) setPostalCode(d.codigoPostal);
+        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia)) setPostalCode(d.codigoPostal);
       }
     }
   };
 
   /** Al elegir una dirección en «Calle»: se completan la zona, el barrio, el código postal y el punto del mapa. */
   const completarDesdeCalle = async (d: { calle: string; numero: string; ciudad: string; provincia: string; lat?: number; lon?: number }) => {
+    // QA-006-06: una calle homónima de otra zona no cambia la ubicación escrita, ni el mapa, ni el código postal: se avisa y se pide confirmar.
+    if (direccionDeOtraZona(location, d)) {
+      coherencia.avisarProblema(`Esa calle está en ${[d.ciudad, d.provincia].filter(Boolean).join(", ")} y no en ${location}. Si es ahí, cambiá primero la ubicación; si no, elegí la calle de ${location}.`);
+      return;
+    }
     setContextoGeo((prev) => prev ?? { provincia: d.provincia || undefined, ciudad: d.ciudad || undefined });
     if (!location.trim() && (d.ciudad || d.provincia)) setLocation([d.ciudad, d.provincia].filter((x, i, a) => x && a.indexOf(x) === i).join(", "));
     if (d.lat !== undefined && d.lon !== undefined) {
       setLatitude(d.lat);
       setLongitude(d.lon);
+      const mio = ++turnoDeLaDireccion.current;
       const det = await detallesDeUbicacion(d.lat, d.lon);
-      if (det) {
+      if (det && mio === turnoDeLaDireccion.current) {
         if (det.barrio) setNeighborhood(det.barrio);
-        if (det.codigoPostal) setPostalCode(det.codigoPostal);
+        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia)) setPostalCode(det.codigoPostal);
       }
     }
   };
@@ -756,7 +770,7 @@ export default function EditJobScreen() {
                   </p>
                 )}
                 {/* Counter-offers: defined next to the price */}
-                <label className="flex items-start gap-2 mt-2 cursor-pointer">
+                {!aCotizar && <label className="flex items-start gap-2 mt-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={allowCounterOffers}
@@ -770,7 +784,7 @@ export default function EditJobScreen() {
                       {t('jobs.allowCounterOffersHint', 'Si lo desactivás, solo pueden postularse al precio que fijaste.')}
                     </span>
                   </span>
-                </label>
+                </label>}
               </div>
               <div className="sm:col-span-2">
                 <FormField label={t('jobs.cityLabel', 'City')} icon={MapPin} required>
@@ -863,7 +877,7 @@ export default function EditJobScreen() {
                   label={t('jobs.datesLabel', 'Fechas del trabajo')}
                   icon={Calendar}
                   required
-                  description={t('jobs.datesDescription', 'Tocá el primer día y después el último; las horas se eligen debajo del calendario.')}
+                  description={endDateFlexible ? 'Tocá el día de inicio; la hora se elige debajo del calendario. La fecha de fin la cargás después, cuando la arregles con el trabajador (horario de Argentina).' : t('jobs.datesDescription', 'Tocá el primer día y después el último; las horas se eligen debajo del calendario.')}
                 >
                   {fechasAcordadas && (
                     <p className="mb-2 text-sm text-amber-700 dark:text-amber-300" data-testid="fechas-bloqueadas">Las fechas ya están acordadas en el contrato. Para cambiarlas, pedí el cambio desde el contrato: la otra parte lo tiene que aceptar.</p>
@@ -897,6 +911,12 @@ export default function EditJobScreen() {
                         <AlertTriangle className="inline h-4 w-4 mr-1" />
                         {t('jobs.flexibleEndDateWarning', 'You must define the end date before 24 hours prior to the job start, otherwise the job will be suspended.')}
                       </p>
+                      {/* QA-006-02: el plazo exacto, en hora de Argentina, y si ya venció se dice acá y no recién al enviar. */}
+                      {startDate && (
+                        <p data-testid="plazo-del-fin" className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-200">
+                          {motivoDelFinFlexibleFueraDePlazo({ startDate: new Date(startDate), endDate: null, endDateFlexible: true }) ?? textoDelPlazoDelFin(new Date(startDate))}
+                        </p>
+                      )}
                     </div>
                   )}
                   </fieldset>

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { MapPin, Loader2, Briefcase, Calendar, Filter, X } from 'lucide-react';
 import type { Job } from '@/types';
 import { reportarFalla, vigilarMapa } from '../utils/reportarFalla';
+import { precioParaMostrar } from '../../shared/jobs/modalidadDePrecio';
 
 // Cache para coordenadas geocodificadas
 const geocodeCache: { [key: string]: [number, number] } = {};
@@ -312,7 +313,7 @@ export default function SiteMap() {
             ${job.location}
           </p>
           <p style="font-weight: 600; color: #1590BB; font-size: 14px; margin-bottom: 8px;">
-            $${job.price?.toLocaleString('es-AR')} ARS
+            ${precioParaMostrar(job as any)}
           </p>
           <a href="/jobs/${job.id}" style="
             display: inline-block;
@@ -454,7 +455,7 @@ export default function SiteMap() {
                 )}
 
                 <div className="text-sky-600 font-semibold">
-                  <span>${selectedJob.price?.toLocaleString('es-AR')} ARS</span>
+                  <span>{precioParaMostrar(selectedJob as any)}</span>
                 </div>
               </div>
 

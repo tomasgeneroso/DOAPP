@@ -29,6 +29,7 @@ import MediosDePago from '../../components/ui/MediosDePago';
 import TrabajosParaVos from '../../components/TrabajosParaVos';
 import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 import { parametrosParaMi, tieneAlgoParaMi, etiquetaDeRubro } from '../../../shared/perfiles/zonaDeTrabajo';
+import { precioParaMostrar, esACotizar } from '../../../shared/jobs/modalidadDePrecio';
 
 type HomeTab = 'jobs' | 'users';
 
@@ -485,7 +486,7 @@ export default function HomeScreen() {
             </View>
           )}
           <View style={[styles.priceBadge, { backgroundColor: colors.primary[600], alignSelf: 'auto', marginBottom: 0 }]}>
-            <Text style={[styles.priceText, { color: '#fff' }]}>{formatPrice(item.budget || item.price)}</Text>
+            <Text style={[styles.priceText, { color: '#fff' }]}>{esACotizar(item as any) ? precioParaMostrar(item as any) : formatPrice(item.budget || item.price)}</Text>
           </View>
         </View>
 

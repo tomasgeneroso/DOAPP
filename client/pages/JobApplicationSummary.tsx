@@ -26,6 +26,7 @@ import { getClientInfo } from "@/lib/utils";
 import AvisoSinProteccion from "@/components/pagos/AvisoSinProteccion";
 import Transicion from "../components/ui/Transicion";
 import { lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { esACotizar, COMO_SE_COTIZA } from "../../shared/jobs/modalidadDePrecio";
 import { textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from "../../shared/contratos/inicioYFinDelContrato";
@@ -224,6 +225,31 @@ export default function JobApplicationSummary() {
               className="inline-flex items-center gap-2 text-sky-600 hover:text-sky-700 font-medium"
             >
               <ArrowLeft className="h-4 w-4" />
+              Volver al trabajo
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // A cotizar no hay precio publicado: postularse acá mandaba una postulación por $0 (QA-006-04). Se cotiza con importe y detalle.
+  if (esACotizar(job as any)) {
+    const clienteId = typeof (job as any).client === "object" ? (job as any).client?.id : (job as any).clientId ?? (job as any).postedBy;
+    return (
+      <div className="container mx-auto px-4 py-12">
+        <div className="max-w-2xl mx-auto rounded-2xl border border-sky-200 bg-sky-50 dark:bg-slate-800 dark:border-slate-700 p-8" data-testid="postular-a-cotizar">
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{job.title}</h1>
+          <p className="text-slate-700 dark:text-slate-300 mb-6">{COMO_SE_COTIZA}</p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => navigate(`/quotes/new?recipientId=${clienteId}&jobId=${job.id}`)}
+              className="rounded-xl bg-sky-600 px-6 py-3 font-semibold text-white hover:bg-sky-700"
+            >
+              Enviar cotización
+            </button>
+            <Link to={`/jobs/${job.id}`} className="rounded-xl border border-slate-300 px-6 py-3 text-center font-medium text-slate-700 dark:text-slate-200">
               Volver al trabajo
             </Link>
           </div>
@@ -437,7 +463,7 @@ export default function JobApplicationSummary() {
                 </p>
                 <p>
                   {puedeEmpezarConMenos
-                    ? `Puede empezar con menos de ${lugares} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugares)}`
+                    ? `Puede empezar con menos de ${lugares} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugares, esACotizar(job as any))}`
                     : `Necesita los ${lugares} trabajadores para empezar: no arranca hasta cubrir todos los lugares, aunque a vos te hayan elegido.`}
                 </p>
               </div>

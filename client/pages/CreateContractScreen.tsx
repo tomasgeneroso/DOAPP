@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense, useId, isValidElement, cloneElement, type ReactElement } from "react";
+import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
+import { motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from "../../shared/jobs/fechaDeFinFlexible";
 import { borrarBorrador, guardarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
 import { senalarCampo, sinEnviarConEnter } from "../utils/senalarCampo";
 import ComoFuncionaElPago from "@/components/pagos/ComoFuncionaElPago";
@@ -308,6 +310,8 @@ export default function CreateContractScreen() {
    * Cambiar el barrio o el código postal a mano deja la dirección congruente (pedido del dueño, 2026-11-13): se ubica lo escrito y cambian con ello el mapa, la
    * ciudad y el código postal (o el barrio); si la calle de antes ya no corresponde, se borra y se avisa.
    */
+  // QA-006-06: cada elección de dirección es un turno; la respuesta de una elección anterior que llega tarde no pisa la nueva.
+  const turnoDeLaDireccion = useRef(0);
   const coherencia = useCoherenciaDeDireccion({
     zona: contextoDeCalles,
     hayCalle: !!addressStreet.trim(),
@@ -340,33 +344,41 @@ export default function CreateContractScreen() {
     else if (cambioLaZona || l.calle) setPostalCode("");
     // Lo que no vino en la sugerencia se pide por su ubicación (una consulta por elección).
     if (!l.barrio || !l.codigoPostal) {
+      const mio = ++turnoDeLaDireccion.current;
       const d = await detallesDeUbicacion(l.lat, l.lon);
-      if (d) {
+      if (d && mio === turnoDeLaDireccion.current) {
         if (!l.barrio && d.barrio) setNeighborhood(d.barrio);
-        if (!l.codigoPostal && d.codigoPostal) setPostalCode(d.codigoPostal);
+        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia)) setPostalCode(d.codigoPostal);
       }
     }
   };
 
   /** Al elegir una dirección en «Calle»: se completan la zona, el barrio, el código postal y el punto del mapa. */
   const completarDesdeCalle = async (d: { calle: string; numero: string; ciudad: string; provincia: string; lat?: number; lon?: number }) => {
+    // QA-006-06: una calle homónima de otra zona no cambia la ubicación escrita, ni el mapa, ni el código postal: se avisa y se pide confirmar.
+    if (direccionDeOtraZona(location, d)) {
+      coherencia.avisarProblema(`Esa calle está en ${[d.ciudad, d.provincia].filter(Boolean).join(", ")} y no en ${location}. Si es ahí, cambiá primero la ubicación; si no, elegí la calle de ${location}.`);
+      return;
+    }
     setContextoGeo((prev) => prev ?? { provincia: d.provincia || undefined, ciudad: d.ciudad || undefined });
     if (!location.trim() && (d.ciudad || d.provincia)) setLocation([d.ciudad, d.provincia].filter((x, i, a) => x && a.indexOf(x) === i).join(", "));
     if (d.lat !== undefined && d.lon !== undefined) {
       setLatitude(d.lat);
       setLongitude(d.lon);
+      const mio = ++turnoDeLaDireccion.current;
       const det = await detallesDeUbicacion(d.lat, d.lon);
-      if (det) {
+      if (det && mio === turnoDeLaDireccion.current) {
         if (det.barrio) setNeighborhood(det.barrio);
-        if (det.codigoPostal) setPostalCode(det.codigoPostal);
+        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia)) setPostalCode(det.codigoPostal);
       }
     }
   };
 
   /** La persona colocó el pin a mano: se completan el barrio, el código postal y la localidad del punto elegido. */
   const alMoverElPin = async (lat: number, lon: number) => {
+    const mio = ++turnoDeLaDireccion.current;
     const d = await detallesDeUbicacion(lat, lon);
-    if (!d) return;
+    if (!d || mio !== turnoDeLaDireccion.current) return;
     if (d.barrio) setNeighborhood(d.barrio);
     if (d.codigoPostal) setPostalCode(d.codigoPostal);
     if (d.ciudad || d.provincia) {
@@ -412,7 +424,7 @@ export default function CreateContractScreen() {
     submitData.append("price", isQuotable ? "0" : ((formDataFromForm.get("budget") as string) || "0"));
     submitData.append("category", selectedCategory);
     submitData.append("tags", JSON.stringify(selectedTags));
-    submitData.append("allowCounterOffers", String(allowCounterOffers));
+    submitData.append("allowCounterOffers", String(isQuotable ? true : allowCounterOffers));
     submitData.append("location", formDataFromForm.get("location") as string);
     if (neighborhood) submitData.append("neighborhood", neighborhood);
     if (postalCode) submitData.append("postalCode", postalCode);
@@ -558,7 +570,8 @@ export default function CreateContractScreen() {
     }
 
     // Las fechas se piden ANTES de mandar nada: el servidor las rechazaba con «Fecha de inicio inválida» y la persona no sabía qué faltaba.
-    const sinFecha = !startDate ? 'Elegí cuándo empieza el trabajo.' : !endDateFlexible && !endDate ? 'Elegí cuándo termina el trabajo, o marcá «Todavía no lo sé».' : null;
+    const sinFecha = !startDate ? 'Elegí cuándo empieza el trabajo.' : !endDateFlexible && !endDate ? 'Elegí cuándo termina el trabajo, o marcá «Todavía no lo sé».'
+      : endDateFlexible ? motivoDelFinFlexibleFueraDePlazo({ startDate: new Date(startDate), endDate: null, endDateFlexible: true }) : null;
     if (sinFecha) {
       setError(sinFecha);
       setIsSubmitting(false);
@@ -1037,7 +1050,7 @@ export default function CreateContractScreen() {
             <FormField
               label={t('jobs.datesLabel', 'Fechas del trabajo')}
               icon={Calendar}
-              description={t('jobs.datesDescription', 'Tocá el primer día y después el último; las horas se eligen debajo del calendario.')}
+              description={endDateFlexible ? 'Tocá el día de inicio; la hora se elige debajo del calendario. La fecha de fin la cargás después, cuando la arregles con el trabajador (horario de Argentina).' : t('jobs.datesDescription', 'Tocá el primer día y después el último; las horas se eligen debajo del calendario.')}
             >
               <RangoDeFechas
                 inicio={startDate}
@@ -1067,6 +1080,12 @@ export default function CreateContractScreen() {
                     <AlertTriangle className="inline h-4 w-4 mr-1" />
                     {t('jobs.flexibleEndDateWarning', 'You must define the end date before 24 hours prior to the job start, otherwise the job will be suspended.')}
                   </p>
+                  {/* QA-006-02: el plazo exacto, en hora de Argentina, y si ya venció se dice acá y no recién al enviar. */}
+                  {startDate && (
+                    <p data-testid="plazo-del-fin" className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-200">
+                      {motivoDelFinFlexibleFueraDePlazo({ startDate: new Date(startDate), endDate: null, endDateFlexible: true }) ?? textoDelPlazoDelFin(new Date(startDate))}
+                    </p>
+                  )}
                 </div>
               )}
             </FormField>
@@ -1235,7 +1254,7 @@ export default function CreateContractScreen() {
                     <span><strong>No</strong>: puede empezar igual con menos de lo requerido (por ejemplo 1 de {maxWorkers}).</span>
                   </label>
                   {partialStartAllowed && (
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-empezar-con-menos">{textoDelFormularioSiEmpiezaConMenos(maxWorkers)}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-empezar-con-menos">{textoDelFormularioSiEmpiezaConMenos(maxWorkers, isQuotable)}</p>
                   )}
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los trabajadores lo ven antes de postularse.</p>
                 </fieldset>

@@ -194,12 +194,16 @@ export async function autoSeleccionar(): Promise<void> {
           }
 
           // Actualizar el mensaje del chat para reflejar la autoselección
-          const chatMessage = await ChatMessage.findOne({
+          // Solo la tarjeta de la ronda vigente (QA-006-05): las de rondas terminadas conservan su estado.
+          const delaRonda: any[] = await ChatMessage.findAll({
             where: {
               'metadata.proposalId': proposal.id,
               'metadata.action': 'job_application',
-            },
+            } as any,
+            order: [['createdAt', 'DESC']],
           });
+          const ronda = Number((proposal as any).round) || 1;
+          const chatMessage = delaRonda.find((m) => (Number(m.metadata?.ronda) || 1) === ronda) ?? null;
 
           if (chatMessage) {
             // Actualizar metadata para reflejar aprobación automática

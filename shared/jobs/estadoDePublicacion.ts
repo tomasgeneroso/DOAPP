@@ -17,8 +17,20 @@ export interface EstadoDePublicacion {
   tono: 'atencion' | 'espera' | 'bien' | 'info' | 'cierre';
 }
 
-export function estadoDePublicacion(job: { id: string; status: string }): EstadoDePublicacion {
+export function estadoDePublicacion(job: { id: string; status: string; pricingMode?: string | null }): EstadoDePublicacion {
   const pagar = { texto: 'Pagar y publicar', ruta: `/jobs/${job.id}/payment` };
+  // A cotizar: no se paga al publicar (se paga al aceptar una cotización). Nunca «falta pagar» ni «ya está pagado» (QA-006-01).
+  if (job.pricingMode === 'quote') {
+    if (job.status === 'draft') {
+      return { etiqueta: 'Sin publicar', explicacion: 'Es a cotizar: no tenés que pagar nada ahora. Para publicarla falta completar tu registro y confirmar tu correo.', enElMuro: false, tono: 'atencion' };
+    }
+    if (job.status === 'pending_approval') {
+      return { etiqueta: 'En revisión', explicacion: 'Es a cotizar: no hay nada que pagar todavía. Un administrador la revisa y, cuando la aprueba, aparece en el muro.', enElMuro: false, tono: 'espera' };
+    }
+    if (job.status === 'open' || job.status === 'published') {
+      return { etiqueta: 'Publicado · a cotizar', explicacion: 'Está en el muro y recibe cotizaciones. No pagás nada hasta aceptar una.', accion: { texto: 'Ver en el muro', ruta: `/jobs/${job.id}` }, enElMuro: true, tono: 'bien' };
+    }
+  }
   switch (job.status) {
     case 'draft':
       return {

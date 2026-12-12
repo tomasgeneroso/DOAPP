@@ -327,6 +327,8 @@ export interface TrabajoSugerido {
   title: string;
   summary?: string | null;
   price: number;
+  /** «quote» = a cotizar: la tarjeta dice «A cotizar · Precio a definir», nunca «$0». */
+  pricingMode?: string | null;
   location?: string | null;
   neighborhood?: string | null;
   startDate: string;

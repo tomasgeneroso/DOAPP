@@ -1,6 +1,6 @@
 # Especificación 006 — Correcciones del informe UX/UI mobile-first (2026-12-05)
 
-- **Estado**: IMPLEMENTADA en `staging`, **pendiente de confirmación del dueño** (Constitución: el dueño confirma antes de cerrar)
+- **Estado**: IMPLEMENTADA en `staging` (hallazgos 1–25) · **Regresión 006 (2026-12-12) corregida en rama, sin verificar en staging** · **ABIERTA**: falta la confirmación del dueño (Constitución: el dueño confirma antes de cerrar)
 - **Fecha**: 2026-12-08
 - **Origen**: «Auditoría UX/UI mobile-first de DOAPP» (hallazgos 1–25), hecha con perfiles y pagos ficticios en staging
 - **Por qué hay spec**: varios cambios tocan **permisos** (16), **dinero** (12, 19, 25) y la regla de contratación (17). El resto es interfaz.
@@ -54,3 +54,56 @@
 - Confirmación del fin desde cada rol, en la ficha del trabajo y en el contrato.
 - Equipo flexible 1 de 2: el concepto de la devolución en Balance nombra el trabajo.
 - Cabecera, chat, notificaciones y admin → Publicaciones a 320, 390 y 1440 px, con teclado y lector de pantalla.
+
+---
+
+## Regresión 006 (informe QA del 2026-12-12, staging `18bacbd`)
+
+- **Estado**: corregido en la rama `claude/epic-knuth-hronx3` y probado **localmente** (pruebas unitarias e integración con Postgres aislado). **Sin verificar en staging** y **sin confirmación del dueño**: la especificación sigue **abierta**.
+- **Regla de evidencia**: según el informe, «no declarar una prueba aprobada por la existencia de un botón o por ver el código». Por eso cada caso dice qué prueba lo cubre, y nada se da por aprobado en staging.
+- **No se tocó**: reglas fiscales (M04), datos históricos, contratos cerrados (no se recalculan) ni la regla de reparto para un equipo a cotizar (D-QA-04).
+
+### Defectos
+
+| ID | Causa (reproducida en el código) | Corrección | Prueba | Estado |
+|---|---|---|---|---|
+| QA-006-01 Pago contradictorio a cotizar | `estadoDelPagoDePublicacion` ignoraba `pricingMode`: una publicación a cotizar abierta caía en «sin pagar → esperando pago»; `estadoDePublicacion` decía «Ya está pagado» en revisión; el detalle mostraba «Esperando pago · $0,00». | Nueva clave `a_cotizar` («sin pago hasta aceptar una cotización»), con prioridad del pago real si existe; `sin_publicar` para el borrador; el detalle oculta el monto («A definir con la cotización») y no muestra «Pago por aprobar». Una sola fuente: `shared/admin/resumenDePublicacion.ts`. | `tests/aCotizarSinDeudaFicticia.test.ts`, `tests/integration/aCotizarSinPrecioCero.test.ts` | Corregido local · pendiente staging |
+| QA-006-02 Fin indefinido a menos de 24 h | Crear o editar con «No lo sé aún» no miraba el plazo: L2755 nacía vencida y la suspendía el barrido horario. | `motivoDelFinFlexibleFueraDePlazo` (misma regla que `seCancelaPorFaltaDeFin`) → 400 `FIN_FLEXIBLE_FUERA_DE_PLAZO` al crear y al editar sin elegidos, con el plazo en **hora de Argentina**. Los formularios web muestran el plazo exacto y frenan antes de enviar; la app móvil, al crear. | `tests/finFlexibleReloj.test.ts` (T-24h-1s, T-24h, T-24h+1s), `tests/integration/finFlexibleDentroDelPlazo.test.ts` | Corregido local · pendiente staging |
+| QA-006-03 «Ya hay un trabajador» con 0 | El aviso de la ficha salía solo de la hora (`jobs.actions.cantCancel`). | `shared/jobs/avisoDeCancelacion.ts`: el aviso sale de elegidos, hora y plata retenida, con la **misma regla** que `liquidarCancelacion` (0, 1 y N; sin pago no promete reparto). Ficha y modal. | `tests/avisoDeCancelacion.test.ts` (incluye la igualdad con la liquidación) | Corregido local · pendiente staging |
+| QA-006-04 Equipo a cotizar con $0 | La web no conocía `pricingMode`: $0, «ya lo pagaste», el aviso de sin contraofertas y postularse a $0. El servidor aceptaba `proposedPrice` 0, y un trabajo a cotizar con contraofertas apagadas rechazaba toda cotización. | «A cotizar · Precio a definir» en web y móvil; el botón manda a enviar cotización; el servidor rechaza importe ≤ 0 (`COTIZACION_SIN_IMPORTE` / `PRECIO_INVALIDO`); a cotizar siempre admite cotizaciones y no las marca contraoferta. | `tests/integration/aCotizarSinPrecioCero.test.ts` | Corregido local · **reparto pendiente de decisión (D-QA-04)** |
+| QA-006-05 Tarjetas retiradas «Pendiente» | Hay una postulación por trabajo y trabajador. `conEstadoActual` pintaba **todas** sus tarjetas con el estado vigente, y rechazar o retirar reescribía la metadata de todas. Una tarjeta vieja actuaba sobre la ronda vigente. | Columna `proposals.round` (migración `20261212100000-ronda-de-la-postulacion.cjs` con `down`, espejo en `ensureSchema.ts`). Volver a postularse suma una ronda y la tarjeta la guarda. Aceptar, rechazar y retirar con una ronda vieja → 409 `PROPUESTA_DESACTUALIZADA`; la transición es un UPDATE condicional (id + `pending` + ronda), incluido el de `contratar`. Solo cambia la tarjeta de la ronda vigente, sumando a su metadata. Las tarjetas anteriores a la columna se leen como ronda 1 y la vigente es la más reciente. **No se reescribe el historial.** | `tests/integration/tarjetasDePropuestasRetiradas.test.ts` (5 casos, falló 3/4 antes de corregir) | Corregido local · pendiente staging |
+| QA-006-06 La dirección cambia de provincia | (a) `ubicarCodigoPostal` comparaba solo 4 dígitos y, si no encontraba, buscaba en todo el país: el 5402 existe en San Juan. (b) El CP del mapa inverso no se cotejaba con la provincia del punto. (c) Las respuestas tardías de la calle, el lugar o el pin no tenían turno. (d) Una calle homónima de otra zona cambiaba la ubicación. | La letra del CPA fija la provincia (`shared/geo/provinciaDelCodigoPostal.ts`; «Buenos Aires» a secas admite B y C). La búsqueda amplia se hace dentro de la provincia. Hay turno por elección. La calle de otra zona no se aplica y se avisa. El servidor rechaza el CP de otra provincia (400 `CODIGO_POSTAL_DE_OTRA_PROVINCIA`). | `tests/codigoPostalDeOtraProvincia.test.ts`, `tests/integration/finFlexibleDentroDelPlazo.test.ts` (bloque CP) | Corregido local · **hipótesis** de la secuencia exacta de E7345 (no se atribuye al proveedor) · pendiente staging |
+| QA-006-07 Regla nueva en contrato histórico | La ficha explicaba la regla vigente del 100 % aunque el equipo ya estuviera cerrado. | Con el equipo cerrado se muestra lo **pactado** en los contratos (`textoDelRepartoAplicado`); la plaza sin cubrir se nombra con su monto, sin afirmar adónde fue. Web y móvil. Nada se recalcula. | `tests/repartoHistorico.test.ts` (caso B4163) | Corregido local · conciliación de la devolución de B4163 **bloqueada** (necesita el libro de staging) |
+| QA-006-08 «Lugar libre» y error durante la carga | La ficha no distinguía «cargando» de «falló» ni de «sin contratos». | Estados `cargando/listo/error` por consulta: mientras carga muestra «Cargando…»; el error solo si la consulta falla (un 404 es una respuesta, no un fallo). | Sin prueba automática de interfaz (falta E2E con latencia y 4xx/5xx simulados) | Corregido local · **pendiente E2E** |
+| QA-006-09 Desglose y historial de B4163 | El detalle no mostraba el procesamiento. La historia decía «Todavía no pasó» en hechos ya ocurridos sin fecha guardada. | «Qué incluye el total» sale del pago guardado (precio, comisión, IVA de la comisión, procesamiento con IVA). Lo que no cierra aparece como «Diferencia sin identificar», sin suponer qué es. Un hecho no pendiente y sin fecha dice «Sin fecha registrada». La aprobación automática toma la fecha de la aprobación del pago y lo aclara. | `tests/desgloseDelCobroHistorico.test.ts` | Corregido local · la naturaleza de los $841,48 de B4163 es **hipótesis** (procesamiento) hasta leer su `processing_charge` en staging |
+| QA-006-10 «Tu Contraoferta» al receptor | Rótulo fijo. | «Contraoferta recibida» para quien publicó y «Tu contraoferta» para quien la mandó. Formato único `$15.000,00` (`shared/pagos/pesos.ts`) en el detalle de la propuesta. | `tests/rotuloDeContraoferta.test.ts` | Corregido local · pendiente staging |
+
+### Mejoras e investigación (M01–M08)
+
+| ID | Qué se hizo | Estado |
+|---|---|---|
+| M01 | Con «No lo sé aún», el texto del calendario dice que se toca solo el día de inicio, cuándo se carga el fin y en qué horario. El plazo exacto se muestra debajo (QA-006-02). | Hecho local |
+| M02 | Botón «Definir fecha de fin» en la ficha: no se hizo. Requiere decidir si cambiar el fin con alguien elegido pasa por aceptación. | Pendiente de decisión |
+| M03 | Cotización sin tarjeta en «Enviar mensaje»: no se reprodujo en el código. | Pendiente (necesita staging) |
+| M04 | IVA por defecto en la cotización: no se tocó (regla fiscal). | Pendiente de decisión del dueño |
+| M05 | **Causa encontrada:** `PATCH /api/jobs/:id/resume` manda a revisión si `reviewedAt` está vacío, y las publicaciones aprobadas solas nunca lo tienen. | Pendiente de decisión (D-M05) |
+| M06 | «Proponer precio» del chat ya no ofrece trabajos propios. El servidor ya lo rechazaba. | Hecho local |
+| M07 | «Vos cobrás $15.000» (hallazgo 21): no se cerró, falta contrastar con pagos reales. | Pendiente |
+| M08 | La regla del 100 % se muestra solo mientras el equipo se arma (QA-006-07). Contratación, contrato, pagos, cancelación y devolución: sin verificar en staging. | Pendiente staging |
+
+### Decisiones que faltan (dueño)
+
+- **D-QA-04**: cómo se reparte un **equipo a cotizar** después de la primera cotización aceptada. Hoy aceptar la primera pasa el trabajo a precio fijo con el precio de esa cotización, y los lugares siguientes quedan en `price / maxWorkers`. No se inventó una modalidad: la interfaz dice que cada persona cotiza su parte y que se acuerda al aceptar.
+- **D-M05**: ¿reactivar una publicación sin cambios pasa por moderación? Si pasa, avisarlo antes de confirmar. Si no, la condición debería ser «tiene cambios sin revisar» y no «`reviewedAt` vacío».
+- **D-QA-02**: el barrido de `suspendFlexibleEndDateJobs` corre cada hora. Entre T-24h y el barrido, una publicación aprobada por un admin puede verse abierta hasta 59 minutos. ¿Se acorta el barrido o se resuelve al leer?
+- **D-QA-05**: las postulaciones de staging que ya se reabrieron quedaron en ronda 1 y sus tarjetas, sin ronda. Se leen bien: la más reciente es la vigente y las otras muestran el estado guardado o «Cancelada». No hay migración de datos, por la regla de no sobrescribir el historial.
+
+### Qué volver a probar en staging (Regresión 006)
+
+- N2010: postularse, retirar y volver a postularse dos veces. En el chat de las dos partes, solo la última tarjeta queda pendiente. Desde una pestaña vieja, aceptar o rechazar responde «postulación anterior» y no crea contrato.
+- L2755 y E7345: «No lo sé aún» con el inicio a menos de 24 h se rechaza con el plazo en hora de Argentina. Con más de 24 h se publica.
+- Ficha de L2755 con 0 de 2 elegidos y menos de 24 h: el aviso no habla de trabajador.
+- E7345 con «Corrientes», San Martín 100 y CP 3400: queda en Corrientes después de recargar.
+- B4163: ficha (lo pactado, sin el 100 %), detalle del pago («Qué incluye el total») e historia («Sin fecha registrada» en lugar de «Todavía no pasó»).
+- Detalle de la propuesta de $18.000 abierto por el cliente: «Contraoferta recibida» y montos `$18.000,00`.
+- Sin verificar en este entorno: la app móvil (no tiene `node_modules` ni typecheck aquí), los E2E, los pagos sandbox y los webhooks.

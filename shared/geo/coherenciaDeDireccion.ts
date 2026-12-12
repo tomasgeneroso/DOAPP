@@ -1,5 +1,6 @@
 import { buscarLugares, detallesDeUbicacion, type LugarSugerido } from './lugares.js';
 import { normalizarCodigoPostal } from './direcciones.js';
+import { codigoPostalDeLaProvincia, mismaProvincia, provinciaDelCodigoPostal } from './provinciaDelCodigoPostal.js';
 
 /**
  * Que la dirección sea CONGRUENTE (pedido del dueño, 2026-11-13): «cuando cambio el barrio no me cambia el código postal ni la ciudad; siempre que cambio alguna
@@ -67,17 +68,31 @@ export async function ubicarBarrio(barrio: string, zona: ContextoDeZona = {}, op
  * Ubica un código postal: solo se acepta un resultado que de verdad tenga ESE código (si no, se estaría moviendo el mapa a otro lado). Devuelve el punto, la ciudad
  * y provincia y el barrio de ese punto.
  */
-export async function ubicarCodigoPostal(codigo: string, zona: ContextoDeZona = {}, opciones: { signal?: AbortSignal } = {}): Promise<ZonaUbicada | null> {
+export async function ubicarCodigoPostal(
+  codigo: string,
+  zona: ContextoDeZona = {},
+  opciones: { signal?: AbortSignal; buscar?: typeof buscarLugares; detalles?: typeof detallesDeUbicacion } = {},
+): Promise<ZonaUbicada | null> {
+  const buscar = opciones.buscar ?? buscarLugares;
+  const detalles = opciones.detalles ?? detallesDeUbicacion;
   const cp = normalizarCodigoPostal(codigo);
   if (!cp) return null;
-  const consultas = [[cp, zona.ciudad, zona.provincia].filter(Boolean).join(', '), `${cp}, Argentina`];
+  // QA-006-06: la provincia la fija la letra del código (W = Corrientes) o, sin letra, la provincia elegida. Un código de OTRA provincia no se ubica
+  // (antes se buscaba en todo el país por los cuatro dígitos y el 5402 de Corrientes caía en San Juan).
+  const provinciaEsperada = provinciaDelCodigoPostal(cp) ?? zona.provincia ?? null;
+  if (zona.provincia && !codigoPostalDeLaProvincia(cp, zona.provincia)) return null;
+  const consultas = [[cp, zona.ciudad, zona.provincia].filter(Boolean).join(', '), provinciaEsperada ? `${cp}, ${provinciaEsperada}, Argentina` : `${cp}, Argentina`];
   for (const consulta of consultas.filter((q, i) => consultas.indexOf(q) === i)) {
-    const lugares = await buscarLugares(consulta, opciones);
+    const lugares = await buscar(consulta, { signal: opciones.signal });
     if (opciones.signal?.aborted) return null;
-    // Un código con letra (C1425) también aparece como «1425» y al revés: se comparan los cuatro dígitos.
-    const l = lugares.find((x) => !!x.codigoPostal && x.codigoPostal.replace(/\D/g, '').slice(0, 4) === cp.replace(/\D/g, '').slice(0, 4));
+    // Un código con letra (C1425) también aparece como «1425» y al revés: se comparan los cuatro dígitos, y la provincia tiene que ser la esperada.
+    const l = lugares.find(
+      (x) => !!x.codigoPostal && x.codigoPostal.replace(/\D/g, '').slice(0, 4) === cp.replace(/\D/g, '').slice(0, 4) && (!provinciaEsperada || mismaProvincia(x.provincia, provinciaEsperada)),
+    );
     if (!l) continue;
-    const det = await detallesDeUbicacion(l.lat, l.lon, opciones);
+    const det = await detalles(l.lat, l.lon, { signal: opciones.signal });
+    if (opciones.signal?.aborted) return null;
+    if (provinciaEsperada && det?.provincia && !mismaProvincia(det.provincia, provinciaEsperada)) continue;
     return {
       lat: l.lat,
       lon: l.lon,

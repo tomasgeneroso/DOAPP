@@ -43,7 +43,7 @@ import TareasDelTrabajo, { type TareaEnPantalla } from '../components/ui/TareasD
 import { diaParaElServidor } from '../services/calendario';
 import { leerTareasDeCreacion } from '../../shared/jobs/tareasDeCreacion';
 import { sanearCalle, validarCalleYNumero } from '../../shared/geo/lugares';
-import { AVISO_FIN_FLEXIBLE } from '../../shared/jobs/fechaDeFinFlexible';
+import { AVISO_FIN_FLEXIBLE, motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from '../../shared/jobs/fechaDeFinFlexible';
 
 export default function CreateJobScreen() {
   const router = useRouter();
@@ -138,6 +138,10 @@ export default function CreateJobScreen() {
     if (!inicio) newErrors.startDate = 'Elegí las fechas del trabajo';
     else if (!endDateFlexible && !fin) newErrors.startDate = 'Elegí también el día en que termina, o marcá «Todavía no sé cuándo termina»';
     else if (inicio.getTime() < Date.now() - 60_000) newErrors.startDate = 'La fecha de inicio ya pasó';
+    else if (endDateFlexible) {
+      const motivo = motivoDelFinFlexibleFueraDePlazo({ startDate: inicio, endDate: null, endDateFlexible: true });
+      if (motivo) newErrors.startDate = motivo;
+    }
     if (!entregaUnica) {
       const leidas = leerTareasDeCreacion(
         tareas.map((t) => ({ title: t.title, dueDate: diaParaElServidor(t.dueDate) })),
@@ -641,6 +645,11 @@ export default function CreateJobScreen() {
               {endDateFlexible && (
                 <View style={{ marginTop: spacing.sm, padding: spacing.sm, borderRadius: 8, borderWidth: 1, borderColor: '#fcd34d', backgroundColor: '#fffbeb' }}>
                   <Text style={{ fontSize: 13, color: '#b45309' }}>{AVISO_FIN_FLEXIBLE}</Text>
+                  {inicio && (
+                    <Text style={{ fontSize: 13, color: '#92400e', fontWeight: '600', marginTop: 4 }}>
+                      {motivoDelFinFlexibleFueraDePlazo({ startDate: inicio, endDate: null, endDateFlexible: true }) ?? textoDelPlazoDelFin(inicio)}
+                    </Text>
+                  )}
                 </View>
               )}
             </View>

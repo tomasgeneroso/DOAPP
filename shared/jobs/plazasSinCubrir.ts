@@ -38,17 +38,24 @@ export function montosConElReparto(montosActuales: number[], sobrante: number): 
 
 export const porcentajeDelPresupuesto = (monto: number, presupuesto: number): number => (presupuesto > 0 ? r2((monto / presupuesto) * 100) : 0);
 
+/**
+ * Un equipo A COTIZAR no tiene presupuesto publicado ni pagado al publicar (shared/jobs/modalidadDePrecio.ts): decir «ya lo pagaste al publicar» o «se reparte todo
+ * el presupuesto» era falso (informe QA 006, QA-006-04). Cómo se reparte un equipo a cotizar con varias cotizaciones aceptadas queda como decisión pendiente en la
+ * spec 006; estos textos dicen solo lo que hoy es cierto.
+ */
+const TEXTO_EQUIPO_A_COTIZAR = `Es a cotizar: cada persona cobra el importe de la cotización que le aceptes. No hay un presupuesto publicado, así que no hay plazas sin cubrir que repartir.`;
+
 /** Al crear una publicación para varios, junto a la pregunta «¿la cantidad de trabajadores es imprescindible?». */
-export const textoDelFormularioSiEmpiezaConMenos = (lugares: number): string =>
-  `Si empieza con menos, quienes empiezan se reparten TODO el presupuesto (con 1 de ${lugares}, esa persona cobra el 100 %): ya lo pagaste al publicar y no queda saldo a favor por las plazas sin cubrir.`;
+export const textoDelFormularioSiEmpiezaConMenos = (lugares: number, aCotizar = false): string =>
+  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si empieza con menos, quienes empiezan se reparten TODO el presupuesto (con 1 de ${lugares}, esa persona cobra el 100 %): ya lo pagaste al publicar y no queda saldo a favor por las plazas sin cubrir.`;
 
 /** En la publicación y antes de postularse: lo que cobra quien trabaja si el equipo empieza incompleto. */
-export const textoDeLaPublicacionSiEmpiezaConMenos = (lugares: number): string =>
-  `Si empieza con menos de ${lugares}, quienes empiezan se reparten todo el presupuesto: con 1 de ${lugares}, esa persona cobra el 100 %.`;
+export const textoDeLaPublicacionSiEmpiezaConMenos = (lugares: number, aCotizar = false): string =>
+  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si empieza con menos de ${lugares}, quienes empiezan se reparten todo el presupuesto: con 1 de ${lugares}, esa persona cobra el 100 %.`;
 
 /** Quien se postula ve, además de lo que le tocaría con el equipo completo, lo que pasa si empieza con menos. */
-export const textoParaQuienSePostula = (lugares: number): string =>
-  `Si el trabajo empieza con menos de ${lugares} personas, el presupuesto de las plazas sin cubrir se reparte entre quienes empiezan (si sos la única persona, cobrás el 100 %). Lo ves en tu contrato.`;
+export const textoParaQuienSePostula = (lugares: number, aCotizar = false): string =>
+  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si el trabajo empieza con menos de ${lugares} personas, el presupuesto de las plazas sin cubrir se reparte entre quienes empiezan (si sos la única persona, cobrás el 100 %). Lo ves en tu contrato.`;
 
 export interface RepartoAnunciado {
   titulo?: string;
@@ -88,3 +95,25 @@ export const MOTIVO_DEL_REPARTO = 'plazas_sin_cubrir: el presupuesto de las plaz
 /** Renglón de la liquidación y del contrato: de dónde sale la diferencia con el precio de partida. */
 export const textoDeLaPartePorPlazasSinCubrir = (antes: number, ahora: number): string =>
   `Tu parte pasó de ${$(antes)} a ${$(ahora)} porque el trabajo empezó con menos personas y el presupuesto de las plazas sin cubrir se repartió entre quienes empezaron.`;
+
+/** Estados en los que el equipo todavía se está armando: ahí rige (y se explica) la regla vigente de las plazas sin cubrir. */
+const EQUIPO_EN_FORMACION = new Set(['draft', 'pending_payment', 'pending_approval', 'open', 'paused', 'suspended']);
+export const equipoEnFormacion = (estado: unknown): boolean => EQUIPO_EN_FORMACION.has(String(estado));
+
+const enPesos = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Informe QA 006, QA-006-07: B4163 (completado el 8/12, antes de la regla del 10/12) mostraba «con 1 de 2, esa persona cobra el 100 %» mientras su
+ * contrato fue de $7.500 de $15.000. En un trabajo que ya empezó o terminó se cuenta lo que se PACTÓ en sus contratos, sin recalcular nada con la regla
+ * nueva. La plaza sin cubrir se nombra con su monto, sin afirmar adónde fue: eso lo dice el libro del pago, no esta pantalla.
+ */
+export function textoDelRepartoAplicado(p: { lugares: number; presupuesto: number; montos: number[] }): string {
+  const n = p.montos.length;
+  if (n === 0) return `No quedó ningún contrato vigente en este equipo de ${p.lugares}.`;
+  const suma = p.montos.reduce((a, m) => a + (Number(m) || 0), 0);
+  const iguales = p.montos.every((m) => Math.abs(m - p.montos[0]) < 0.01);
+  const cada = iguales ? (n === 1 ? enPesos(p.montos[0]) : `${enPesos(p.montos[0])} cada uno`) : p.montos.map(enPesos).join(' + ');
+  const base = `Se contrató con ${n} de ${p.lugares}: ${n === 1 ? 'el contrato pactó' : 'los contratos pactaron'} ${cada}${n > 1 ? ` (suma ${enPesos(suma)})` : ''}, sobre un presupuesto de ${enPesos(p.presupuesto)}.`;
+  const sinCubrir = Math.round((p.presupuesto - suma) * 100) / 100;
+  return sinCubrir > 0.009 ? `${base} ${enPesos(sinCubrir)} no forman parte de ningún contrato.` : base;
+}

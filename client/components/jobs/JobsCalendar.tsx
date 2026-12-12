@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { JOB_CATEGORIES } from '../../../shared/constants/categories';
 import { relojArgentino, instanteDelReloj, textoDelCalendario } from '../../../shared/fechas/zonaArgentina';
+import { precioParaMostrar } from '../../../shared/jobs/modalidadDePrecio';
 
 interface CalendarJob {
   id: string;
@@ -800,7 +801,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
                       </div>
                       <div className="text-right">
                         <span className="font-semibold text-sky-600 dark:text-sky-400">
-                          ${job.price.toLocaleString('es-AR')}
+                          {precioParaMostrar(job as any)}
                         </span>
                       </div>
                     </div>
@@ -1174,7 +1175,7 @@ function JobsCalendar({ jobs, title, showFilters = true, availabilitySlots = [],
               <div className="flex items-center justify-between p-3 bg-slate-100 dark:bg-slate-700 rounded-xl">
                 <span className="text-slate-600 dark:text-slate-400">{t('calendar.price', 'Price')}</span>
                 <span className="text-xl font-bold text-sky-600 dark:text-sky-400">
-                  ${selectedJob.price.toLocaleString('es-AR')} ARS
+                  {precioParaMostrar(selectedJob as any)}
                 </span>
               </div>
 

@@ -1,4 +1,5 @@
 import DetalleDeCotizacion from "../components/proposals/DetalleDeCotizacion";
+import { pesosArgentinos, rotuloDelPrecioPropuesto } from '../../shared/pagos/pesos';
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
 import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA } from "../../shared/contratos/inicioYFinDelContrato";
 import { useEffect, useState } from "react";
@@ -103,7 +104,7 @@ export default function ProposalDetail() {
     }
   };
 
-  const pesos = (n: number) => `$${Number(n || 0).toLocaleString('es-AR')}`;
+  const pesos = (n: number) => pesosArgentinos(n);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const { token } = useAuth();
@@ -421,15 +422,15 @@ export default function ProposalDetail() {
                   Precio Original
                 </p>
                 <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                  ${proposal.job.price.toLocaleString()}
+                  {pesosArgentinos(proposal.job.price)}
                 </p>
               </div>
               <div className={`${proposal.isCounterOffer ? "bg-sky-50 dark:bg-sky-900/20 border-2 border-sky-500" : "bg-slate-50 dark:bg-slate-900/50"} rounded-lg p-4`}>
                 <p className="text-sm text-slate-600 dark:text-slate-400 mb-1">
-                  {proposal.isCounterOffer ? "Tu Contraoferta" : "Precio Propuesto"}
+                  {rotuloDelPrecioPropuesto({ esContraoferta: Boolean(proposal.isCounterOffer), laMandeYo: isFreelancer })}
                 </p>
                 <p className={`text-2xl font-bold ${proposal.isCounterOffer ? "text-sky-600" : "text-slate-900 dark:text-white"}`}>
-                  ${proposal.proposedPrice.toLocaleString()}
+                  {pesosArgentinos(proposal.proposedPrice)}
                 </p>
               </div>
               {proposal.isCounterOffer && (
@@ -438,8 +439,8 @@ export default function ProposalDetail() {
                     Diferencia
                   </p>
                   <p className={`text-2xl font-bold ${proposal.proposedPrice < proposal.job.price ? "text-green-600" : "text-red-600"}`}>
-                    {proposal.proposedPrice < proposal.job.price ? "-" : "+"}$
-                    {Math.abs(proposal.proposedPrice - proposal.job.price).toLocaleString()}
+                    {proposal.proposedPrice < proposal.job.price ? "-" : "+"}
+                    {pesosArgentinos(Math.abs(proposal.proposedPrice - proposal.job.price))}
                   </p>
                 </div>
               )}

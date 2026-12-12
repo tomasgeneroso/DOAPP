@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { XCircle, Clock, Loader2, Wallet, Undo2 } from "lucide-react";
 import Modal from "../ui/Modal";
+import { avisoDeCancelacion } from "../../../shared/jobs/avisoDeCancelacion";
 
 export type SalidaDeLaPlata = "saldo" | "devolucion";
 
@@ -12,6 +13,9 @@ interface CancelJobModalProps {
   tardia?: boolean;
   /** Si ya hay un trabajador seleccionado. Cambia qué pasa con la comisión. */
   hayTrabajador?: boolean;
+  /** Cuántos elegidos y cuántos lugares: el aviso de la tardía dice «a él» o «entre ellos» (QA-006-03). */
+  trabajadores?: number;
+  lugares?: number;
   reason: string;
   onReasonChange: (value: string) => void;
   publicationAmount?: number;
@@ -27,6 +31,8 @@ export default function CancelJobModal({
   timeRemaining,
   tardia = false,
   hayTrabajador = false,
+  trabajadores = hayTrabajador ? 1 : 0,
+  lugares = 1,
   reason,
   onReasonChange,
   publicationAmount,
@@ -99,7 +105,7 @@ export default function CancelJobModal({
             <div className="rounded-xl border border-amber-600/50 bg-amber-900/20 p-3">
               <p className="text-sm text-amber-300">
                 <Clock className="inline h-4 w-4 mr-1" />
-                {t("jobs.actions.cantCancel")}
+                {avisoDeCancelacion({ elegidos: trabajadores, lugares, horasHastaInicio: 0, hayPlataRetenida: true })}
               </p>
             </div>
           ) : timeRemaining ? (
