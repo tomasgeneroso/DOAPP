@@ -43,6 +43,7 @@ import TareasDelTrabajo, { type TareaEnPantalla } from '../components/ui/TareasD
 import { diaParaElServidor } from '../services/calendario';
 import { leerTareasDeCreacion } from '../../shared/jobs/tareasDeCreacion';
 import { sanearCalle, validarCalleYNumero } from '../../shared/geo/lugares';
+import { AVISO_FIN_FLEXIBLE } from '../../shared/jobs/fechaDeFinFlexible';
 
 export default function CreateJobScreen() {
   const router = useRouter();
@@ -135,7 +136,7 @@ export default function CreateJobScreen() {
       if (problema) newErrors.address = problema;
     }
     if (!inicio) newErrors.startDate = 'Elegí las fechas del trabajo';
-    else if (!endDateFlexible && !fin) newErrors.startDate = 'Elegí también el día en que termina, o marcá «Fecha de fin flexible»';
+    else if (!endDateFlexible && !fin) newErrors.startDate = 'Elegí también el día en que termina, o marcá «Todavía no sé cuándo termina»';
     else if (inicio.getTime() < Date.now() - 60_000) newErrors.startDate = 'La fecha de inicio ya pasó';
     if (!entregaUnica) {
       const leidas = leerTareasDeCreacion(
@@ -637,6 +638,11 @@ export default function CreateJobScreen() {
                   Todavía no sé cuándo termina
                 </Text>
               </TouchableOpacity>
+              {endDateFlexible && (
+                <View style={{ marginTop: spacing.sm, padding: spacing.sm, borderRadius: 8, borderWidth: 1, borderColor: '#fcd34d', backgroundColor: '#fffbeb' }}>
+                  <Text style={{ fontSize: 13, color: '#b45309' }}>{AVISO_FIN_FLEXIBLE}</Text>
+                </View>
+              )}
             </View>
 
             {/* Entrega única o por tareas */}

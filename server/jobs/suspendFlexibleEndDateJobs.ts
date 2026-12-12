@@ -5,12 +5,14 @@ import { Notification } from '../models/sql/Notification.model.js';
 import emailService from '../services/email.js';
 import { Op } from 'sequelize';
 import { fallaDeTarea } from '../services/avisarFalla.js';
+import { HORAS_PARA_DEFINIR_EL_FIN, puedeVolverAPublicarse } from '../../shared/jobs/fechaDeFinFlexible.js';
 
 /**
  * Cron job para suspender trabajos con fecha final flexible (endDateFlexible = true)
  * que no tienen fecha de fin definida 24 horas antes del inicio.
  *
- * También reactiva trabajos suspendidos que ya tienen fecha de fin definida.
+ * Para quien publica es «la publicación se canceló sola»: vuelve a publicarse cuando elige una fecha u hora nueva (la fecha de fin,
+ * o un inicio que deje otra vez más de 24 h para arreglarla). Ver shared/jobs/fechaDeFinFlexible.ts.
  *
  * Se ejecuta cada hora.
  */
@@ -21,7 +23,7 @@ export function startSuspendFlexibleEndDateJob() {
       console.log('🔍 [CRON] Verificando trabajos con fecha final flexible...');
 
       const now = new Date();
-      const twentyFourHoursFromNow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const twentyFourHoursFromNow = new Date(now.getTime() + HORAS_PARA_DEFINIR_EL_FIN * 60 * 60 * 1000);
 
       // 1. SUSPENDER: Buscar trabajos con endDateFlexible=true que comienzan en las próximas 24 horas
       // y que aún no tienen fecha de fin definida
@@ -60,8 +62,8 @@ export function startSuspendFlexibleEndDateJob() {
               recipientId: job.clientId,
               type: 'warning',
               category: 'jobs',
-              title: 'Trabajo suspendido por falta de fecha final',
-              message: `Tu trabajo "${job.title}" ha sido suspendido porque no definiste una fecha de finalización. Por favor, edita el trabajo y agrega una fecha de fin para reactivarlo.`,
+              title: 'Se canceló tu publicación: faltó la fecha de fin',
+              message: `La publicación de "${job.title}" se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio. Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.`,
               relatedModel: 'Job',
               relatedId: job.id,
               actionText: 'Editar trabajo',
@@ -76,11 +78,11 @@ export function startSuspendFlexibleEndDateJob() {
             if (client?.email) {
               await emailService.sendEmail({
                 to: client.email,
-                subject: `⚠️ Trabajo suspendido: ${job.title}`,
+                subject: `⚠️ Se canceló tu publicación: ${job.title}`,
                 html: `
-                  <h2>Tu trabajo ha sido suspendido</h2>
-                  <p>El trabajo <strong>"${job.title}"</strong> ha sido suspendido porque no definiste una fecha de finalización antes de las 24 horas previas al inicio.</p>
-                  <p>Para reactivar tu trabajo, edítalo y define una fecha de fin.</p>
+                  <h2>Se canceló tu publicación</h2>
+                  <p>La publicación de <strong>"${job.title}"</strong> se canceló sola porque no cargaste la fecha de fin hasta ${HORAS_PARA_DEFINIR_EL_FIN} horas antes del inicio.</p>
+                  <p>Para volver a publicarla, editá el trabajo y elegí una fecha u hora nueva: la fecha de fin que arreglaste con el trabajador, o un inicio más adelante.</p>
                   <p>
                     <a href="${process.env.CLIENT_URL}/jobs/${job.id}/edit"
                        style="display: inline-block; padding: 12px 24px; background-color: #f59e0b; color: white; text-decoration: none; border-radius: 8px; font-weight: bold;">
@@ -88,7 +90,7 @@ export function startSuspendFlexibleEndDateJob() {
                     </a>
                   </p>
                   <p style="color: #666; font-size: 12px;">
-                    Una vez que definas la fecha de finalización, el trabajo se reactivará automáticamente.
+                    Cuando guardes la fecha nueva, la publicación vuelve a estar visible.
                   </p>
                 `,
               });
@@ -103,12 +105,11 @@ export function startSuspendFlexibleEndDateJob() {
         console.log('✅ [CRON] No hay trabajos para suspender por fecha final flexible');
       }
 
-      // 2. REACTIVAR: Buscar trabajos suspendidos que ya tienen fecha de fin definida
+      // 2. REACTIVAR: las canceladas por falta de fin que ya tienen una fecha u hora nueva (normalmente se reactivan al guardar la
+      // edición; esto cubre lo que haya quedado).
       const jobsToReactivate = await Job.findAll({
         where: {
           status: 'suspended',
-          endDateFlexible: false,
-          endDate: { [Op.ne]: null },
           startDate: { [Op.gt]: now }, // Solo si la fecha de inicio aún no pasó
         },
         include: [
@@ -126,17 +127,11 @@ export function startSuspendFlexibleEndDateJob() {
         for (const job of jobsToReactivate) {
           try {
             // Verificar que la fecha de fin sea válida (después de la fecha de inicio)
-            const jobEndDate = job.endDate ? new Date(job.endDate) : null;
-            const jobStartDate = job.startDate ? new Date(job.startDate) : null;
-
-            if (!jobEndDate || !jobStartDate || jobEndDate <= jobStartDate) {
-              console.log(`⚠️  [CRON] Trabajo ${job.id} tiene fechas inválidas, no se reactiva`);
-              continue;
-            }
+            if (!puedeVolverAPublicarse(job as any, now)) continue;
 
             // Reactivar el trabajo
             job.status = 'open';
-            job.endDateFlexible = false;
+            if (job.endDate) job.endDateFlexible = false;
             await job.save();
 
             const client = job.client as any;
@@ -146,8 +141,8 @@ export function startSuspendFlexibleEndDateJob() {
               recipientId: job.clientId,
               type: 'success',
               category: 'jobs',
-              title: '¡Trabajo reactivado!',
-              message: `Tu trabajo "${job.title}" ha sido reactivado automáticamente ahora que tiene una fecha de finalización definida.`,
+              title: 'Tu publicación volvió a estar visible',
+              message: `La publicación de "${job.title}" volvió a estar visible con las fechas nuevas.`,
               relatedModel: 'Job',
               relatedId: job.id,
               actionText: 'Ver trabajo',
@@ -161,10 +156,10 @@ export function startSuspendFlexibleEndDateJob() {
             if (client?.email) {
               await emailService.sendEmail({
                 to: client.email,
-                subject: `✅ Trabajo reactivado: ${job.title}`,
+                subject: `✅ Tu publicación volvió a estar visible: ${job.title}`,
                 html: `
-                  <h2>¡Tu trabajo ha sido reactivado!</h2>
-                  <p>El trabajo <strong>"${job.title}"</strong> ha sido reactivado automáticamente ahora que definiste una fecha de finalización.</p>
+                  <h2>Tu publicación volvió a estar visible</h2>
+                  <p>La publicación de <strong>"${job.title}"</strong> volvió a estar visible con las fechas nuevas.</p>
                   <p>Los trabajadores ya pueden volver a postularse.</p>
                   <p>
                     <a href="${process.env.CLIENT_URL}/jobs/${job.id}"

@@ -381,7 +381,7 @@ export default function JobDetailScreen() {
       pending_payment: 'Pago pendiente',
       pending_approval: 'Esperando aprobación',
       paused: 'Pausado',
-      suspended: 'Suspendido',
+      suspended: 'Cancelada: falta la fecha de fin',
     };
     return map[status] || status;
   };

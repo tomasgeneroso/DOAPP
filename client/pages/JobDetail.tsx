@@ -5254,7 +5254,7 @@ export default function JobDetail() {
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 font-semibold text-white transition-colors hover:bg-orange-700"
                 >
                   <Edit className="h-4 w-4" />
-                  {t("jobs.editAndSetEndDate", "Edit and set end date")}
+                  {t("jobs.elegirFechaNueva", "Elegir una fecha u hora nueva")}
                 </button>
               </div>
             )}

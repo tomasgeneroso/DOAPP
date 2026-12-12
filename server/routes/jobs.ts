@@ -82,6 +82,7 @@ import { ErrorDeDinero } from "../services/controlesDeDinero.js";
 import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.js";
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
+import { puedeVolverAPublicarse } from '../../shared/jobs/fechaDeFinFlexible.js';
 
 const router = express.Router();
 
@@ -1864,6 +1865,20 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
         for (const col of COLUMNAS_QUE_SE_PUEDEN_APLICAR) {
           if (updateData[col] !== undefined && valorParaComparar(col, guardadas[col]) === valorParaComparar(col, updateData[col])) delete updateData[col];
         }
+      }
+    }
+
+    // Cancelada sola por no cargar la fecha de fin a tiempo: con una fecha u hora nueva vuelve a publicarse en el momento.
+    if (job.status === 'suspended' && !updateData.status) {
+      const fechasNuevas = {
+        startDate: updateData.startDate ?? job.startDate,
+        endDate: updateData.endDate !== undefined ? updateData.endDate : job.endDate,
+        endDateFlexible: updateData.endDateFlexible !== undefined ? updateData.endDateFlexible : job.endDateFlexible,
+      };
+      if (fechasNuevas.endDateFlexible) fechasNuevas.endDate = null;
+      if (puedeVolverAPublicarse(fechasNuevas)) {
+        updateData.status = 'open';
+        if (fechasNuevas.endDate) updateData.endDateFlexible = false;
       }
     }
 

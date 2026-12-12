@@ -13,6 +13,7 @@ import { getCategories } from '../../../services/jobs';
 import { interpretarGuardadoDelTrabajo } from '../../../services/cambiosConAceptacion';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
+import { AVISO_FIN_FLEXIBLE } from '../../../../shared/jobs/fechaDeFinFlexible';
 
 export default function EditJobScreen() {
   const router = useRouter();
@@ -194,11 +195,17 @@ export default function EditJobScreen() {
 
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
-              <Text style={labelStyle}>Fecha de fin flexible</Text>
+              <Text style={labelStyle}>No lo sé aún (fecha de fin)</Text>
               <Text style={[styles.switchDesc, { color: themeColors.text.muted }]}>Sin fecha de fin definida</Text>
             </View>
             <Switch value={endDateFlexible} onValueChange={setEndDateFlexible} trackColor={{ false: themeColors.border, true: colors.primary[500] }} thumbColor="#fff" />
           </View>
+
+          {endDateFlexible && (
+            <View style={{ marginBottom: 12, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fcd34d', backgroundColor: '#fffbeb' }}>
+              <Text style={{ fontSize: 13, color: '#b45309' }}>{AVISO_FIN_FLEXIBLE}</Text>
+            </View>
+          )}
 
           {!endDateFlexible && (
             <>
