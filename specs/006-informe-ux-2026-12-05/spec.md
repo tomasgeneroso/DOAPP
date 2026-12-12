@@ -87,15 +87,15 @@
 | M02 | Botón «Definir fecha de fin» en la ficha: no se hizo. Requiere decidir si cambiar el fin con alguien elegido pasa por aceptación. | Pendiente de decisión |
 | M03 | Cotización sin tarjeta en «Enviar mensaje»: no se reprodujo en el código. | Pendiente (necesita staging) |
 | M04 | IVA por defecto en la cotización: no se tocó (regla fiscal). | Pendiente de decisión del dueño |
-| M05 | **Causa encontrada:** `PATCH /api/jobs/:id/resume` manda a revisión si `reviewedAt` está vacío, y las publicaciones aprobadas solas nunca lo tienen. | Pendiente de decisión (D-M05) |
+| M05 | **Decidida e implementada (D-M05).** Causa: `PATCH /api/jobs/:id/resume` manda a revisión si `reviewedAt` está vacío, y las publicaciones aprobadas solas nunca lo tienen. | Hecho local |
 | M06 | «Proponer precio» del chat ya no ofrece trabajos propios. El servidor ya lo rechazaba. | Hecho local |
 | M07 | «Vos cobrás $15.000» (hallazgo 21): no se cerró, falta contrastar con pagos reales. | Pendiente |
 | M08 | La regla del 100 % se muestra solo mientras el equipo se arma (QA-006-07). Contratación, contrato, pagos, cancelación y devolución: sin verificar en staging. | Pendiente staging |
 
 ### Decisiones que faltan (dueño)
 
-- **D-QA-04**: cómo se reparte un **equipo a cotizar** después de la primera cotización aceptada. Hoy aceptar la primera pasa el trabajo a precio fijo con el precio de esa cotización, y los lugares siguientes quedan en `price / maxWorkers`. No se inventó una modalidad: la interfaz dice que cada persona cotiza su parte y que se acuerda al aceptar.
-- **D-M05**: ¿reactivar una publicación sin cambios pasa por moderación? Si pasa, avisarlo antes de confirmar. Si no, la condición debería ser «tiene cambios sin revisar» y no «`reviewedAt` vacío».
+- **D-QA-04 — decidida (dueño, 2026-12-12)**: no es una bolsa a repartir; cada parte (plomero, albañil) tiene su cotización, su trabajador, su inicio y su fin, y cada tarea tiene fecha de fin. Es un cambio de modelo y de dinero, así que va en `specs/007-equipo-a-cotizar-por-partes/` (en clarificación) y **no se implementó**. Lo de antes: cómo se reparte un **equipo a cotizar** después de la primera cotización aceptada. Hoy aceptar la primera pasa el trabajo a precio fijo con el precio de esa cotización, y los lugares siguientes quedan en `price / maxWorkers`. No se inventó una modalidad: la interfaz dice que cada persona cotiza su parte y que se acuerda al aceptar.
+- **D-M05 — decidida e implementada (dueño, 2026-12-12)**: reactivar sin cambios **no** pasa por moderación si la publicación ya estaba pagada y la fecha sigue vigente; en cualquier otro caso (sin pagar, editada en pausa, pausada por un admin) pasa. `shared/jobs/reactivarPublicacion.ts`, `tests/reactivarPublicacion.test.ts`. Lo de antes: ¿reactivar una publicación sin cambios pasa por moderación? Si pasa, avisarlo antes de confirmar. Si no, la condición debería ser «tiene cambios sin revisar» y no «`reviewedAt` vacío».
 - **D-QA-02**: el barrido de `suspendFlexibleEndDateJobs` corre cada hora. Entre T-24h y el barrido, una publicación aprobada por un admin puede verse abierta hasta 59 minutos. ¿Se acorta el barrido o se resuelve al leer?
 - **D-QA-05**: las postulaciones de staging que ya se reabrieron quedaron en ronda 1 y sus tarjetas, sin ronda. Se leen bien: la más reciente es la vigente y las otras muestran el estado guardado o «Cancelada». No hay migración de datos, por la regla de no sobrescribir el historial.
 

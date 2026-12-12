@@ -82,6 +82,7 @@ import { ErrorDeDinero } from "../services/controlesDeDinero.js";
 import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.js";
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
+import { reactivarRequiereRevision } from '../../shared/jobs/reactivarPublicacion.js';
 import { motivoDeCodigoPostalDeOtraProvincia } from '../../shared/geo/provinciaDelCodigoPostal.js';
 import { puedeVolverAPublicarse, motivoDelFinFlexibleFueraDePlazo, FIN_FLEXIBLE_FUERA_DE_PLAZO } from '../../shared/jobs/fechaDeFinFlexible.js';
 
@@ -1828,6 +1829,8 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     if (editadaMientrasPausada) {
       updateData.reviewedAt = null;
       updateData.reviewedBy = null;
+      // D-M05: se editó en pausa, así que al reactivar ya no es «sin cambios» y pasa por revisión (resume lee `previousStatus`).
+      updateData.previousStatus = 'pending_approval';
     }
 
     if (requiresReapproval && hayQuePagarDeNuevo) {
@@ -2826,9 +2829,14 @@ router.patch("/:id/resume", protect, async (req: AuthRequest, res: Response): Pr
     // revisión editando una publicación pausada.
     const { moduloActivo } = await import("../services/moduleFlags.js");
     const { MODULO_APROBACION_DE_PUBLICACIONES } = await import("../../shared/constants/modulos.js");
-    const requiereRevision =
-      (await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true)) &&
-      (!!(job as any).pausedByAdmin || !(job as any).reviewedAt || job.previousStatus === "pending_approval");
+    // D-M05 (dueño, 2026-12-12): sin cambios, pagada y con la fecha vigente vuelve publicada; si no, a revisión. shared/jobs/reactivarPublicacion.ts
+    const requiereRevision = reactivarRequiereRevision({
+      moduloDeAprobacionActivo: await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true),
+      pausadaPorAdmin: !!(job as any).pausedByAdmin,
+      conCambiosSinRevisar: job.previousStatus === "pending_approval",
+      pagada: !!(job as any).publicationPaid,
+      inicio: job.startDate,
+    });
     job.status = requiereRevision ? "pending_approval" : "open";
     (job as any).pausedByAdmin = false;
     job.previousStatus = null as any;
