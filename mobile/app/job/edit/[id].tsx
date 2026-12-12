@@ -14,6 +14,7 @@ import { interpretarGuardadoDelTrabajo } from '../../../services/cambiosConAcept
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
 import { AVISO_FIN_FLEXIBLE } from '../../../../shared/jobs/fechaDeFinFlexible';
+import { precioParaMostrar } from '../../../../shared/jobs/modalidadDePrecio';
 
 export default function EditJobScreen() {
   const router = useRouter();
@@ -31,6 +32,8 @@ export default function EditJobScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  // H-01 (informe del 12/12): a cotizar no tiene precio que editar.
+  const [aCotizar, setACotizar] = useState(false);
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
@@ -59,6 +62,7 @@ export default function EditJobScreen() {
         setTitle(j.title || '');
         setDescription(j.description || '');
         setPrice(j.price?.toString() || '');
+        setACotizar(j.pricingMode === 'quote');
         setCategory(j.category || '');
         setLocation(j.location || '');
         setNeighborhood(j.neighborhood || '');
@@ -80,15 +84,16 @@ export default function EditJobScreen() {
 
   const handleSave = async () => {
     if (!title.trim()) { setError('El título es requerido'); return; }
-    if (!price || isNaN(Number(price))) { setError('El precio debe ser un número válido'); return; }
+    if (!aCotizar && (!price || isNaN(Number(price)) || Number(price) <= 0)) { setError('El precio debe ser un número mayor a cero'); return; }
     if (!category) { setError('Seleccioná una categoría'); return; }
 
     setSaving(true);
     setError('');
     try {
       const body: any = {
-        title, description, price: Number(price), category,
+        title, description, category,
         location, neighborhood, endDateFlexible,
+        ...(aCotizar ? {} : { price: Number(price) }),
       };
       if (startDate && startDate !== diasCargados.inicio) body.startDate = startDate;
       if (!endDateFlexible && endDate && endDate !== diasCargados.fin) body.endDate = endDate;
@@ -164,8 +169,14 @@ export default function EditJobScreen() {
             multiline numberOfLines={4}
           />
 
-          <Text style={labelStyle}>Precio (ARS) *</Text>
-          <TextInput style={inputStyle} value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0" placeholderTextColor={themeColors.text.muted} />
+          <Text style={labelStyle}>Precio (ARS){aCotizar ? '' : ' *'}</Text>
+          {aCotizar ? (
+            <Text style={{ color: themeColors.text.secondary, marginBottom: spacing.lg }}>
+              {precioParaMostrar({ pricingMode: 'quote' })}. El importe lo define la cotización que aceptes.
+            </Text>
+          ) : (
+            <TextInput style={inputStyle} value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0" placeholderTextColor={themeColors.text.muted} />
+          )}
 
           <Text style={labelStyle}>Categoría *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.lg }}>

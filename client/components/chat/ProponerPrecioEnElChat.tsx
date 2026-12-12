@@ -3,11 +3,14 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Briefcase, DollarSign, Loader2, Send, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { esACotizar, precioParaMostrar } from '../../../shared/jobs/modalidadDePrecio';
 
 export interface TrabajoParaProponer {
   id: string;
   title: string;
   price: number;
+  /** 'quote' = a cotizar: no tiene precio publicado y no se muestra como $0 (H-02 del informe del 12/12). */
+  pricingMode?: string | null;
   /** Quién lo publicó: un trabajo propio no se ofrece (M06 del informe QA 006). */
   clientId?: string | null;
 }
@@ -53,7 +56,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
       .then((r) => r.json())
       .then((datos) => {
         if (!vigente || !datos.success || !datos.job) return;
-        const trabajo: TrabajoParaProponer = { id: String(datos.job.id), title: datos.job.title, price: Number(datos.job.price), clientId: duenoDe(datos.job) };
+        const trabajo: TrabajoParaProponer = { id: String(datos.job.id), title: datos.job.title, price: Number(datos.job.price), pricingMode: datos.job.pricingMode ?? null, clientId: duenoDe(datos.job) };
         setTrabajoDeLaConversacion(trabajo);
         if (!(user?.id && trabajo.clientId && String(trabajo.clientId) === String(user.id))) setElegido((actual) => actual ?? trabajo);
       })
@@ -72,7 +75,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
     fetch('/api/jobs?status=open&limit=50', { headers: { Authorization: `Bearer ${token}` }, credentials: 'include' })
       .then((r) => r.json())
       .then((datos) => {
-        if (vigente && datos.success) setAbiertos((datos.jobs || []).map((j: any) => ({ id: String(j.id), title: j.title, price: Number(j.price), clientId: duenoDe(j) })));
+        if (vigente && datos.success) setAbiertos((datos.jobs || []).map((j: any) => ({ id: String(j.id), title: j.title, price: Number(j.price), pricingMode: j.pricingMode ?? null, clientId: duenoDe(j) })));
       })
       .catch(() => {
         /* sin respuesta: queda solo el trabajo de la conversación, si lo hay */
@@ -108,11 +111,14 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
         credentials: 'include',
         body: JSON.stringify({
           job: elegido.id,
-          coverLetter: `Te propongo un precio de $${importe.toLocaleString('es-AR')} ARS para este trabajo.`,
+          // A cotizar no hay precio publicado contra el cual hacer una contraoferta: es una cotización.
+          coverLetter: esACotizar(elegido)
+            ? `Te cotizo $${importe.toLocaleString('es-AR')} ARS para este trabajo.`
+            : `Te propongo un precio de $${importe.toLocaleString('es-AR')} ARS para este trabajo.`,
           proposedPrice: importe,
           estimatedDuration: 1,
-          isCounterOffer: true,
-          originalJobPrice: elegido.price,
+          isCounterOffer: !esACotizar(elegido),
+          ...(esACotizar(elegido) ? {} : { originalJobPrice: elegido.price }),
         }),
       });
       const datos = await respuesta.json().catch(() => ({}));
@@ -163,7 +169,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
                 >
                   <Briefcase className="h-3 w-3" aria-hidden="true" />
                   {trabajo.title}
-                  <span className="opacity-70">${Number(trabajo.price).toLocaleString('es-AR')}</span>
+                  <span className="opacity-70" data-testid="precio-de-la-opcion">{precioParaMostrar(trabajo)}</span>
                 </button>
               ))}
             </div>
@@ -174,7 +180,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
           <div className="mb-3 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-100/60 px-3 py-2.5 dark:border-amber-700 dark:bg-amber-900/30">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-amber-900 dark:text-amber-100">{elegido.title}</p>
-              <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Precio publicado: ${Number(elegido.price).toLocaleString('es-AR')} ARS</p>
+              <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">{esACotizar(elegido) ? `${precioParaMostrar(elegido)}: escribí tu cotización` : `Precio publicado: ${precioParaMostrar(elegido)} ARS`}</p>
             </div>
             <Link to={`/jobs/${elegido.id}`} target="_blank" className="flex shrink-0 items-center gap-1 text-xs font-semibold text-amber-700 hover:underline dark:text-amber-400">
               <Briefcase className="h-3 w-3" aria-hidden="true" /> Ver
@@ -191,7 +197,7 @@ export default function ProponerPrecioEnElChat({ trabajoId, alEnviar, alCerrar }
               step="1"
               value={monto}
               onChange={(e) => setMonto(e.target.value)}
-              placeholder={elegido ? String(elegido.price) : '0'}
+              placeholder={elegido && !esACotizar(elegido) ? String(elegido.price) : 'Tu importe'}
               aria-label="Monto en pesos"
               className="w-full rounded-lg border border-amber-300 bg-white py-2.5 pl-8 pr-4 text-base font-semibold text-slate-900 focus:border-transparent focus:ring-2 focus:ring-amber-400 dark:border-amber-600 dark:bg-slate-700 dark:text-white"
               autoFocus

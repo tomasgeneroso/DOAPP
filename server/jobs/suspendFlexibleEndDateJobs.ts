@@ -102,13 +102,13 @@ export async function revisarElFinAlPublicar(job: any, ahora = new Date()): Prom
   return { suspendida: false, avisoAlAdmin: null };
 }
 
-export function startSuspendFlexibleEndDateJob() {
-  // Ejecutar cada hora: 0 * * * *
-  cron.schedule('0 * * * *', async () => {
-    try {
+/**
+ * Una corrida del barrido: suspende las vencidas y reactiva las que ya tienen fecha nueva. Separada del cron para poder probarla con una hora
+ * dada (H-03 del informe del 12/12).
+ */
+export async function barrerFinesFlexibles(now = new Date()): Promise<{ suspendidas: number; reactivadas: number }> {
       console.log('🔍 [CRON] Verificando trabajos con fecha final flexible...');
 
-      const now = new Date();
       const twentyFourHoursFromNow = new Date(now.getTime() + HORAS_PARA_DEFINIR_EL_FIN * 60 * 60 * 1000);
 
       // 1. SUSPENDER: Buscar trabajos con endDateFlexible=true que comienzan en las próximas 24 horas
@@ -163,16 +163,20 @@ export function startSuspendFlexibleEndDateJob() {
         ],
       });
 
+      let reactivadas = 0;
       if (jobsToReactivate.length > 0) {
         console.log(`🔄 [CRON] Encontrados ${jobsToReactivate.length} trabajos para reactivar`);
 
         for (const job of jobsToReactivate) {
           try {
             // Verificar que la fecha de fin sea válida (después de la fecha de inicio)
+            // Las que suspendió un administrador (con estado anterior guardado) las reanuda él, no el barrido.
+            if ((job as any).previousStatus) continue;
             if (!puedeVolverAPublicarse(job as any, now)) continue;
 
             // Reactivar el trabajo
             job.status = 'open';
+            reactivadas++;
             if (job.endDate) job.endDateFlexible = false;
             await job.save();
 
@@ -222,7 +226,15 @@ export function startSuspendFlexibleEndDateJob() {
         console.log('✅ [CRON] No hay trabajos suspendidos para reactivar');
       }
 
-      console.log(`🎯 [CRON] Proceso de fecha flexible completado: ${jobsToSuspend.length} suspendidos, ${jobsToReactivate.length} reactivados`);
+      console.log(`🎯 [CRON] Proceso de fecha flexible completado: ${jobsToSuspend.length} suspendidos, ${reactivadas} reactivados`);
+      return { suspendidas: jobsToSuspend.length, reactivadas };
+}
+
+export function startSuspendFlexibleEndDateJob() {
+  // Ejecutar cada hora: 0 * * * *
+  cron.schedule('0 * * * *', async () => {
+    try {
+      await barrerFinesFlexibles();
     } catch (error) {
       fallaDeTarea('suspendFlexibleEndDateJobs', '❌ [CRON] Error en job de fecha flexible:', error);
     }

@@ -83,4 +83,19 @@ describe('a cotizar es para un solo trabajador (D-QA-04)', () => {
     await request(app).put(`/api/jobs/${vieja.id}`).set(token(cliente)).send({ title: 'Arreglar el baño completo, con cambio' });
     expect((await Job.findByPk(vieja.id))!.maxWorkers).toBe(3);
   });
+
+  it('H-01: pausada a cotizar, editar el título sin presupuesto se guarda; un precio enviado se ignora', async () => {
+    const t = await crearTrabajo(cliente.id, { pricingMode: 'quote', price: 0, maxWorkers: 1, status: 'paused', previousStatus: 'open', endDate: null, endDateFlexible: true, startDate: new Date(Date.now() + 25 * 86_400_000) });
+    trabajos.push(t.id);
+    const sinPrecio = await request(app).put(`/api/jobs/${t.id}`).set(token(cliente)).send({ title: 'Arreglar el baño, solo plomería', endDateFlexible: true });
+    expect(sinPrecio.status).toBe(200);
+    const conPrecio = await request(app).put(`/api/jobs/${t.id}`).set(token(cliente)).send({ title: 'Arreglar el baño, plomería y grifería', endDateFlexible: true, price: 15000 });
+    expect(conPrecio.status).toBe(200);
+    const guardado = (await Job.findByPk(t.id))!;
+    expect(guardado.title).toBe('Arreglar el baño, plomería y grifería');
+    expect(Number(guardado.price)).toBe(0);
+    expect((guardado as any).pricingMode).toBe('quote');
+    // D-M05: se editó en pausa, así que al reactivar ya no es «sin cambios».
+    expect(guardado.previousStatus).toBe('pending_approval');
+  });
 });

@@ -1560,6 +1560,12 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     for (const campo of CAMPOS_EDITABLES_DEL_TRABAJO) {
       if (req.body[campo] !== undefined) updateData[campo] = req.body[campo];
     }
+    // H-01 (informe del 12/12): una publicación a cotizar no tiene precio que editar: lo define la cotización aceptada (que la pasa a precio fijo).
+    // Se ignora en vez de rechazar: un formulario viejo en caché lo manda, y la persona solo quería guardar el resto.
+    if ((job as any).pricingMode === 'quote' && req.body.price !== undefined) {
+      delete updateData.price;
+      delete req.body.price;
+    }
 
     // Los requisitos de finalización pesan en un reclamo: con contrato quedan fijos, igual que la lista de tareas (pedido del dueño, 2026-12-02). Quitar uno se
     // deja (lo pierde quien publicó); sumar o reescribir uno no.

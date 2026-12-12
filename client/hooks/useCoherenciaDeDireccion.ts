@@ -17,6 +17,8 @@ import { codigoPostalDeLaProvincia, provinciaDelCodigoPostal } from "../../share
 interface Params {
   zona: ContextoDeZona;
   hayCalle: boolean;
+  /** El código postal escrito ahora: si el barrio lo cambia o lo borra, se avisa (H-04 del informe del 12/12). */
+  codigoPostalActual?: string;
   setLocation: (v: string) => void;
   setNeighborhood: (v: string) => void;
   setPostalCode: (v: string) => void;
@@ -58,17 +60,27 @@ export function useCoherenciaDeDireccion(p: Params) {
         p.setContextoGeo(c.zona);
         if (c.ubicacion) p.setLocation(c.ubicacion);
         p.setPostalCode(c.codigoPostal);
+        // H-04: el código que había escrito la persona no cambia (ni se borra) en silencio.
+        const antes = (p.codigoPostalActual || "").trim().toUpperCase();
+        const ahora = (c.codigoPostal || "").trim().toUpperCase();
+        const delCodigo = antes && antes !== ahora
+          ? ahora
+            ? ` El código postal pasó de ${antes} a ${ahora}, el del barrio.`
+            : ` Borramos el código postal ${antes}: no corresponde a ese barrio. Cargalo de nuevo.`
+          : "";
         if (c.borrarCalle) {
           p.setAddressStreet("");
           p.setAddressNumber("");
-          setAviso({ tipo: "info", texto: "Cambiaste el barrio: borramos la calle y el número para que la dirección coincida. Elegí la calle de nuevo." });
+          setAviso({ tipo: "info", texto: "Cambiaste el barrio: borramos la calle y el número para que la dirección coincida. Elegí la calle de nuevo." + delCodigo });
+        } else if (delCodigo) {
+          setAviso({ tipo: "info", texto: `Cambiaste el barrio.${delCodigo}` });
         }
       } finally {
         if (mio === turno.current) setUbicando(false);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [p.zona.ciudad, p.zona.provincia, p.hayCalle],
+    [p.zona.ciudad, p.zona.provincia, p.hayCalle, p.codigoPostalActual],
   );
 
   const completarDesdeCodigoPostal = useCallback(

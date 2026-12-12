@@ -320,6 +320,7 @@ export default function CreateContractScreen() {
   const coherencia = useCoherenciaDeDireccion({
     zona: contextoDeCalles,
     hayCalle: !!addressStreet.trim(),
+    codigoPostalActual: postalCode,
     setLocation,
     setNeighborhood,
     setPostalCode,

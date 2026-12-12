@@ -31,7 +31,9 @@ export function puedeVolverAPublicarse(t: Fechas, ahora = new Date()): boolean {
   const inicio = new Date(t.startDate);
   if (!(inicio > ahora)) return false;
   if (t.endDate) return new Date(t.endDate) > inicio;
-  return !seCancelaPorFaltaDeFin({ ...t, endDateFlexible: true }, ahora);
+  // H-03 (informe del 12/12): los campos se leen uno por uno. `{ ...t }` sobre un trabajo de Sequelize no copia sus campos (son getters): sin
+  // `startDate`, la regla decía «no se cancela» y el barrido reabría en la misma corrida cada publicación que acababa de cancelar.
+  return !seCancelaPorFaltaDeFin({ startDate: t.startDate, endDate: t.endDate, endDateFlexible: true }, ahora);
 }
 
 const ZONA = 'America/Argentina/Buenos_Aires';

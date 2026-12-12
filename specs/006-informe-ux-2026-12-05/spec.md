@@ -108,3 +108,26 @@
 - B4163: ficha (lo pactado, sin el 100 %), detalle del pago («Qué incluye el total») e historia («Sin fecha registrada» en lugar de «Todavía no pasó»).
 - Detalle de la propuesta de $18.000 abierto por el cliente: «Contraoferta recibida» y montos `$18.000,00`.
 - Sin verificar en este entorno: la app móvil (no tiene `node_modules` ni typecheck aquí), los E2E, los pagos sandbox y los webhooks.
+
+## Regresión del 2026-12-12 sobre `4e1adc6` (informe QA, 12:04–12:17)
+
+Dictamen del informe: no promover. Lo que se contrastó con el código y se corrigió:
+
+| Hallazgo | Contraste con el código | Corrección | Prueba |
+|---|---|---|---|
+| H-01 Alto: editar una a cotizar exige presupuesto | Confirmado. `EditJobScreen` mostraba «Presupuesto» `required` para cualquier modalidad; la app móvil además validaba y mandaba el precio. | Web y móvil: a cotizar muestra «A cotizar · Precio a definir» sin campo y no manda precio. Servidor: en una publicación a cotizar, un `price` en la edición se ignora (un formulario viejo en caché lo manda). | `aCotizarUnTrabajador` (editar en pausa sin precio guarda; con precio se ignora y queda a cotizar; `previousStatus` pasa a revisión por D-M05) |
+| H-02 Medio: «Proponer precio» muestra $0 | Confirmado. `ProponerPrecioEnElChat` armaba el rótulo con `price` sin mirar `pricingMode`. | Usa `precioParaMostrar`; a cotizar se manda como cotización (no contraoferta) y sin precio original. | Typecheck; volver a probar en staging |
+| H-03 Alto: L2755 sigue abierta 12 h después del plazo | **Causa encontrada y reproducida.** El barrido sí la suspendía, pero en la misma corrida la reabría: `puedeVolverAPublicarse` hacía `{ ...t }` sobre el trabajo de Sequelize, que no copia sus campos (son getters); sin `startDate`, la regla decía «no se cancela». Pasaba cada hora con todas, no solo con L2755 ni solo con las viejas. | La regla lee los campos uno por uno. El barrido salió a `barrerFinesFlexibles(now)` para poder probarlo, cuenta las reactivaciones reales y no reabre una que suspendió un admin (con estado anterior). | `barridoDelFinFlexible` (falla con el código anterior), `finFlexibleConGetters` |
+| H-04 Bajo: código postal descartado en silencio | Mecanismo encontrado: al ubicar el barrio, el código postal se reemplazaba por el del barrio (o se vaciaba) y se borraba el aviso, sin decir nada. Coincide con A5025 (Corrientes, CP vacío). El servidor ya rechaza un CP de otra provincia. | Si el barrio cambia o borra el código escrito, se avisa cuál era y cuál queda. | Typecheck; volver a probar en staging |
+
+**Datos de staging**: no se tocaron. Con el despliegue, el próximo barrido cancela L2755 (y cualquier otra en su situación) y le avisa a quien publicó. No hay excepción para las publicaciones viejas: la regla de la fecha de fin vale para todas; si el dueño quiere una excepción, se documenta antes.
+
+**Bloqueos del informe que no son del producto**: clave del panel de admin, sin respuestas HTTP capturadas, sin segunda cuenta, sin app móvil, sin reloj controlado. D-QA-02 quedó sin probar en staging en todas sus ramas.
+
+### Qué volver a probar en staging (después del despliegue)
+
+- H-01 en L8151: editar el título con «No lo sé aún» y guardar; reactivar: va a revisión (se editó en pausa).
+- H-02 en el chat de N2010: L2755 aparece como «A cotizar · Precio a definir»; mandar un importe crea una cotización.
+- H-03: después de la próxima hora en punto, L2755 queda cancelada (suspendida) con una sola notificación; a la hora siguiente sigue igual.
+- H-04: Corrientes, barrio Centro y J5402DBP: el aviso dice qué pasó con el código.
+- D-QA-02 completo, con la clave del panel.
