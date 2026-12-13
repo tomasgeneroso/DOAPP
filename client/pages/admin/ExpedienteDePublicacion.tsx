@@ -1,3 +1,4 @@
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -33,7 +34,7 @@ interface Movimiento {
 interface Evento { fecha: string; tipo: "publicacion" | "pago" | "saldo" | "contrato" | "postulacion" | "auditoria" | "tareas"; titulo: string; detalle?: string; quien?: string | null; monto?: number | null }
 interface Expediente {
   publicacion: {
-    id: string; titulo: string; estado: string; precio: number; precioOriginal: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
+    id: string; titulo: string; estado: string; previousStatus?: string | null; pausedByAdmin?: boolean; precio: number; precioOriginal: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
     puedeEmpezarConMenos: boolean; inicio: string | null; fin: string | null; creadaEl: string | null; dueno: Persona | null; figuraPagada: boolean;
     pagadaEl: string | null; pagoId: string | null; pagadaConSaldo: boolean; creditoVinculado: number; revisadaPor: Persona | null; revisadaEl: string | null;
     motivoDeRechazo: string | null; pausadaPorAdmin: boolean; reprogramadaDesde: { inicio: string | null; fin: string | null; el: string | null } | null;
@@ -323,7 +324,7 @@ function Pagina({ jobId }: { jobId: string }) {
           <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Expediente de la publicación</p>
           <h1 className="truncate text-2xl font-bold text-slate-900 dark:text-white">{p.titulo}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.estado === "cancelled" ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200" : "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200"}`}>{estado(p.estado)}</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.estado === "cancelled" ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200" : "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200"}`}>{rotuloDeEstadoDePublicacion({ status: p.estado, previousStatus: p.previousStatus, pausedByAdmin: p.pausedByAdmin })}</span>
             <span className="tabular-nums font-semibold">{p.modoDePrecio === 'quote' ? precioParaMostrar({ pricingMode: 'quote' }) : $(p.precio)}</span>
             <span>Dueño: <PersonaEnlace p={p.dueno} /></span>
           </p>

@@ -1,3 +1,6 @@
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion.js";
+import { esACotizar, precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio.js";
+import { CATEGORIAS, ESTADOS, PRIORIDADES, rotuloTicket } from "../../../shared/tickets/rotulos.js";
 import { Router, Response } from 'express';
 import { celdaCsv } from '../../utils/csvSeguro.js';
 import { Op } from 'sequelize';
@@ -131,7 +134,7 @@ async function jobRecords(search: string, status: string) {
   const names = await nameMap(jobs.map((j: any) => j.clientId));
   return jobs.map((j: any) => ({
     id: j.id, title: j.title, category: j.category, status: j.status,
-    price: Number(j.price || 0), maxWorkers: j.maxWorkers || 1, clientId: j.clientId,
+    price: Number(j.price || 0), pricingMode: j.pricingMode, previousStatus: j.previousStatus, pausedByAdmin: j.pausedByAdmin, maxWorkers: j.maxWorkers || 1, clientId: j.clientId,
     client: names[j.clientId] || j.clientId, startDate: j.startDate, createdAt: j.createdAt,
   }));
 }
@@ -146,7 +149,7 @@ router.get('/jobs/export.csv', async (req: AuthRequest, res: Response) => {
   try {
     const { search = '', status = '' } = req.query as any;
     const all = filtrarPorFecha(await jobRecords(search, status), req.query);
-    sendCsv(res, 'trabajos', JOB_COLS as any, all.map((r: any) => JOB_COLS.map((c) => csvCell(r[c.key]))));
+    sendCsv(res, 'trabajos', JOB_COLS as any, all.map((r: any) => JOB_COLS.map((c) => csvCell(c.key === "status" ? rotuloDeEstadoDePublicacion(r) : c.key === "price" && esACotizar(r) ? precioParaMostrar(r) : r[c.key]))));
   } catch (e: any) { res.status(500).json({ success: false, message: e.message }); }
 });
 
@@ -368,7 +371,7 @@ router.get('/tickets', async (req: AuthRequest, res: Response) => {
 router.get('/tickets/export.csv', async (req: AuthRequest, res: Response) => {
   try {
     const all = filtrarPorFecha(await ticketRecords((req.query as any).status || ''), req.query);
-    sendCsv(res, 'tickets', TICKET_COLS as any, all.map((r: any) => TICKET_COLS.map((c) => csvCell(r[c.key]))));
+    sendCsv(res, 'tickets', TICKET_COLS as any, all.map((r: any) => TICKET_COLS.map((c) => csvCell(c.key === "status" ? rotuloTicket(ESTADOS,r.status) : c.key === "category" ? rotuloTicket(CATEGORIAS,r.category) : c.key === "priority" ? rotuloTicket(PRIORIDADES,r.priority) : r[c.key]))));
   } catch (e: any) { res.status(500).json({ success: false, message: e.message }); }
 });
 

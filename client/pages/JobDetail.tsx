@@ -1,3 +1,5 @@
+import { rotuloDeEstadoDePublicacion } from "../../shared/jobs/rotuloDeEstadoDePublicacion";
+import { codigoDelTrabajo } from "../../shared/chat/avisosDelContrato";
 import DetalleDeCotizacion from "../components/proposals/DetalleDeCotizacion";
 import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import AvatarConInicial from "@/components/ui/AvatarConInicial";
@@ -104,13 +106,11 @@ import { DestinoDelTrabajo } from "../components/jobs/DireccionDeDestino";
 
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // H-06 (informes del 12 y 13/12): un estado sin rótulo propio no se muestra en crudo («suspended»). Lo usan la insignia del encabezado y
   // «Estado del trabajo»; antes cada una tenía su propia cadena y se corrigió solo una.
-  const rotuloDelEstadoDelTrabajo = (estado: string): string =>
-    estado === "suspended"
-      ? t("status.suspended", "Pausada: falta la fecha de fin")
-      : t(`jobs.status.${estado}`, { defaultValue: t("status.unknown", "En proceso") });
+  const rotuloDelEstadoDelTrabajo = (trabajo: Job): string =>
+    rotuloDeEstadoDePublicacion(trabajo as any, i18n.language);
   const { user, token } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -733,21 +733,10 @@ export default function JobDetail() {
     }
   };
 
-  const getJobCode = (jobId: string) => {
-    if (!jobId) return "A0000";
-    const hex = jobId.replace(/-/g, "");
-    const letter = String.fromCharCode(65 + (parseInt(hex[0], 16) % 26));
-    const nums = hex
-      .slice(1, 5)
-      .split("")
-      .map((c) => String(parseInt(c, 16) % 10))
-      .join("");
-    return letter + nums;
-  };
 
   const handleCopyJobCode = () => {
     if (job?.id) {
-      const code = getJobCode(job.id);
+      const code = codigoDelTrabajo(job.id);
       navigator.clipboard.writeText(code);
       setCopiedJobCode(true);
       setTimeout(() => setCopiedJobCode(false), 3000);
@@ -1800,7 +1789,7 @@ export default function JobDetail() {
                       title={t("jobs.copyJobCode", "Copy job code")}
                     >
                       <Key className="h-4 w-4" />#
-                      {getJobCode(job.id)}
+                      {codigoDelTrabajo(job.id)}
                       {copiedJobCode ? (
                         <Check className="h-4 w-4 text-green-500" />
                       ) : (
@@ -1880,12 +1869,12 @@ export default function JobDetail() {
                               : job.status === "pending_payment"
                                 ? t("status.pendingPayment", "Payment Pending")
                                 : job.status === "paused"
-                                  ? t("status.paused", "Paused")
+                                  ? rotuloDeEstadoDePublicacion(job as any, i18n.language)
                                   : job.status === "cancelled"
                                     ? t("status.cancelled", "Cancelled")
                                     : job.status === "draft"
                                       ? t("status.draft", "Draft")
-                                      : rotuloDelEstadoDelTrabajo(job.status)}
+                                      : rotuloDelEstadoDelTrabajo(job)}
                     </span>
                     <div className="flex items-center gap-1">
                       <MapPin className="h-4 w-4" />
@@ -2494,12 +2483,12 @@ export default function JobDetail() {
                                           "Payment pending",
                                         )
                                       : job.status === "paused"
-                                        ? t("status.paused", "Paused")
+                                        ? rotuloDeEstadoDePublicacion(job as any, i18n.language)
                                         : job.status === "cancelled"
                                           ? t("status.cancelled", "Cancelled")
                                           : job.status === "draft"
                                             ? t("status.draft", "Draft")
-                                            : rotuloDelEstadoDelTrabajo(job.status)}
+                                            : rotuloDelEstadoDelTrabajo(job)}
                         </span>
                       </div>
                     </div>
@@ -4532,7 +4521,7 @@ export default function JobDetail() {
                                   {/* Job Code Badge */}
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-xs font-mono font-bold text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-700">
                                     <Key className="h-3 w-3" />#
-                                    {getJobCode(job.id)}
+                                    {codigoDelTrabajo(job.id)}
                                   </span>
                                   {/* Marca de cancelaciones (T&C 9.4): justo donde el cliente elige */}
                                   <CancellationMark until={(proposal.freelancer as any)?.cancellationMarkUntil} compact />

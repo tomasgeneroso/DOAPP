@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { CATEGORIAS, PRIORIDADES, ESTADOS as ESTADOS_TICKET, opcionesTicket, rotuloTicket } from "../../../shared/tickets/rotulos";
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
+import { precioParaMostrar, esACotizar } from "../../../shared/jobs/modalidadDePrecio";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
@@ -38,7 +42,7 @@ const ENLACES: Record<string, Record<string, (row: any) => string | null>> = {
 const ESTADOS: Record<string, Array<{ value: string; label: string }>> = {
   jobs: [
     ["draft", "Sin pagar (borrador)"], ["pending_payment", "Pago en proceso"], ["pending_approval", "En revisión"], ["open", "Publicado"],
-    ["in_progress", "En curso"], ["paused", "Pausado"], ["completed", "Completado"], ["cancelled", "Cancelado"],
+    ["in_progress", "En curso"], ["paused", "Pausado"], ["suspended", "Pausada: falta la fecha de fin"], ["completed", "Completado"], ["cancelled", "Cancelado"],
   ].map(([value, label]) => ({ value, label })),
   contracts: [
     ["pending", "Pendiente"], ["ready", "Listo"], ["accepted", "Aceptado"], ["in_progress", "En curso"], ["awaiting_confirmation", "Esperando confirmación"],
@@ -49,7 +53,7 @@ const ESTADOS: Record<string, Array<{ value: string; label: string }>> = {
     ["confirmed_for_payout", "A pagar al trabajador"], ["completed", "Completado"], ["failed", "Fallido"], ["refunded", "Devuelto"], ["cancelled", "Cancelado"], ["disputed", "En disputa"],
   ].map(([value, label]) => ({ value, label })),
   withdrawals: [["pending", "Pendiente"], ["approved", "Aprobado"], ["processing", "Procesando"], ["completed", "Completado"], ["rejected", "Rechazado"]].map(([value, label]) => ({ value, label })),
-  tickets: [["open", "Abierto"], ["in_progress", "En curso"], ["waiting_response", "Esperando respuesta"], ["resolved", "Resuelto"], ["closed", "Cerrado"]].map(([value, label]) => ({ value, label })),
+  tickets: opcionesTicket(ESTADOS_TICKET),
   disputes: [
     ["open", "Abierta"], ["in_review", "En revisión"], ["awaiting_info", "Falta información"], ["resolved_released", "Resuelta: se liberó"],
     ["resolved_refunded", "Resuelta: se devolvió"], ["resolved_partial", "Resuelta: parcial"], ["cancelled", "Cancelada"],
@@ -106,6 +110,7 @@ export default function Padron({
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const { i18n } = useTranslation();
   const [status, setStatus] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -280,12 +285,13 @@ export default function Padron({
               <tr key={r.id} className={`text-gray-800 dark:text-gray-200 ${tone ? TONE_ROW[tone] : ""}`}>
                 {columns.map((c) => {
                   const destino = (c.link ?? ENLACES[entity]?.[c.key])?.(r);
+                  const texto = entity === "jobs" && c.key === "status" ? rotuloDeEstadoDePublicacion(r as any, i18n.language) : entity === "jobs" && c.key === "price" && esACotizar(r as any) ? precioParaMostrar(r as any) : entity === "tickets" && c.key === "category" ? rotuloTicket(CATEGORIAS, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "priority" ? rotuloTicket(PRIORIDADES, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "status" ? rotuloTicket(ESTADOS_TICKET, String(r[c.key]), i18n.language) : fmt(r[c.key], c.type);
                   return (
-                    <td key={c.key} className="px-3 py-2 max-w-[280px] truncate" title={String(r[c.key] ?? "")}>
+                    <td key={c.key} className="px-3 py-2 max-w-[280px] truncate" title={texto}>
                       {destino ? (
-                        <Link to={destino} className="text-sky-600 hover:underline dark:text-sky-400">{fmt(r[c.key], c.type)}</Link>
+                        <Link to={destino} className="text-sky-600 hover:underline dark:text-sky-400">{texto}</Link>
                       ) : (
-                        fmt(r[c.key], c.type)
+                        texto
                       )}
                     </td>
                   );

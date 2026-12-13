@@ -1007,7 +1007,7 @@ export default function CreateContractScreen() {
               neighborhood={neighborhood}
               postalCode={postalCode}
               onNeighborhoodChange={setNeighborhood}
-              onPostalCodeChange={setPostalCode}
+              onPostalCodeChange={coherencia.alCambiarCodigoPostal}
               onNeighborhoodCommit={coherencia.completarDesdeBarrio}
               onPostalCodeCommit={coherencia.completarDesdeCodigoPostal}
               aviso={coherencia.aviso}

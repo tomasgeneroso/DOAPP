@@ -1,3 +1,5 @@
+import { codigoDelTrabajo } from "../../../shared/chat/avisosDelContrato";
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { useState } from "react";
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from "react-router-dom";
@@ -26,7 +28,7 @@ interface SearchResults {
 
 export default function AdminSearch() {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -192,6 +194,7 @@ export default function AdminSearch() {
                   <div>
                     <p className="text-gray-500 dark:text-gray-400 text-xs">ID</p>
                     <IdChip id={results.job.id} />
+                    <span className="ml-2">#{codigoDelTrabajo(results.job.id)}</span>
                   </div>
                   <div>
                     <p className="text-gray-500 dark:text-gray-400 text-xs">Título</p>
@@ -200,7 +203,7 @@ export default function AdminSearch() {
                   <div>
                     <p className="text-gray-500 dark:text-gray-400 text-xs">Estado</p>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(results.job.status)}`}>
-                      {results.job.status}
+                      {rotuloDeEstadoDePublicacion(results.job, i18n.language)}
                     </span>
                   </div>
                   <div>
@@ -209,7 +212,7 @@ export default function AdminSearch() {
                   </div>
                 </div>
                 <button
-                  onClick={() => navigate(`/admin/jobs`)}
+                  onClick={() => navigate(`/admin/jobs/${results.job.id}/expediente`)}
                   className="ml-4 p-2 text-sky-600 hover:text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/20 rounded-lg transition-colors"
                   title="Ver en admin de publicaciones"
                 >

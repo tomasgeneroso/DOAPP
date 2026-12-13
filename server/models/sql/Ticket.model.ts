@@ -30,31 +30,16 @@ import { Contract } from './Contract.model.js';
 // TYPES
 // ============================================
 
-export type TicketCategory =
-  | 'bug'
-  | 'feature'
-  | 'support'
-  | 'report_user'
-  | 'report_contract'
-  | 'dispute'
-  | 'payment'
-  | 'other';
-
-export type TicketPriority = 'low' | 'medium' | 'high' | 'urgent';
-
-export type TicketStatus =
-  | 'open'
-  | 'assigned'
-  | 'in_progress'
-  | 'waiting_user'
-  | 'resolved'
-  | 'closed';
+export type TicketCategory = import("../../../shared/tickets/reportes.js").CategoriaDeTicket;
+export type TicketPriority = keyof typeof import("../../../shared/tickets/rotulos.js").PRIORIDADES;
+export type TicketStatus = keyof typeof import("../../../shared/tickets/rotulos.js").ESTADOS;
 
 export interface ITicketMessage {
   author: string; // User UUID
   message: string;
   attachments?: string[];
   createdAt: Date;
+  isAdminResponse?: boolean;
   isInternal: boolean; // Solo visible para staff
 }
 

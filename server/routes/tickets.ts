@@ -10,7 +10,7 @@ import { checkPermission } from "../middleware/checkPermission.js";
 import { PERMISSIONS } from "../config/permissions.js";
 import emailService from "../services/email.js";
 import { uploadTicketAttachments, getFileUrl, verifyMagicBytes } from "../middleware/upload.js";
-import { esCategoriaDeTicket } from "../../shared/tickets/reportes.js";
+import { CATEGORIAS_DE_TICKET, esCategoriaDeTicket } from "../../shared/tickets/reportes.js";
 import { limitadorDeFormulariosPublicos } from "../middleware/security.js";
 import { escaparHtml } from "../utils/escaparHtml.js";
 import { relacionesDelTicket, ErrorDeReporte } from "../services/reportesDeSoporte.js";
@@ -38,7 +38,7 @@ router.post(
     body("email").isEmail().withMessage("Email inválido").normalizeEmail(),
     body("subject").trim().notEmpty().withMessage("El asunto es requerido").isLength({ max: 200 }),
     body("message").trim().notEmpty().withMessage("El mensaje es requerido"),
-    body("category").isIn(["bug", "feature", "support", "report_user", "payment", "other"]).withMessage("Categoría inválida"),
+    body("category").isIn([...CATEGORIAS_DE_TICKET]).withMessage("Categoría inválida"),
   ],
   async (req: Request, res: Response): Promise<void> => {
     try {

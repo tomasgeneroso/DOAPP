@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from "react";
 import { detallesDeUbicacion } from "../../shared/geo/lugares";
 import {
   cambiosPorElBarrio,
+  codigoPostalMasCompleto,
+  codigosPostalesEquivalentes,
   nombreDeZona,
   ubicarBarrio,
   ubicarCodigoPostal,
@@ -138,11 +140,11 @@ export function useCoherenciaDeDireccion(p: Params) {
       setAviso(null);
       if (d.barrio) p.setNeighborhood(d.barrio);
       if (d.codigoPostal) {
-        p.setPostalCode(d.codigoPostal);
+        p.setPostalCode(codigoPostalMasCompleto(p.codigoPostalActual || "", d.codigoPostal));
         // H-05 (informe del 12/12): el código que había escrito la persona no se reemplaza en silencio.
         const antes = (p.codigoPostalActual || "").trim().toUpperCase();
         const ahora = d.codigoPostal.trim().toUpperCase();
-        if (antes && antes !== ahora) setAviso({ tipo: "info", texto: `Ubicamos la dirección en el mapa: el código postal pasó de ${antes} a ${ahora}, el de esa calle y número. Si no es correcto, revisá la calle.` });
+        if (antes && !codigosPostalesEquivalentes(antes, ahora)) setAviso({ tipo: "info", texto: `Ubicamos la dirección en el mapa: el código postal pasó de ${antes} a ${ahora}, el de esa calle y número. Si no es correcto, revisá la calle.` });
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,6 +158,7 @@ export function useCoherenciaDeDireccion(p: Params) {
     completarDesdeCodigoPostal,
     alUbicarPorElTexto,
     limpiarAviso: () => setAviso(null),
+    alCambiarCodigoPostal: (v: string) => { ++turno.current; setUbicando(false); setAviso(null); p.setPostalCode(v); },
     /** Un aviso desde la pantalla (QA-006-06: la calle elegida es de otra zona). */
     avisarProblema: (texto: string) => setAviso({ tipo: "problema", texto }),
   };

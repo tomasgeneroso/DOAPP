@@ -80,6 +80,7 @@ export interface AdminContract {
 }
 
 export interface TicketMessage {
+  isAdminResponse?: boolean;
   id: string;
   author: {
     id?: string;

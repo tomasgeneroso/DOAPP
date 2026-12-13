@@ -129,3 +129,15 @@ export function cambiosPorElBarrio(z: ZonaUbicada, actual: ContextoDeZona, hayCa
     borrarCalle: hayCalle,
   };
 }
+
+/** Only treat a full Argentine CPA and its four digits as equivalent, not two distinct full CPAs. */
+export function codigoPostalMasCompleto(a: string, b: string): string {
+  const antes = a.trim().toUpperCase(), ahora = b.trim().toUpperCase();
+  const cpa = /^[A-Z](\d{4})[A-Z]{3}$/;
+  if (cpa.exec(antes)?.[1] === ahora) return antes;
+  if (cpa.exec(ahora)?.[1] === antes) return ahora;
+  return ahora;
+}
+export function codigosPostalesEquivalentes(a: string, b: string): boolean {
+  return codigoPostalMasCompleto(a,b) === codigoPostalMasCompleto(b,a);
+}
