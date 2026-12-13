@@ -247,7 +247,7 @@ export default function MyJobsScreen() {
       pending_payment: 'Pago pendiente',
       pending_approval: 'En revisión',
       paused: 'Pausado',
-      suspended: 'Cancelada: falta la fecha de fin',
+      suspended: 'Pausada: falta la fecha de fin',
     };
     return statusMap[status] || status;
   };

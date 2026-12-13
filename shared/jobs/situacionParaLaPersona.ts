@@ -58,7 +58,7 @@ const TEXTOS: Record<string, PorRol> = {
   },
   pausada: { etiqueta: 'Pausado', explicacion: 'No se muestra en el muro hasta que se reanude.', tono: 'atencion' },
   suspendida: {
-    cliente: { etiqueta: 'Se canceló sola: falta la fecha de fin', explicacion: 'No cargaste la fecha de fin a tiempo. Editá el trabajo y elegí la fecha de fin o un inicio más adelante para volver a publicarlo.', tono: 'atencion' },
+    cliente: { etiqueta: 'Pausada: falta la fecha de fin', explicacion: 'No cargaste la fecha de fin a tiempo. Editá el trabajo y elegí la fecha de fin o un inicio más adelante para volver a publicarlo.', tono: 'atencion' },
     trabajador: { etiqueta: 'No disponible', explicacion: 'La publicación no está en el muro por ahora.', tono: 'cierre' },
   },
   en_curso_sin_contrato: { etiqueta: 'En curso', explicacion: 'El trabajo está en marcha.', tono: 'info' },

@@ -109,7 +109,7 @@ export default function JobDetail() {
   // «Estado del trabajo»; antes cada una tenía su propia cadena y se corrigió solo una.
   const rotuloDelEstadoDelTrabajo = (estado: string): string =>
     estado === "suspended"
-      ? t("status.suspended", "Cancelada: falta la fecha de fin")
+      ? t("status.suspended", "Pausada: falta la fecha de fin")
       : t(`jobs.status.${estado}`, { defaultValue: t("status.unknown", "En proceso") });
   const { user, token } = useAuth();
   const navigate = useNavigate();

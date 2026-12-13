@@ -14,7 +14,7 @@ describe('suspendida por falta de fecha de fin (H-09)', () => {
 
   it('quien publicó lee qué hacer, sin «Falta pagar la publicación»', () => {
     const s = situacionParaLaPersona({ estadoFinal: { clave: 'suspendida', rotulo: 'Suspendida' }, pago: { clave: 'a_cotizar' } } as any, 'cliente');
-    expect(s.etiqueta).toContain('falta la fecha de fin');
+    expect(s.etiqueta).toBe('Pausada: falta la fecha de fin');
     expect(`${s.etiqueta} ${s.explicacion}`).not.toMatch(/pagar/i);
   });
 });
@@ -26,13 +26,14 @@ describe('quién modera publicaciones (H-07)', () => {
   });
 });
 
-describe('Mis trabajos: la que se canceló sola cuenta en Cancelados (H-10)', () => {
-  it('suspended cae en «cancelled» y la suma de los grupos sigue dando el total', async () => {
+describe('Mis trabajos: la pausada por falta de fecha de fin cuenta en Pausados (H-10, decisión del dueño 2026-12-13)', () => {
+  it('suspended cae en «paused» y la suma de los grupos sigue dando el total', async () => {
     const { grupoDeMiTrabajo, contarMisTrabajos } = await import('../shared/jobs/gruposDeMisTrabajos');
-    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: false })).toBe('cancelled');
-    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: true })).toBe('cancelled');
-    const c = contarMisTrabajos([{ status: 'suspended' }, { status: 'cancelled' }, { status: 'open', publicationPaid: true }]);
-    expect(c.cancelled).toBe(2);
+    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: false })).toBe('paused');
+    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: true })).toBe('paused');
+    const c = contarMisTrabajos([{ status: 'suspended' }, { status: 'paused' }, { status: 'cancelled' }, { status: 'open', publicationPaid: true }]);
+    expect(c.paused).toBe(2);
+    expect(c.cancelled).toBe(1);
     const { total, ...grupos } = c;
     expect(Object.values(grupos).reduce((a, b) => a + b, 0)).toBe(total);
   });

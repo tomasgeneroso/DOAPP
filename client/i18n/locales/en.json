@@ -996,7 +996,7 @@
       "approved": "Approved",
       "rejected": "Rejected",
       "disputed": "Disputed",
-      "suspended": "Cancelled: missing end date"
+      "suspended": "Paused: missing end date"
     },
     "detail": {
       "publishedBy": "Published by",
@@ -2911,7 +2911,7 @@
     "awaitingConfirmation": "Awaiting confirmation",
     "pendingApproval": "Pending approval",
     "unknown": "In process",
-    "suspended": "Cancelled: missing end date"
+    "suspended": "Paused: missing end date"
   },
   "search": {
     "jobsTooltip": "Search available jobs by category, location, or description",
