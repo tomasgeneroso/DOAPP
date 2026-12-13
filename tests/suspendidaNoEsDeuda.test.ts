@@ -25,3 +25,15 @@ describe('quién modera publicaciones (H-07)', () => {
     for (const r of ['support', 'marketing', 'dpo', null, undefined, '']) expect(puedeModerarPublicaciones(r as any)).toBe(false);
   });
 });
+
+describe('Mis trabajos: la que se canceló sola cuenta en Cancelados (H-10)', () => {
+  it('suspended cae en «cancelled» y la suma de los grupos sigue dando el total', async () => {
+    const { grupoDeMiTrabajo, contarMisTrabajos } = await import('../shared/jobs/gruposDeMisTrabajos');
+    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: false })).toBe('cancelled');
+    expect(grupoDeMiTrabajo({ status: 'suspended', publicationPaid: true })).toBe('cancelled');
+    const c = contarMisTrabajos([{ status: 'suspended' }, { status: 'cancelled' }, { status: 'open', publicationPaid: true }]);
+    expect(c.cancelled).toBe(2);
+    const { total, ...grupos } = c;
+    expect(Object.values(grupos).reduce((a, b) => a + b, 0)).toBe(total);
+  });
+});

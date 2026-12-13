@@ -105,6 +105,12 @@ import { DestinoDelTrabajo } from "../components/jobs/DireccionDeDestino";
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
+  // H-06 (informes del 12 y 13/12): un estado sin rótulo propio no se muestra en crudo («suspended»). Lo usan la insignia del encabezado y
+  // «Estado del trabajo»; antes cada una tenía su propia cadena y se corrigió solo una.
+  const rotuloDelEstadoDelTrabajo = (estado: string): string =>
+    estado === "suspended"
+      ? t("status.suspended", "Cancelada: falta la fecha de fin")
+      : t(`jobs.status.${estado}`, { defaultValue: t("status.unknown", "En proceso") });
   const { user, token } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -1879,9 +1885,7 @@ export default function JobDetail() {
                                     ? t("status.cancelled", "Cancelled")
                                     : job.status === "draft"
                                       ? t("status.draft", "Draft")
-                                      : job.status === "suspended"
-                                        ? t("status.suspended", "Cancelada: falta la fecha de fin")
-                                        : job.status}
+                                      : rotuloDelEstadoDelTrabajo(job.status)}
                     </span>
                     <div className="flex items-center gap-1">
                       <MapPin className="h-4 w-4" />
@@ -2495,7 +2499,7 @@ export default function JobDetail() {
                                           ? t("status.cancelled", "Cancelled")
                                           : job.status === "draft"
                                             ? t("status.draft", "Draft")
-                                            : job.status}
+                                            : rotuloDelEstadoDelTrabajo(job.status)}
                         </span>
                       </div>
                     </div>

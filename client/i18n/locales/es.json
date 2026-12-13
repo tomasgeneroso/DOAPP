@@ -257,6 +257,7 @@
     "ready": "Listo",
     "awaitingConfirmation": "Esperando confirmación",
     "pendingApproval": "Pendiente de aprobación",
+    "unknown": "En proceso",
     "suspended": "Cancelada: falta la fecha de fin"
   },
   "dashboard": {

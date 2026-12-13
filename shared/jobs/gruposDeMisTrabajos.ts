@@ -48,6 +48,9 @@ export function grupoDeMiTrabajo(job: TrabajoParaAgrupar): GrupoDeMiTrabajo {
     case 'disputed':
       return 'disputed';
     case 'cancelled':
+    // H-10 (informe del 13/12): la que se canceló sola por falta de fecha de fin se rotula «Cancelada: falta la fecha de fin» y caía en «Borradores»;
+    // el contador de Cancelados decía 0 al lado de una tarjeta «Cancelada». Solo agrupa: el estado guardado sigue siendo `suspended`.
+    case 'suspended':
       return 'cancelled';
     default:
       // «draft» con la publicación pagada y cualquier estado que no conocemos: a «Borradores», que es donde la persona lo va a buscar para seguir.

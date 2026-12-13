@@ -2910,6 +2910,7 @@
     "ready": "Ready",
     "awaitingConfirmation": "Awaiting confirmation",
     "pendingApproval": "Pending approval",
+    "unknown": "In process",
     "suspended": "Cancelled: missing end date"
   },
   "search": {

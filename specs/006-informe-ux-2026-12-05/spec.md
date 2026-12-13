@@ -148,3 +148,12 @@ Dictamen del informe: no promover (H-08 confirmado y D-QA-02 sin validar entero)
 Pruebas de servidor que QA no pudo hacer por API y ya están cubiertas en la suite: PUT con precio sobre a cotizar (`aCotizarUnTrabajador`), POST a cotizar con 2 o más lugares (`aCotizarUnTrabajador`), CP de otra provincia (`finFlexibleDentroDelPlazo`), propuesta propia (`aCotizarSinPrecioCero`), ronda desactualizada (`tarjetasDePropuestasRetiradas`).
 
 **Fuera de alcance**: la auditoría nocturna de saldos (posible doble devolución histórica) no se investigó en esta ronda; necesita su propia revisión con autorización del dueño y sin recalcular contratos cerrados.
+
+## Reintento del 2026-12-13 sobre `77a7efb`
+
+Versión confirmada por QA en el pie de staging. Casi todo quedó bloqueado por acceso (clave del panel, segunda cuenta, pagos de sandbox, API, móvil); dictamen: no promover.
+
+| Hallazgo | Contraste con el código | Corrección | Prueba |
+|---|---|---|---|
+| H-06 residual: «Estado del trabajo» muestra `suspended` (ES y EN) | Confirmado. La ficha tiene dos cadenas de estados (encabezado y «Estado del trabajo»); la ronda anterior corrigió solo la del encabezado. | Un solo rótulo para cualquier estado sin texto propio, usado por las dos; nunca se muestra el valor en crudo. | Typecheck; volver a ver L2755 en ES y EN |
+| H-10 Bajo: «Cancelados 0» al lado de una tarjeta «Cancelada: falta la fecha de fin» | Confirmado: `suspended` no tenía grupo y caía en «Borradores». | Cuenta en «Cancelados» (el dueño la llama «se canceló sola»). Solo agrupa la pantalla: el estado guardado y lo que se puede hacer con ella no cambian. **A confirmar por el dueño.** | `suspendidaNoEsDeuda` (grupo y suma de tarjetas = total) |
