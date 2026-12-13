@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Ticket } from '../../server/models/sql/Ticket.model.js';
-import { sequelize } from '../../server/config/database.js';
+import { Sequelize } from 'sequelize';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
 import { codigoDelTrabajo } from '../../shared/chat/avisosDelContrato.js';
 import mensajes from '../../migrations/20261213100000-autor-y-fecha-de-mensajes-ticket.cjs';
@@ -43,7 +43,9 @@ describe('QA006 búsqueda y migraciones reversibles (base de pruebas aislada)', 
       const ticket=await Ticket.create({ticketNumber:`TK-QA006-${i}`,subject:'QA migración',category,priority:'low',status:'open',createdBy:owner.id,messages:original} as any);
       ids.push(ticket.id);
     }
-    const q=sequelize.getQueryInterface();
+    // Las migraciones corren con el usuario dueño de la base (sequelize-cli), no con la conexión de la app, que con RLS actúa como doapp_app y no tiene DDL.
+    const dueno = new Sequelize(process.env.DB_NAME!, process.env.DB_USER!, process.env.DB_PASSWORD!, { host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432), dialect: 'postgres', logging: false });
+    const q=dueno.getQueryInterface();
     await mensajes.up(q);
     await categorias.up(q);
     try {
@@ -58,6 +60,7 @@ describe('QA006 búsqueda y migraciones reversibles (base de pruebas aislada)', 
     } finally {
       await categorias.down(q);
       await mensajes.down(q);
+      await dueno.close();
     }
     for (const [i,cat] of ['technical','billing','account','general'].entries()) {
       const restored=await Ticket.findByPk(ids[i]);

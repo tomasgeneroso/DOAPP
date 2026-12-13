@@ -32,6 +32,7 @@ describe('Regresión 006', () => {
     expect(rotuloTicket(CATEGORIAS,'payment')).toBe('Pago');
     expect(rotuloTicket(PRIORIDADES,'low','en')).toBe('Low');
     expect(rotuloTicket(ESTADOS,'in_progress')).toBe('En curso');
+    expect(rotuloTicket(ESTADOS,'waiting_response')).toBe('Esperando respuesta');
   });
   it('H05: CPA completo prevalece sobre sus cuatro dígitos, no sobre CPA distinto', () => {
     for (const [a,b] of [['3400','W3400AID'], ['W3400AID','3400']]) {
