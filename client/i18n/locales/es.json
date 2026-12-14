@@ -2528,6 +2528,7 @@
       "totalTickets": "Tickets totales",
       "resolutionRate": "Tasa de resolución",
       "avgTime": "Tiempo promedio",
+      "avgTimeUndefined": "Sin definir: falta decidir qué cuenta como resuelto",
       "ticketsByStatus": "Tickets por estado",
       "ticketsByCategory": "Tickets por categoría",
       "ticketsByPriority": "Tickets por prioridad",

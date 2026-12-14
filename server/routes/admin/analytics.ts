@@ -8,6 +8,7 @@ import { Job } from "../../models/sql/Job.model.js";
 import { AuditLog } from "../../models/sql/AuditLog.model.js";
 import { protect, authorize } from "../../middleware/auth.js";
 import { estadisticasDeTrabajos } from "../../services/estadisticasDeTrabajos.js";
+import { metricasDeTickets } from "../../services/metricasDeTickets.js";
 import { requirePermission } from "../../middleware/permissions.js";
 import { logAudit } from "../../utils/auditLog.js";
 import type { AuthRequest } from "../../types/index.js";
@@ -182,36 +183,14 @@ router.get("/contracts", async (req: AuthRequest, res: Response): Promise<void> 
 // @access  Support+
 router.get("/tickets", async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { period = "30d" } = req.query;
-
-    const days = period === "7d" ? 7 : period === "30d" ? 30 : 90;
-    const dateLimit = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-
-    // TODO: implement ticketsByStatus aggregation with Sequelize raw query
-    const ticketsByStatus: any[] = [];
-
-    // TODO: implement ticketsByCategory aggregation with Sequelize raw query
-    const ticketsByCategory: any[] = [];
-
-    // TODO: implement ticketsByPriority aggregation with Sequelize raw query
-    const ticketsByPriority: any[] = [];
-
-    // TODO: implement avgResolutionTime aggregation with Sequelize raw query
-    const avgResolutionTime = 0;
-
-    res.json({
-      success: true,
-      data: {
-        ticketsByStatus,
-        ticketsByCategory,
-        ticketsByPriority,
-        avgResolutionTimeHours: avgResolutionTime / (1000 * 60 * 60),
-      },
-    });
+    // H19 (informe QA del 14/12/2026): antes devolvía listas vacías fijas (TODO) y la pantalla mostraba 0 tickets con tickets abiertos en el padrón.
+    const data = await metricasDeTickets(req.query.period);
+    res.json({ success: true, data });
   } catch (error: any) {
+    logger.error("analytics", `Error en métricas de tickets: ${error?.message}`);
     res.status(500).json({
       success: false,
-      message: error.message || "Error del servidor",
+      message: "No se pudieron calcular las métricas de tickets",
     });
   }
 });

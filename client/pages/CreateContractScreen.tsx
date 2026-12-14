@@ -1,3 +1,4 @@
+import { crearGuardiaDelCodigoPostal } from "../../shared/geo/guardiaDelCodigoPostal";
 import { useState, useEffect, useRef, lazy, Suspense, useId, isValidElement, cloneElement, type ReactElement } from "react";
 import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
 import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
@@ -317,6 +318,8 @@ export default function CreateContractScreen() {
    */
   // QA-006-06: cada elección de dirección es un turno; la respuesta de una elección anterior que llega tarde no pisa la nueva.
   const turnoDeLaDireccion = useRef(0);
+  // H05-race (informe QA del 14/12): lo que la persona escribe en el código postal no lo pisa una respuesta del mapa que llega después.
+  const guardiaDelCodigoPostal = useRef(crearGuardiaDelCodigoPostal()).current;
   const coherencia = useCoherenciaDeDireccion({
     zona: contextoDeCalles,
     hayCalle: !!addressStreet.trim(),
@@ -351,10 +354,11 @@ export default function CreateContractScreen() {
     // Lo que no vino en la sugerencia se pide por su ubicación (una consulta por elección).
     if (!l.barrio || !l.codigoPostal) {
       const mio = ++turnoDeLaDireccion.current;
+      const marcaDelCodigo = guardiaDelCodigoPostal.marca();
       const d = await detallesDeUbicacion(l.lat, l.lon);
       if (d && mio === turnoDeLaDireccion.current) {
         if (!l.barrio && d.barrio) setNeighborhood(d.barrio);
-        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia)) setPostalCode(d.codigoPostal);
+        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia) && guardiaDelCodigoPostal.puedeCompletar(marcaDelCodigo)) setPostalCode(d.codigoPostal);
       }
     }
   };
@@ -372,10 +376,11 @@ export default function CreateContractScreen() {
       setLatitude(d.lat);
       setLongitude(d.lon);
       const mio = ++turnoDeLaDireccion.current;
+      const marcaDelCodigo = guardiaDelCodigoPostal.marca();
       const det = await detallesDeUbicacion(d.lat, d.lon);
       if (det && mio === turnoDeLaDireccion.current) {
         if (det.barrio) setNeighborhood(det.barrio);
-        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia)) setPostalCode(det.codigoPostal);
+        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia) && guardiaDelCodigoPostal.puedeCompletar(marcaDelCodigo)) setPostalCode(det.codigoPostal);
       }
     }
   };
@@ -383,10 +388,11 @@ export default function CreateContractScreen() {
   /** La persona colocó el pin a mano: se completan el barrio, el código postal y la localidad del punto elegido. */
   const alMoverElPin = async (lat: number, lon: number) => {
     const mio = ++turnoDeLaDireccion.current;
+    const marcaDelCodigo = guardiaDelCodigoPostal.marca();
     const d = await detallesDeUbicacion(lat, lon);
     if (!d || mio !== turnoDeLaDireccion.current) return;
     if (d.barrio) setNeighborhood(d.barrio);
-    if (d.codigoPostal) setPostalCode(d.codigoPostal);
+    if (d.codigoPostal && guardiaDelCodigoPostal.puedeCompletar(marcaDelCodigo)) setPostalCode(d.codigoPostal);
     if (d.ciudad || d.provincia) {
       setContextoGeo({ provincia: d.provincia || undefined, ciudad: d.ciudad || undefined });
       const nueva = [d.ciudad, d.provincia].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
@@ -1007,7 +1013,7 @@ export default function CreateContractScreen() {
               neighborhood={neighborhood}
               postalCode={postalCode}
               onNeighborhoodChange={setNeighborhood}
-              onPostalCodeChange={coherencia.alCambiarCodigoPostal}
+              onPostalCodeChange={(v: string) => { guardiaDelCodigoPostal.marcarEscrito(); coherencia.alCambiarCodigoPostal(v); }}
               onNeighborhoodCommit={coherencia.completarDesdeBarrio}
               onPostalCodeCommit={coherencia.completarDesdeCodigoPostal}
               aviso={coherencia.aviso}

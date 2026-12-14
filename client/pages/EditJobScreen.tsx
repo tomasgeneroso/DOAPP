@@ -1,3 +1,4 @@
+import { crearGuardiaDelCodigoPostal } from "../../shared/geo/guardiaDelCodigoPostal";
 import { useState, useEffect, useRef } from "react";
 import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
 import { motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from "../../shared/jobs/fechaDeFinFlexible";
@@ -327,6 +328,8 @@ export default function EditJobScreen() {
    */
   // QA-006-06: cada elección de dirección es un turno; la respuesta de una elección anterior que llega tarde no pisa la nueva.
   const turnoDeLaDireccion = useRef(0);
+  // H05-race (informe QA del 14/12): lo que la persona escribe en el código postal no lo pisa una respuesta del mapa que llega después.
+  const guardiaDelCodigoPostal = useRef(crearGuardiaDelCodigoPostal()).current;
   const coherencia = useCoherenciaDeDireccion({
     zona: contextoDeCalles,
     hayCalle: !!addressStreet.trim(),
@@ -360,10 +363,11 @@ export default function EditJobScreen() {
     else if (cambioLaZona || l.calle) setPostalCode("");
     if (!l.barrio || !l.codigoPostal) {
       const mio = ++turnoDeLaDireccion.current;
+      const marcaDelCodigo = guardiaDelCodigoPostal.marca();
       const d = await detallesDeUbicacion(l.lat, l.lon);
       if (d && mio === turnoDeLaDireccion.current) {
         if (!l.barrio && d.barrio) setNeighborhood(d.barrio);
-        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia)) setPostalCode(d.codigoPostal);
+        if (!l.codigoPostal && d.codigoPostal && codigoPostalDeLaProvincia(d.codigoPostal, l.provincia) && guardiaDelCodigoPostal.puedeCompletar(marcaDelCodigo)) setPostalCode(d.codigoPostal);
       }
     }
   };
@@ -381,10 +385,11 @@ export default function EditJobScreen() {
       setLatitude(d.lat);
       setLongitude(d.lon);
       const mio = ++turnoDeLaDireccion.current;
+      const marcaDelCodigo = guardiaDelCodigoPostal.marca();
       const det = await detallesDeUbicacion(d.lat, d.lon);
       if (det && mio === turnoDeLaDireccion.current) {
         if (det.barrio) setNeighborhood(det.barrio);
-        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia)) setPostalCode(det.codigoPostal);
+        if (det.codigoPostal && codigoPostalDeLaProvincia(det.codigoPostal, d.provincia) && guardiaDelCodigoPostal.puedeCompletar(marcaDelCodigo)) setPostalCode(det.codigoPostal);
       }
     }
   };
@@ -841,7 +846,7 @@ export default function EditJobScreen() {
                   neighborhood={neighborhood}
                   postalCode={postalCode}
                   onNeighborhoodChange={setNeighborhood}
-                  onPostalCodeChange={coherencia.alCambiarCodigoPostal}
+                  onPostalCodeChange={(v: string) => { guardiaDelCodigoPostal.marcarEscrito(); coherencia.alCambiarCodigoPostal(v); }}
               onNeighborhoodCommit={coherencia.completarDesdeBarrio}
               onPostalCodeCommit={coherencia.completarDesdeCodigoPostal}
               aviso={coherencia.aviso}

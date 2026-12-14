@@ -22,7 +22,8 @@ interface TicketAnalytics {
   ticketsByStatus: Array<{ clave: string; count: number }>;
   ticketsByCategory: Array<{ clave: string; count: number }>;
   ticketsByPriority: Array<{ clave: string; count: number }>;
-  avgResolutionTimeHours: number;
+  // null: falta la decisión del dueño sobre qué cuenta como «resuelto» (spec 006, H19). Se muestra «—», nunca un 0,0 h que parece un dato.
+  avgResolutionTimeHours: number | null;
 }
 
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8", "#82ca9d"];
@@ -49,11 +50,11 @@ export default function AnalyticsTickets() {
     try {
       setLoading(true);
       const response = await adminApi.analytics.tickets(period);
-      if (response.success && response.data) {
-        setAnalytics(response.data as any);
-      }
+      // Si falla, se muestra el error y no los números del período anterior (H19).
+      setAnalytics(response.success && response.data ? (response.data as any) : null);
     } catch (error) {
       console.error("Error loading ticket analytics:", error);
+      setAnalytics(null);
     } finally {
       setLoading(false);
     }
@@ -183,7 +184,11 @@ export default function AnalyticsTickets() {
             <div>
               <p className="text-sm text-gray-600 dark:text-gray-400">{t('admin.analytics.avgTime', 'Average Time')}</p>
               <p className="text-2xl font-bold text-gray-900 dark:text-white">
-                {analytics.avgResolutionTimeHours.toFixed(1)}h
+                {analytics.avgResolutionTimeHours == null ? (
+                  <span title={t('admin.analytics.avgTimeUndefined', 'Pending definition: what counts as resolved')}>—</span>
+                ) : (
+                  `${analytics.avgResolutionTimeHours.toFixed(1)}h`
+                )}
               </p>
             </div>
           </div>
