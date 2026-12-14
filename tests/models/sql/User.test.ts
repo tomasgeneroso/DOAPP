@@ -295,7 +295,9 @@ describe('User Model', () => {
       await user.deactivateMembership();
 
       expect(user.hasMembership).toBe(false);
-      expect(user.membershipTier).toBeUndefined();
+      // Vuelve a «free» (no queda «undefined»: Sequelize no escribe un undefined y la cuenta seguía con el nivel PRO guardado).
+      expect(user.membershipTier).toBe('free');
+      expect(user.membershipExpiresAt).toBeNull();
       expect(parseFloat(user.currentCommissionRate as any)).toBe(COMMISSION_RATES.free);
     });
 

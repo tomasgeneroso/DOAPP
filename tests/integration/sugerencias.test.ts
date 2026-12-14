@@ -9,8 +9,9 @@ import path from 'path';
  * Sugerencias e invitaciones (pedido del dueño, 2026-12-10), con la base real:
  *  - trabajadores sugeridos para un trabajo: rubro (puerta), cercanía en escalones de 1 km ponderada con PRO, y quién queda afuera;
  *  - invitar a postularse: estados × acción, topes, una sola vez aunque se toque dos veces, aviso solo en la campana;
- *  - trabajos sugeridos para quien busca: intereses, cercanía desde el punto que pidió o el de su perfil, 1 o 2 PRO al principio, y nada privado en la respuesta.
- * La promoción de perfil pagada NO pesa (decisión del dueño): el servicio ni la nombra.
+ *  - trabajos sugeridos para quien busca: intereses, cercanía desde el punto que pidió o el de su perfil, SIN peso ni marca PRO de quien publica (2026-12-11: al ver una
+ *    publicación no importa), y nada privado en la respuesta.
+ * La promoción de perfil pagada NO pesa (decisión del dueño): el servicio ni la nombra. La cuenta PRO pesa solo en las PERSONAS (donde se elige a alguien).
  */
 jest.mock('../../server/services/email.js', () => ({ __esModule: true, default: new Proxy({}, { get: () => async () => true }) }));
 jest.mock('../../server/index.js', () => {
@@ -25,6 +26,8 @@ import { Job } from '../../server/models/sql/Job.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { JobInvitation } from '../../server/models/sql/JobInvitation.model.js';
+import { Conversation } from '../../server/models/sql/Conversation.model.js';
+import { ChatMessage } from '../../server/models/sql/ChatMessage.model.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
 
 let app: Express;
@@ -332,6 +335,12 @@ describe('invitar a postularse', () => {
     const job = await trabajo(cliente.id);
     const a = await persona({ workCategories: ['plomeria'], ...alSur(0) });
     expect((await invitar(cliente, job, a.id)).status).toBe(201);
+    // Invitar además deja el aviso en el chat del trabajo, y un chat atado impide borrar el trabajo de verdad (el panel responde 409 y lo deja como eliminado).
+    // Lo que se prueba acá es la cascada de las invitaciones, así que el chat se quita antes.
+    const chats = (await Conversation.findAll({ where: { jobId: job.id } as never })).map((c) => c.id);
+    expect(chats.length).toBeGreaterThan(0);
+    await ChatMessage.destroy({ where: { conversationId: chats } as never, force: true });
+    await Conversation.destroy({ where: { id: chats } as never, force: true });
     await Job.destroy({ where: { id: job.id }, force: true });
     expect(await JobInvitation.count({ where: { jobId: job.id } })).toBe(0);
 
@@ -389,7 +398,7 @@ describe('trabajos sugeridos para quien busca trabajo', () => {
     expect(origen).toBe('perfil');
     expect(lista.map((t) => t.title)).toEqual(['Plomería cerca', 'Plomería media', 'Plomería lejos', 'Plomería sin mapa', 'Electricidad cerca']);
     const porTitulo = Object.fromEntries(lista.map((t) => [t.title, t.sugerencia]));
-    expect(porTitulo['Plomería cerca']).toMatchObject({ coincideConTusIntereses: true, cercaDeVos: true, pro: false, invitado: false });
+    expect(porTitulo['Plomería cerca']).toMatchObject({ coincideConTusIntereses: true, cercaDeVos: true, invitado: false });
     expect(porTitulo['Plomería lejos']).toMatchObject({ coincideConTusIntereses: true, cercaDeVos: false });
     expect(porTitulo['Electricidad cerca']).toMatchObject({ coincideConTusIntereses: false, cercaDeVos: true });
   });
@@ -418,26 +427,22 @@ describe('trabajos sugeridos para quien busca trabajo', () => {
     expect(sinNada.trabajos.every((t) => t.sugerencia.cercaDeVos === false)).toBe(true);
   });
 
-  it('1 o 2 de cuentas PRO al principio, después los que coinciden, después otro PRO, y así', async () => {
-    // Un rubro que ninguna otra prueba usa: el intercalado cuenta posiciones y los trabajos que otras pruebas dejaron en la base correrían la cuenta.
+  it('que quien publica sea PRO NO cambia el orden ni deja marca: se ordena solo por intereses y cercanía (pedido del dueño, 2026-12-11)', async () => {
+    // Un rubro que ninguna otra prueba usa: los trabajos que otras pruebas dejaron en la base correrían la cuenta.
     const trabajador = await persona({ workCategories: ['mascotas'], workLatitude: CENTRO.lat, workLongitude: CENTRO.lng });
     const comun = await quienPublica();
     const pro = await quienPublica({ ...PRO() });
     const alNorte = (km: number) => ({ latitude: CENTRO.lat + km / 111, longitude: CENTRO.lng });
     const creados: any[] = [];
-    // Ocho comunes bien cerca (en escalones distintos) y tres PRO más lejos: sin el intercalado los PRO saldrían al final.
+    // Ocho comunes bien cerca (en escalones distintos) y tres PRO más lejos: antes los PRO subían al principio; ahora salen al final, como les toca por distancia.
     for (let i = 0; i < 8; i++) creados.push(await trabajo(comun.id, { title: `Comun ${i}`, category: 'mascotas', ...alNorte(0.5 + i * 2) }));
     for (let i = 0; i < 3; i++) creados.push(await trabajo(pro.id, { title: `Pro ${i}`, category: 'mascotas', ...alNorte(30 + i * 2) }));
     const { trabajos: lista } = await todos(trabajador, creados.map((t) => t.id));
-    const titulos = lista.map((t) => t.title);
-    expect(titulos.slice(0, 2)).toEqual(['Pro 0', 'Pro 1']);
-    expect(titulos.slice(2, 7)).toEqual(['Comun 0', 'Comun 1', 'Comun 2', 'Comun 3', 'Comun 4']);
-    expect(titulos[7]).toBe('Pro 2');
-    expect(titulos.slice(8)).toEqual(['Comun 5', 'Comun 6', 'Comun 7']);
-    expect(lista.filter((t) => t.sugerencia.pro).map((t) => t.title)).toEqual(['Pro 0', 'Pro 1', 'Pro 2']);
+    expect(lista.map((t) => t.title)).toEqual([...Array.from({ length: 8 }, (_, i) => `Comun ${i}`), 'Pro 0', 'Pro 1', 'Pro 2']);
+    expect(lista.every((t) => !('pro' in t.sugerencia))).toBe(true);
   });
 
-  it('un trabajo de cuenta PRO que NO va con los intereses no se cuela en los lugares PRO', async () => {
+  it('un trabajo de cuenta PRO de otro rubro queda detrás de uno común del rubro de la persona', async () => {
     const trabajador = await persona({ workCategories: ['plomeria'], workLatitude: CENTRO.lat, workLongitude: CENTRO.lng });
     const comun = await quienPublica();
     const pro = await quienPublica({ ...PRO() });
@@ -502,14 +507,8 @@ describe('trabajos sugeridos para quien busca trabajo', () => {
       expect(texto).not.toContain(prohibido);
     }
     expect(lista[0].client).toMatchObject({ id: cliente.id });
-    expect(lista[0].sugerencia.pro).toBe(true);
+    // Que quien publicó sea PRO ni se marca ni sale de la base: ver una publicación no depende de eso (pedido del dueño, 2026-12-11).
+    expect(lista[0].sugerencia).not.toHaveProperty('pro');
   });
 
-  it('una membresía PRO vencida no cuenta como PRO', async () => {
-    const trabajador = await persona({ workCategories: ['plomeria'], workLatitude: CENTRO.lat, workLongitude: CENTRO.lng });
-    const vencida = await quienPublica({ membershipTier: 'pro', hasMembership: true, membershipExpiresAt: new Date(Date.now() - 86_400_000) });
-    const job = await trabajo(vencida.id);
-    const { trabajos: lista } = await todos(trabajador, [job.id]);
-    expect(lista[0].sugerencia.pro).toBe(false);
-  });
 });

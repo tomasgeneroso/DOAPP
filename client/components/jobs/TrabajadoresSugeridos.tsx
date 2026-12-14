@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, MapPin, RefreshCw, Star, UserPlus } from 'lucide-react';
 import AvatarConInicial from '../ui/AvatarConInicial';
 import Transicion from '../ui/Transicion';
+import InfoIcono from '../ui/InfoIcono';
 import { useCarruselInfinito } from '../../hooks/useCarruselInfinito';
 import { getImageUrl } from '../../utils/imageUrl';
 import { mostrarRating } from '../../../shared/rating/display';
 import {
-  AYUDA_DE_TRABAJADORES_SUGERIDOS,
   TITULO_DE_TRABAJADORES_SUGERIDOS,
   etiquetasDeUnTrabajadorSugerido,
   leerPaginaDeTrabajadores,
@@ -75,10 +75,11 @@ export default function TrabajadoresSugeridos({ jobId }: { jobId: string }) {
 
   return (
     <section aria-label={TITULO_DE_TRABAJADORES_SUGERIDOS} data-testid="trabajadores-sugeridos" className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
           <UserPlus className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           {TITULO_DE_TRABAJADORES_SUGERIDOS}
+          <InfoIcono ayuda="Personas que podrían hacer este trabajo" />
         </h3>
         {hayAlgo && (
           <div className="flex gap-1">
@@ -101,7 +102,6 @@ export default function TrabajadoresSugeridos({ jobId }: { jobId: string }) {
           </div>
         )}
       </div>
-      <p className="mb-3 text-xs text-slate-600 dark:text-slate-300">{AYUDA_DE_TRABAJADORES_SUGERIDOS}</p>
 
       <Transicion mostrar={sinUbicacion && hayAlgo}>
         {sinUbicacion && hayAlgo && (

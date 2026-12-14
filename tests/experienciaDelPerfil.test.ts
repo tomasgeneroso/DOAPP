@@ -131,7 +131,19 @@ describe('las pantallas del perfil', () => {
     expect(componente).toMatch(/onKeyDown=\{sinEnviarConEnter\}/);
     expect(componente).toMatch(/role="switch"/);
     expect(perfil).toMatch(/data-testid="engranaje-del-perfil"/);
-    expect(perfil).toMatch(/aria-expanded=\{ajustesAbiertos\}/);
+    expect(perfil).toMatch(/aria-haspopup="dialog"/);
+  });
+
+  // Pedido del dueño, 2026-12-11: configurar el perfil y editar o agregar experiencia y currículum abren una ventana, y la experiencia va debajo de las puntuaciones.
+  it('configurar el perfil y la experiencia se abren en una ventana, y la experiencia va debajo de las puntuaciones', () => {
+    expect(perfil).toMatch(/<Modal[^>]*open=\{ajustesAbiertos\}/);
+    expect(componente).toMatch(/<Modal[\s\S]{0,200}title="Experiencia y currículum"/);
+    const puntuaciones = perfil.indexOf("t('profile.ratings.title')");
+    const experiencia = perfil.indexOf('<ExperienciaDelPerfil');
+    const porCategoria = perfil.indexOf('data-testid="tarjeta-por-categoria"');
+    expect(puntuaciones).toBeGreaterThan(-1);
+    expect(experiencia).toBeGreaterThan(puntuaciones);
+    expect(porCategoria).toBeGreaterThan(experiencia);
   });
 
   it('«Publicaciones» pide las publicaciones sin las de trabajos realizados', () => {

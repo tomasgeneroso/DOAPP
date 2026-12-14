@@ -145,7 +145,8 @@ export async function unirCuentas(opciones: {
       // secundaria se anulan). Así la persona sigue ocupando UN lugar de las primeras cuentas y no puede recibirlo de nuevo.
       if (secundaria.launchBenefitGrantedAt && !principal.launchBenefitGrantedAt) {
         await User.update(
-          { launchBenefitGrantedAt: secundaria.launchBenefitGrantedAt, isEarlyUser: true } as never,
+          // Si a la secundaria le habían quitado el PRO a mano, la principal hereda esa decisión (si no, el barrido se lo devolvería).
+          { launchBenefitGrantedAt: secundaria.launchBenefitGrantedAt, isEarlyUser: true, ...(secundaria.launchProRevokedAt ? { launchProRevokedAt: secundaria.launchProRevokedAt } : {}) } as never,
           { where: { id: principalId, launchBenefitGrantedAt: { [Op.is]: null } } as never, transaction: t },
         );
       }

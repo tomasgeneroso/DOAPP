@@ -33,6 +33,8 @@ export async function correrElProDeLanzamientoAlLanzamiento(ahora: Date = new Da
           -- Solo lo otorgado ANTES del lanzamiento: lo de después ya nace con el vencimiento correcto (y si alguien lo acortó, no se pisa).
           AND u.launch_benefit_granted_at < CAST(:inicioEstable AS timestamptz)
           AND u.merged_into_id IS NULL
+          -- Lo que el equipo quitó a mano se respeta siempre (pedido del dueño, 2026-12-11): esta cuenta no vuelve a recibir el mes de PRO.
+          AND u.launch_pro_revoked_at IS NULL
           AND u.membership_tier IN ('free', 'pro')
           AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)
           AND GREATEST(u.launch_benefit_granted_at, CAST(:inicioEstable AS timestamptz)) + make_interval(months => :meses) > CAST(:ahora AS timestamptz)

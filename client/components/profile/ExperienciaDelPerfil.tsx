@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react
 import { Link } from 'react-router-dom';
 import { Briefcase, Download, FileText, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import Transicion from '../ui/Transicion';
+import Modal from '../ui/Modal';
 import { useToast } from '../ui/Toast';
 import { sinEnviarConEnter } from '../../utils/senalarCampo';
 import { pedirAlServidor } from '../admin/pedirAlServidor';
@@ -21,9 +22,9 @@ import {
  * Experiencia laboral y currículum del perfil (pedido del dueño, 2026-12-08: «poder añadir experiencia y currículum descargable para el caso de IT u otros
  * profesionales; esta opción puede configurarse desde un engranaje»). Regla única: shared/perfil/experiencia.ts.
  *
- *  - `InterruptorDeExperiencia`: lo que va dentro del panel del engranaje (perfil propio): muestra u oculta la sección.
- *  - `ExperienciaDelPerfil`: la tarjeta. En un perfil ajeno, la lista y «Descargar currículum» (con sesión). En el propio, además, editar la lista y
- *    subir, cambiar o quitar el PDF.
+ *  - `InterruptorDeExperiencia`: lo que va dentro de la ventana «Configurar el perfil» del engranaje (perfil propio): muestra u oculta la sección.
+ *  - `ExperienciaDelPerfil`: la tarjeta. En un perfil ajeno, la lista y «Descargar currículum» (con sesión). En el propio, además, editar la lista, agregar puestos y
+ *    subir, cambiar o quitar el PDF: todo eso en una ventana («Experiencia y currículum», pedido del dueño, 2026-12-11).
  */
 
 export interface ExperienciaPropia {
@@ -387,30 +388,43 @@ export default function ExperienciaDelPerfil(props: {
         <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-white">
           <Briefcase className="h-5 w-5" aria-hidden="true" /> Experiencia
         </h2>
-        {!editando && (
-          <button type="button" onClick={() => setEditando(true)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-900/30" data-testid="editar-experiencia">
-            <Pencil className="h-4 w-4" aria-hidden="true" /> {propia.experiencia.length > 0 ? 'Editar' : 'Agregar'}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setEditando(true)}
+          aria-haspopup="dialog"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-900/30"
+          data-testid="editar-experiencia"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" /> {propia.experiencia.length > 0 || propia.curriculum ? 'Editar' : 'Agregar'}
+        </button>
       </div>
-      {editando ? (
-        <EditorDePuestos
-          propia={propia}
-          token={token}
-          alGuardar={(nueva) => {
-            alCambiarPropia!(nueva);
-            setEditando(false);
-          }}
-          alCancelar={() => setEditando(false)}
-        />
-      ) : propia.experiencia.length > 0 ? (
+      {propia.experiencia.length > 0 ? (
         <ListaDePuestos puestos={propia.experiencia} />
       ) : (
         <p className="text-sm text-slate-600 dark:text-slate-400">Contá dónde trabajaste y qué hacías: quien busca a alguien para un proyecto lo mira antes de escribirte.</p>
       )}
-      <div className="mt-5">
-        <CurriculumPropio propia={propia} userId={userId} nombre={nombre} token={token} alCambiar={alCambiarPropia!} />
-      </div>
+      {/* En la tarjeta solo se descarga; subir, cambiar o quitar el PDF se hace en la ventana. Con la ventana abierta no se repite el botón (habría dos iguales). */}
+      {propia.curriculum && !editando && (
+        <div className="mt-5 space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700" data-testid="curriculum-en-la-tarjeta">
+          <p className="text-sm text-slate-600 dark:text-slate-400">Currículum subido el {fecha(propia.curriculum.subidoEl)}.</p>
+          <DescargarCurriculum userId={userId} nombre={nombre} token={token} conSesion />
+        </div>
+      )}
+      {/* Editar la experiencia, agregar un puesto y subir el currículum van en una ventana (pedido del dueño, 2026-12-11). */}
+      <Modal open={editando} onClose={() => setEditando(false)} title="Experiencia y currículum" icon={<Briefcase className="h-5 w-5 text-slate-500 dark:text-slate-300" aria-hidden="true" />} adaptable size="lg">
+        <div className="space-y-6" data-testid="ventana-de-experiencia">
+          <EditorDePuestos
+            propia={propia}
+            token={token}
+            alGuardar={(nueva) => {
+              alCambiarPropia!(nueva);
+              setEditando(false);
+            }}
+            alCancelar={() => setEditando(false)}
+          />
+          <CurriculumPropio propia={propia} userId={userId} nombre={nombre} token={token} alCambiar={alCambiarPropia!} />
+        </div>
+      </Modal>
     </section>
   );
 }

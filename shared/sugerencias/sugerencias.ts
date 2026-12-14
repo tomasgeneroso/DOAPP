@@ -10,11 +10,11 @@ import { kmHastaLaZona } from '../busqueda/ajuste.js';
  *    promocionados solo tienen el privilegio de salir en una card en el feed»). El rubro es una puerta: quien eligió otros rubros no se sugiere (quien eligió «cualquier rubro» o todavía
  *    no eligió ninguno sí: un dato que no se sabe no descalifica).
  * 2. **Trabajos sugeridos** para quien busca trabajo: primero lo que coincide con sus intereses (los rubros que eligió) y, dentro de eso, lo más cercano al punto que se use (su
- *    ubicación si la dio, la que agregó, o la de su perfil); después, lo cercano de otros rubros. Se ofrecen 1 o 2 trabajos de cuentas PRO al principio, luego los que coinciden, luego
- *    otro PRO, y así (`intercalarPro`).
+ *    ubicación si la dio, la que agregó, o la de su perfil); después, lo cercano de otros rubros. **Que quien publicó tenga cuenta PRO NO cuenta ni se marca** (decisión del dueño,
+ *    2026-12-11: «para ver una publicación no importa si quien publicó es PRO»): PRO pesa donde se elige a una persona (su perfil, contratarla, chatear con ella), no donde se mira un trabajo.
  *
  * Nada de esto filtra por plata ni por quién pagó: solo ORDENA (y el rubro, en los trabajadores, es la puerta). Los datos privados no salen: las respuestas llevan SOLO etiquetas
- * (`pro`, `cerca`, `coincide`), nunca una distancia ni el punto de nadie.
+ * (`cerca`, `coincide`, y `pro` solo en las PERSONAS), nunca una distancia ni el punto de nadie.
  */
 
 /** Cada escalón de cercanía mide esto, en km. */
@@ -31,10 +31,6 @@ export const KM_MINIMO_SI_SOLO_HAY_ZONA = 5;
 export const RADIO_DE_CERCA_KM = 10;
 /** Los trabajos de rubros que no son los tuyos solo se sugieren si están hasta esta distancia. */
 export const RADIO_DE_OTROS_RUBROS_KM = 25;
-
-/** Trabajos para quien busca: cuántos de cuentas PRO van al principio y cuántos comunes van entre un PRO y el siguiente. */
-export const PRO_AL_PRINCIPIO = 2;
-export const COMUNES_ENTRE_PRO = 5;
 
 /** Cuántas tarjetas trae cada vuelta del carrusel y cuántos candidatos se ordenan en memoria como mucho. */
 export const TARJETAS_POR_PAGINA = 8;
@@ -158,25 +154,6 @@ export function compararTrabajosSugeridos(a: TrabajoParaOrdenar, b: TrabajoParaO
   return a.bloque - b.bloque || a.escalon - b.escalon || b.ratingDeQuienPublica - a.ratingDeQuienPublica || b.creadoEn - a.creadoEn || a.id.localeCompare(b.id);
 }
 
-/**
- * Intercala los de cuentas PRO en una lista ya ordenada: primero `PRO_AL_PRINCIPIO`, después `COMUNES_ENTRE_PRO` comunes y uno PRO, y así hasta que se acaban. El orden de cada
- * grupo se respeta (el mejor PRO primero). Si faltan PRO, siguen los comunes; si faltan comunes, siguen los PRO.
- */
-export function intercalarPro<T>(ordenados: readonly T[], esPro: (x: T) => boolean): T[] {
-  const pro = ordenados.filter(esPro);
-  const comunes = ordenados.filter((x) => !esPro(x));
-  const salida: T[] = [];
-  let p = 0;
-  let c = 0;
-  while (p < PRO_AL_PRINCIPIO && p < pro.length) salida.push(pro[p++]);
-  while (p < pro.length || c < comunes.length) {
-    for (let i = 0; i < COMUNES_ENTRE_PRO && c < comunes.length; i++) salida.push(comunes[c++]);
-    if (p < pro.length) salida.push(pro[p++]);
-    else if (c >= comunes.length) break;
-  }
-  return salida;
-}
-
 /* --------------------------------------------------------------------------------------------------------------------------------------------- */
 /* Invitar a postularse: estados × acción                                                                                                          */
 /* --------------------------------------------------------------------------------------------------------------------------------------------- */
@@ -243,7 +220,6 @@ export function etiquetasDeUnTrabajadorSugerido(e: Partial<EtiquetasDeUnTrabajad
 }
 
 export interface EtiquetasDeUnTrabajoSugerido {
-  pro: boolean;
   cercaDeVos: boolean;
   coincideConTusIntereses: boolean;
 }
@@ -285,7 +261,7 @@ export const AYUDA_DE_TRABAJADORES_SUGERIDOS =
   'Te mostramos primero a quienes hacen este rubro y trabajan más cerca del trabajo; las cuentas PRO suben unos puestos. Invitar no obliga a nadie ni elige a nadie: la persona recibe un aviso y decide si se postula.';
 export const TITULO_DE_TRABAJOS_SUGERIDOS = 'Trabajos para vos';
 export const AYUDA_DE_TRABAJOS_SUGERIDOS =
-  'Primero lo que va con tus intereses y está cerca; después, otros trabajos cercanos. Algunos son de cuentas PRO y llevan la insignia.';
+  'Primero lo que va con tus intereses y está más cerca; después, otros trabajos cercanos. Medimos desde la ubicación que elijas o, si no, desde la dirección de tu perfil. Que quien publicó sea PRO no cambia el orden.';
 
 /* --------------------------------------------------------------------------------------------------------------------------------------------- */
 /* Lo que reciben las pantallas (web y app leen igual: una sola copia)                                                                              */

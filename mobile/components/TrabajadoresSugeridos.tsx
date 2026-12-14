@@ -7,6 +7,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constant
 import { getImageUrl } from '../services/api';
 import { invitarAPostularse, pedirTrabajadoresSugeridos } from '../services/sugerencias';
 import { useCarruselInfinito } from '../hooks/useCarruselInfinito';
+import { BotonDeInfo, TextoDeInfo, useInfoAyuda } from './InfoAyuda';
 import { mostrarRating } from '../../shared/rating/display';
 import {
   AYUDA_DE_TRABAJADORES_SUGERIDOS,
@@ -27,6 +28,7 @@ export default function TrabajadoresSugeridos({ jobId }: { jobId: string }) {
   const [invitando, setInvitando] = useState<string | null>(null);
   const [avisos, setAvisos] = useState<Record<string, string>>({});
   const [invitados, setInvitados] = useState<Set<string>>(new Set());
+  const info = useInfoAyuda();
 
   const pedirPagina = useCallback((pagina: number) => pedirTrabajadoresSugeridos(jobId, pagina), [jobId]);
   const { items, hayMas, cargando, error, extra, cargarMas, reintentar } = useCarruselInfinito<TrabajadorSugerido, AparteDeTrabajadores>(jobId, pedirPagina);
@@ -129,8 +131,9 @@ export default function TrabajadoresSugeridos({ jobId }: { jobId: string }) {
       <View style={styles.titulo}>
         <UserPlus size={18} color={themeColors.primary[600]} strokeWidth={2} />
         <Text style={[styles.tituloTexto, { color: themeColors.text.primary }]}>{TITULO_DE_TRABAJADORES_SUGERIDOS}</Text>
+        <BotonDeInfo titulo={TITULO_DE_TRABAJADORES_SUGERIDOS} abierto={info.abierto} alTocar={info.alternar} testID="info-trabajadores-sugeridos" />
       </View>
-      <Text style={[styles.ayuda, { color: themeColors.text.secondary }]}>{AYUDA_DE_TRABAJADORES_SUGERIDOS}</Text>
+      <TextoDeInfo abierto={info.abierto} texto={AYUDA_DE_TRABAJADORES_SUGERIDOS} testID="info-trabajadores-sugeridos-texto" />
 
       {extra?.sinUbicacion && hayAlgo ? (
         <Text style={[styles.aviso, { backgroundColor: colors.warning[50], borderColor: colors.warning[200], color: colors.warning[800] }]} testID="sugeridos-sin-ubicacion">
@@ -177,7 +180,6 @@ const styles = StyleSheet.create({
   contenedor: { borderWidth: 1, borderRadius: borderRadius.xl, padding: spacing.md, marginVertical: spacing.sm },
   titulo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   tituloTexto: { fontSize: fontSize.lg, fontWeight: fontWeight.semibold, flexShrink: 1 },
-  ayuda: { fontSize: fontSize.xs, marginTop: spacing.xs, marginBottom: spacing.sm },
   aviso: { borderWidth: 1, borderRadius: borderRadius.lg, padding: spacing.sm, marginBottom: spacing.sm, fontSize: fontSize.xs, gap: spacing.xs },
   cargando: { paddingVertical: spacing.lg },
   vacio: { fontSize: fontSize.sm, padding: spacing.md, borderRadius: borderRadius.lg },

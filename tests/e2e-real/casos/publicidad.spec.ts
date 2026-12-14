@@ -27,7 +27,15 @@ test('publicidad: cargar, aprobar, pagar, publicar y sacar de la web', async ({ 
   const visitante = await otraPersona();
   await visitante.goto('/publicidad');
   await expect(visitante.getByRole('heading', { name: 'Publicitá en DOAPP' })).toBeVisible();
-  await expect(visitante.getByText('por mes, + IVA y costo de procesamiento').first()).toBeVisible();
+  // El precio dice por cuánto tiempo es (pedido del dueño, 2026-12-11): por mes, por semana y por día, y el mes es lo más barato por día.
+  await expect(visitante.getByTestId('precio-por-mes-model3')).toContainText('por mes (30 días)');
+  await expect(visitante.getByTestId('precio-por-semana-model3')).toContainText('por semana (7 días)');
+  await expect(visitante.getByTestId('precio-por-dia-model3')).toContainText('por día');
+  await expect(visitante.getByText('+ IVA y costo de procesamiento').first()).toBeVisible();
+  const cifra = async (id: string) => importeDe((await visitante.getByTestId(id).innerText()).split(' ')[0]);
+  const [mes, semana, dia] = [await cifra('precio-por-mes-model3'), await cifra('precio-por-semana-model3'), await cifra('precio-por-dia-model3')];
+  expect(mes / 30).toBeLessThan(semana / 7);
+  expect(semana / 7).toBeLessThan(dia);
   await expect(visitante.getByRole('link', { name: 'Ingresar' }).first()).toBeVisible();
   await expect(visitante.getByTestId('telefono-de-contacto')).toHaveAttribute('href', 'tel:+541140000000');
   await expect(visitante.getByTestId('telefono-de-contacto')).toHaveText('+54 11 4000 0000');
@@ -45,7 +53,20 @@ test('publicidad: cargar, aprobar, pagar, publicar y sacar de la web', async ({ 
   await formulario.getByRole('textbox', { name: 'Texto' }).fill('Todo para tu obra, envíos en el día.');
   await formulario.getByLabel('Dirección de la imagen (https)').fill(URL_DE_LA_IMAGEN);
   await formulario.getByLabel('A dónde lleva el aviso (https)').fill('https://example.com/ofertas');
-  await formulario.getByLabel('Por cuánto tiempo').selectOption('2');
+  // Se puede pagar por día (hasta 4), por semana (hasta 3) o por mes (hasta 12); al cambiar de unidad se vuelve a 1.
+  const unidad = formulario.getByTestId('unidad-del-aviso');
+  const cuanto = formulario.getByLabel('Por cuánto tiempo');
+  await unidad.selectOption('dia');
+  await expect(cuanto.locator('option')).toHaveCount(4);
+  await cuanto.selectOption('3');
+  await expect(formulario.getByTestId('aclaracion-de-la-duracion')).toContainText('Elegiste 3 días.');
+  await unidad.selectOption('semana');
+  await expect(cuanto.locator('option')).toHaveCount(3);
+  await expect(formulario.getByTestId('aclaracion-de-la-duracion')).toContainText('Elegiste 1 semana (7 días de aviso)');
+  await unidad.selectOption('mes');
+  await expect(cuanto.locator('option')).toHaveCount(12);
+  await cuanto.selectOption('2');
+  await expect(formulario.getByTestId('aclaracion-de-la-duracion')).toContainText('Elegiste 2 meses (60 días de aviso)');
   await expect(formulario.getByTestId('desglose-del-aviso')).toContainText('Costo de procesamiento');
   await capturar(page, info.outputPath('2-formulario.png'));
   await formulario.getByRole('button', { name: 'Enviar a revisión' }).click();

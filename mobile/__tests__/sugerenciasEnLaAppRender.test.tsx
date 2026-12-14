@@ -62,7 +62,7 @@ const trabajo = (id: string, extra = {}) => ({
   neighborhood: null,
   startDate: '2027-01-10T15:00:00.000Z',
   client: { rating: 4.2, reviewsCount: 2 },
-  sugerencia: { pro: false, cercaDeVos: true, coincideConTusIntereses: true, invitado: false },
+  sugerencia: { cercaDeVos: true, coincideConTusIntereses: true, invitado: false },
   ...extra,
 });
 
@@ -120,6 +120,11 @@ describe('TrabajadoresSugeridos (app, quien publicó)', () => {
     expect(t).toContain('Plomero matriculado');
     expect(t).not.toMatch(/\d\s?km/i);
     expect(mockPersonas).toHaveBeenCalledWith('job-1', 1);
+    // Acá sí pesa la cuenta PRO (quien publica ELIGE a una persona), y la explicación va en la «i», no suelta bajo el título.
+    expect(t).not.toContain('Invitar no obliga');
+    await tocar(porId(arbol, 'info-trabajadores-sugeridos')[0]);
+    expect(texto(arbol)).toContain('Invitar no obliga');
+    expect(texto(arbol)).toContain('las cuentas PRO suben unos puestos');
   });
 
   it('invitar: llama al servidor con esa persona y pasa a «Invitado» (y ya no se puede invitar de nuevo)', async () => {
@@ -205,10 +210,11 @@ async function dibujar_espera(arbol, esperar: string) {
 }
 
 describe('TrabajosParaVos (app, quien busca trabajo)', () => {
-  it('muestra los trabajos con «Va con tus intereses» / «Cerca de vos», la insignia PRO y «Te invitaron», y lleva al trabajo', async () => {
+  it('muestra los trabajos con «Va con tus intereses» / «Cerca de vos» y «Te invitaron», SIN marca PRO aunque quien publicó la tenga, y lleva al trabajo', async () => {
+    // Un servidor viejo o un cliente raro podría mandar `pro`: la pantalla no lo dibuja (al ver una publicación no importa si quien publicó es PRO).
     mockTrabajos.mockResolvedValue({
       ok: true,
-      items: [trabajo('j1', { sugerencia: { pro: true, cercaDeVos: true, coincideConTusIntereses: true, invitado: false } }), trabajo('j2', { sugerencia: { pro: false, cercaDeVos: false, coincideConTusIntereses: true, invitado: true } })],
+      items: [trabajo('j1', { sugerencia: { pro: true, cercaDeVos: true, coincideConTusIntereses: true, invitado: false } }), trabajo('j2', { sugerencia: { cercaDeVos: false, coincideConTusIntereses: true, invitado: true } })],
       hayMas: false,
       extra: 'perfil',
     });
@@ -217,11 +223,31 @@ describe('TrabajosParaVos (app, quien busca trabajo)', () => {
     expect(t).toContain('Trabajos para vos');
     expect(t).toContain('Va con tus intereses');
     expect(t).toContain('Cerca de vos');
-    expect(t).toContain('PRO');
+    expect(t).not.toContain('PRO');
     expect(t).toContain('Te invitaron');
     expect(t).not.toMatch(/\d\s?km/i);
     await tocar(porId(arbol, 'trabajo-sugerido')[0]);
     expect(mockEmpujar).toHaveBeenCalledWith('/job/j1');
+  });
+
+  it('la explicación va en una «i» junto al título: cerrada por omisión, se despliega al tocarla y se pliega al volver a tocarla', async () => {
+    mockTrabajos.mockResolvedValue({ ok: true, items: [trabajo('j1')], hayMas: false, extra: 'perfil' });
+    const arbol = await dibujar(<TrabajosParaVos />, 'Trabajo j1');
+    expect(texto(arbol)).not.toContain('Primero lo que va con tus intereses');
+    expect(porId(arbol, 'info-trabajos-para-vos-texto')).toHaveLength(0);
+    // Sin falla de ubicación y con la dirección del perfil, tampoco queda suelto el aviso de origen: también está en la «i».
+    expect(porId(arbol, 'origen-de-la-ubicacion')).toHaveLength(0);
+    const boton = porId(arbol, 'info-trabajos-para-vos')[0];
+    expect(boton.props.accessibilityLabel).toBe('Más información: Trabajos para vos');
+    expect(boton.props.accessibilityState).toEqual({ expanded: false });
+    await tocar(boton);
+    const abierto = texto(arbol);
+    expect(abierto).toContain('Primero lo que va con tus intereses');
+    expect(abierto).toContain('dirección de tu perfil');
+    expect(abierto).toContain('sea PRO no cambia el orden');
+    expect(porId(arbol, 'info-trabajos-para-vos')[0].props.accessibilityState).toEqual({ expanded: true });
+    await tocar(porId(arbol, 'info-trabajos-para-vos')[0]);
+    expect(porId(arbol, 'info-trabajos-para-vos-texto')).toHaveLength(0);
   });
 
   it('sin la ubicación del teléfono dice que usa la dirección del perfil; con la ubicación negada dice también por qué', async () => {
@@ -247,7 +273,10 @@ describe('TrabajosParaVos (app, quien busca trabajo)', () => {
     });
     await dibujar_espera(arbol, 'Trabajo j9');
     expect(mockTrabajos).toHaveBeenCalledWith(1, { lat: -27.47, lng: -58.83 });
-    expect(texto(arbol)).toContain('ubicación que elegiste');
+    // Con una ubicación elegida no hace falta un aviso aparte: lo explica la «i».
+    expect(porId(arbol, 'origen-de-la-ubicacion')).toHaveLength(0);
+    await tocar(porId(arbol, 'info-trabajos-para-vos')[0]);
+    expect(texto(arbol)).toContain('ubicación que elijas');
     await tocar(porId(arbol, 'quitar-ubicacion-sugeridos')[0]);
     expect(mockUbicacion.quitar).toHaveBeenCalledTimes(1);
   });

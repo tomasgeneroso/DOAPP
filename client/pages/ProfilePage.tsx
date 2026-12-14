@@ -38,7 +38,7 @@ import { useAuth } from '../hooks/useAuth';
 import Button from '../components/ui/Button';
 import WorkerModeToggle from '../components/profile/WorkerModeToggle';
 import ExperienciaDelPerfil, { InterruptorDeExperiencia, type ExperienciaPropia } from '../components/profile/ExperienciaDelPerfil';
-import Transicion from '../components/ui/Transicion';
+import Modal from '../components/ui/Modal';
 import type { PuestoDeExperiencia } from '../../shared/perfil/experiencia';
 import CompartirResena from "../components/momentos/CompartirResena";
 import AccionesDeResena from "../components/reviews/AccionesDeResena";
@@ -892,8 +892,7 @@ export default function ProfilePage() {
                           <button
                             type="button"
                             onClick={() => setAjustesAbiertos((v) => !v)}
-                            aria-expanded={ajustesAbiertos}
-                            aria-controls="ajustes-del-perfil"
+                            aria-haspopup="dialog"
                             aria-label="Configurar el perfil"
                             title="Configurar el perfil"
                             className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-all duration-200 active:scale-95 ${
@@ -903,7 +902,7 @@ export default function ProfilePage() {
                             }`}
                             data-testid="engranaje-del-perfil"
                           >
-                            <Settings className={`h-4 w-4 transition-transform motion-reduce:transition-none ${ajustesAbiertos ? 'rotate-45' : ''}`} aria-hidden="true" />
+                            <Settings className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </>
                       )}
@@ -981,27 +980,29 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Panel del engranaje (perfil propio): qué secciones muestra el perfil y dónde se cambia el resto. */}
+          {/* «Configurar el perfil» (perfil propio): una ventana (pedido del dueño, 2026-12-11) con qué secciones muestra el perfil y dónde se cambia el resto. */}
           {isOwnProfile() && (
-            <Transicion mostrar={ajustesAbiertos} className="mb-6">
-              {ajustesAbiertos && (
-                <section id="ajustes-del-perfil" aria-label="Configurar el perfil" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800" data-testid="ajustes-del-perfil">
-                  <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                    <Settings className="h-4 w-4" aria-hidden="true" /> Configurar el perfil
-                  </h2>
-                  {errorDeExperiencia ? (
-                    <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errorDeExperiencia}</p>
-                  ) : (
-                    <InterruptorDeExperiencia propia={experienciaPropia} token={token} alCambiar={setExperienciaPropia} />
-                  )}
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
-                    <Link to="/settings?tab=address" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Rubros y zona de trabajo →</Link>
-                    <Link to="/settings?tab=profession" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Profesión y matrícula →</Link>
-                    <Link to="/settings" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Datos y foto →</Link>
-                  </div>
-                </section>
-              )}
-            </Transicion>
+            <Modal
+              open={ajustesAbiertos}
+              onClose={() => setAjustesAbiertos(false)}
+              title="Configurar el perfil"
+              icon={<Settings className="h-5 w-5 text-slate-500 dark:text-slate-300" aria-hidden="true" />}
+              adaptable
+              size="md"
+            >
+              <div className="space-y-4" data-testid="ajustes-del-perfil">
+                {errorDeExperiencia ? (
+                  <p role="alert" className="text-sm text-red-600 dark:text-red-400">{errorDeExperiencia}</p>
+                ) : (
+                  <InterruptorDeExperiencia propia={experienciaPropia} token={token} alCambiar={setExperienciaPropia} />
+                )}
+                <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                  <Link to="/settings?tab=address" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Rubros y zona de trabajo →</Link>
+                  <Link to="/settings?tab=profession" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Profesión y matrícula →</Link>
+                  <Link to="/settings" className="font-medium text-sky-700 hover:underline dark:text-sky-300">Datos y foto →</Link>
+                </div>
+              </div>
+            </Modal>
           )}
 
           {/* Credibility & verification (own profile only) */}
@@ -1097,6 +1098,23 @@ export default function ProfilePage() {
                   </button>
                 )}
               </div>
+
+              {/* Experiencia y currículum: opcional, se enciende desde el engranaje (pedido del dueño, 2026-12-08). Va DEBAJO de las puntuaciones (pedido del dueño, 2026-12-11).
+                  Regla: shared/perfil/experiencia.ts. */}
+              {user?.id && (
+                isOwnProfile() ? (
+                  <ExperienciaDelPerfil userId={String(user.id)} nombre={user.name} token={token} conSesion propia={experienciaPropia} alCambiarPropia={setExperienciaPropia} />
+                ) : (
+                  <ExperienciaDelPerfil
+                    userId={String(user.id)}
+                    nombre={user.name}
+                    token={token}
+                    conSesion={!!currentUser}
+                    experiencia={(user as any).experiencia as PuestoDeExperiencia[] | undefined}
+                    tieneCurriculum={!!(user as any).tieneCurriculum}
+                  />
+                )
+              )}
 
               {/* Completed Jobs by Category Section (va antes que el código de invitación: pedido del dueño, 2026-12-08) */}
               <div className="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 p-6" data-testid="tarjeta-por-categoria">
@@ -1245,22 +1263,6 @@ export default function ProfilePage() {
 
             {/* Right Column - Content with Tabs */}
             <div className="lg:col-span-2 space-y-6">
-              {/* Experiencia y currículum: opcional, se enciende desde el engranaje (pedido del dueño, 2026-12-08). Regla: shared/perfil/experiencia.ts. */}
-              {user?.id && (
-                isOwnProfile() ? (
-                  <ExperienciaDelPerfil userId={String(user.id)} nombre={user.name} token={token} conSesion propia={experienciaPropia} alCambiarPropia={setExperienciaPropia} />
-                ) : (
-                  <ExperienciaDelPerfil
-                    userId={String(user.id)}
-                    nombre={user.name}
-                    token={token}
-                    conSesion={!!currentUser}
-                    experiencia={(user as any).experiencia as PuestoDeExperiencia[] | undefined}
-                    tieneCurriculum={!!(user as any).tieneCurriculum}
-                  />
-                )
-              )}
-
               {/* Tabs */}
               <Pestanas
                 tamano="grande"

@@ -46,6 +46,8 @@ import { Notification } from '../../server/models/sql/Notification.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Proposal } from '../../server/models/sql/Proposal.model.js';
+import { Conversation } from '../../server/models/sql/Conversation.model.js';
+import { ChatMessage } from '../../server/models/sql/ChatMessage.model.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 const SECRETO = 'secreto-de-prueba-del-webhook';
@@ -121,6 +123,14 @@ describe('webhooks de MercadoPago', () => {
     await Notification.destroy({ where: { recipientId: usuario.id } });
     await Membership.destroy({ where: { userId: usuario.id } });
     await Payment.destroy({ where: { payerId: usuario.id } });
+    // Algunos casos crean trabajos a nombre de esta cuenta (y el circuito puede dejar un chat atado a ellos): se quitan antes, o la cuenta no se puede borrar.
+    const suyos = (await Job.findAll({ where: { clientId: usuario.id } as never, attributes: ['id'], paranoid: false })).map((j) => j.id);
+    const chats = (await Conversation.findAll({ where: { jobId: suyos } as never, attributes: ['id'], paranoid: false })).map((c) => c.id);
+    await ChatMessage.destroy({ where: { conversationId: chats } as never, force: true });
+    await Conversation.destroy({ where: { id: chats } as never, force: true });
+    await Contract.destroy({ where: { jobId: suyos }, force: true });
+    await Proposal.destroy({ where: { jobId: suyos }, force: true });
+    await Job.destroy({ where: { id: suyos }, force: true });
     await User.destroy({ where: { email: emailUsuario } });
   });
 

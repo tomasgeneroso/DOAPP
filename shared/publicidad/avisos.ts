@@ -127,18 +127,89 @@ export function accionesDelEquipo(a: DatosDelAviso, estado: EstadoDelAviso) {
   };
 }
 
-/** Los meses que se cobran: se cuentan de a 30 días y cualquier resto es un mes más. */
-export function mesesDelAviso(inicio: Date | string, fin: Date | string): number {
-  const dias = (new Date(fin).getTime() - new Date(inicio).getTime()) / UN_DIA;
-  return Math.max(1, Math.ceil(Math.round(dias * 100) / 100 / DIAS_POR_MES));
+/* --------------------------------------------------------------------------------------------------------------------------------------------- */
+/* Cuánto dura un aviso y cuánto sale: por día, por semana o por mes (pedido del dueño, 2026-12-11)                                                */
+/* --------------------------------------------------------------------------------------------------------------------------------------------- */
+
+/**
+ * El precio de la lista es el del MES (30 días). Quien no quiere un mes entero puede comprar por semana (7 días) o por día, pero cada día sale más caro que dentro de un mes:
+ * el mes es SIEMPRE lo más barato por día. Estos dos números son los que se cambian si el dueño quiere otro descuento por comprar más tiempo; todo lo demás sale de ellos.
+ *   - un día suelto sale `RECARGO_POR_UNIDAD.dia` veces lo que vale ese día dentro de un mes;
+ *   - un día dentro de una semana, `RECARGO_POR_UNIDAD.semana` veces.
+ * Con el mes en 30 000: un día 2 000, una semana 9 800 (1 400 por día), un mes 30 000 (1 000 por día).
+ */
+export const DIAS_POR_SEMANA = 7;
+export type UnidadDeDuracion = 'dia' | 'semana' | 'mes';
+export const UNIDADES_DE_DURACION: readonly UnidadDeDuracion[] = ['dia', 'semana', 'mes'];
+export const DIAS_DE_LA_UNIDAD: Record<UnidadDeDuracion, number> = { dia: 1, semana: DIAS_POR_SEMANA, mes: DIAS_POR_MES };
+export const RECARGO_POR_UNIDAD: Record<UnidadDeDuracion, number> = { dia: 2, semana: 1.4, mes: 1 };
+
+export interface PlanDeDuracion {
+  unidad: UnidadDeDuracion;
+  cantidad: number;
+  /** Los días que se muestra el aviso (los meses cuentan de a 30). */
+  dias: number;
+}
+
+/** Qué parte del precio del mes vale UNA unidad (el mes vale 1). */
+const fraccionDelMes = (unidad: UnidadDeDuracion): number => (DIAS_DE_LA_UNIDAD[unidad] / DIAS_POR_MES) * RECARGO_POR_UNIDAD[unidad];
+
+/** Lo que cuesta comprar `cantidad` unidades, dado el precio de un mes. En pesos enteros. */
+export function precioDeLaDuracion(precioDelMes: number, unidad: UnidadDeDuracion, cantidad: number): number {
+  return Math.round(precioDelMes * fraccionDelMes(unidad) * cantidad);
 }
 
 /**
- * Cuándo se muestra un aviso una vez pagado: desde la fecha pedida, o desde ahora si el pago llegó después, y SIEMPRE por todos los meses comprados (la demora
+ * Cuántas unidades se pueden comprar de cada una: hasta donde comprar más de esa unidad no sale más que la unidad siguiente (por ejemplo, 5 días sueltos salen más
+ * que una semana entera, así que los días llegan hasta 4). Así comprar más tiempo nunca sale más caro que comprar menos. Los meses llegan a `MESES_MAXIMOS`.
+ */
+export function maximoDeLaUnidad(unidad: UnidadDeDuracion): number {
+  if (unidad === 'mes') return MESES_MAXIMOS;
+  const siguiente: UnidadDeDuracion = unidad === 'dia' ? 'semana' : 'mes';
+  return Math.max(1, Math.floor(fraccionDelMes(siguiente) / fraccionDelMes(unidad) + 1e-9));
+}
+
+export function etiquetaDeLaDuracion(plan: Pick<PlanDeDuracion, 'unidad' | 'cantidad'>): string {
+  const n = plan.cantidad;
+  if (plan.unidad === 'dia') return `${n} ${n === 1 ? 'día' : 'días'}`;
+  if (plan.unidad === 'semana') return `${n} ${n === 1 ? 'semana' : 'semanas'}`;
+  return `${n} ${n === 1 ? 'mes' : 'meses'}`;
+}
+
+/** Cada unidad dicha sola, para el precio de la lista: «por día», «por semana (7 días)», «por mes (30 días)». */
+export const ROTULO_POR_UNIDAD: Record<UnidadDeDuracion, string> = { dia: 'por día', semana: 'por semana (7 días)', mes: 'por mes (30 días)' };
+
+/**
+ * Qué se compró según las fechas del aviso. Las fechas no guardan la unidad, pero las duraciones de cada una no se pisan: 1 a 4 días, 7, 14 o 21 días (semanas) y de 30 en 30
+ * (meses). Cualquier otra cantidad de días se cobra como antes: meses enteros, y cualquier resto es un mes más.
+ */
+export function planDeDuracion(inicio: Date | string, fin: Date | string): PlanDeDuracion {
+  const dias = Math.round(((new Date(fin).getTime() - new Date(inicio).getTime()) / UN_DIA) * 100) / 100;
+  for (const unidad of ['dia', 'semana'] as const) {
+    const n = dias / DIAS_DE_LA_UNIDAD[unidad];
+    if (Number.isInteger(n) && n >= 1 && n <= maximoDeLaUnidad(unidad)) return { unidad, cantidad: n, dias };
+  }
+  const meses = Math.max(1, Math.ceil(dias / DIAS_POR_MES));
+  return { unidad: 'mes', cantidad: meses, dias: meses * DIAS_POR_MES };
+}
+
+/** Los meses que se cobran (solo cuando la duración es en meses; un aviso por día o por semana cuenta como un mes en los números viejos). */
+export function mesesDelAviso(inicio: Date | string, fin: Date | string): number {
+  const plan = planDeDuracion(inicio, fin);
+  return plan.unidad === 'mes' ? plan.cantidad : 1;
+}
+
+/**
+ * Cuándo se muestra un aviso una vez pagado: desde la fecha pedida, o desde ahora si el pago llegó después, y SIEMPRE por todo el tiempo comprado (la demora
  * de la revisión o del pago no le quita días a quien paga).
  */
-export function periodoAlPublicar(inicioPedido: Date | string, finPedido: Date | string, ahora: Date = new Date()): { inicio: Date; fin: Date; meses: number } {
-  const meses = mesesDelAviso(inicioPedido, finPedido);
+export function periodoAlPublicar(inicioPedido: Date | string, finPedido: Date | string, ahora: Date = new Date()): { inicio: Date; fin: Date; meses: number; dias: number; plan: PlanDeDuracion } {
+  const plan = planDeDuracion(inicioPedido, finPedido);
   const inicio = new Date(Math.max(new Date(inicioPedido).getTime(), ahora.getTime()));
-  return { inicio, fin: new Date(inicio.getTime() + meses * DIAS_POR_MES * UN_DIA), meses };
+  return { inicio, fin: new Date(inicio.getTime() + plan.dias * UN_DIA), meses: plan.unidad === 'mes' ? plan.cantidad : 1, dias: plan.dias, plan };
+}
+
+/** El fin de un aviso que empieza en `inicio` y dura `cantidad` unidades. La pantalla de quien anuncia y las pruebas arman las fechas con esto. */
+export function finDeLaDuracion(inicio: Date | string, unidad: UnidadDeDuracion, cantidad: number): Date {
+  return new Date(new Date(inicio).getTime() + cantidad * DIAS_DE_LA_UNIDAD[unidad] * UN_DIA);
 }

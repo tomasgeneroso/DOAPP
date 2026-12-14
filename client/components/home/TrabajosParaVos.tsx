@@ -3,12 +3,12 @@ import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { Link } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Sparkles, Star } from 'lucide-react';
 import Transicion from '../ui/Transicion';
+import InfoIcono from '../ui/InfoIcono';
 import { useCarruselInfinito } from '../../hooks/useCarruselInfinito';
 import { useMiUbicacion } from '../../hooks/useMiUbicacion';
 import { textoDeUbicacion } from '../../../shared/busqueda/enLaPantalla';
 import {
   AVISO_DEL_ORIGEN_DEL_PUNTO,
-  AYUDA_DE_TRABAJOS_SUGERIDOS,
   TITULO_DE_TRABAJOS_SUGERIDOS,
   etiquetasDeUnTrabajoSugerido,
   leerPaginaDeTrabajos,
@@ -20,8 +20,9 @@ import { precioParaMostrar } from '../../../shared/jobs/modalidadDePrecio';
 
 /**
  * «Trabajos para vos» (pedido del dueño, 2026-12-10): para quien ofrece servicios, un carrusel infinito con trabajos que van con sus intereses (rubros) y están cerca. Si
- * agrega una ubicación, se ordena por cercanía a ella; si no, el servidor usa la dirección de su perfil (y se lo decimos). Al principio van 1 o 2 de cuentas PRO; el resto
- * lo ordena el servidor (`shared/sugerencias/sugerencias.ts`). La ubicación solo ordena la lista y no se guarda.
+ * agrega una ubicación, se ordena por cercanía a ella; si no, el servidor usa la dirección de su perfil (y se lo decimos). Que quien publicó tenga cuenta PRO NO cuenta ni se
+ * marca (pedido del dueño, 2026-12-11: al ver una publicación no importa); el orden lo decide el servidor (`shared/sugerencias/sugerencias.ts`). La ubicación solo ordena la
+ * lista y no se guarda. La explicación va en la «i» del título.
  */
 export default function TrabajosParaVos() {
   const { punto, estado, pedir, quitar } = useMiUbicacion();
@@ -47,15 +48,19 @@ export default function TrabajosParaVos() {
   // Sin trabajos que sugerir y con desde dónde medir, no se dibuja un cartel de más; sin desde dónde medir, se explica cómo conseguir sugerencias.
   if (sinNada && origen !== 'ninguno' && estado !== 'buscando') return null;
 
-  // Si la ubicación no se pudo ver, se dice por qué Y desde dónde se está midiendo en su lugar (la dirección del perfil).
-  const aviso = [textoDeUbicacion(estado), origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ');
+  // Lo de siempre («primero lo que va con tus intereses… desde la ubicación que elijas o la dirección del perfil») vive en la «i» del título (pedido del dueño, 2026-12-11).
+  // A la vista queda solo lo que pide algo o responde a lo que la persona acaba de tocar: si la ubicación no se pudo ver, se dice por qué Y desde dónde se mide en su
+  // lugar (la dirección del perfil); y si no hay desde dónde medir, se dice cómo conseguirlo.
+  const fallo = textoDeUbicacion(estado);
+  const aviso = fallo ? [fallo, origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ') : origen === 'ninguno' ? AVISO_DEL_ORIGEN_DEL_PUNTO.ninguno : null;
 
   return (
     <section aria-label={TITULO_DE_TRABAJOS_SUGERIDOS} data-testid="trabajos-para-vos" className="mb-2 mt-8 rounded-2xl sm:mt-10 border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
           <Sparkles className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           {TITULO_DE_TRABAJOS_SUGERIDOS}
+          <InfoIcono ayuda="Trabajos para vos" />
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           {punto ? (
@@ -101,7 +106,6 @@ export default function TrabajosParaVos() {
           )}
         </div>
       </div>
-      <p className="mb-1 text-xs text-slate-600 dark:text-slate-300">{AYUDA_DE_TRABAJOS_SUGERIDOS}</p>
       {aviso && (
         <p data-testid="origen-de-la-ubicacion" className="mb-3 text-xs text-slate-600 dark:text-slate-400">
           {aviso}
@@ -167,7 +171,6 @@ export default function TrabajosParaVos() {
                         Te invitaron
                       </span>
                     )}
-                    {job.sugerencia?.pro && <span className="rounded bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 text-[10px] font-bold text-white">PRO</span>}
                     <span className="ml-auto text-sm font-bold text-slate-900 dark:text-white">{precioParaMostrar(job as any)}</span>
                   </div>
                   <h4 className="line-clamp-2 text-base font-bold text-slate-900 dark:text-white">{job.title}</h4>

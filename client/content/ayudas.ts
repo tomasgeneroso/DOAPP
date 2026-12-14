@@ -5,6 +5,13 @@
  * Son BREVES (una o dos oraciones, sin jerga) y en positivo: dicen qué es y qué se puede hacer ahí. La clave es el nombre tal como se ve en la pantalla.
  * `tests/ayudasDeLaInterfaz.test.ts` exige que cada «i» usada en una pantalla tenga su texto acá y que ninguno sea más largo de lo que entra en el globo.
  */
+import {
+  AYUDA_DE_TRABAJADORES_SUGERIDOS,
+  AYUDA_DE_TRABAJOS_SUGERIDOS,
+  TITULO_DE_TRABAJADORES_SUGERIDOS,
+  TITULO_DE_TRABAJOS_SUGERIDOS,
+} from '../../shared/sugerencias/sugerencias';
+
 export const LARGO_MAXIMO_DE_AYUDA = 220;
 
 export const AYUDAS: Record<string, string> = {
@@ -61,4 +68,8 @@ export const AYUDAS: Record<string, string> = {
     '¿Tu trabajo es en otra zona? Escribile a la persona para consultarle: muchas veces se puede arreglar.',
   'Ofrezco mis servicios':
     'Siempre podés publicar trabajos y postularte a los de otras personas. Esto solo decide si aparecés en el buscador de profesionales y si te recomendamos trabajos.',
+  // Las sugerencias del inicio y de un trabajo: el texto sale de `shared/sugerencias/sugerencias.ts` (una sola copia para la web y la app). Pedido del dueño, 2026-12-11:
+  // «Primero lo que va con tus intereses… por cercanía» va en una «i» al lado del título, no suelto bajo él.
+  [TITULO_DE_TRABAJOS_SUGERIDOS]: AYUDA_DE_TRABAJOS_SUGERIDOS,
+  [TITULO_DE_TRABAJADORES_SUGERIDOS]: AYUDA_DE_TRABAJADORES_SUGERIDOS,
 };

@@ -43,6 +43,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { vencerAvisos } from '../../server/services/publicidadPagada.js';
 import { olvidarAvisosEnCache } from '../../server/services/advertisementService.js';
+import { precioDeLaDuracion } from '../../shared/publicidad/avisos.js';
 import { TIPOS_QUE_CONFIRMA_EL_RETORNO } from '../../server/services/pagoMercadoPago.js';
 import { crearUsuario } from '../helpers/fixtures.js';
 
@@ -125,7 +126,7 @@ describe('publicidad: cargar, aprobar, pagar y publicar', () => {
   describe('cargar', () => {
     it('queda en revisión, sin pago y sin mostrarse; el equipo se entera', async () => {
       const id = await cargar();
-      expect(await mio(id)).toMatchObject({ estado: 'en_revision', meses: 2, pagado: false, acciones: { editar: true, pagar: false, eliminar: true } });
+      expect(await mio(id)).toMatchObject({ estado: 'en_revision', meses: 2, duracion: { unidad: 'mes', cantidad: 2, dias: 60, etiqueta: '2 meses' }, pagado: false, acciones: { editar: true, pagar: false, eliminar: true } });
       expect(await seMuestra(id)).toBeNull();
       expect(await avisosA(marketing, 'Aviso nuevo para revisar')).toBeGreaterThan(0);
     });
@@ -206,6 +207,68 @@ describe('publicidad: cargar, aprobar, pagar y publicar', () => {
       const otraVez = await confirmar(orden);
       expect(otraVez.body.data.alreadyProcessed).toBe(true);
       expect(await avisosA(anunciante, 'Tu aviso está publicado')).toBe(avisosAntes);
+    });
+
+    // Por día, por semana o por mes (pedido del dueño, 2026-12-11): el precio de lista es el del mes (20 USD × $1000 = $20.000) y el mes es lo más barato por día.
+    describe('por día, por semana o por mes', () => {
+      it('la lista de precios dice cuánto sale por mes, por semana y por día, y el mes es lo más barato por día', async () => {
+        const r = await request(app).get('/api/advertisements/pricing');
+        expect(r.status).toBe(200);
+        const { model3 } = r.body.data.basePricing;
+        expect(model3).toEqual({ pricePerMonth: 20000, pricePerWeek: precioDeLaDuracion(20000, 'semana', 1), pricePerDay: precioDeLaDuracion(20000, 'dia', 1) });
+        expect(model3.pricePerMonth / 30).toBeLessThan(model3.pricePerWeek / 7);
+        expect(model3.pricePerWeek / 7).toBeLessThan(model3.pricePerDay);
+      });
+
+      it('el precio de una duración se pide con la unidad y la cantidad (y por meses sigue valiendo)', async () => {
+        const consulta = async (q: string) => (await request(app).get(`/api/advertisements/pricing?adType=model3&${q}`));
+        expect((await consulta('unidad=dia&cantidad=3')).body.data).toMatchObject({ unidad: 'dia', cantidad: 3, dias: 3, etiqueta: '3 días', totalPrice: precioDeLaDuracion(20000, 'dia', 3) });
+        expect((await consulta('unidad=semana&cantidad=2')).body.data).toMatchObject({ unidad: 'semana', cantidad: 2, dias: 14, etiqueta: '2 semanas', totalPrice: precioDeLaDuracion(20000, 'semana', 2) });
+        expect((await consulta('unidad=mes&cantidad=2')).body.data).toMatchObject({ unidad: 'mes', cantidad: 2, dias: 60, totalPrice: 40000 });
+        expect((await consulta('durationMonths=2')).body.data).toMatchObject({ unidad: 'mes', cantidad: 2, totalPrice: 40000 });
+      });
+
+      it.each([
+        ['más días que los que convienen (5 días salen más que una semana)', 'unidad=dia&cantidad=5'],
+        ['más semanas que las que convienen (4 semanas salen más que un mes)', 'unidad=semana&cantidad=4'],
+        ['más de 12 meses', 'unidad=mes&cantidad=13'],
+        ['una unidad que no existe', 'unidad=hora&cantidad=3'],
+        ['cero', 'unidad=dia&cantidad=0'],
+      ])('no se pide el precio de %s', async (_caso, q) => {
+        expect((await request(app).get(`/api/advertisements/pricing?adType=model3&${q}`)).status).toBe(400);
+      });
+
+      it.each([
+        ['3 días', 'dia', 3, 3],
+        ['2 semanas', 'semana', 2, 14],
+        ['1 día', 'dia', 1, 1],
+      ] as const)('un aviso de %s: queda cargado con su duración, se cobra eso y se publica por esos días', async (etiqueta, unidad, cantidad, dias) => {
+        const inicio = new Date();
+        const id = await cargar(anunciante, { startDate: inicio.toISOString(), endDate: new Date(inicio.getTime() + dias * UN_DIA).toISOString() });
+        expect(await mio(id)).toMatchObject({ duracion: { unidad, cantidad, dias, etiqueta }, totalPrice: precioDeLaDuracion(20000, unidad, cantidad) });
+        await aprobar(id);
+        const orden = (await pagar(id)).body.data;
+        expect(orden.neto).toBe(precioDeLaDuracion(20000, unidad, cantidad));
+        expect(orden.duracion).toMatchObject({ unidad, cantidad, etiqueta });
+        expect(orden.neto).toBeLessThan(20000);
+        const pago: any = await Payment.findByPk(orden.paymentId);
+        expect(pago.description).toContain(`Publicidad en DOAPP: ${etiqueta}`);
+        expect(pago.metadata.duracion).toEqual({ unidad, cantidad, dias });
+        expect((await confirmar(orden)).body.data.advertisementActivated).toBe(true);
+        const aviso = await fila(id);
+        expect(new Date(aviso.endDate).getTime() - new Date(aviso.startDate).getTime()).toBe(dias * UN_DIA);
+        expect(Number(aviso.pricePerDay)).toBe(Math.round(precioDeLaDuracion(20000, unidad, cantidad) / dias));
+        expect(await seMuestra(id)).not.toBeNull();
+      });
+
+      it('comprar más tiempo nunca sale más caro que comprar menos: lo máximo de cada unidad cuesta menos que la unidad siguiente', async () => {
+        const dia = (await request(app).get('/api/advertisements/pricing?adType=model3&unidad=dia&cantidad=4')).body.data.totalPrice;
+        const semana = (await request(app).get('/api/advertisements/pricing?adType=model3&unidad=semana&cantidad=1')).body.data.totalPrice;
+        const semanas = (await request(app).get('/api/advertisements/pricing?adType=model3&unidad=semana&cantidad=3')).body.data.totalPrice;
+        const mes = (await request(app).get('/api/advertisements/pricing?adType=model3&unidad=mes&cantidad=1')).body.data.totalPrice;
+        expect(dia).toBeLessThanOrEqual(semana);
+        expect(semanas).toBeLessThanOrEqual(mes);
+      });
     });
 
     it('con el tiempo corrido: si el pago llega semanas después de la fecha pedida, se muestra desde ese día y por todo lo comprado', async () => {

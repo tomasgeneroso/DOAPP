@@ -91,6 +91,7 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'users.merged_at', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_at TIMESTAMPTZ` },
   { label: 'users.merged_by', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_by UUID` },
   { label: 'users.launch_benefit_granted_at', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS launch_benefit_granted_at TIMESTAMPTZ` },
+  { label: 'users.launch_pro_revoked_at', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS launch_pro_revoked_at TIMESTAMPTZ` },
   { label: 'users.tokens_valid_after', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS tokens_valid_after TIMESTAMPTZ` },
   { label: 'users.identity_key index', sql: `CREATE INDEX IF NOT EXISTS users_identity_key ON users (identity_key) WHERE identity_key IS NOT NULL` },
   // --- registro de uso propio para los índices del panel (migración 20261126100000) ---

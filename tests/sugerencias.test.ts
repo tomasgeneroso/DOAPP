@@ -1,12 +1,14 @@
 import { describe, it, expect } from '@jest/globals';
 import {
-  BONUS_PRO_EN_ESCALONES, COMUNES_ENTRE_PRO, ESCALON_DESCONOCIDO, ESCALON_LEJOS, KM_MINIMO_SI_SOLO_HAY_ZONA, PRO_AL_PRINCIPIO, RADIO_DE_OTROS_RUBROS_KM, TOPE_DE_ESCALONES,
+  AYUDA_DE_TRABAJADORES_SUGERIDOS, AYUDA_DE_TRABAJOS_SUGERIDOS, TITULO_DE_TRABAJADORES_SUGERIDOS, TITULO_DE_TRABAJOS_SUGERIDOS,
+  BONUS_PRO_EN_ESCALONES, ESCALON_DESCONOCIDO, ESCALON_LEJOS, KM_MINIMO_SI_SOLO_HAY_ZONA, RADIO_DE_OTROS_RUBROS_KM, TOPE_DE_ESCALONES,
   avisoDeLaInvitacion, bloqueDeUnTrabajo, coincidenciaDeRubro, compararTrabajadoresSugeridos, compararTrabajosSugeridos, escalonConPro, escalonDeCercania,
-  etiquetasDeUnTrabajadorSugerido, etiquetasDeUnTrabajoSugerido, estaCerca, intercalarPro, kmAlTrabajo, kmDeLaPersonaAlPunto, motivoParaNoInvitar,
+  etiquetasDeUnTrabajadorSugerido, etiquetasDeUnTrabajoSugerido, estaCerca, kmAlTrabajo, kmDeLaPersonaAlPunto, motivoParaNoInvitar,
   leerPaginaDeTrabajadores, leerPaginaDeTrabajos, leerRespuestaDeInvitar, MENSAJE_SIN_SUGERENCIAS,
   type TrabajadorParaOrdenar, type TrabajoParaOrdenar,
 } from '../shared/sugerencias/sugerencias';
 import { AVISO_DE_CERCANIA_CON_LA_DIRECCION_DEL_PERFIL, avisoDeCercaniaDeTrabajos, puntoQueSeUsa } from '../shared/busqueda/enLaPantalla';
+import { AYUDAS, LARGO_MAXIMO_DE_AYUDA } from '../client/content/ayudas';
 
 /**
  * Sugerencias de trabajadores para un trabajo y de trabajos para quien busca (pedido del dueño, 2026-12-10). Reglas puras: las usan el servidor
@@ -135,7 +137,7 @@ describe('trabajadores sugeridos: orden', () => {
   });
 });
 
-describe('trabajos sugeridos: orden y PRO intercalados', () => {
+describe('trabajos sugeridos: orden', () => {
   const trabajo = (o: Partial<TrabajoParaOrdenar> & { id: string }): TrabajoParaOrdenar => ({ bloque: 0, escalon: 5, ratingDeQuienPublica: 4, creadoEn: 1000, ...o });
 
   it('primero lo que va con los intereses, dentro de eso lo más cercano; después los de otros rubros cercanos', () => {
@@ -162,32 +164,21 @@ describe('trabajos sugeridos: orden y PRO intercalados', () => {
     expect(bloqueDeUnTrabajo('no-coincide', null)).toBeNull();
   });
 
-  it('1 o 2 PRO al principio, después los comunes, después otro PRO, y así', () => {
-    const lista = [
-      ...Array.from({ length: 3 }, (_, i) => ({ id: `P${i + 1}`, pro: true })),
-      ...Array.from({ length: 12 }, (_, i) => ({ id: `c${i + 1}`, pro: false })),
-    ];
-    const salida = intercalarPro(lista, (x) => x.pro).map((x) => x.id);
-    expect(salida.slice(0, PRO_AL_PRINCIPIO)).toEqual(['P1', 'P2']);
-    expect(salida.slice(PRO_AL_PRINCIPIO, PRO_AL_PRINCIPIO + COMUNES_ENTRE_PRO)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5']);
-    expect(salida[PRO_AL_PRINCIPIO + COMUNES_ENTRE_PRO]).toBe('P3');
-    expect(salida).toHaveLength(15);
-    expect(new Set(salida).size).toBe(15);
+  it('que quien publica sea PRO no cuenta: el orden de los trabajos no recibe ese dato (pedido del dueño, 2026-12-11)', () => {
+    // Al ver una publicación no importa si quien publicó es PRO: ni pesa en el orden ni se marca en la tarjeta.
+    const lista = [trabajo({ id: 'lejos', escalon: 8 }), trabajo({ id: 'cerca', escalon: 1 }), trabajo({ id: 'medio', escalon: 4 })];
+    expect(ids(lista.sort(compararTrabajosSugeridos))).toBe('cerca,medio,lejos');
+    expect(etiquetasDeUnTrabajoSugerido({ cercaDeVos: true, coincideConTusIntereses: true })).toEqual(['Va con tus intereses', 'Cerca de vos']);
+    expect(Object.keys({ ...trabajo({ id: 'x' }) })).not.toContain('pro');
+    expect(AYUDA_DE_TRABAJOS_SUGERIDOS).toContain('PRO no cambia el orden');
+    expect(AYUDA_DE_TRABAJOS_SUGERIDOS.length).toBeLessThanOrEqual(LARGO_MAXIMO_DE_AYUDA);
   });
+});
 
-  it('sin PRO queda igual; sin comunes quedan los PRO; no inventa ni pierde nada', () => {
-    const solo = [{ id: 'a', pro: false }, { id: 'b', pro: false }];
-    expect(intercalarPro(solo, (x) => x.pro)).toEqual(solo);
-    const soloPro = [{ id: 'a', pro: true }, { id: 'b', pro: true }, { id: 'c', pro: true }];
-    expect(intercalarPro(soloPro, (x) => x.pro).map((x) => x.id)).toEqual(['a', 'b', 'c']);
-    expect(intercalarPro([], () => true)).toEqual([]);
-    const unPro = [{ id: 'p', pro: true }, { id: 'a', pro: false }];
-    expect(intercalarPro(unPro, (x) => x.pro).map((x) => x.id)).toEqual(['p', 'a']);
-  });
-
-  it('cada grupo conserva su orden (el mejor PRO sale primero)', () => {
-    const lista = [{ id: 'P1', pro: true }, { id: 'c1', pro: false }, { id: 'P2', pro: true }, { id: 'c2', pro: false }];
-    expect(intercalarPro(lista, (x) => x.pro).map((x) => x.id)).toEqual(['P1', 'P2', 'c1', 'c2']);
+describe('las ayudas de las sugerencias viven en la lista de ayudas de la pantalla', () => {
+  it('el «i» de «Trabajos para vos» y el de las personas dicen lo mismo que las constantes compartidas', () => {
+    expect(AYUDAS[TITULO_DE_TRABAJOS_SUGERIDOS]).toBe(AYUDA_DE_TRABAJOS_SUGERIDOS);
+    expect(AYUDAS[TITULO_DE_TRABAJADORES_SUGERIDOS]).toBe(AYUDA_DE_TRABAJADORES_SUGERIDOS);
   });
 });
 

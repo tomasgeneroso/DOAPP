@@ -15,8 +15,9 @@ import sanitizer from '../utils/sanitizer.js';
 import { logEvento } from '../utils/auditLog.js';
 import { desglosePromocion } from '../../shared/pricing/promocionDePerfil.js';
 import {
-  AVISOS_SIN_PAGAR_MAXIMOS, EXPLICACION_PARA_QUIEN_ANUNCIA, FORMATOS_DE_AVISO, MESES_MAXIMOS, ROTULO_DEL_ESTADO,
-  accionesDeQuienAnuncia, mesesDelAviso, type EstadoDelAviso, type FormatoDeAviso,
+  AVISOS_SIN_PAGAR_MAXIMOS, EXPLICACION_PARA_QUIEN_ANUNCIA, FORMATOS_DE_AVISO, MESES_MAXIMOS, ROTULO_DEL_ESTADO, UNIDADES_DE_DURACION,
+  DIAS_DE_LA_UNIDAD, accionesDeQuienAnuncia, etiquetaDeLaDuracion, maximoDeLaUnidad, mesesDelAviso, planDeDuracion, precioDeLaDuracion,
+  type EstadoDelAviso, type FormatoDeAviso, type PlanDeDuracion, type UnidadDeDuracion,
 } from '../../shared/publicidad/avisos.js';
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 
@@ -61,6 +62,11 @@ const falla = (res: Response, donde: string, error: unknown) => {
   res.status(500).json({ success: false, message: 'No se pudo completar. Probá de nuevo en unos minutos.' });
 };
 
+function duracionDeUnAviso(a: { startDate: Date | string; endDate: Date | string }) {
+  const plan = planDeDuracion(a.startDate, a.endDate);
+  return { unidad: plan.unidad, cantidad: plan.cantidad, dias: plan.dias, etiqueta: etiquetaDeLaDuracion(plan) };
+}
+
 /** Lo que ve quien anuncia de cada aviso suyo, con la situación de ahora y los botones que corresponden. */
 function paraQuienAnuncia(a: any, estado: EstadoDelAviso) {
   return {
@@ -73,6 +79,8 @@ function paraQuienAnuncia(a: any, estado: EstadoDelAviso) {
     startDate: a.startDate,
     endDate: a.endDate,
     meses: mesesDelAviso(a.startDate, a.endDate),
+    // Cuánto dura lo comprado, dicho como se compró: «3 días», «2 semanas», «1 mes».
+    duracion: duracionDeUnAviso(a),
     totalPrice: Number(a.totalPrice) || 0,
     impressions: Number(a.impressions) || 0,
     clicks: Number(a.clicks) || 0,
@@ -98,29 +106,54 @@ const noEncontrado = (res: Response) => res.status(404).json({ success: false, m
 const noSePuede = (res: Response, estado: EstadoDelAviso) =>
   res.status(409).json({ success: false, code: 'ACCION_NO_DISPONIBLE', message: `El aviso está «${ROTULO_DEL_ESTADO[estado]}». ${EXPLICACION_PARA_QUIEN_ANUNCIA[estado]}` });
 
-async function precioDe(adType: FormatoDeAviso, meses: number) {
-  const neto = await advertisementService.calculatePrice(adType, meses, 0);
+async function precioDe(adType: FormatoDeAviso, duracion: number | Pick<PlanDeDuracion, 'unidad' | 'cantidad'>) {
+  const neto = await advertisementService.calculatePrice(adType, duracion, 0);
   return { neto, desglose: desglosePromocion(neto) };
 }
 
-/** GET /api/advertisements/pricing — los precios en pesos de hoy y, con formato y meses, lo que se va a pagar (con IVA y costo de procesamiento). */
+/** El precio de lista de un formato, por mes, por semana y por día (el mes es lo más barato por día: `shared/publicidad/avisos.ts`). */
+const preciosDeUnFormato = (precioDelMes: number) => ({
+  pricePerMonth: precioDelMes,
+  pricePerWeek: precioDeLaDuracion(precioDelMes, 'semana', 1),
+  pricePerDay: precioDeLaDuracion(precioDelMes, 'dia', 1),
+});
+
+/**
+ * GET /api/advertisements/pricing — los precios en pesos de hoy (por mes, por semana y por día) y, con formato y duración, lo que se va a pagar (con IVA y costo de procesamiento).
+ * La duración se pide como `unidad` (dia | semana | mes) y `cantidad`; `durationMonths` sigue valiendo (= meses).
+ */
 router.get('/pricing', async (req: Request, res: Response) => {
   try {
     const adType = String(req.query.adType || '');
-    const meses = Number(req.query.durationMonths);
-    if (adType || req.query.durationMonths) {
-      if (!FORMATOS.includes(adType) || !Number.isInteger(meses) || meses < 1 || meses > MESES_MAXIMOS) {
-        res.status(400).json({ success: false, message: `Elegí un formato y de 1 a ${MESES_MAXIMOS} meses` });
+    const pidioDuracion = req.query.durationMonths !== undefined || req.query.unidad !== undefined || req.query.cantidad !== undefined;
+    if (adType || pidioDuracion) {
+      const unidad = (req.query.unidad !== undefined ? String(req.query.unidad) : 'mes') as UnidadDeDuracion;
+      const cantidad = Number(req.query.cantidad ?? req.query.durationMonths);
+      if (!FORMATOS.includes(adType) || !UNIDADES_DE_DURACION.includes(unidad) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > maximoDeLaUnidad(unidad)) {
+        res.status(400).json({
+          success: false,
+          message: `Elegí un formato y una duración: de 1 a ${maximoDeLaUnidad('dia')} días, de 1 a ${maximoDeLaUnidad('semana')} semanas o de 1 a ${MESES_MAXIMOS} meses`,
+        });
         return;
       }
-      const { neto, desglose } = await precioDe(adType as FormatoDeAviso, meses);
-      res.json({ success: true, data: { adType, durationMonths: meses, totalPrice: neto, desglose, currency: 'ARS' } });
+      const { neto, desglose } = await precioDe(adType as FormatoDeAviso, { unidad, cantidad });
+      res.json({
+        success: true,
+        data: {
+          adType, unidad, cantidad, dias: cantidad * DIAS_DE_LA_UNIDAD[unidad], etiqueta: etiquetaDeLaDuracion({ unidad, cantidad }),
+          durationMonths: unidad === 'mes' ? cantidad : undefined, totalPrice: neto, desglose, currency: 'ARS',
+        },
+      });
       return;
     }
     const precios = await advertisementService.getPricingInfo();
     res.json({
       success: true,
-      data: { basePricing: { model1: { pricePerMonth: precios.model1 }, model2: { pricePerMonth: precios.model2 }, model3: { pricePerMonth: precios.model3 } }, currency: precios.currency, usdRate: precios.usdRate },
+      data: {
+        basePricing: { model1: preciosDeUnFormato(precios.model1), model2: preciosDeUnFormato(precios.model2), model3: preciosDeUnFormato(precios.model3) },
+        currency: precios.currency,
+        usdRate: precios.usdRate,
+      },
     });
   } catch (error) {
     falla(res, 'Error getting pricing', error);
@@ -138,7 +171,7 @@ router.post('/', protect, requireEmailConfirmado, createAdValidation, async (req
       return;
     }
     if (fin.getTime() <= inicio.getTime() || mesesDelAviso(inicio, fin) > MESES_MAXIMOS) {
-      res.status(400).json({ success: false, message: `El aviso dura de 1 a ${MESES_MAXIMOS} meses` });
+      res.status(400).json({ success: false, message: `El aviso dura de 1 día a ${MESES_MAXIMOS} meses` });
       return;
     }
     const sinPagar = await Advertisement.count({ where: { advertiserId: req.user!.id, adType: { [Op.in]: FORMATOS }, paymentStatus: 'pending', status: 'pending' } as any });
@@ -146,8 +179,9 @@ router.post('/', protect, requireEmailConfirmado, createAdValidation, async (req
       res.status(409).json({ success: false, code: 'DEMASIADOS_AVISOS_SIN_PAGAR', message: `Tenés ${sinPagar} avisos sin pagar. Pagá o eliminá alguno antes de cargar otro.` });
       return;
     }
-    const meses = mesesDelAviso(inicio, fin);
-    const { neto } = await precioDe(req.body.adType, meses);
+    // Lo comprado se lee del largo: 1 a 4 días, 7/14/21 días (semanas) o meses de 30 días (`planDeDuracion`).
+    const plan = planDeDuracion(inicio, fin);
+    const { neto } = await precioDe(req.body.adType, plan);
     const aviso = await Advertisement.create({
       advertiserId: req.user!.id,
       title: sanitizer.sanitizeInput(req.body.title),
@@ -162,7 +196,7 @@ router.post('/', protect, requireEmailConfirmado, createAdValidation, async (req
       priority: 0,
       // El precio de referencia de hoy; lo que se cobra se calcula al pagar con el dólar de ese día.
       totalPrice: neto,
-      pricePerDay: Math.round(neto / (meses * 30)),
+      pricePerDay: Math.round(neto / plan.dias),
       status: 'pending',
       paymentStatus: 'pending',
     } as any);
@@ -250,10 +284,11 @@ router.post('/:id/pay', protect, requireEmailConfirmado, [param('id').isUUID()],
     const mio = await miAviso(req);
     if (!mio) return void noEncontrado(res);
     if (!mio.acciones.pagar) return void noSePuede(res, mio.estado);
+    const plan = planDeDuracion(mio.aviso.startDate, mio.aviso.endDate);
     const meses = mesesDelAviso(mio.aviso.startDate, mio.aviso.endDate);
     // El monto lo calcula el servidor con el dólar de hoy: precio + IVA + costo de procesamiento con su IVA (T&C 7.16).
-    const { neto, desglose } = await precioDe(mio.aviso.adType, meses);
-    const concepto = `Publicidad en DOAPP: ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+    const { neto, desglose } = await precioDe(mio.aviso.adType, plan);
+    const concepto = `Publicidad en DOAPP: ${etiquetaDeLaDuracion(plan)}`;
     const mercadopagoService = (await import('../services/mercadopago.js')).default;
     const orden = await mercadopagoService.createPayment({
       amount: desglose.total,
@@ -279,10 +314,10 @@ router.post('/:id/pay', protect, requireEmailConfirmado, [param('id').isUUID()],
       platformFee: 0,
       platformFeePercentage: 0,
       isEscrow: false,
-      metadata: { advertisementIds: [String(mio.aviso.id)], meses, neto: desglose.neto, iva: desglose.iva, procesamiento: desglose.procesamiento, ivaProcesamiento: desglose.ivaProcesamiento },
+      metadata: { advertisementIds: [String(mio.aviso.id)], meses, duracion: { unidad: plan.unidad, cantidad: plan.cantidad, dias: plan.dias }, neto: desglose.neto, iva: desglose.iva, procesamiento: desglose.procesamiento, ivaProcesamiento: desglose.ivaProcesamiento },
     } as any);
     await Advertisement.update({ paymentId: String(pago.id) } as any, { where: { id: mio.aviso.id, paymentStatus: 'pending' } as any });
-    res.status(201).json({ success: true, message: 'Te llevamos a Mercado Pago para completar el pago.', data: { paymentUrl: orden.checkoutUrl, preferenceId: orden.paymentId, paymentId: pago.id, totalArs: desglose.total, neto, desglose, meses } });
+    res.status(201).json({ success: true, message: 'Te llevamos a Mercado Pago para completar el pago.', data: { paymentUrl: orden.checkoutUrl, preferenceId: orden.paymentId, paymentId: pago.id, totalArs: desglose.total, neto, desglose, meses, duracion: duracionDeUnAviso(mio.aviso) } });
   } catch (error) {
     falla(res, 'Error paying advertisement', error);
   }

@@ -7,6 +7,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constant
 import { pedirTrabajosSugeridos } from '../services/sugerencias';
 import { useCarruselInfinito } from '../hooks/useCarruselInfinito';
 import { useMiUbicacion } from '../hooks/useMiUbicacion';
+import { BotonDeInfo, TextoDeInfo, useInfoAyuda } from './InfoAyuda';
 import { textoDeUbicacion } from '../../shared/busqueda/enLaPantalla';
 import ImagenDelTrabajo from './ImagenDelTrabajo';
 import {
@@ -22,12 +23,14 @@ import { precioParaMostrar } from '../../shared/jobs/modalidadDePrecio';
 /**
  * «Trabajos para vos» en la app (pedido del dueño, 2026-12-10): para quien ofrece servicios, un carrusel infinito con trabajos que van con sus intereses (rubros) y están cerca.
  * Espejo del de la web (`client/components/home/TrabajosParaVos.tsx`). Si la persona agrega su ubicación, se ordena por cercanía a ella (va redondeada a ~1 km y no se guarda);
- * si no, el servidor usa la dirección de su perfil y se lo decimos. Al principio van 1 o 2 de cuentas PRO; el resto lo ordena el servidor.
+ * si no, el servidor usa la dirección de su perfil y se lo decimos. Que quien publicó tenga cuenta PRO no cuenta ni se marca (2026-12-11); el orden lo decide el servidor.
+ * La explicación va en la «i» del título (`InfoAyuda`).
  */
 export default function TrabajosParaVos() {
   const router = useRouter();
   const { colors: themeColors } = useTheme();
   const { punto, estado, pedir, quitar } = useMiUbicacion();
+  const info = useInfoAyuda();
   const claveDeLaUbicacion = punto ? `${punto.lat},${punto.lng}` : 'sin-punto';
 
   const pedirPagina = useCallback((pagina: number) => pedirTrabajosSugeridos(pagina, punto), [punto]);
@@ -39,8 +42,10 @@ export default function TrabajosParaVos() {
   // Sin trabajos que sugerir y con desde dónde medir, no se dibuja un cartel de más; sin desde dónde medir, se explica cómo conseguir sugerencias.
   if (sinNada && origen !== 'ninguno' && estado !== 'buscando') return null;
 
-  // Si la ubicación no se pudo ver, se dice por qué Y desde dónde se está midiendo en su lugar (la dirección del perfil).
-  const aviso = [textoDeUbicacion(estado, 'app'), origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ');
+  // Lo de siempre vive en la «i» del título (pedido del dueño, 2026-12-11). A la vista queda solo lo que responde a lo que la persona acaba de tocar o pide algo: si la ubicación
+  // no se pudo ver, se dice por qué Y desde dónde se mide en su lugar (la dirección del perfil); y si no hay desde dónde medir, cómo conseguirlo.
+  const fallo = textoDeUbicacion(estado, 'app');
+  const aviso = fallo ? [fallo, origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ') : origen === 'ninguno' ? AVISO_DEL_ORIGEN_DEL_PUNTO.ninguno : null;
 
   const renderTrabajo = ({ item: job }: { item: TrabajoSugerido }) => {
     const etiquetas = etiquetasDeUnTrabajoSugerido(job.sugerencia);
@@ -60,11 +65,6 @@ export default function TrabajosParaVos() {
           {job.sugerencia?.invitado ? (
             <View style={[styles.insignia, { backgroundColor: colors.success[100] }]} testID="trabajo-te-invitaron">
               <Text style={[styles.insigniaTexto, { color: colors.success[800] }]}>Te invitaron</Text>
-            </View>
-          ) : null}
-          {job.sugerencia?.pro ? (
-            <View style={[styles.insignia, { backgroundColor: colors.warning[100] }]}>
-              <Text style={[styles.insigniaTexto, { color: colors.warning[700] }]}>PRO</Text>
             </View>
           ) : null}
           <Text style={[styles.precio, { color: themeColors.text.primary }]}>{precioParaMostrar(job as any)}</Text>
@@ -108,6 +108,7 @@ export default function TrabajosParaVos() {
         <View style={styles.tituloFila}>
           <Sparkles size={18} color={themeColors.primary[600]} strokeWidth={2} />
           <Text style={[styles.tituloSeccion, { color: themeColors.text.primary }]}>{TITULO_DE_TRABAJOS_SUGERIDOS}</Text>
+          <BotonDeInfo titulo={TITULO_DE_TRABAJOS_SUGERIDOS} abierto={info.abierto} alTocar={info.alternar} testID="info-trabajos-para-vos" />
         </View>
         {punto ? (
           <TouchableOpacity onPress={quitar} accessibilityRole="button" testID="quitar-ubicacion-sugeridos" style={[styles.botonUbicacion, { borderColor: themeColors.border }]}>
@@ -127,7 +128,7 @@ export default function TrabajosParaVos() {
           </TouchableOpacity>
         )}
       </View>
-      <Text style={[styles.ayuda, { color: themeColors.text.secondary }]}>{AYUDA_DE_TRABAJOS_SUGERIDOS}</Text>
+      <TextoDeInfo abierto={info.abierto} texto={AYUDA_DE_TRABAJOS_SUGERIDOS} testID="info-trabajos-para-vos-texto" />
       {aviso ? <Text style={[styles.origen, { color: themeColors.text.muted }]} testID="origen-de-la-ubicacion">{aviso}</Text> : null}
 
       {error ? (
@@ -172,7 +173,6 @@ const styles = StyleSheet.create({
   tituloSeccion: { fontSize: fontSize.lg, fontWeight: fontWeight.semibold, flexShrink: 1 },
   botonUbicacion: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: borderRadius.lg, paddingHorizontal: spacing.md, minHeight: 44, justifyContent: 'center' },
   botonUbicacionTexto: { fontSize: fontSize.xs, fontWeight: fontWeight.semibold },
-  ayuda: { fontSize: fontSize.xs, marginTop: spacing.xs },
   origen: { fontSize: fontSize.xs, marginTop: spacing.xs, marginBottom: spacing.sm },
   avisoDeError: { borderWidth: 1, borderRadius: borderRadius.lg, padding: spacing.sm, marginVertical: spacing.sm, gap: spacing.xs },
   cargando: { paddingVertical: spacing.lg },

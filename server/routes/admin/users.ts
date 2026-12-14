@@ -538,7 +538,8 @@ router.post(
       }
 
       if (tier === 'free') {
-        await user.deactivateMembership();
+        // Quitar el PRO a mano se respeta siempre: el barrido del mes de PRO del lanzamiento no lo devuelve (`launchProRevokedAt`).
+        await user.deactivateMembership({ aMano: true });
       } else {
         const days = durationDays ? Number(durationDays) : 30;
         const endDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -554,7 +555,7 @@ router.post(
         targetModel: "User",
         targetId: user.id,
         targetIdentifier: user.email,
-        metadata: { tier, durationDays },
+        metadata: { tier, durationDays, ...(tier === 'free' ? { proQuitadoAMano: true } : {}) },
       });
 
       res.json({

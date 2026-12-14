@@ -2,7 +2,7 @@ import { Advertisement } from "../models/sql/Advertisement.model.js";
 import { Op } from 'sequelize';
 import currencyExchange from './currencyExchange.js';
 import { soloLosQueSePuedenMostrar, vencerAvisos } from './publicidadPagada.js';
-import { FORMATOS_DE_AVISO } from '../../shared/publicidad/avisos.js';
+import { FORMATOS_DE_AVISO, precioDeLaDuracion, type PlanDeDuracion } from '../../shared/publicidad/avisos.js';
 
 const FORMATOS: string[] = [...FORMATOS_DE_AVISO];
 /** Corto a propósito: un pago devuelto o un aviso sacado de la web dejan de verse en menos de un minuto aunque nadie vacíe la memoria. */
@@ -177,21 +177,21 @@ class AdvertisementService {
    */
   async calculatePrice(
     adType: 'model1' | 'model2' | 'model3',
-    durationMonths: number,
+    // Un número = esa cantidad de meses (como siempre); o la unidad y la cantidad elegidas: días, semanas o meses (`shared/publicidad/avisos.ts`).
+    duracion: number | Pick<PlanDeDuracion, 'unidad' | 'cantidad'>,
     priority: number = 0
   ): Promise<number> {
     const basePriceUSD = AD_PRICING_USD[adType];
+    const plan = typeof duracion === 'number' ? { unidad: 'mes' as const, cantidad: duracion } : duracion;
 
     // Convert USD to ARS
     const basePriceARS = await currencyExchange.convertUSDtoARS(basePriceUSD);
 
-    // Calculate total price in ARS
-    const totalPrice = basePriceARS * durationMonths;
-
     // Add priority cost (10% per priority level)
     const priorityMultiplier = 1 + priority * 0.1;
 
-    return Math.round(totalPrice * priorityMultiplier);
+    // El mes es el precio de lista; la semana y el día salen más caros por día (`precioDeLaDuracion`). Un solo redondeo, al final.
+    return precioDeLaDuracion(basePriceARS, plan.unidad, plan.cantidad * priorityMultiplier);
   }
 
   /**

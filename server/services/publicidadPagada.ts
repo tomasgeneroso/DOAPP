@@ -99,7 +99,7 @@ export async function activarPublicidadDeUnPago(payment: { id: string; payerId: 
         const periodo = periodoAlPublicar(aviso.startDate, aviso.endDate);
         const neto = Number(meta.neto) || Number(aviso.totalPrice);
         const [n] = await Advertisement.update(
-          { paymentStatus: 'paid', paymentId: String(payment.id), totalPrice: neto, pricePerDay: Math.round(neto / (periodo.meses * 30)), ...(sePublica ? { status: 'active', startDate: periodo.inicio, endDate: periodo.fin } : {}) } as any,
+          { paymentStatus: 'paid', paymentId: String(payment.id), totalPrice: neto, pricePerDay: Math.round(neto / periodo.dias), ...(sePublica ? { status: 'active', startDate: periodo.inicio, endDate: periodo.fin } : {}) } as any,
           { where: { id, paymentStatus: 'pending' } as any },
         );
         if (n && sePublica) {

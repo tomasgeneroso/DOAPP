@@ -288,7 +288,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'sugerencias-e-invitaciones-a-postularse',
     regla:
-      'En un trabajo abierto, quien publicó ve un carrusel infinito de personas sugeridas para invitar a postularse; quien busca trabajo ve «Trabajos para vos» (en el inicio, ARRIBA de «Trabajos Disponibles»). Personas: las que ofrecen sus servicios y hacen el rubro del trabajo (quien todavía no cargó rubros entra igual, DETRÁS de quien sí los cargó, y su tarjeta dice «Todavía no cargó sus rubros»; quien eligió otros rubros queda afuera), ordenadas por cercanía en escalones de 1 km (menos de 1 km, 2 km…) pero PONDERADAS con las cuentas PRO (se ofrecen 1 o 2 PRO primero y después se intercalan); la promoción de perfil NO pesa (solo da una tarjeta en el inicio). Trabajos: primero los que van con los intereses de la persona (sus rubros) y cerca; si agrega una ubicación, se mide desde ahí. **Sin la ubicación del teléfono se usa la dirección del perfil** (el punto de trabajo de quien busca o el del trabajo), redondeada a ~1 km, y la pantalla lo dice. La respuesta lleva solo etiquetas y marcas (nunca distancias, puntajes ni zonas) y la dirección exacta no sale. Invitar es opcional para la otra persona y no obliga a nada: una invitación por persona y trabajo (409 `YA_INVITADO` cuenta como invitada), con tope diario, solo si el trabajo admite postularse (abierto, con lugar, antes de la hora de inicio); la persona invitada recibe un aviso en DOAPP (campana, sin correo) y ve «Te invitaron a postularte» en el trabajo.',
+      'En un trabajo abierto, quien publicó ve un carrusel infinito de personas sugeridas para invitar a postularse; quien busca trabajo ve «Trabajos para vos» (en el inicio, ARRIBA de «Trabajos Disponibles»). Personas: las que ofrecen sus servicios y hacen el rubro del trabajo (quien todavía no cargó rubros entra igual, DETRÁS de quien sí los cargó, y su tarjeta dice «Todavía no cargó sus rubros»; quien eligió otros rubros queda afuera), ordenadas por cercanía en escalones de 1 km (menos de 1 km, 2 km…) pero PONDERADAS con las cuentas PRO (suben unos escalones: acá se ELIGE a una persona); la promoción de perfil NO pesa (solo da una tarjeta en el inicio). Trabajos: primero los que van con los intereses de la persona (sus rubros) y cerca; si agrega una ubicación, se mide desde ahí. **Que quien publicó un trabajo sea PRO NO pesa ni se marca al ver sus publicaciones** (decisión del dueño, 2026-12-11: la cuenta PRO importa solo al entrar a un perfil, al contratar o al chatear, no al ver una publicación). La explicación de cada carrusel va en una «i» junto al título, no suelta debajo. **Sin la ubicación del teléfono se usa la dirección del perfil** (el punto de trabajo de quien busca o el del trabajo), redondeada a ~1 km, y la pantalla lo dice. La respuesta lleva solo etiquetas y marcas (nunca distancias, puntajes ni zonas) y la dirección exacta no sale. Invitar es opcional para la otra persona y no obliga a nada: una invitación por persona y trabajo (409 `YA_INVITADO` cuenta como invitada), con tope diario, solo si el trabajo admite postularse (abierto, con lugar, antes de la hora de inicio); la persona invitada recibe un aviso en DOAPP (campana, sin correo) y ve «Te invitaron a postularte» en el trabajo.',
     decidio: 'dueño, 2026-12-10 («sugerir trabajadores en los trabajos y lo mismo para buscar trabajos»; «ubicación: menos de 1 km, luego 2 km y así, ponderado con los PRO»; «solo los PRO, los promocionados solo salen en una card del feed»; «carrusel infinito»; «1 o 2 PRO, luego los del matching, luego algunos PRO»; «si no hay ubicación, la dirección del perfil o del trabajo»)',
     vive: { archivo: 'shared/sugerencias/sugerencias.ts', marca: 'export function compararTrabajadoresSugeridos' },
     puertas: [
@@ -299,14 +299,18 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       { archivo: 'server/services/sugerencias.ts', marca: 'export function motivoDeUnTrabajoParaNoInvitar' },
       { archivo: 'server/routes/proposals.ts', marca: 'fueInvitada(' },
       { archivo: 'server/models/sql/JobInvitation.model.ts', marca: 'job_invitations' },
-      { archivo: 'shared/sugerencias/sugerencias.ts', marca: 'export function intercalarPro' },
+      { archivo: 'shared/sugerencias/sugerencias.ts', marca: 'export function escalonConPro' },
     ],
     pantallas: [
       { archivo: 'client/pages/JobDetail.tsx', marca: '<TrabajadoresSugeridos' },
       { archivo: 'client/pages/JobDetail.tsx', marca: 'data-testid="te-invitaron-a-postularte"' },
       { archivo: 'client/pages/Index.tsx', marca: '<TrabajosParaVos' },
       { archivo: 'client/components/jobs/TrabajadoresSugeridos.tsx', marca: 'data-testid="invitar-a-postularse"' },
+      { archivo: 'client/components/jobs/TrabajadoresSugeridos.tsx', marca: '<InfoIcono ayuda="Personas que podrían hacer este trabajo"' },
       { archivo: 'client/components/home/TrabajosParaVos.tsx', marca: 'data-testid="usar-mi-ubicacion-sugeridos"' },
+      { archivo: 'client/components/home/TrabajosParaVos.tsx', marca: '<InfoIcono ayuda="Trabajos para vos"' },
+      { archivo: 'mobile/components/TrabajosParaVos.tsx', marca: '<BotonDeInfo' },
+      { archivo: 'mobile/components/TrabajadoresSugeridos.tsx', marca: '<BotonDeInfo' },
       { archivo: 'mobile/app/job/[id].tsx', marca: '<TrabajadoresSugeridos' },
       { archivo: 'mobile/app/job/[id].tsx', marca: '<AvisoDeInvitacion' },
       { archivo: 'mobile/app/(tabs)/index.tsx', marca: '<TrabajosParaVos' },
@@ -578,6 +582,38 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     ],
     pantallas: [],
     pruebas: ['tests/integration/circuitoDePublicidad.test.ts', 'tests/e2e-real/casos/publicidad.spec.ts'],
+  },
+  {
+    id: 'pro-quitado-a-mano-se-respeta',
+    regla:
+      'El PRO que el equipo quita a mano desde el panel se respeta SIEMPRE: la cuenta queda de verdad en el plan free (nivel, vencimiento y comisión) y el barrido que corre el mes de PRO del lanzamiento no se lo devuelve. Queda una marca permanente (`users.launch_pro_revoked_at`) que ninguna tarea borra; para darle PRO de nuevo se lo asigna a mano. Al unir dos cuentas, la decisión se hereda.',
+    decidio: 'dueño, 2026-12-11 («que respete el quitado a mano siempre»)',
+    vive: { archivo: 'server/models/sql/User.model.ts', marca: 'launch_pro_revoked_at' },
+    puertas: [
+      { archivo: 'server/routes/admin/users.ts', marca: 'deactivateMembership({ aMano: true })' },
+      { archivo: 'server/jobs/vencerElProDeLanzamiento.ts', marca: 'u.launch_pro_revoked_at IS NULL' },
+      { archivo: 'server/services/unionDeCuentas.ts', marca: 'launchProRevokedAt' },
+      { archivo: 'server/config/ensureSchema.ts', marca: 'launch_pro_revoked_at' },
+    ],
+    pantallas: [],
+    pruebas: ['tests/integration/proQuitadoAMano.test.ts', 'tests/integration/exencionDeComision.test.ts'],
+  },
+  {
+    id: 'publicidad-se-compra-por-dia-semana-o-mes',
+    regla:
+      'Un aviso se compra por día (hasta 4), por semana de 7 días (hasta 3) o por mes de 30 días (hasta 12). El precio de lista es el del mes y siempre dice por cuánto tiempo es (por día, por semana, por mes); el mes es lo más barato por día y comprar más tiempo nunca sale más caro que comprar menos. Los recargos (día ×2, semana ×1,4) y los topes salen de UN solo lugar; lo comprado se lee del largo del aviso, sin columna nueva.',
+    decidio: 'dueño, 2026-12-11 («el precio no explica por cuánto tiempo es» y «poder pagar por semana o día, siendo el precio por mes más barato»); los recargos son un valor de partida que el dueño puede cambiar',
+    vive: { archivo: 'shared/publicidad/avisos.ts', marca: 'export const RECARGO_POR_UNIDAD' },
+    puertas: [
+      { archivo: 'server/services/advertisementService.ts', marca: 'precioDeLaDuracion(' },
+      { archivo: 'server/routes/advertisements.ts', marca: 'planDeDuracion(' },
+      { archivo: 'server/services/publicidadPagada.ts', marca: 'periodoAlPublicar' },
+    ],
+    pantallas: [
+      { archivo: 'client/pages/AdvertisementManager.tsx', marca: 'ROTULO_POR_UNIDAD' },
+      { archivo: 'client/pages/AdvertisementManager.tsx', marca: 'maximoDeLaUnidad' },
+    ],
+    pruebas: ['tests/publicidadPorDuracion.test.ts', 'tests/integration/circuitoDePublicidad.test.ts', 'tests/e2e-real/casos/publicidad.spec.ts'],
   },
   {
     id: 'cerrar-el-contrato-no-da-por-pagado-al-trabajador',

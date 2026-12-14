@@ -834,6 +834,14 @@ export class User extends Model {
   @Column({ type: DataType.DATE, field: 'launch_benefit_granted_at' })
   launchBenefitGrantedAt?: Date | null;
 
+  /**
+   * Cuándo el equipo le QUITÓ el PRO a mano (`POST /api/admin/users/:id/membership` con «free»). Mientras esté puesta, el barrido que corre el mes de PRO del
+   * lanzamiento (`correrElProDeLanzamientoAlLanzamiento`) no se lo devuelve: lo que se quitó a mano se respeta siempre (pedido del dueño, 2026-12-11). Nada la borra
+   * sola; si el dueño quiere darle PRO de nuevo, lo asigna a mano.
+   */
+  @Column({ type: DataType.DATE, field: 'launch_pro_revoked_at' })
+  launchProRevokedAt?: Date | null;
+
   @Default(3)
   @AllowNull(false)
   @Column(DataType.INTEGER)
@@ -972,11 +980,15 @@ export class User extends Model {
   /**
    * Deactivate membership
    */
-  async deactivateMembership(): Promise<void> {
+  async deactivateMembership(opciones: { aMano?: boolean } = {}): Promise<void> {
     this.hasMembership = false;
-    this.membershipTier = undefined;
-    this.membershipExpiresAt = undefined;
+    // Con `undefined` Sequelize no escribe nada: la cuenta quedaba con `membership_tier = 'pro'` y su fecha, y la comisión (que se decide por el nivel guardado)
+    // seguía siendo la de PRO. Se escribe «free» y sin vencimiento, igual que cuando termina solo el mes de lanzamiento.
+    this.membershipTier = 'free';
+    this.set({ membershipExpiresAt: null } as never);
     this.currentCommissionRate = COMMISSION_RATES.free; // Reset to the standard rate
+    // Quitado por una persona del equipo: queda anotado para que el barrido del PRO de lanzamiento no lo devuelva (ver `launchProRevokedAt`).
+    if (opciones.aMano) this.launchProRevokedAt = new Date();
     await this.save();
   }
 

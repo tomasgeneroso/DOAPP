@@ -14,15 +14,15 @@ import { avisarEnElChat } from './avisosEnElChat.js';
 import { avisos } from '../../shared/chat/avisosDelTrabajo.js';
 import {
   INVITACIONES_POR_DIA_Y_PERSONA_QUE_INVITA, INVITACIONES_POR_DIA_Y_TRABAJADOR, MAXIMO_DE_CANDIDATOS, MAXIMO_DE_INVITACIONES_POR_TRABAJO, TARJETAS_POR_PAGINA,
-  avisoDeLaInvitacion, bloqueDeUnTrabajo, coincidenciaDeRubro, compararTrabajadoresSugeridos, compararTrabajosSugeridos, escalonDeCercania, estaCerca, intercalarPro,
+  avisoDeLaInvitacion, bloqueDeUnTrabajo, coincidenciaDeRubro, compararTrabajadoresSugeridos, compararTrabajosSugeridos, escalonDeCercania, estaCerca,
   kmAlTrabajo, kmDeLaPersonaAlPunto, motivoParaNoInvitar, puntoParaMedir, ESCALON_DESCONOCIDO,
   type CodigoParaNoInvitar, type OrigenDelPunto, type PuntoDelMapa, type TrabajadorParaOrdenar, type TrabajoParaOrdenar,
 } from '../../shared/sugerencias/sugerencias.js';
 
 /**
  * Sugerencias de trabajadores para un trabajo y de trabajos para quien busca (pedido del dueño, 2026-12-10). La regla de orden vive en `shared/sugerencias/sugerencias.ts`; acá solo
- * se juntan los datos, se aplican las puertas (quién puede ser sugerido, quién puede invitar) y se arma lo que sale: SOLO datos públicos y etiquetas (`pro`, `cerca`, `coincide`),
- * nunca una distancia, un punto ni una zona de nadie.
+ * se juntan los datos, se aplican las puertas (quién puede ser sugerido, quién puede invitar) y se arma lo que sale: SOLO datos públicos y etiquetas (`pro` solo en las PERSONAS; `cerca`, `coincide`),
+ * nunca una distancia, un punto ni una zona de nadie. La cuenta PRO pesa donde se elige a una persona (perfil, contratar, chat), no al ver una publicación.
  */
 
 const ATRIBUTOS_DE_LA_PERSONA = [
@@ -252,8 +252,8 @@ export async function fueInvitada(jobId: string, trabajadorId: string): Promise<
 /* Trabajos sugeridos para quien busca trabajo                                                                                                    */
 /* --------------------------------------------------------------------------------------------------------------------------------------------- */
 
+/** Etiquetas de un trabajo sugerido. Sin `pro`: que quien publicó tenga membresía no cuenta al VER una publicación (pedido del dueño, 2026-12-11). */
 export interface TrabajoSugeridoEtiquetas {
-  pro: boolean;
   cercaDeVos: boolean;
   coincideConTusIntereses: boolean;
   invitado: boolean;
@@ -274,7 +274,7 @@ export async function trabajosSugeridos(
         startDate: { [Op.gt]: ahora },
         [Op.or]: [{ endDate: null }, { endDate: { [Op.gte]: ahora } }],
       },
-      include: [{ model: User, as: 'client', attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount', ...ATRIBUTOS_DE_MEMBRESIA] }],
+      include: [{ model: User, as: 'client', attributes: ['id', 'name', 'avatar', 'rating', 'reviewsCount'] }],
       order: [['createdAt', 'DESC'], ['id', 'ASC']],
       limit: MAXIMO_DE_CANDIDATOS,
     }),
@@ -291,7 +291,7 @@ export async function trabajosSugeridos(
   const yaPostulado = new Set(propuestas.filter((p) => !sePuedeVolverAPostular(p)).map((p) => String(p.jobId)));
   const invitadoA = new Set(invitaciones.map((i) => String(i.jobId)));
 
-  const filas: Array<{ job: Job; orden: TrabajoParaOrdenar; pro: boolean; km: number | null; coincide: boolean; invitado: boolean }> = [];
+  const filas: Array<{ job: Job; orden: TrabajoParaOrdenar; km: number | null; coincide: boolean; invitado: boolean }> = [];
   for (const job of candidatos) {
     if (yaPostulado.has(String(job.id)) || lugaresLibresDe(job) <= 0) continue;
     const km = punto ? kmAlTrabajo(punto, job) : null;
@@ -303,7 +303,6 @@ export async function trabajosSugeridos(
       job,
       km,
       coincide: coincidencia === 'coincide',
-      pro: esPremium(cliente),
       invitado: invitadoA.has(String(job.id)),
       orden: {
         id: String(job.id),
@@ -315,9 +314,10 @@ export async function trabajosSugeridos(
     });
   }
   filas.sort((a, b) => compararTrabajosSugeridos(a.orden, b.orden));
-  // A quien lo invitó una persona se le muestra primero ese trabajo (es lo más específico que hay). Del resto, 1 o 2 de cuentas PRO al principio, después los que coinciden, y así.
+  // A quien lo invitó una persona se le muestra primero ese trabajo (es lo más específico que hay). Del resto: lo que va con sus intereses y está cerca, y así.
+  // La membresía de quien publicó NO pesa: ver una publicación no depende de si es PRO (la cuenta PRO pesa solo donde se elige a una persona).
   const invitados = filas.filter((f) => f.invitado);
-  const resto = intercalarPro(filas.filter((f) => !f.invitado), (f) => f.pro && f.orden.bloque === 0);
+  const resto = filas.filter((f) => !f.invitado);
   const ordenadas = [...invitados, ...resto];
 
   const desde = (Math.max(1, pedido.pagina) - 1) * TARJETAS_POR_PAGINA;
@@ -327,9 +327,8 @@ export async function trabajosSugeridos(
     if (datos.price) datos.price = parseFloat(datos.price);
     if (datos.publicationAmount) datos.publicationAmount = parseFloat(datos.publicationAmount);
     if (datos.client?.rating) datos.client.rating = parseFloat(datos.client.rating);
-    // De quien publicó solo se muestra lo que ya mostraba el listado: nada de su membresía ni de sus fechas.
-    if (datos.client) for (const c of ATRIBUTOS_DE_MEMBRESIA) delete datos.client[c];
-    const sugerencia: TrabajoSugeridoEtiquetas = { pro: f.pro, cercaDeVos: estaCerca(f.km), coincideConTusIntereses: f.coincide, invitado: f.invitado };
+    // De quien publicó solo se muestra lo que ya mostraba el listado: la consulta ni siquiera trae su membresía ni sus fechas.
+    const sugerencia: TrabajoSugeridoEtiquetas = { cercaDeVos: estaCerca(f.km), coincideConTusIntereses: f.coincide, invitado: f.invitado };
     return { ...datos, sugerencia };
   });
   return { trabajos, hayMas: desde + TARJETAS_POR_PAGINA < ordenadas.length, total: ordenadas.length, origen };
