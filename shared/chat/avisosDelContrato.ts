@@ -71,3 +71,8 @@ export const SUGERENCIAS_DE_PRESENTACION: readonly string[] = [
   'Buenas! Me interesa este trabajo. Soy confiable, puntual y tengo las herramientas necesarias. Cuándo podríamos coordinar?',
   'Hola, vi tu publicación y me parece que puedo ayudarte. Tengo disponibilidad y experiencia. Podemos hablar más del proyecto?',
 ];
+
+/** Permite pegar el código visible con o sin # y en cualquier combinación de mayúsculas. */
+export function normalizarIdDeBusqueda(valor: string): string {
+  return valor.trim().replace(/^#/, '').toLowerCase();
+}

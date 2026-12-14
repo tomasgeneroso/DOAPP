@@ -1,3 +1,4 @@
+import { codigoDelTrabajo } from "../../../shared/chat/avisosDelContrato";
 import { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -63,18 +64,11 @@ export default function ChatScreen() {
   const [loadingInlineJobs, setLoadingInlineJobs] = useState(false);
   const [selectedJob, setSelectedJob] = useState<any>(null);
 
-  const getJobCode = (jobId: string | undefined): string => {
-    if (!jobId) return 'A0000';
-    const hex = jobId.replace(/-/g, '');
-    const letter = String.fromCharCode(65 + (parseInt(hex[0], 16) % 26));
-    const nums = hex.slice(1, 5).split('').map(c => String(parseInt(c, 16) % 10)).join('');
-    return letter + nums;
-  };
 
   const handleCopyJobCode = async () => {
     const jobId = conversation?.jobId || (typeof conversation?.job === 'object' ? conversation.job?.id : undefined);
     if (jobId) {
-      const code = getJobCode(jobId);
+      const code = codigoDelTrabajo(jobId);
       await Clipboard.setStringAsync(code);
       setCopiedJobCode(true);
       setTimeout(() => setCopiedJobCode(false), 3000);
@@ -540,7 +534,7 @@ export default function ChatScreen() {
             >
               <Key size={12} color={themeColors.primary[600]} />
               <Text style={[styles.jobCodeText, { color: themeColors.primary[700] }]}>
-                #{getJobCode(conversation?.jobId || (typeof conversation?.job === 'object' ? conversation.job?.id : undefined))}
+                #{codigoDelTrabajo(conversation?.jobId || (typeof conversation?.job === 'object' ? conversation.job?.id : undefined))}
               </Text>
               {copiedJobCode ? (
                 <Check size={12} color={colors.success[500]} />

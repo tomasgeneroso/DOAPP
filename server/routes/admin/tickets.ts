@@ -9,7 +9,7 @@ import { sequelize } from "../../config/database.js";
 import { protect } from "../../middleware/auth.js";
 import { requirePermission, requireAdminRole, requireRole } from "../../middleware/permissions.js";
 import { relacionesDelTicket, ErrorDeReporte } from "../../services/reportesDeSoporte.js";
-import { logAudit, getSeverityForAction } from "../../utils/auditLog.js";
+import { logAudit, logEvento, getSeverityForAction } from "../../utils/auditLog.js";
 import type { AuthRequest } from "../../types/index.js";
 import { premiumPrimero, esPremium, ATRIBUTOS_DE_MEMBRESIA } from "../../services/prioridadDeSoporte.js";
 import { alCerrarseElTicket, resumenDelProblemaDelTicket } from "../../services/problemasDelTrabajo.js";
@@ -17,7 +17,18 @@ import { avisarMensajeDeTicket } from "../../services/avisosDeMensajes.js";
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
 import { estadosDelFiltro } from '../../../shared/tickets/estadosDelTicket.js';
 
+import { esCategoriaDeTicket } from '../../../shared/tickets/reportes.js';
 const router = express.Router();
+
+async function auditarTicket(req: AuthRequest, ticket: Ticket, action: string) {
+  const affectedUserId = String(ticket.createdBy);
+  const datos = { action, category: 'ticket' as const, severity: 'low' as const,
+    description: `Ticket ${ticket.ticketNumber}: ${action}`, targetModel: 'Ticket',
+    targetId: String(ticket.id), targetIdentifier: ticket.ticketNumber, metadata: { affectedUserId } };
+  if (req.user.adminRole) await logAudit({ req, ...datos });
+  else await logEvento({ ...datos, performedBy: String(req.user.id), actor: `user:${req.user.id}` });
+}
+
 
 /** Quiénes pueden reabrir un ticket cerrado o resuelto. */
 const PUEDEN_REABRIR = ["owner", "super_admin", "support"];
@@ -227,6 +238,11 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
       return;
     }
 
+    if (!esCategoriaDeTicket(category)) {
+      res.status(400).json({ success: false, message: 'Categoría inválida' });
+      return;
+    }
+
     // El contrato y el usuario del reporte se validan como en /api/tickets: un contrato ajeno no se puede atar a un ticket propio
     // (el detalle del ticket devuelve el contrato entero y lo ve quien creó el ticket). Auditoría de seguridad, 2026-11-24.
     let relaciones: { relatedUser?: string; relatedContract?: string };
@@ -253,6 +269,8 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
           author: req.user.id,
           message,
           isInternal: false,
+          createdAt: new Date(),
+          isAdminResponse: Boolean(req.user.adminRole),
         },
       ],
     });
@@ -260,6 +278,8 @@ router.post("/", async (req: AuthRequest, res: Response): Promise<void> => {
     await ticket.reload({
       include: [{ model: User, as: 'creator', attributes: ['id', 'name', 'email', 'avatar'] }]
     });
+
+    await auditarTicket(req, ticket, "create_ticket");
 
     // Notificar a staff
     // TODO: Implementar lógica de notificación a support team
@@ -323,12 +343,15 @@ router.post("/:id/messages", async (req: AuthRequest, res: Response): Promise<vo
         author: req.user.id,
         message,
         isInternal: messageIsInternal,
+        isAdminResponse: Boolean(req.user.adminRole),
         createdAt: new Date(),
       } as any,
     ];
     ticket.changed('messages', true);
     await ticket.save();
     await ticket.reload();
+
+    await auditarTicket(req, ticket, "reply_ticket");
 
     // Si escribe quien abrió el ticket (por esta ruta), se avisa a quien lo atiende.
     if (!req.user.adminRole) await avisarMensajeDeTicket(ticket as any, String(req.user.id));
@@ -676,6 +699,11 @@ router.post("/create", requireAdminRole, async (req: AuthRequest, res: Response)
       return;
     }
 
+    if (!esCategoriaDeTicket(category)) {
+      res.status(400).json({ success: false, message: 'Categoría inválida' });
+      return;
+    }
+
     // Verify user exists
     const user = await User.findByPk(userId);
     if (!user) {
@@ -690,15 +718,18 @@ router.post("/create", requireAdminRole, async (req: AuthRequest, res: Response)
     const ticket = await Ticket.create({
       ticketNumber: await siguienteNumeroDeTicket(sequelize),
       createdBy: userId,
+      relatedUser: userId,
       subject,
       category,
       priority,
       status: "open",
       messages: [
         {
-          sender: userId,
+          author: req.user.id,
           message,
-          isAdminResponse: false,
+          isInternal: false,
+          createdAt: new Date(),
+          isAdminResponse: true,
         },
       ],
     });
@@ -706,6 +737,8 @@ router.post("/create", requireAdminRole, async (req: AuthRequest, res: Response)
     await ticket.reload({
       include: [{ model: User, as: 'creator', attributes: ['name', 'email', 'avatar'] }]
     });
+
+    await auditarTicket(req, ticket, "create_ticket_for_user");
 
     res.status(201).json({
       success: true,

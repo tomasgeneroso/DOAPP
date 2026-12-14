@@ -1,3 +1,4 @@
+import { rotuloDeEstadoDePublicacion } from "../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import ImagenDelTrabajo from "@/components/jobs/ImagenDelTrabajo";
 import { confirmacionDelFin } from "../../shared/contratos/inicioYFinDelContrato";
@@ -141,7 +142,7 @@ type MainTab = "published" | "applied" | "done";
 type ViewMode = "list" | "calendar";
 
 export default function MyJobsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, token, refreshUser } = useAuth();
   const { isConnected, registerJobUpdateHandler, registerMyJobsRefreshHandler, registerJobsRefreshHandler, registerNewProposalHandler } = useSocket();
   const [searchParams] = useSearchParams();
@@ -1176,7 +1177,7 @@ export default function MyJobsScreen() {
                               y a «Pago aprobado», que juntos hacían pensar que el trabajador ya cobró. «Pago aprobado» (el de la publicación) solo se ve antes de que el trabajo empiece. */}
                           {!(estadoAvanzado(job.status) && (job as any).situacion) && (
                             <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(job.status === "draft" && estaPendienteDePago(job) ? "pending_payment" : job.status)}`}>
-                              {job.status === "draft" && estaPendienteDePago(job) ? t('jobs.status.pending_payment', 'Pendiente de Pago') : getStatusLabel(job.status)}
+                              {job.status === "draft" && estaPendienteDePago(job) ? t('jobs.status.pending_payment', 'Pendiente de Pago') : rotuloDeEstadoDePublicacion(job, i18n.language)}
                             </span>
                           )}
                           {/* En qué está de punta a punta (el mismo estado que ve el equipo): solo cuando ya hay algo más que contar que «publicado / en revisión». */}
@@ -1405,7 +1406,7 @@ export default function MyJobsScreen() {
                             </span>
                           )}
                           <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(proposal.job.status)}`}>
-                            {t('jobs.job', 'Trabajo')} {getStatusLabel(proposal.job.status)}
+                            {t('jobs.job', 'Trabajo')} {rotuloDeEstadoDePublicacion(proposal.job, i18n.language)}
                           </span>
                           {proposal.job.category && (
                             <div className="flex items-center gap-1 px-3 py-1 bg-sky-100 dark:bg-sky-900/20 text-sky-800 dark:text-sky-400 rounded-full text-xs">

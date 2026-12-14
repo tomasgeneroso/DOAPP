@@ -1,3 +1,4 @@
+import { CATEGORIAS, PRIORIDADES, opcionesTicket } from "../../../shared/tickets/rotulos";
 import { useState, useEffect } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ interface Contract {
 }
 
 export default function AdminCreateTicket() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [users, setUsers] = useState<User[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
@@ -39,7 +40,7 @@ export default function AdminCreateTicket() {
   const [showUserSelector, setShowUserSelector] = useState(false);
   const [formData, setFormData] = useState({
     subject: "",
-    category: "technical",
+    category: "support",
     priority: "medium",
     message: "",
     contractId: "",
@@ -345,10 +346,7 @@ export default function AdminCreateTicket() {
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                   className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent"
                 >
-                  <option value="technical">{t('admin.tickets.categoryTechnical', 'Technical')}</option>
-                  <option value="billing">{t('admin.tickets.categoryBilling', 'Billing')}</option>
-                  <option value="account">{t('admin.tickets.categoryAccount', 'Account')}</option>
-                  <option value="general">{t('admin.tickets.categoryGeneral', 'General')}</option>
+                  {opcionesTicket(CATEGORIAS, i18n.language).map(({value, label}) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>
 
@@ -362,10 +360,7 @@ export default function AdminCreateTicket() {
                   onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
                   className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-sky-500 focus:border-transparent"
                 >
-                  <option value="low">{t('admin.tickets.priorityLow', 'Low')}</option>
-                  <option value="medium">{t('admin.tickets.priorityMedium', 'Medium')}</option>
-                  <option value="high">{t('admin.tickets.priorityHigh', 'High')}</option>
-                  <option value="urgent">{t('admin.tickets.priorityUrgent', 'Urgent')}</option>
+                  {opcionesTicket(PRIORIDADES, i18n.language).map(({value, label}) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>
             </div>

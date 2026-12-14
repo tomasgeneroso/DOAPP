@@ -1,3 +1,5 @@
+import { rotuloDeEstadoDePublicacion, sePuedeReanudarDesdeModeracion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
+import { esACotizar, precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
 import { useState, useEffect, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
 import EliminarTrabajoDefinitivamente from "../../components/admin/EliminarTrabajoDefinitivamente";
@@ -93,7 +95,7 @@ export default function AdminJobManager() {
   // H-07: quien no modera (Soporte, Marketing, DPO) no ve botones que el servidor le rechaza.
   const { user: quienMira } = useAuth();
   const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<JobStats>({ total: 0, pending: 0, approved: 0, rejected: 0 });
   const [loading, setLoading] = useState(true);
@@ -481,23 +483,6 @@ export default function AdminJobManager() {
     return badges[status] || badges.pending;
   };
 
-  const getStatusLabel = (status: string) => {
-    const labels: Record<string, string> = {
-      draft: "Borrador",
-      pending: "Pendiente",
-      pending_payment: "Pendiente Pago",
-      pending_approval: "Pendiente Aprobación",
-      paused: "Pausado",
-      suspended: "Pausado",
-      open: "Abierto",
-      approved: "Aprobado",
-      rejected: "Rechazado",
-      in_progress: "En Progreso",
-      completed: "Completado",
-      cancelled: "Cancelado",
-    };
-    return labels[status] || status;
-  };
 
   if (loading) {
     return (
@@ -637,7 +622,7 @@ export default function AdminJobManager() {
               <option value="all">Todos los estados</option>
               <option value="pending_approval">Pendiente Aprobación</option>
               <option value="pending_payment">Pendiente Pago</option>
-              <option value="suspended">Pausado</option>
+              <option value="suspended">Pausada: falta la fecha de fin</option>
               <option value="open">Abierto (Aprobado)</option>
               <option value="cancelled">Cancelado (Rechazado)</option>
               <option value="in_progress">En Progreso</option>
@@ -769,7 +754,7 @@ export default function AdminJobManager() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                       <div>
-                        {job.currency || 'ARS'} ${(job.price || job.budget || 0).toLocaleString()}
+                        {esACotizar(job as any) ? precioParaMostrar(job as any) : `${job.currency || 'ARS'} ${precioParaMostrar({ price: job.price || job.budget })}`}
                         {job.pendingNewPrice && (
                           <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
                             <span className="animate-pulse">⏳</span> Nuevo: ${job.pendingNewPrice.toLocaleString()}
@@ -823,7 +808,7 @@ export default function AdminJobManager() {
                         </span>
                       ) : (
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium cursor-help ${getStatusBadge(job.status)}`} title={statusDescription(jobStatusDescriptions, job.status)}>
-                          {getStatusLabel(job.status)}
+                          {rotuloDeEstadoDePublicacion(job as any, i18n.language)}
                         </span>
                       )}
                     </td>
@@ -952,7 +937,7 @@ export default function AdminJobManager() {
                         )}
 
                         {/* Reanudar para publicaciones pausadas */}
-                        {puedeModerar && (job.status === 'paused' || job.status === 'suspended') && !job.pendingNewPrice && (
+                        {puedeModerar && sePuedeReanudarDesdeModeracion(job as any) && !job.pendingNewPrice && (
                           <button
                             onClick={() => handleResume(job.id)}
                             className="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300 transform hover:scale-110 transition-all duration-150"

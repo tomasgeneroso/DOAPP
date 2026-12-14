@@ -38,6 +38,7 @@ router.post(
     body("email").isEmail().withMessage("Email inválido").normalizeEmail(),
     body("subject").trim().notEmpty().withMessage("El asunto es requerido").isLength({ max: 200 }),
     body("message").trim().notEmpty().withMessage("El mensaje es requerido"),
+    // Sin sesión no se puede denunciar un contrato ni abrir una disputa: la lista del formulario de invitado no se amplía con las categorías nuevas.
     body("category").isIn(["bug", "feature", "support", "report_user", "payment", "other"]).withMessage("Categoría inválida"),
   ],
   async (req: Request, res: Response): Promise<void> => {

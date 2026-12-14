@@ -1,3 +1,5 @@
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
+import { codigoDelTrabajo } from "../../../shared/chat/avisosDelContrato";
 import { useState, useEffect, useRef } from 'react';
 import { useEventoEnVivo, useRecargaJuntada } from '../../hooks/useSocket';
 import {
@@ -111,17 +113,10 @@ export default function JobDetailScreen() {
     ]).start();
   };
 
-  const getJobCode = (jobId: string | undefined): string => {
-    if (!jobId) return 'A0000';
-    const hex = jobId.replace(/-/g, '');
-    const letter = String.fromCharCode(65 + (parseInt(hex[0], 16) % 26));
-    const nums = hex.slice(1, 5).split('').map(c => String(parseInt(c, 16) % 10)).join('');
-    return letter + nums;
-  };
 
   const handleCopyJobCode = async () => {
     if (job?.id) {
-      const code = getJobCode(job.id);
+      const code = codigoDelTrabajo(job.id);
       await Clipboard.setStringAsync(code);
       setCopiedJobCode(true);
       setTimeout(() => setCopiedJobCode(false), 3000);
@@ -372,20 +367,6 @@ export default function JobDetailScreen() {
     }
   };
 
-  const getStatusText = (status: string) => {
-    const map: Record<string, string> = {
-      open: 'Abierto',
-      in_progress: 'En progreso',
-      completed: 'Completado',
-      cancelled: 'Cancelado',
-      draft: 'Borrador',
-      pending_payment: 'Pago pendiente',
-      pending_approval: 'Esperando aprobación',
-      paused: 'Pausado',
-      suspended: 'Pausada: falta la fecha de fin',
-    };
-    return map[status] || status;
-  };
 
   const getContractStatusText = (status: string) => {
     const map: Record<string, string> = {
@@ -494,7 +475,7 @@ export default function JobDetailScreen() {
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(job.status) + '20' }]}>
             <View style={[styles.statusDot, { backgroundColor: getStatusColor(job.status) }]} />
             <Text style={[styles.statusText, { color: getStatusColor(job.status) }]}>
-              {getStatusText(job.status)}
+              {rotuloDeEstadoDePublicacion(job as any)}
             </Text>
           </View>
           <TouchableOpacity
@@ -503,7 +484,7 @@ export default function JobDetailScreen() {
           >
             <Key size={14} color={themeColors.primary[600]} />
             <Text style={[styles.jobCodeText, { color: themeColors.primary[700] }]}>
-              #{getJobCode(job.id)}
+              #{codigoDelTrabajo(job.id)}
             </Text>
             {copiedJobCode
               ? <Check size={14} color={colors.success[500]} />
@@ -643,7 +624,7 @@ export default function JobDetailScreen() {
                 <Text style={[styles.infoGridLabel, { color: themeColors.text.secondary }]}>Estado</Text>
                 <View style={[styles.miniStatusBadge, { backgroundColor: getStatusColor(job.status) + '20' }]}>
                   <Text style={[styles.miniStatusText, { color: getStatusColor(job.status) }]}>
-                    {getStatusText(job.status)}
+                    {rotuloDeEstadoDePublicacion(job as any)}
                   </Text>
                 </View>
               </View>
@@ -892,7 +873,7 @@ export default function JobDetailScreen() {
                       <View style={[styles.proposalJobCode, { backgroundColor: themeColors.primary[50] }]}>
                         <Key size={10} color={themeColors.primary[600]} />
                         <Text style={[styles.proposalJobCodeText, { color: themeColors.primary[700] }]}>
-                          #{getJobCode(job.id)}
+                          #{codigoDelTrabajo(job.id)}
                         </Text>
                       </View>
                     </View>

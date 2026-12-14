@@ -1,3 +1,5 @@
+import { normalizarIdDeBusqueda, codigoDelTrabajo } from "../../../shared/chat/avisosDelContrato.js";
+import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion.js";
 import express, { Response } from "express";
 import { protect, AuthRequest } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/permissions.js";
@@ -33,7 +35,7 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
       return;
     }
 
-    const searchStr = id.trim();
+    const searchStr = normalizarIdDeBusqueda(id);
 
     if (searchStr.length < 4) {
       res.status(400).json({ success: false, message: "El ID debe tener al menos 4 caracteres" });
@@ -72,7 +74,7 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
     ];
 
     // ── JOB ──────────────────────────────────────────────
-    const jobs = await Job.findAll({
+    let jobs = await Job.findAll({
       where: {
         [Op.or]: [
           uuidLike('"Job"."id"', searchStr),
@@ -82,7 +84,23 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
       include: [{ model: User, as: 'client', attributes: ['id', 'name', 'email'] }],
       limit: 5,
     }).catch((e: any) => { console.error('[búsqueda global] una de las búsquedas falló:', e?.message); return []; });
-    if (jobs.length > 0) results.job = jobs[0];
+    if (/^[0-9a-f]{8}$/.test(searchStr)) {
+      const prefijos = await Job.findAll({
+        where: literal(`CAST("Job"."id" AS TEXT) ILIKE '${escapeLike(searchStr)}%'`),
+        include: [{ model: User, as: 'client', attributes: ['id', 'name', 'email'] }],
+        limit: 2,
+      });
+      if (prefijos.length) jobs = prefijos;
+    }
+    if (jobs.length > 0) {
+      const matchingCode = jobs.filter(j => codigoDelTrabajo(j.id).toLowerCase() === searchStr);
+      if (matchingCode.length > 1) {
+        res.status(409).json({ success: false, message: 'Más de una publicación coincide con ese código. Usá el UUID completo.' });
+        return;
+      }
+      const job = matchingCode[0] || jobs[0];
+      results.job = { ...job.toJSON(), statusLabel: rotuloDeEstadoDePublicacion(job) };
+    }
 
     // ── CONTRACT ─────────────────────────────────────────
     const contracts = await Contract.findAll({

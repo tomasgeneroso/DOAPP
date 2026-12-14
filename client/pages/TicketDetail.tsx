@@ -24,6 +24,7 @@ import {
 interface TicketMessage {
   id?: string;
   author: string;
+  isAdminResponse?: boolean;
   authorName?: string;
   message: string;
   isInternal: boolean;
@@ -266,7 +267,7 @@ export default function TicketDetail() {
               ticket.messages
                 .filter(msg => !msg.isInternal) // Users don't see internal messages
                 .map((msg, index) => {
-                  const isOwnMessage = msg.author === user?.id;
+                  const isOwnMessage = msg.isAdminResponse !== true && msg.author === user?.id;
                   return (
                     <div key={msg.id || index} className="p-4">
                       <div className="flex items-start gap-3">

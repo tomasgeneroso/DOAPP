@@ -1,3 +1,4 @@
+import { CATEGORIAS, PRIORIDADES, ESTADOS, opcionesTicket, rotuloTicket } from "../../../shared/tickets/rotulos";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,32 +28,13 @@ interface TicketAnalytics {
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8", "#82ca9d"];
 
 export default function AnalyticsTickets() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
-  const STATUS_LABELS: Record<string, string> = {
-    open: t('common.status.open', 'Open'),
-    assigned: t('common.status.assigned', 'Assigned'),
-    in_progress: t('common.status.inProgress', 'In Progress'),
-    waiting_response: t('common.status.waitingResponse', 'Waiting Response'),
-    closed: t('common.status.closed', 'Closed'),
-    resolved: t('common.status.resolved', 'Resolved'),
-  };
+  const STATUS_LABELS = Object.fromEntries(opcionesTicket(ESTADOS, i18n.language).map(({value,label}) => [value,label]));
 
-  const CATEGORY_LABELS: Record<string, string> = {
-    technical: t('admin.tickets.categories.technical', 'Technical'),
-    billing: t('admin.tickets.categories.billing', 'Billing'),
-    account: t('admin.tickets.categories.account', 'Account'),
-    general: t('admin.tickets.categories.general', 'General'),
-    bug: t('admin.tickets.categories.bug', 'Bug'),
-    feature_request: t('admin.tickets.categories.featureRequest', 'Feature Request'),
-  };
+  const CATEGORY_LABELS = Object.fromEntries(opcionesTicket(CATEGORIAS, i18n.language).map(({value,label}) => [value,label]));
 
-  const PRIORITY_LABELS: Record<string, string> = {
-    low: t('common.priority.low', 'Low'),
-    medium: t('common.priority.medium', 'Medium'),
-    high: t('common.priority.high', 'High'),
-    urgent: t('common.priority.urgent', 'Urgent'),
-  };
+  const PRIORITY_LABELS = Object.fromEntries(opcionesTicket(PRIORIDADES, i18n.language).map(({value,label}) => [value,label]));
 
   const [analytics, setAnalytics] = useState<TicketAnalytics | null>(null);
   const [loading, setLoading] = useState(true);

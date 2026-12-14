@@ -84,6 +84,8 @@ export interface ExpedienteDePublicacion {
     id: string;
     titulo: string;
     estado: string;
+    previousStatus?: string | null;
+    pausedByAdmin?: boolean;
     precio: number;
     /** El precio con el que se creó (si después se cambió, `precio` es el de hoy). */
     precioOriginal: number;
@@ -513,6 +515,8 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     id: String(job.id),
     titulo: String(job.title),
     estado: String(job.status),
+    previousStatus: job.previousStatus,
+    pausedByAdmin: job.pausedByAdmin,
     precio: Number(job.price) || 0,
     precioOriginal,
     modoDePrecio: job.pricingMode ?? null,

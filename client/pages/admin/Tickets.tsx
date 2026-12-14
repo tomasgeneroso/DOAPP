@@ -1,3 +1,4 @@
+import { CATEGORIAS, PRIORIDADES, ESTADOS, opcionesTicket, rotuloTicket } from "../../../shared/tickets/rotulos";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
@@ -13,7 +14,7 @@ type SortDirection = 'asc' | 'desc' | null;
 
 export default function AdminTickets() {
   const { isConnected, registerAdminTicketCreatedHandler, registerAdminTicketUpdatedHandler } = useSocket();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -296,13 +297,7 @@ export default function AdminTickets() {
           className="px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm text-gray-900 dark:text-white"
         >
           <option value="">Todas las categorías</option>
-          <option value="bug">Bug</option>
-          <option value="feature">Feature</option>
-          <option value="support">Soporte</option>
-          <option value="report_user">Denuncia usuario</option>
-          <option value="report_contract">Denuncia contrato</option>
-          <option value="payment">Pago</option>
-          <option value="other">Otro</option>
+          {opcionesTicket(CATEGORIAS, i18n.language).map(({value,label}) => <option key={value} value={value}>{label}</option>)}
         </select>
         <div className="flex items-center gap-1.5 min-w-0 lg:col-span-2">
           <input
@@ -434,7 +429,7 @@ export default function AdminTickets() {
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  {({ bug: "Bug", feature: "Feature", support: "Soporte", report_user: "Denuncia usuario", report_contract: "Denuncia contrato", payment: "Pago", dispute: "Disputa", other: "Otro" } as Record<string, string>)[ticket.category] || ticket.category}
+                  {rotuloTicket(CATEGORIAS, ticket.category, i18n.language)}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <span
@@ -442,7 +437,7 @@ export default function AdminTickets() {
                       ticket.priority
                     )}`}
                   >
-                    {ticket.priority}
+                    {rotuloTicket(PRIORIDADES, ticket.priority, i18n.language)}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
@@ -451,7 +446,7 @@ export default function AdminTickets() {
                       ticket.status
                     )}`}
                   >
-                    {ticket.status}
+                    {rotuloTicket(ESTADOS, ticket.status, i18n.language)}
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">

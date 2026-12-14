@@ -1,3 +1,4 @@
+import { rotuloDeEstadoDePublicacion } from "../jobs/rotuloDeEstadoDePublicacion.js";
 /**
  * Qué decir de una publicación en UNA fila del panel de administración: su estado final, el de su contrato y el de su pago.
  *
@@ -10,6 +11,8 @@
 
 export interface TrabajoParaResumir {
   status: string;
+  previousStatus?: string | null;
+  pausedByAdmin?: boolean;
   publicationPaid?: boolean | null;
   publicationPaymentId?: string | null;
   cancellationRequestedAt?: Date | string | null;
@@ -156,7 +159,7 @@ export function estadoFinal(trabajo: TrabajoParaResumir, contratos: ContratoPara
   // Sin contrato vigente: manda el estado de la publicación misma.
   // H-09 (informe del 12/12): `suspended` es «se canceló sola por falta de fecha de fin», no una deuda. Caía en «Esperando pago» porque no estaba en
   // la lista de estados conocidos, y la persona veía «Falta pagar la publicación».
-  if (trabajo.status === 'suspended') return { clave: 'suspendida', rotulo: 'Pausada: falta la fecha de fin' };
+  if (trabajo.status === 'suspended') return { clave: 'suspendida', rotulo: rotuloDeEstadoDePublicacion(trabajo) };
   const pago = estadoDelPagoDePublicacion(trabajo, pagos);
   // A cotizar sin publicar: no falta ningún pago (falta completar el registro para publicar). Nunca «esperando pago» (QA-006-01).
   if (pago.clave === 'a_cotizar' && trabajo.status === 'draft') return { clave: 'sin_publicar', rotulo: 'Sin publicar' };
@@ -165,7 +168,7 @@ export function estadoFinal(trabajo: TrabajoParaResumir, contratos: ContratoPara
   }
   if (pago.clave === 'en_revision') return { clave: 'esperando_pago', rotulo: 'Esperando pago' };
   if (trabajo.status === 'pending_approval') return { clave: 'esperando_aprobacion', rotulo: 'Esperando aprobación' };
-  if (trabajo.status === 'paused') return { clave: 'pausada', rotulo: 'Pausada' };
+  if (trabajo.status === 'paused') return { clave: 'pausada', rotulo: rotuloDeEstadoDePublicacion(trabajo) };
   if (trabajo.status === 'in_progress') return { clave: 'en_curso_sin_contrato', rotulo: 'En curso, sin contrato' };
   if (trabajo.status === 'completed') return { clave: 'terminada_sin_contrato', rotulo: 'Terminada, sin contrato' };
   return { clave: 'abierta', rotulo: 'Abierta: esperando trabajador' };
@@ -218,8 +221,8 @@ export const ESTADOS_FINALES: ReadonlyArray<{ clave: string; rotulo: string; ton
   { clave: 'sin_publicar', rotulo: 'Sin publicar', tono: 'espera' },
   { clave: 'esperando_aprobacion', rotulo: 'Esperando aprobación', tono: 'espera' },
   { clave: 'abierta', rotulo: 'Abierta: esperando trabajador', tono: 'espera' },
-  { clave: 'pausada', rotulo: 'Pausada', tono: 'espera' },
-  { clave: 'suspendida', rotulo: 'Pausada: falta la fecha de fin', tono: 'atender' },
+  { clave: 'pausada', rotulo: rotuloDeEstadoDePublicacion({status:'paused'}), tono: 'espera' },
+  { clave: 'suspendida', rotulo: rotuloDeEstadoDePublicacion({status:'suspended'}), tono: 'atender' },
   { clave: 'contrato_por_empezar', rotulo: 'Contrato por empezar', tono: 'marcha' },
   { clave: 'contrato_en_proceso', rotulo: 'Contrato en proceso', tono: 'marcha' },
   { clave: 'esperando_confirmacion', rotulo: 'Esperando confirmación', tono: 'marcha' },

@@ -1,3 +1,4 @@
+import { sePuedeReanudarDesdeModeracion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion.js";
 import express, { Response } from 'express';
 import { protect } from '../../middleware/auth.js';
 import { requireAdminRole, requireRole } from '../../middleware/permissions.js';
@@ -820,7 +821,7 @@ router.put(
 
         case 'resume':
           // Las pausadas por un administrador (y las que antes quedaban como `suspended` con estado anterior).
-          if (!(job.status === 'paused' && job.pausedByAdmin) && !(job.status === 'suspended' && job.previousStatus)) {
+          if (!sePuedeReanudarDesdeModeracion(job)) {
             res.status(400).json({ success: false, message: 'Solo se pueden reanudar publicaciones pausadas por un administrador' });
             return;
           }

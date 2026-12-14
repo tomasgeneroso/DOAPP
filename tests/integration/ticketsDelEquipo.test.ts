@@ -12,6 +12,7 @@ jest.mock('../../server/services/email.js', () => ({ __esModule: true, default: 
 
 import { User } from '../../server/models/sql/User.model.js';
 import { Ticket } from '../../server/models/sql/Ticket.model.js';
+import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { crearUsuario } from '../helpers/fixtures.js';
 
@@ -73,4 +74,39 @@ describe('tickets: estado y respuestas del equipo', () => {
     const g = await request(app).get(`/api/admin/tickets/${id}`).set(como(persona));
     expect(JSON.stringify(g.body)).not.toContain('reincidente');
   });
+  it('H14/H15/H17: creación staff para persona, fecha/autor y auditoría de creación y respuesta', async () => {
+    const r = await request(app).post('/api/admin/tickets/create').set(como(equipo)).send({userId:persona.id,subject:'QA 006',category:'support',priority:'low',message:'Prueba ficticia'});
+    expect(r.status).toBe(201);
+    const id = r.body.data.id;
+    expect(r.body.data.createdBy).toBe(persona.id);
+    expect(r.body.data.relatedUser).toBe(persona.id);
+    const admin = await request(app).get(`/api/admin/tickets/${id}`).set(como(equipo));
+    const cliente = await request(app).get(`/api/tickets/${id}`).set(como(persona));
+    expect(admin.status).toBe(200);
+    expect(cliente.status).toBe(200);
+    expect(admin.body.data.messages[0].author.id).toBe(equipo.id);
+    expect(cliente.body.ticket.messages[0].author).toBe(equipo.id);
+    for(const m of [admin.body.data.messages[0],cliente.body.ticket.messages[0]]) {
+      expect(Number.isFinite(Date.parse(m.createdAt))).toBe(true);
+      expect(m.isAdminResponse).toBe(true);
+    }
+    const reply=await request(app).post(`/api/admin/tickets/${id}/messages`).set(como(equipo)).send({message:'QA respuesta'});
+    expect(reply.status).toBe(200);
+    const logs=await AuditLog.findAll({where:{targetId:id}});
+    expect(logs.map((l:any)=>l.action)).toEqual(expect.arrayContaining(['create_ticket_for_user','reply_ticket']));
+    expect(logs.filter((l:any)=>['create_ticket_for_user','reply_ticket'].includes(l.action)).every((l:any)=>l.performedBy===equipo.id && l.metadata.affectedUserId===persona.id)).toBe(true);
+    const directo=await request(app).post('/api/admin/tickets').set(como(equipo)).send({subject:'QA directo',category:'support',message:'QA'});
+    expect(directo.status).toBe(201);
+    expect(Number.isFinite(Date.parse(directo.body.data.messages[0].createdAt))).toBe(true);
+    expect(await AuditLog.count({where:{targetId:directo.body.data.id,action:'create_ticket'}})).toBe(1);
+  });
+
+  it('H18: categorías inválidas se rechazan en las dos rutas admin', async () => {
+    const data={userId:persona.id,subject:'QA',category:'technical',priority:'low',message:'QA'};
+    for(const ruta of ['/api/admin/tickets','/api/admin/tickets/create']) {
+      const res=await request(app).post(ruta).set(como(equipo)).send(data);
+      expect(res.status).toBe(400);
+    }
+  });
+
 });
