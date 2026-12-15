@@ -144,26 +144,18 @@ async function equipoFlexibleUnoDeDos(page: Page, otraPersona: () => Promise<Pag
 }
 
 /**
- * FALLA CONOCIDA (2026-12-15, regresión 006): la puerta de contratar crea el contrato en «pending» con las DOS aceptaciones ya marcadas; aceptar de nuevo
- * responde «Ya has aceptado este contrato», y nada lo pasa a «accepted». «Empezar con 1 de 2» (botón de la ficha y ruta start-with-current) exige un contrato
- * «accepted», así que un equipo flexible nunca puede empezar con menos. Las pruebas de integración no lo ven porque ponen «accepted» directo en la base.
- * Cuando se arregle, esta prueba empieza a pasar y Playwright avisa: hay que quitarle `test.fail()`.
+ * Hallazgo 25a. Hasta el 2026-12-15 fallaba: la puerta de contratar crea el contrato en «pending» con las DOS aceptaciones ya marcadas, y el botón
+ * «Empezar con 1 de 2» y la ruta start-with-current exigían «accepted», así que un equipo flexible nunca podía empezar con menos. Ahora cuentan como
+ * aceptado el contrato con las dos aceptaciones (`contratoAceptadoPorLasDosPartes`). Esta prueba lo recorre por la web, sin tocar la base.
  */
-test('H25a: equipo flexible 1 de 2: quien publicó ve «Empezar con 1 de 2» y puede empezar', async ({ page, otraPersona }) => {
-  test.fail();
-  const { jobId } = await equipoFlexibleUnoDeDos(page, otraPersona);
+test('H25a: equipo flexible 1 de 2: quien publicó empieza con «Empezar con 1 de 2» y quien empieza cobra el 100 %, sin saldo a favor', async ({ page, otraPersona }) => {
+  const { clienteId, jobId, contratoId } = await equipoFlexibleUnoDeDos(page, otraPersona);
   await page.goto(`/jobs/${jobId}`);
   await expect(page.getByTestId('reparto-por-lugar')).toHaveCount(2, { timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Empezar con 1 de 2' })).toBeVisible({ timeout: 10_000 });
-  const r = await page.request.post(`/api/jobs/${jobId}/start-with-current`, { data: {} });
-  expect(r.status(), await r.text()).toBe(200);
-});
-
-test('H25a (reparto): con el contrato aceptado, empezar 1 de 2 le paga el 100 % a quien empieza y no deja saldo a favor', async ({ page, otraPersona }) => {
-  const { clienteId, jobId, contratoId } = await equipoFlexibleUnoDeDos(page, otraPersona);
-  // Lo que la falla de arriba impide hacer por la web: el mismo atajo que usan las pruebas de integración.
-  await consulta("UPDATE contracts SET status = 'accepted' WHERE id = $1", [contratoId]);
-  const r = await page.request.post(`/api/jobs/${jobId}/start-with-current`, { data: {} });
+  await page.getByRole('button', { name: 'Empezar con 1 de 2' }).click();
+  const respuesta = page.waitForResponse((r) => r.url().includes(`/api/jobs/${jobId}/start-with-current`));
+  await page.getByRole('dialog').getByRole('button', { name: 'Empezar', exact: true }).click();
+  const r = await respuesta;
   expect(r.status(), await r.text()).toBe(200);
   const d = await r.json();
   expect(d.plazasSinCubrirRepartidas).toMatchObject({ personas: 1, lugares: 2 });
@@ -199,12 +191,12 @@ test('H25b: equipo de 2 completo contratado por menos: lo que sobra vuelve al sa
 });
 
 /**
- * FALLA CONOCIDA (2026-12-15): con el equipo COMPLETO el concepto dice «Plazas sin cubrir «título»: …», aunque no quedó ninguna sin cubrir. El propio
- * servicio (presupuestoDelTrabajo.ts) lo llama «una cotización menor, no una plaza vacía», pero el texto sale de «hay más de un lugar», no de «quedaron
- * lugares vacíos». Cuando se arregle, quitarle `test.fail()`.
+ * Hallazgo 25c. Hasta el 2026-12-15, con el equipo COMPLETO el concepto decía «Plazas sin cubrir «título»: …» aunque no quedó ninguna sin cubrir: el
+ * texto salía de «hay más de un lugar», no de «quedaron lugares vacíos». Ahora dice «Diferencia a favor … los trabajadores contratados suman …».
  */
 test('H25c: con el equipo completo, el concepto del saldo a favor no dice «Plazas sin cubrir»', async ({ page, otraPersona }) => {
-  test.fail();
-  const { movimientos } = await equipoCompletoMasBarato(page, otraPersona);
+  const { titulo, movimientos } = await equipoCompletoMasBarato(page, otraPersona);
   expect(movimientos[0]?.description).not.toMatch(/Plazas sin cubrir/);
+  expect(movimientos[0]?.description).toContain(`Diferencia a favor «${titulo}»`);
+  expect(movimientos[0]?.description).toMatch(/los trabajadores contratados suman \$\s?16\.000/);
 });

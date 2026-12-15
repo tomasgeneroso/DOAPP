@@ -34,6 +34,7 @@ import fs from 'fs';
 import { cacheService, generateCacheKey } from "../services/cacheService.js";
 import { sanearCalle, validarCalleYNumero } from "../../shared/geo/lugares.js";
 import { leerTareasDeCreacion, type ResultadoDeTareas } from "../../shared/jobs/tareasDeCreacion.js";
+import { contratoAceptadoPorLasDosPartes } from "../../shared/contratos/aceptacion.js";
 import tasksRoutes from "./tasks.js";
 import { checkAndProcessUserExpiredJobs } from "../jobs/autoCancelExpiredJobs.js";
 import { laHoraDeInicioYaPaso } from "../../shared/contratos/inicioYFinDelContrato.js";
@@ -2706,7 +2707,9 @@ router.post("/:id/start-with-current", protect, async (req: AuthRequest, res: Re
     }
 
     // Alcanza con que algún trabajador elegido haya aceptado su contrato: es el que va a trabajar.
-    const aceptados = await Contract.count({ where: { jobId: job.id, status: { [Op.in]: ["accepted", "in_progress"] } } as any });
+    // El contrato nace «pending» con las dos aceptaciones marcadas (contratacion.ts): cuenta como aceptado (shared/contratos/aceptacion.ts).
+    const delTrabajo = await Contract.findAll({ where: { jobId: job.id } as any, attributes: ["id", "status", "termsAcceptedByClient", "termsAcceptedByDoer"] });
+    const aceptados = delTrabajo.filter((c: any) => contratoAceptadoPorLasDosPartes(c)).length;
     if (aceptados < 1) {
       res.status(409).json({ success: false, message: "Esperá a que al menos uno de los trabajadores elegidos acepte el contrato." });
       return;

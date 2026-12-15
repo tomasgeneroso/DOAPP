@@ -19,3 +19,22 @@ export function textoDeAceptacion(a: { como?: string | null; cuando?: string | n
   if (miro === 'quien_publico') return `La aceptaste vos${cuando}.`;
   return `La aceptó quien publicó el trabajo${cuando}.`;
 }
+
+/**
+ * Si un contrato ya está aceptado por las dos partes, para decidir si el trabajo puede empezar (por ejemplo «Empezar con 1 de 2» en un equipo flexible).
+ *
+ * La única puerta de contratar (server/services/contratacion.ts) crea el contrato en «pending» con las DOS aceptaciones ya marcadas: quien publicó al
+ * elegir y quien trabaja al postularse. Nada lo pasa después a «accepted» (aceptarlo otra vez responde «Ya has aceptado este contrato»). Mirar solo el
+ * estado dejaba a un equipo flexible sin poder empezar con menos (regresión 006, 2026-12-15). Cuenta como aceptado:
+ *   - «accepted» o «in_progress», o
+ *   - «pending» / «ready» con las dos aceptaciones.
+ */
+export const ESTADOS_ACEPTADOS = ['accepted', 'in_progress'] as const;
+const ESTADOS_POR_EMPEZAR = ['pending', 'ready'];
+
+export function contratoAceptadoPorLasDosPartes(c: { status?: unknown; termsAcceptedByClient?: unknown; termsAcceptedByDoer?: unknown } | null | undefined): boolean {
+  if (!c) return false;
+  const estado = String(c.status ?? '');
+  if ((ESTADOS_ACEPTADOS as readonly string[]).includes(estado)) return true;
+  return ESTADOS_POR_EMPEZAR.includes(estado) && c.termsAcceptedByClient === true && c.termsAcceptedByDoer === true;
+}

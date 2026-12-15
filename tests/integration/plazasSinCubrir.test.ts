@@ -219,6 +219,21 @@ describe('trabajo pagado para varios cuya publicación admite empezar con menos:
     const asientos = await asientosDelTrabajo(trabajo);
     expect(asientos).toHaveLength(1);
     expect(Number(asientos[0].amount)).toBe(500);
+    // el equipo está completo: el concepto no habla de plazas sin cubrir (hallazgo 25, regresión 2026-12-15)
+    expect(asientos[0].description).not.toMatch(/Plazas sin cubrir/);
+    expect(asientos[0].description).toMatch(/los trabajadores contratados suman \$4\.500/);
+  });
+
+  it('empezar con los que hay funciona con el contrato tal como nace (pendiente, con las dos aceptaciones), sin pasarlo a «aceptado» a mano', async () => {
+    const { trabajo, propuestas } = await armar(5000, 2, [a, b]);
+    await aprobarBien(propuestas[0]);
+    const [nacido] = await contratosDe(trabajo);
+    expect([nacido.status, nacido.termsAcceptedByClient, nacido.termsAcceptedByDoer]).toEqual(['pending', true, true]);
+
+    const r = await empezar(trabajo);
+
+    expect(r.status === 200 ? 'ok' : `${r.status}: ${r.body.message}`).toBe('ok');
+    expect(Number((await contratosDe(trabajo))[0].price)).toBe(5000);
   });
 
   it('si ya no queda ningún contrato que se pueda ajustar (todos terminaron), la devolución sigue como siempre', async () => {

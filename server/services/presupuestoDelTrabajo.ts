@@ -229,13 +229,19 @@ export async function devolverPresupuestoSinUsar(jobId: string, opciones: { luga
     const pagado = Number(job.price) || 0;
     const contratado = await presupuestoContratado(String(job.id));
     const contratos = await Contract.count({ where: { jobId: job.id, status: { [Op.notIn]: ESTADOS_SIN_PRESUPUESTO } } as never });
-    const varios = (opciones.lugaresPedidos ?? (Number(job.maxWorkers) || 1)) > 1;
+    const lugares = opciones.lugaresPedidos ?? (Number(job.maxWorkers) || 1);
+    // «Plazas sin cubrir» solo si quedaron lugares sin contrato. Un equipo COMPLETO contratado por menos no tiene plazas vacías: es una diferencia a
+    // favor, como la de un trabajo de una persona (regresión 006, 2026-12-15: el concepto decía «Plazas sin cubrir» con todos los lugares cubiertos).
+    const varios = lugares > 1 && contratos < lugares;
+    const equipo = lugares > 1;
     // El concepto dice el caso real y el nombre del trabajo: un equipo que empezó con plazas vacantes figuraba como «la cotización aceptada»
     // aunque no hubo cotización, y el cliente no lo encontraba en Balance buscando por la publicación (informe UX 2026-12-05, hallazgo 25).
     const titulo = job.title ? ` «${String(job.title).slice(0, 80)}»` : '';
     const descripcion = varios
       ? `Plazas sin cubrir${titulo}: publicaste por ${$(pagado)} y ${contratos === 1 ? 'el trabajador contratado suma' : 'los trabajadores contratados suman'} ${$(contratado)}.`
-      : `Diferencia a favor${titulo}: publicaste por ${$(pagado)} y el precio acordado fue de ${$(contratado)}.`;
+      : equipo
+        ? `Diferencia a favor${titulo}: publicaste por ${$(pagado)} y los trabajadores contratados suman ${$(contratado)}.`
+        : `Diferencia a favor${titulo}: publicaste por ${$(pagado)} y el precio acordado fue de ${$(contratado)}.`;
     const disponibleDesde = await disponibleDesdeDeLaPublicacion(job);
     const metadata = {
       origen: varios ? 'equipo_parcial' : 'cotizacion_menor',
@@ -256,7 +262,9 @@ export async function devolverPresupuestoSinUsar(jobId: string, opciones: { luga
 
     const queda = varios
       ? `En${titulo} quedaron plazas sin cubrir: ${contratos === 1 ? 'el trabajador contratado suma' : 'los trabajadores contratados suman'} ${$(contratado)} y pagaste ${$(pagado)} por la publicación`
-      : `El precio acordado en${titulo} (${$(contratado)}) es menor a lo que pagaste por la publicación (${$(pagado)})`;
+      : equipo
+        ? `Los trabajadores contratados en${titulo} suman ${$(contratado)}, menos de lo que pagaste por la publicación (${$(pagado)})`
+        : `El precio acordado en${titulo} (${$(contratado)}) es menor a lo que pagaste por la publicación (${$(pagado)})`;
     const aviso = disponibleDesde
       ? `${queda}: te quedan ${$(sobrante)} a favor, PENDIENTES de liquidar. Pasan a tu saldo el ${dia(disponibleDesde)}, cuando Mercado Pago libera el pago original; hasta entonces todavía no son tuyos.`
       : `${queda}: te quedaron ${$(sobrante)} a favor en tu saldo.`;

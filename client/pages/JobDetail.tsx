@@ -53,6 +53,7 @@ import { POLITICAS } from "../../shared/constants/policies";
 import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
 import { esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { contratoAceptadoPorLasDosPartes } from "../../shared/contratos/aceptacion";
 import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula, equipoEnFormacion, textoDelRepartoAplicado } from "../../shared/jobs/plazasSinCubrir";
 import { avisoDeCancelacion } from "../../shared/jobs/avisoDeCancelacion";
 import { sePuedeDarPorTerminado, AVISO_DE_CONTRATO_FALTANTE } from "../../shared/jobs/coherenciaDeEstados";
@@ -2104,7 +2105,7 @@ export default function JobDetail() {
                     (job as any).partialStartAllowed !== false &&
                     (job.selectedWorkers?.length || 0) >= 1 &&
                     (job.selectedWorkers?.length || 0) < (job.maxWorkers || 1) &&
-                    !!allContractsData?.contracts?.some((c) => ["accepted", "in_progress"].includes(String((c as any).status))) && (
+                    !!allContractsData?.contracts?.some((c) => contratoAceptadoPorLasDosPartes(c as any)) && (
                       <button
                         type="button"
                         onClick={() => setConfirmarEmpezar(true)}

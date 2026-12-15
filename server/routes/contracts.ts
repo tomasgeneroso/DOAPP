@@ -826,7 +826,7 @@ router.get("/all-by-job/:jobId", protect, async (req: AuthRequest, res: Response
           attributes: ['id', 'name', 'avatar']
         }
       ],
-      attributes: ['id', 'doerId', 'clientConfirmed', 'doerConfirmed', 'clientConfirmedAt', 'doerConfirmedAt', 'status', 'price', 'disputeId', 'pairingCode', 'pairingExpiry']
+      attributes: ['id', 'doerId', 'clientConfirmed', 'doerConfirmed', 'clientConfirmedAt', 'doerConfirmedAt', 'status', 'termsAcceptedByClient', 'termsAcceptedByDoer', 'price', 'disputeId', 'pairingCode', 'pairingExpiry']
     });
 
     const conProblema = await contratosConProblemaAbierto(contracts.map((c) => String(c.id)));
@@ -852,6 +852,9 @@ router.get("/all-by-job/:jobId", protect, async (req: AuthRequest, res: Response
         clientConfirmedAt: (c as any).clientConfirmedAt ?? null,
         doerConfirmedAt: (c as any).doerConfirmedAt ?? null,
         status: c.status,
+        // Las dos aceptaciones: con «pending» el contrato igual está aceptado (shared/contratos/aceptacion.ts). La ficha decide con eso si ofrece «Empezar con 1 de 2».
+        termsAcceptedByClient: (c as any).termsAcceptedByClient === true,
+        termsAcceptedByDoer: (c as any).termsAcceptedByDoer === true,
       })),
       totalContracts: contracts.length,
       allClientConfirmed: contracts.every(c => c.clientConfirmed),
