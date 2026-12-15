@@ -78,7 +78,7 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     const avisos: string[] = [];
     paginaAdmin.on('dialog', (d) => { avisos.push(d.message()); void d.accept(); });
     const fila = filaDelTrabajo(paginaAdmin, trabajo.datos.titulo);
-    await expect(fila).toContainText('Pendiente Aprobación');
+    await expect(fila).toContainText('En revisión'); // rótulo unificado en c53a650 (antes «Pendiente Aprobación»)
     await fila.getByRole('button', { name: 'Aprobar' }).click();
     await expect(fila).toContainText('Abierto');
     // La tabla se actualiza en vivo y puede cambiar un instante antes de que llegue la respuesta que abre el segundo cartel: se lo espera.

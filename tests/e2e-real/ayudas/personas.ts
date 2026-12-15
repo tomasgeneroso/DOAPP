@@ -126,7 +126,12 @@ export class Persona {
 
   async reingresar(): Promise<void> {
     await this.page.context().clearCookies();
-    await this.page.goto('/');
+    // Sin la cookie, la web puede navegar sola (se dio cuenta de que no hay sesión) justo cuando se pide ir a «/»: Chromium corta una de las dos
+    // navegaciones con ERR_ABORTED. No es un error de la web; se vuelve a pedir una vez.
+    await this.page.goto('/').catch(async (e) => {
+      if (!String(e).includes('ERR_ABORTED')) throw e;
+      await this.page.goto('/');
+    });
     await this.page.evaluate(() => localStorage.clear());
     await this.ingresar();
     await this.page.waitForURL((u) => !/\/(login|register)/.test(u.pathname), { timeout: 20_000 });

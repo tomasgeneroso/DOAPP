@@ -110,12 +110,17 @@ test('experiencia y currículum: se encienden desde el engranaje, se cargan y ot
   await capturar(page, info.outputPath('01-engranaje-abierto.png'));
   await interruptor.click();
   await expect(interruptor).toHaveAttribute('aria-checked', 'true');
+  // «Configurar el perfil» es una ventana desde el 2026-12-11 (pedido del dueño): se cierra para volver al perfil.
+  await page.keyboard.press('Escape');
+  await expect(ajustes).toBeHidden();
   const seccion = page.getByTestId('experiencia-del-perfil');
   await expect(seccion).toBeVisible();
 
-  // Cargar un puesto: Enter no guarda (solo el botón).
+  // Cargar un puesto: Enter no guarda (solo el botón). Editar y subir el currículum van en una ventana desde el 2026-12-11 (pedido del dueño);
+  // en la tarjeta del perfil solo se descarga.
   await seccion.getByTestId('editar-experiencia').click();
-  const editor = seccion.getByTestId('editor-de-experiencia');
+  const ventana = page.getByTestId('ventana-de-experiencia');
+  const editor = ventana.getByTestId('editor-de-experiencia');
   await editor.getByLabel('Qué hacías').fill('Desarrolladora backend');
   await editor.getByLabel('Qué hacías').press('Enter');
   await expect(editor).toBeVisible();
@@ -128,9 +133,13 @@ test('experiencia y currículum: se encienden desde el engranaje, se cargan y ot
   await expect(puesto).toContainText('Desarrolladora backend', { timeout: 20_000 });
   await expect(puesto).toContainText('marzo 2021 – actualidad');
 
-  // Subir el currículum (PDF).
-  await seccion.getByTestId('elegir-curriculum').setInputFiles({ name: 'mi-cv.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await expect(seccion.getByTestId('curriculum-subido')).toBeVisible({ timeout: 20_000 });
+  // Subir el currículum (PDF), desde la ventana; al cerrarla la tarjeta lo ofrece para descargar.
+  await seccion.getByTestId('editar-experiencia').click();
+  await ventana.getByTestId('elegir-curriculum').setInputFiles({ name: 'mi-cv.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await expect(ventana.getByTestId('curriculum-subido')).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(ventana).toBeHidden();
+  await expect(seccion.getByTestId('curriculum-en-la-tarjeta')).toBeVisible();
   await capturar(page, info.outputPath('02-experiencia-propia-claro.png'));
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await capturar(page, info.outputPath('03-experiencia-propia-oscuro.png'));
@@ -146,7 +155,8 @@ test('experiencia y currículum: se encienden desde el engranaje, se cargan y ot
   await visita.page.setViewportSize({ width: 390, height: 844 });
   await capturar(visita.page, info.outputPath('04-experiencia-vista-por-otra-persona-celular.png'));
 
-  // Apagada desde el engranaje (el panel sigue abierto): desaparece para los demás y el PDF deja de descargarse.
+  // Apagada desde el engranaje: desaparece para los demás y el PDF deja de descargarse.
+  await engranaje.click();
   await expect(interruptor).toBeVisible();
   await interruptor.click();
   await expect(interruptor).toHaveAttribute('aria-checked', 'false');
@@ -158,9 +168,14 @@ test('experiencia y currículum: se encienden desde el engranaje, se cargan y ot
   // Quitar el PDF (se vuelve a encender para ver la sección).
   await interruptor.click();
   await expect(interruptor).toHaveAttribute('aria-checked', 'true');
-  await seccion.getByRole('button', { name: 'Quitar' }).click();
-  await seccion.getByTestId('confirmar-quitar-curriculum').click();
-  await expect(seccion.getByTestId('curriculum-subido')).toHaveCount(0, { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(ajustes).toBeHidden();
+  await seccion.getByTestId('editar-experiencia').click();
+  await ventana.getByRole('button', { name: 'Quitar' }).click();
+  await ventana.getByTestId('confirmar-quitar-curriculum').click();
+  await expect(ventana.getByTestId('curriculum-subido')).toHaveCount(0, { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(seccion.getByTestId('curriculum-en-la-tarjeta')).toHaveCount(0);
   const [{ cv }] = await consulta<{ cv: string | null }>('SELECT cv_file AS cv FROM users WHERE id = $1', [id]);
   expect(cv).toBeNull();
 });

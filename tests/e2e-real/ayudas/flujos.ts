@@ -117,7 +117,7 @@ export async function aprobarPublicacion(pagina: Page, titulo: string): Promise<
   });
   await pagina.goto('/admin/jobs?vista=moderacion');
   const fila = filaDelTrabajo(pagina, titulo);
-  await expect(fila).toContainText('Pendiente Aprobación');
+  await expect(fila).toContainText('En revisión'); // rótulo unificado en c53a650 (antes «Pendiente Aprobación»)
   await fila.getByRole('button', { name: 'Aprobar' }).click();
   await expect(fila).toContainText('Abierto');
   // El segundo cartel puede llegar después de que la tabla ya cambió (se actualiza en vivo).

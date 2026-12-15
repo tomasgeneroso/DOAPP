@@ -32,6 +32,8 @@ export function operacionNueva(): DatosDeLaOperacion {
 export async function elegirTransferencia(page: Page): Promise<void> {
   await page.getByRole('button', { name: /Transferencia\s*24-48/ }).click();
   await expect(page.getByText('Datos para la transferencia')).toBeVisible();
+  // El título aparece antes que la cuenta (las filas llegan cuando responde la API): se espera a que esté el alias.
+  await expect(page.getByRole('button', { name: 'Copiar Alias' })).toBeVisible();
 }
 
 /** Las filas «titular / CUIT / banco / CBU / alias» tal como las ve la persona. */
