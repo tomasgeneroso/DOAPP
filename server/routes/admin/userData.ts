@@ -5,6 +5,7 @@ import { protect, authorize, AuthRequest } from '../../middleware/auth.js';
 import { User } from '../../models/sql/User.model.js';
 import { telefonoCuentaParaLaCredibilidad } from '../../services/verificacionDeTelefono.js';
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina.js';
+import { SECRETOS_DE_USUARIO } from "../../utils/secretosDeUsuario.js";
 
 /**
  * Detailed user "registry" for admins: the full data profile of each user
@@ -96,7 +97,7 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
     const exigeTelefono = await telefonoCuentaParaLaCredibilidad();
     const { rows, count } = await User.findAndCountAll({
       where: buildWhere(search as string, status as string),
-      attributes: { exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes'] },
+      attributes: { exclude: SECRETOS_DE_USUARIO },
       order: [['createdAt', 'DESC']],
       limit: Number(limit),
       offset: (Number(page) - 1) * Number(limit),
@@ -151,7 +152,7 @@ router.get('/export.csv', async (req: AuthRequest, res: Response): Promise<void>
     const { search = '', status = '' } = req.query;
     const users = await User.findAll({
       where: buildWhere(search as string, status as string),
-      attributes: { exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes'] },
+      attributes: { exclude: SECRETOS_DE_USUARIO },
       order: [['createdAt', 'DESC']],
     });
     const header = CSV_COLUMNS.map((c) => c.label).join(',');

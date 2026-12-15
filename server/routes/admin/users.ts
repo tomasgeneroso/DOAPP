@@ -20,6 +20,7 @@ import { isDiditConfigured, getDiditMedia } from "../../services/didit.js";
 import { permisoParaAprobarAMano, RAZON_MINIMA_DE_APROBACION } from "../../services/aprobacionManualDeIdentidad.js";
 import { otorgarContratosLibres } from "../../services/exencionDeComision.js";
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { SECRETOS_DE_USUARIO } from "../../utils/secretosDeUsuario.js";
 
 const escapeLike = (s: string) => s.replace(/[%_\\]/g, '\\$&').replace(/'/g, "''");
 
@@ -168,7 +169,7 @@ router.get(
         order,
         offset,
         limit: parseInt(limit as string),
-        attributes: { exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes'] },
+        attributes: { exclude: SECRETOS_DE_USUARIO },
         include: [
           {
             model: User,
@@ -207,7 +208,7 @@ router.get(
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const user = await User.findByPk(req.params.id, {
-        attributes: { exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes'] },
+        attributes: { exclude: SECRETOS_DE_USUARIO },
       });
 
       if (!user) {
@@ -660,7 +661,7 @@ router.post(
       // agotados o verificación en revisión), con un motivo escrito y dejando rastro. Revocar una verificación mala sigue siendo siempre posible.
       if (verified) {
         const aprobada = await User.findByPk(req.params.id, {
-          attributes: { exclude: ["password", "twoFactorSecret", "twoFactorBackupCodes"] },
+          attributes: { exclude: SECRETOS_DE_USUARIO },
         });
         if (!aprobada) {
           res.status(404).json({ success: false, message: "Usuario no encontrado" });
@@ -721,7 +722,7 @@ router.post(
       }
 
       const user = await User.findByPk(req.params.id, {
-        attributes: { exclude: ["password", "twoFactorSecret", "twoFactorBackupCodes"] },
+        attributes: { exclude: SECRETOS_DE_USUARIO },
       });
       if (!user) {
         res.status(404).json({ success: false, message: "Usuario no encontrado" });
@@ -765,7 +766,7 @@ router.get(
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const user = await User.findByPk(req.params.id, {
-        attributes: { exclude: ["password", "twoFactorSecret", "twoFactorBackupCodes"] },
+        attributes: { exclude: SECRETOS_DE_USUARIO },
       });
 
       if (!user) {
@@ -817,7 +818,7 @@ router.get(
     try {
       const id = String(req.params.id);
       if (!isValidUUID(id)) { res.status(400).json({ success: false, message: "Identificador de usuario inválido" }); return; }
-      const user: any = await User.findByPk(id, { attributes: { exclude: ["password", "twoFactorSecret", "twoFactorBackupCodes"] } });
+      const user: any = await User.findByPk(id, { attributes: { exclude: SECRETOS_DE_USUARIO } });
       if (!user) { res.status(404).json({ success: false, message: "Usuario no encontrado" }); return; }
 
       const { BalanceTransaction } = await import("../../models/sql/BalanceTransaction.model.js");

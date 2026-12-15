@@ -15,6 +15,7 @@ import type { AuthRequest } from "../../types/index.js";
 import { Op, fn, col, literal } from 'sequelize';
 import { logger } from "../../services/logger.js";
 import { fechaDelPedido } from '../../../shared/fechas/zonaArgentina.js';
+import { SECRETOS_DE_USUARIO } from "../../utils/secretosDeUsuario.js";
 
 const router = express.Router();
 
@@ -649,7 +650,7 @@ router.get(
         case "users":
           data = await User.findAll({
             where,
-            attributes: { exclude: ["password", "twoFactorSecret", "twoFactorBackupCodes"] },
+            attributes: { exclude: SECRETOS_DE_USUARIO },
           });
           break;
         case "contracts":

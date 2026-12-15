@@ -23,6 +23,7 @@ import { condicionDeNombre, condicionDeTexto, ordenPorCoincidencia } from "../ut
 import { anotarBusqueda } from "../services/registroDeUso.js";
 import { preciosHabituales } from "../services/precioHabitual.js";
 import { MAXIMO_DE_CANDIDATOS_A_ORDENAR, ajusteDeUnCandidato, compararPorAjuste, criteriosPedidos, hayCriteriosDeAjuste, type AjusteDeUnCandidato } from "../../shared/busqueda/ajuste.js";
+import { SECRETOS_DE_USUARIO } from "../utils/secretosDeUsuario.js";
 
 /**
  * Las zonas de trabajo como las ve cualquier persona: el nombre y el radio. La forma marcada en el mapa (el centro de un radio o los vértices de un polígono) NO sale: un radio
@@ -298,7 +299,7 @@ router.get("/u/:username", async (req: Request, res: Response): Promise<void> =>
     const user = await User.findOne({
       where: { username },
       attributes: {
-        exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes', 'bankingInfo', 'notificationPreferences', 'dni']
+        exclude: [...SECRETOS_DE_USUARIO, 'bankingInfo', 'notificationPreferences', 'dni']
       }
     });
 
@@ -384,7 +385,7 @@ router.get("/:id/profile", dataMinimizationMiddleware, async (req: Request, res:
 
     const user = await User.findByPk(userId, {
       attributes: {
-        exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes', 'bankingInfo', 'notificationPreferences', 'dni']
+        exclude: [...SECRETOS_DE_USUARIO, 'bankingInfo', 'notificationPreferences', 'dni']
       }
     });
 
@@ -902,7 +903,7 @@ router.get("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const user = await User.findByPk(req.params.id, {
       attributes: {
-        exclude: ['password', 'twoFactorSecret', 'twoFactorBackupCodes', 'bankingInfo', 'notificationPreferences', 'dni']
+        exclude: [...SECRETOS_DE_USUARIO, 'bankingInfo', 'notificationPreferences', 'dni']
       }
     });
 
