@@ -147,11 +147,14 @@ export async function aplicarAumentoDePrecio(payment: Payment, origen: OrigenDel
     let saldoDebitado = 0;
     if (reservado > 0) {
       try {
+        const saldoAntesDelAumento = Number(((await (await import('../models/sql/User.model.js')).User.findByPk(String(job.clientId), { attributes: ['id', 'balanceArs'] })) as any)?.balanceArs) || 0;
         await debitarSaldo(String(job.clientId), reservado, `Aumento de precio de "${job.title}": parte cubierta con saldo`, {
           relatedModel: 'Job',
           relatedId: job.id,
           metadata: { oldPrice: precioAnterior, newPrice: precioNuevo, paymentId: payment.id, origen: 'aumento_de_precio' },
         });
+        // El saldo vinculado a una publicación cancelada que haga falta para pagar el aumento se gastó: baja su crédito (observación E, regresión 006).
+        await (await import('./creditoDePublicacion.js')).consumirCreditosAlGastar(String(job.clientId), reservado, saldoAntesDelAumento, String(job.id)).catch((e: any) => console.error('No se pudo anotar el saldo vinculado usado:', e?.message));
         saldoDebitado = reservado;
       } catch (e: any) {
         saldoSinDebitar = { reservado, motivo: e?.message };

@@ -295,4 +295,61 @@ describe('saldo vinculado a una publicación', () => {
     expect(Number((await leer(job.id)).publicationCredit)).toBeCloseTo(Math.min(7000, hoy), 2);
     expect(Number((await leer(job.id)).publicationCredit)).toBeGreaterThan(0);
   });
+
+  it('pagar OTRA publicación con el saldo vinculado a una cancelada baja ese crédito, y lo que vuelve después queda libre (observación E, regresión 006)', async () => {
+    // Una cuenta propia: el saldo de las otras pruebas no se mezcla.
+    const otro: any = await crearUsuario({ role: 'client', dniVerified: true });
+    try {
+      const { acreditarSaldo } = await import('../../server/services/quotePayment.js');
+      const { desgloseDelSaldo } = await import('../../server/services/creditoDePublicacion.js');
+      const saldoDe = async () => Number(((await User.findByPk(otro.id, { attributes: ['balanceArs'] })) as any).balanceArs) || 0;
+      // Una publicación cancelada cuyo dinero ($20.000) volvió al saldo vinculado a ella: todo el saldo es suyo.
+      const cancelada: any = await crearTrabajo(otro.id, { status: 'cancelled', price: 20000, publicationCredit: 20000, cancelledAt: new Date(), selectedWorkers: [] });
+      jobs.push(cancelada.id);
+      await acreditarSaldo(String(otro.id), 20000, 'Devolución de la publicación cancelada', { relatedModel: 'Job', relatedId: cancelada.id });
+      // Otra publicación, nueva, por $6.000, se paga con ese saldo.
+      const nueva: any = await crearTrabajo(otro.id, { status: 'pending_payment', price: 6000, publicationPaid: false, selectedWorkers: [] });
+      jobs.push(nueva.id);
+
+      const p = await request(app).post('/api/payments/create-order').set(con(otro)).send({ jobId: nueva.id, paymentType: 'job_publication', paymentMethod: 'balance' });
+
+      expect([p.status, p.body.paidWithBalance]).toEqual([200, true]);
+      pagos.push(p.body.paymentId);
+      const gastado = Number(p.body.amount);
+      // El crédito de la cancelada baja por lo que se gastó de él (antes quedaba en $20.000 y se «quedaba» con cualquier plata nueva).
+      expect(Number((await leer(cancelada.id)).publicationCredit)).toBeCloseTo(20000 - gastado, 2);
+      expect(await Notification.count({ where: { recipientId: otro.id, title: 'Usaste el saldo de una publicación' } as any })).toBe(1);
+
+      // Vuelven $1.000 por otro lado (un reintegro): quedan LIBRES, no vinculados a la cancelada.
+      await acreditarSaldo(String(otro.id), 1000, 'Diferencia a favor', { relatedModel: 'Job', relatedId: nueva.id });
+      const d = await desgloseDelSaldo(String(otro.id), await saldoDe());
+      expect(d.libre).toBeCloseTo(1000, 2);
+      expect(d.vinculado).toBeCloseTo(20000 - gastado, 2);
+    } finally {
+      await Notification.destroy({ where: { recipientId: otro.id } }).catch(() => undefined);
+      await BalanceTransaction.destroy({ where: { userId: otro.id }, force: true } as any).catch(() => undefined);
+    }
+  });
+
+  it('con saldo libre suficiente, pagar otra publicación no toca el crédito de la cancelada', async () => {
+    const otro: any = await crearUsuario({ role: 'client', dniVerified: true });
+    try {
+      const { acreditarSaldo } = await import('../../server/services/quotePayment.js');
+      const cancelada: any = await crearTrabajo(otro.id, { status: 'cancelled', price: 5000, publicationCredit: 5000, cancelledAt: new Date(), selectedWorkers: [] });
+      jobs.push(cancelada.id);
+      await acreditarSaldo(String(otro.id), 5000 + 50000, 'Devolución y saldo ganado', { relatedModel: 'Job', relatedId: cancelada.id });
+      const nueva: any = await crearTrabajo(otro.id, { status: 'pending_payment', price: 6000, publicationPaid: false, selectedWorkers: [] });
+      jobs.push(nueva.id);
+
+      const p = await request(app).post('/api/payments/create-order').set(con(otro)).send({ jobId: nueva.id, paymentType: 'job_publication', paymentMethod: 'balance' });
+
+      expect([p.status, p.body.paidWithBalance]).toEqual([200, true]);
+      pagos.push(p.body.paymentId);
+      expect(Number((await leer(cancelada.id)).publicationCredit)).toBe(5000);
+      expect(await Notification.count({ where: { recipientId: otro.id, title: 'Usaste el saldo de una publicación' } as any })).toBe(0);
+    } finally {
+      await Notification.destroy({ where: { recipientId: otro.id } }).catch(() => undefined);
+      await BalanceTransaction.destroy({ where: { userId: otro.id }, force: true } as any).catch(() => undefined);
+    }
+  });
 });

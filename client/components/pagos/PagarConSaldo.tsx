@@ -24,6 +24,7 @@ export default function PagarConSaldo({
   total,
   disabled,
   onPagar,
+  alSaberSiAlcanza,
 }: {
   token: string | null;
   jobId: string;
@@ -32,6 +33,8 @@ export default function PagarConSaldo({
   disabled?: boolean;
   /** `confirmaRetiroPendiente`: la persona ya vio el aviso de que su retiro pendiente se cancela. */
   onPagar: (confirmaRetiroPendiente: boolean) => Promise<void>;
+  /** Avisa si el saldo alcanza (y se ofrece pagar con él), para que el resumen del pago diga cuánto se descuenta con saldo (observación F, regresión 006). */
+  alSaberSiAlcanza?: (alcanza: boolean) => void;
 }) {
   const [saldo, setSaldo] = useState<SaldoDelCliente | null>(null);
   const [pagando, setPagando] = useState(false);
@@ -55,7 +58,11 @@ export default function PagarConSaldo({
 
   const propio = saldo?.publicacionesVinculadas?.find((p) => p.jobId === jobId)?.monto ?? 0;
   const pendienteDeEsta = saldo?.pendientePorPublicacion?.[jobId] ?? 0;
-  if (!saldo || !(total > 0) || saldo.saldoParaPagar + pendienteDeEsta + 0.005 < total) return null;
+  const alcanza = !!saldo && total > 0 && saldo.saldoParaPagar + pendienteDeEsta + 0.005 >= total;
+  useEffect(() => {
+    alSaberSiAlcanza?.(alcanza);
+  }, [alcanza, alSaberSiAlcanza]);
+  if (!saldo || !alcanza) return null;
   const usaLoPendiente = saldo.saldoParaPagar + 0.005 < total;
 
   return (

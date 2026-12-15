@@ -95,17 +95,38 @@ export async function commitActual(): Promise<{
 } | null> {
   try {
     if (!existsSync(path.join(RAIZ, '.git'))) return null;
-    const [sha, rama, fecha, asunto] = await Promise.all([
+    const [sha, local, remotas, fecha, asunto] = await Promise.all([
       git('rev-parse', 'HEAD'),
       git('rev-parse', '--abbrev-ref', 'HEAD'),
+      git('branch', '-r', '--points-at', 'HEAD').catch(() => ''),
       git('log', '-1', '--format=%cI'),
       git('log', '-1', '--format=%s'),
     ]);
     if (!ES_SHA.test(sha)) return null;
-    return { sha, rama, fecha, asunto };
+    return { sha, rama: ramaDesplegada(local, remotas), fecha, asunto };
   } catch {
     return null;
   }
+}
+
+/**
+ * La rama de la que salió lo que está corriendo.
+ *
+ * El deploy de staging no cambia de rama en el servidor: queda en la rama local (`master`) y le pone encima el código de
+ * `origin/<rama elegida>` con `git reset --hard`. Leer sólo la rama local decía `master@82deab0` con el código de `staging`
+ * (regresión 006, observación G, 2026-12-15). Manda la rama remota que apunta al commit que corre; la local sólo si su par
+ * remoto también apunta ahí, o si no hay ninguna remota que lo haga.
+ *
+ * `remotas` es la salida de `git branch -r --points-at HEAD`: una por línea, con `origin/` adelante.
+ */
+export function ramaDesplegada(local: string, remotas: string): string {
+  const candidatas = remotas
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.includes('->'))
+    .map((l) => l.replace(/^[^/]+\//, ''));
+  if (candidatas.length === 0 || candidatas.includes(local)) return local;
+  return candidatas.includes('staging') ? 'staging' : candidatas[0];
 }
 
 export async function infoDeDespliegue(): Promise<InfoDeDespliegue> {

@@ -122,18 +122,26 @@ export async function desgloseDelSaldo(userId: string, saldo: number, opciones: 
 }
 
 /**
- * Al retirar `monto` del saldo: se gasta primero lo libre y recién después lo vinculado (lo más viejo primero). Lo vinculado que se retira
- * baja el crédito de su publicación y se le avisa al cliente que esa publicación ya no se puede reprogramar sin pagar de nuevo.
- * Devuelve las publicaciones afectadas.
+ * Lo vinculado que se va con un gasto o un retiro de `monto`: primero sale lo libre (y, si el gasto es para una publicación, su propio crédito), y recién
+ * después lo vinculado a OTRAS publicaciones, de la más vieja a la más nueva. Baja el crédito de cada una y le avisa al cliente que esa publicación ya no se
+ * puede reprogramar sin pagar de nuevo. Devuelve las publicaciones afectadas.
  */
-export async function consumirCreditosAlRetirar(userId: string, monto: number, saldoAntes: number): Promise<CreditoVinculado[]> {
+async function consumirCreditos(
+  userId: string,
+  monto: number,
+  saldoAntes: number,
+  aviso: { titulo: string; mensaje: (a: CreditoVinculado) => string },
+  jobIdPropio?: string,
+): Promise<CreditoVinculado[]> {
   const { libre, publicaciones } = await desgloseDelSaldo(userId, saldoAntes, { ignorarReservado: true });
-  let sobre = r2(monto - libre);
+  const propio = jobIdPropio ? publicaciones.find((c) => c.jobId === String(jobIdPropio))?.monto || 0 : 0;
+  let sobre = r2(monto - libre - propio);
   if (sobre <= 0) return [];
   const afectadas: CreditoVinculado[] = [];
   // Del más viejo al más nuevo
   for (const c of [...publicaciones].reverse()) {
     if (sobre <= 0) break;
+    if (jobIdPropio && c.jobId === String(jobIdPropio)) continue;
     const sacado = r2(Math.min(c.monto, sobre));
     const nuevo = r2(c.monto - sacado);
     await Job.update({ publicationCredit: nuevo } as any, { where: { id: c.jobId } });
@@ -145,16 +153,47 @@ export async function consumirCreditosAlRetirar(userId: string, monto: number, s
       recipientId: userId,
       type: 'warning',
       category: 'payment',
-      title: 'Retiraste el saldo de una publicación',
-      message: `Retiraste $${a.monto.toLocaleString('es-AR')} que estaban vinculados a "${a.titulo}". Para volver a publicarla vas a tener que pagarla de nuevo.`,
+      title: aviso.titulo,
+      message: aviso.mensaje(a),
       relatedModel: 'Job',
       relatedId: a.jobId,
       read: false,
     } as any).catch(() => {
-      /* el retiro ya se hizo; el aviso es secundario */
+      /* el movimiento ya se hizo; el aviso es secundario */
     });
   }
   return afectadas;
+}
+
+/**
+ * Al retirar `monto` del saldo: se gasta primero lo libre y recién después lo vinculado (lo más viejo primero). Lo vinculado que se retira
+ * baja el crédito de su publicación y se le avisa al cliente que esa publicación ya no se puede reprogramar sin pagar de nuevo.
+ * Devuelve las publicaciones afectadas.
+ */
+export function consumirCreditosAlRetirar(userId: string, monto: number, saldoAntes: number): Promise<CreditoVinculado[]> {
+  return consumirCreditos(userId, monto, saldoAntes, {
+    titulo: 'Retiraste el saldo de una publicación',
+    mensaje: (a) => `Retiraste $${a.monto.toLocaleString('es-AR')} que estaban vinculados a "${a.titulo}". Para volver a publicarla vas a tener que pagarla de nuevo.`,
+  });
+}
+
+/**
+ * Al GASTAR `monto` del saldo (pagar otra publicación, un aumento de precio): lo mismo que al retirar. Antes sólo el retiro bajaba el crédito: si el cliente
+ * gastaba en otra publicación el saldo que había vuelto de una cancelada, esa seguía «vinculada» por el monto entero y se quedaba con cualquier plata que
+ * entrara después (regresión 006, observación E, 2026-12-15: un reintegro de $1.000 figuraba «vinculado a publicaciones canceladas» con «Libre: $0»).
+ * `jobIdPropio`: la publicación que se paga; su propio crédito se usa antes que el de las otras.
+ */
+export function consumirCreditosAlGastar(userId: string, monto: number, saldoAntes: number, jobIdPropio?: string): Promise<CreditoVinculado[]> {
+  return consumirCreditos(
+    userId,
+    monto,
+    saldoAntes,
+    {
+      titulo: 'Usaste el saldo de una publicación',
+      mensaje: (a) => `Usaste $${a.monto.toLocaleString('es-AR')} que estaban vinculados a "${a.titulo}". Para volver a publicarla vas a tener que pagarla de nuevo.`,
+    },
+    jobIdPropio,
+  );
 }
 
 /** Cuánto saldo puede USAR el usuario ya: el total menos lo reservado para un retiro pendiente. */
@@ -274,12 +313,16 @@ export async function pagarPublicacionConSaldo(
   const total = r2(monto);
   if (!(total > 0)) throw new Error('El monto de la publicación debe ser mayor a cero.');
 
+  const saldoAntes = Number(((await User.findByPk(userId, { attributes: ['id', 'balanceArs'] })) as any)?.balanceArs) || 0;
   // El pago primero: si el saldo no alcanza, debitarSaldo falla y no cambia nada.
   await debitarSaldo(String(userId), total, `Publicación "${job.title}" pagada con saldo`, {
     relatedModel: 'Job',
     relatedId: String(job.id),
     metadata: { origen: 'publicacion_con_saldo', jobId: String(job.id) },
   });
+
+  // Si para pagar hizo falta el saldo vinculado a OTRA publicación cancelada, ese crédito se gastó: baja.
+  await consumirCreditosAlGastar(String(userId), total, saldoAntes, String(job.id)).catch((e: any) => console.error('No se pudo anotar el saldo vinculado usado:', e?.message));
 
   const pago: any = await Payment.create({
     contractId: null,

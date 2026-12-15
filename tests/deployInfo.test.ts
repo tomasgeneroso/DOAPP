@@ -168,3 +168,19 @@ describe('promover: todas las formas de decir que no', () => {
     }
   });
 });
+
+describe('la rama que muestra la barra de staging (observación G, regresión 006)', () => {
+  it('el deploy deja la rama local en master con el código de origin/staging: manda la remota que apunta al commit', async () => {
+    const { ramaDesplegada } = await cargar();
+    expect(ramaDesplegada('master', '  origin/staging\n')).toBe('staging');
+    expect(ramaDesplegada('master', '  origin/HEAD -> origin/master\n  origin/staging\n')).toBe('staging');
+    expect(ramaDesplegada('master', '  origin/claude/una-rama\n  origin/staging\n')).toBe('staging');
+    expect(ramaDesplegada('master', '  origin/fix/otra\n')).toBe('fix/otra');
+  });
+  it('si la remota de la rama local también apunta ahí, o no hay remota, queda la local', async () => {
+    const { ramaDesplegada } = await cargar();
+    expect(ramaDesplegada('master', '  origin/master\n  origin/staging\n')).toBe('master');
+    expect(ramaDesplegada('staging', '')).toBe('staging');
+    expect(ramaDesplegada('HEAD', '')).toBe('HEAD');
+  });
+});

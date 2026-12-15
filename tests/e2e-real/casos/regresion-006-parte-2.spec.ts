@@ -187,6 +187,9 @@ test('H25b: equipo de 2 completo contratado por menos: lo que sobra vuelve al sa
   expect(movimientos[0].description).toContain(titulo);
   await page.goto('/balance');
   await expect(page.getByText(titulo, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
+  // El saldo grande con separador de miles, como el resto de la pantalla (observación E, regresión 006: decía «$4000.00»).
+  await expect(page.getByText('$4.000', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('$4000.00');
   await page.screenshot({ path: info.outputPath('h25b-balance.png'), fullPage: true });
 });
 

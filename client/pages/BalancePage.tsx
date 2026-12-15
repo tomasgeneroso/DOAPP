@@ -58,7 +58,8 @@ export default function BalancePage() {
       });
       const balanceData = await balanceRes.json();
       if (balanceData.success) {
-        setBalance(balanceData.balance);
+        // El servidor lo manda como texto («11500.00»): sin pasarlo a número, toLocaleString lo deja igual (observación E, regresión 006).
+        setBalance(Number(balanceData.balance) || 0);
         setReservado(Number(balanceData.saldoReservadoEnRetiro) || 0);
         setVinculado({ libre: Number(balanceData.saldoLibre) || 0, total: Number(balanceData.saldoVinculado) || 0, publicaciones: balanceData.publicacionesVinculadas || [] });
       }
@@ -449,7 +450,7 @@ export default function BalancePage() {
                             : cambiaElSaldo(transaction as any)
                               ? esUnPagoConSaldo(transaction.metadata)
                                 ? textoDelSaldoAntesYDespues(Number(transaction.balanceBefore), Number(transaction.balanceAfter))
-                                : `${t('balance.balanceLabel', 'Saldo')}: $${transaction.balanceAfter.toLocaleString("es-AR")}`
+                                : `${t('balance.balanceLabel', 'Saldo')}: $${Number(transaction.balanceAfter).toLocaleString("es-AR")}`
                               : ''}
                         </p>
                       </div>

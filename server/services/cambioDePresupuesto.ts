@@ -463,11 +463,14 @@ export type ResultadoDelPedido =
 async function aplicarOPedirElPagoDelAumento(job: any, base: number, nuevo: number, motivo: string, repartos: RepartoDelCambio[], pedido: PedidoDeCambio | null): Promise<ResultadoDelPedido> {
   const cuenta = await liquidarAumento({ clientId: job.clientId, price: base }, nuevo, await saldoParaPagar(String(job.clientId)));
   if (cuenta.restante <= 0) {
+    const saldoAntesDelAumento = Number(((await (await import('../models/sql/User.model.js')).User.findByPk(String(job.clientId), { attributes: ['id', 'balanceArs'] })) as any)?.balanceArs) || 0;
     await debitarSaldo(String(job.clientId), cuenta.totalRequerido, `Aumento de precio de "${job.title}" pagado con saldo`, {
       relatedModel: 'Job',
       relatedId: String(job.id),
       metadata: { jobId: String(job.id), origen: 'aumento_de_precio', oldPrice: base, newPrice: nuevo, comision: cuenta.comision, iva: cuenta.iva },
     });
+    // El saldo vinculado a una publicación cancelada que haga falta para pagar el aumento se gastó: baja su crédito (observación E, regresión 006).
+    await (await import('./creditoDePublicacion.js')).consumirCreditosAlGastar(String(job.clientId), cuenta.totalRequerido, saldoAntesDelAumento, String(job.id)).catch((e: any) => console.error('No se pudo anotar el saldo vinculado usado:', e?.message));
     const { quitados } = await escribirElPrecioNuevo({ job, precioAnterior: base, precioNuevo: nuevo, motivo, repartos, historial: { paidFromBalance: cuenta.totalRequerido, ...(pedido ? { pedidoEl: pedido.pedidoEl } : {}) } });
     return { tipo: 'aplicado', mensaje: `Presupuesto aumentado. Se descontaron ${pesos(cuenta.totalRequerido)} de tu saldo.`, postulantesQuitados: quitados };
   }

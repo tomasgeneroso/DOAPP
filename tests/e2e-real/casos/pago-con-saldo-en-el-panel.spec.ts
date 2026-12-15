@@ -23,6 +23,12 @@ test('el pago con saldo se distingue de una transferencia en el panel y el histo
   );
 
   const trabajo = await publicarYLlegarAlPago(page);
+  // El resumen dice cuánto se descuenta con saldo, sin el costo de procesamiento (observación F, regresión 006): el mismo monto que el botón.
+  const conSaldo = page.getByTestId('total-con-saldo');
+  await expect(conSaldo).toBeVisible();
+  const montoDelBoton = (await page.getByRole('button', { name: /con mi saldo/ }).innerText()).match(/\$[\d.,]+/)![0];
+  await expect(conSaldo).toContainText(montoDelBoton);
+  await expect(page.getByText('Pagás lo mismo con cualquier medio de pago')).toHaveCount(0);
   await page.getByRole('button', { name: /con mi saldo/ }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Publicación pagada con tu saldo' })).toBeVisible();
 

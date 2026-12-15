@@ -31,6 +31,8 @@ export default function JobPayment() {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Si el saldo liberado alcanza para pagar con saldo (lo avisa `PagarConSaldo`): el resumen dice entonces cuánto se descuenta con saldo. */
+  const [saldoAlcanza, setSaldoAlcanza] = useState(false);
 
   // Check if this is a budget increase payment
   const amountParam = searchParams.get('amount');
@@ -748,8 +750,16 @@ export default function JobPayment() {
                       {ars2(totalAmount)}
                     </span>
                   </div>
+                  {/* Con saldo no pasa por una pasarela: no hay costo de procesamiento. El total de arriba es el de Mercado Pago y transferencia; antes la
+                      pantalla decía «Pagás lo mismo con cualquier medio de pago» y con saldo se descontaba menos (observación F, regresión 006). */}
+                  {saldoAlcanza && quote && (quote.processingCharge ?? 0) > 0 && (
+                    <div data-testid="total-con-saldo" className="flex justify-between text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span>Con tu saldo pagás (sin costo de procesamiento)</span>
+                      <span>{ars2(Math.round((quote.price + quote.commission + quote.vat) * 100) / 100)}</span>
+                    </div>
+                  )}
                   <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
-                    El trabajador recibe {ars2(quote?.workerReceives ?? jobPrice)}: el precio completo. Pagás lo mismo con cualquier medio de pago.
+                    El trabajador recibe {ars2(quote?.workerReceives ?? jobPrice)}: el precio completo. Pagás lo mismo con Mercado Pago o con transferencia{saldoAlcanza ? '; con tu saldo no hay costo de procesamiento' : ''}.
                   </p>
                 </>
               )}
@@ -808,7 +818,7 @@ export default function JobPayment() {
           {(
             <div className="p-6 border-t border-gray-200 dark:border-gray-700">
               {!isBudgetIncrease && quote && (
-                <PagarConSaldo token={token} jobId={String(id)} total={Math.round((quote.price + quote.commission + quote.vat) * 100) / 100} disabled={processing} onPagar={pagarConSaldo} />
+                <PagarConSaldo token={token} jobId={String(id)} total={Math.round((quote.price + quote.commission + quote.vat) * 100) / 100} disabled={processing} onPagar={pagarConSaldo} alSaberSiAlcanza={setSaldoAlcanza} />
               )}
               <PaymentMethodSelector
                 selectedMethod={paymentMethod}
