@@ -4,7 +4,8 @@
 - **Dónde**:
   - **Staging, sin sesión**, con Chromium (Playwright): páginas públicas y la API sin credenciales.
   - **Entorno de pruebas reales** (`tests/e2e-real`): build de producción, servidor en modo producción, base propia y gemelos de Mercado Pago, Didit y correo. Ahí se prueba con personas que se registran, pagan y administran.
-- **Qué no se probó**: staging con sesión (no hay una cuenta QA cargada en esta sesión), lector de pantalla real, red lenta (la carrera del código postal, H05).
+- **Staging con sesión** (segunda tanda): una cuenta común, una del dueño (owner) y una de soporte (support), sólo mirando: sin publicar, pagar ni cambiar nada.
+- **Qué no se probó**: lector de pantalla real, red lenta (la carrera del código postal, H05) y el chat a 390 px en staging (la cuenta común no tiene conversaciones).
 
 ## Resultado
 
@@ -12,6 +13,8 @@
 |---|---|
 | Suite completa de pruebas reales, escritorio (104 casos) | 96 pasan. Los 8 que fallaron eran **pruebas desactualizadas o con carreras propias**, no fallas de la web (ver abajo). Una vez corregidas, pasan. |
 | Casos nuevos de esta regresión (`casos/regresion-006.spec.ts`) | 5 de 5 pasan |
+| Segunda tanda (`casos/regresion-006-parte-2.spec.ts`) | 5 pasan y 2 documentan fallas reales (marcadas como fallas conocidas) |
+| Staging con sesión (owner, support y una cuenta común) | Todo lo comprobado pasa |
 | Celular (Pixel 7, casos `@celular`) | 4 de 4 pasan |
 | Pruebas unitarias (`npm test`) | 2804 de 2805. La que falla lee `CLAUDE.md`, que no está en el repositorio |
 | Staging sin sesión | Todo lo comprobado pasa (tabla siguiente) |
@@ -33,7 +36,33 @@
 | 22 | Admin → Publicaciones a 320 y 390 px sin desplazamiento horizontal | e2e (nuevo) | ✅ |
 | — | Rutas de administración sin sesión: 401 | staging | ✅ |
 
-Los hallazgos 12 (elegir trabajador deja el contrato, sin pantalla de error) y 13 (confirmar el fin desde cada parte, un solo botón) los recorren casos que ya existían en la suite, y pasaron. **Quedan sin recorrer en navegador** 15 (equipo con el trabajo «open»), 18 (rol en «Mis contratos»), 19 (cotización tras contratar y el 409 al pagarla) y 25 (concepto de la devolución en Balance).
+Los hallazgos 12 (elegir trabajador deja el contrato, sin pantalla de error) y 13 (confirmar el fin desde cada parte, un solo botón) los recorren casos que ya existían en la suite, y pasaron.
+
+### Segunda tanda: 15, 18, 19 y 25 (`casos/regresion-006-parte-2.spec.ts`)
+
+| # | Qué se comprobó | Resultado |
+|---|---|---|
+| 15 | Equipo de 2 con el trabajo «open» y un contrato de $10.000: el cliente y el trabajador ven «Lugar 1 · nombre · $10.000», «Lugar 2 · libre» y «Suma de 1 contrato $10.000» | ✅ |
+| 18 | La misma persona es cliente en un contrato y trabajadora en otro: «Mis contratos» dice «Como Cliente» y «Como Trabajador» donde corresponde, y la otra parte lo ve al revés | ✅ |
+| 19 | La cotización enviada sigue «sent» después de contratar (decisión del 2026-12-09). Pagarla responde 409 `CONTRATO_YA_EXISTE` con `requiereConfirmacion` y no crea ningún pago; confirmando, se paga | ✅ |
+| 25 | Equipo flexible 1 de 2: con el contrato aceptado, «empezar con los que hay» le paga el 100 % ($20.000) a quien empieza y no deja saldo a favor (regla del 2026-12-10) | ✅ (forzando el contrato a «accepted»: ver falla 1) |
+| 25 | Equipo de 2 completo contratado por $16.000 de $20.000: vuelven $4.000 al saldo y el concepto nombra el trabajo en Balance | ✅ (el texto del concepto: ver falla 2) |
+
+### Staging con sesión
+
+| # | Qué se comprobó | Resultado |
+|---|---|---|
+| 10 | Escape en Notificaciones devuelve el foco al botón | ✅ |
+| 1 | Cabecera y menú de usuario a 320, 390 y 1440 px: sin desborde, foco en el primer ítem, el menú no se sale y Esc devuelve el foco | ✅ |
+| 18 | Los 6 contratos de la cuenta común: el rol en pantalla coincide con el de la API | ✅ |
+| 23 | La puerta del panel nunca muestra «Creá tu clave»: pasa por «Comprobando el acceso al panel» y pide la clave (owner y support) | ✅ |
+| 22 | Admin → Publicaciones a 320 y 390 px sin desborde (owner y support) | ✅ |
+| — | Support recibe 403 en métricas de tickets; owner, 200 | ✅ |
+
+## Fallas encontradas
+
+1. **Un equipo flexible no puede empezar con menos (importante).** Contratar crea el contrato en «pending» con las dos aceptaciones ya marcadas. Aceptarlo otra vez responde «Ya has aceptado este contrato», y nada lo pasa a «accepted». «Empezar con 1 de 2» (el botón de la ficha y la ruta `start-with-current`) exige un contrato «accepted»: el botón nunca aparece y la ruta responde 409 «Esperá a que al menos uno de los trabajadores elegidos acepte el contrato». Las pruebas de integración no lo detectan porque ponen «accepted» directo en la base. Queda una prueba marcada como falla conocida (`H25a`).
+2. **El concepto dice «Plazas sin cubrir» con el equipo completo.** Si un equipo de 2 se completa por menos del presupuesto, el saldo a favor dice «Plazas sin cubrir «título»: …», aunque todos los lugares se cubrieron. El propio servicio lo llama «una cotización menor, no una plaza vacía», pero el texto se elige por «hay más de un lugar». Queda una prueba marcada como falla conocida (`H25c`).
 
 ## Pruebas que estaban desactualizadas (corregidas)
 
