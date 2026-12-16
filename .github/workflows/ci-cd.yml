@@ -388,6 +388,9 @@ jobs:
             echo "📋 PM2 error log (last 30 lines):"
             tail -30 /var/log/pm2/doapp-error.log 2>/dev/null || pm2 logs doapp --lines 30 --nostream --err || true
 
+            echo "🔢 Lo que queda de «a cotizar» y «pago al terminar» (spec 008, solo lectura, solo números):"
+            npx tsx server/scripts/contarModalidadesViejas.ts || echo "⚠️  No se pudo contar (spec 008, T2)."
+
             echo "✅ Deploy completed! Commit:"
             git rev-parse --short HEAD
 

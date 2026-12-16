@@ -8,7 +8,7 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque A — Fijar lo que ya funciona (F0)
 
-- [ ] **T1 — Pruebas de las reglas de dinero (D2)** · `tests/integration/reglasDeDineroDe008.test.ts` (nueva)
+- [x] **T1 — Pruebas de las reglas de dinero (D2)** · `tests/integration/reglasDeDineroDe008.test.ts` (nueva)
   - Con números fijos, sobre el código de hoy:
     - Precio 10.000, oferta 12.000 → se piden 2.000 + comisión de 2.000, y no hay contrato sin pagar.
     - Oferta 8.000 → 2.000 a favor **pendiente** en el libro del cliente, comisión cobrada sin cambio, fecha de liberación = la de la pasarela.
@@ -16,13 +16,20 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     - Bajarlo → comisión sin devolver, sobrante a favor, liberación al terminar el trabajo.
   - **Verificación**: la prueba pasa **sin tocar código de la app**. Si no pasa, se para: la regla no es la que el plan supone.
   - **Riesgo**: ninguno, solo agrega pruebas.
+  - ✅ **Verificado 2026-12-16**: 3/3 sobre el código sin tocar (oferta 12.000 → 402 con aPagar 2.000 y comisión de 2.000, sin contrato; oferta
+    8.000 → 2.000 a favor pendiente con liberación a los 10 días, saldo sin cambio, comisión cobrada 500 sin tocar, contrato por 8.000; suba
+    10.000 → 12.000 → comisión de 2.000). Junto con `cambioDePresupuesto.test.ts` (40/40), es el juego «D2» que corre en cada tarea.
 
-- [ ] **T2 — Conteo de lo viejo** · `server/scripts/contarModalidadesViejas.ts` (nuevo)
+- [x] **T2 — Conteo de lo viejo** · `server/scripts/contarModalidadesViejas.ts` (nuevo)
   - Solo lectura. Cuenta publicaciones a cotizar (por estado), trabajos y contratos con «pago al terminar», pagos de ese tipo y si el módulo está
     encendido. Imprime números, nunca datos personales.
   - **Verificación**: corrido en la base de pruebas sembrada da números que coinciden con un `SELECT count(*)` a mano; corrido en staging, los
     números se anotan acá abajo. En producción lo corre el dueño, o se corre en el despliegue, antes de F8.
   - **Riesgo**: ninguno, no escribe.
+  - ✅ **Verificado 2026-12-16**: en la base local del navegador, con 2 publicaciones a cotizar y 1 trabajo con pago al terminar sembrados a mano
+    (y después revertidos), el script da 2 (open 1, pending_approval 1) y 1, igual que el `SELECT count(*)`. **Staging y producción no se
+    pueden consultar desde esta sesión**: el script se agregó al despliegue de los dos entornos (paso de solo lectura) y los números salen en el
+    registro del próximo despliegue. Paridad de workflows 17/17.
 
 ---
 
