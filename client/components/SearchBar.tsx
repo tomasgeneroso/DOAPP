@@ -7,6 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import { diaArgentino } from "../../shared/fechas/zonaArgentina";
 import { AYUDA_DEL_ORDEN_DE_PERFILES, avisoDeCercaniaDeTrabajos, puntoQueSeUsa, textoDeUbicacion } from "../../shared/busqueda/enLaPantalla";
 import { JOB_CATEGORIES } from "../../shared/constants/categories";
+import { ROTULO_ACEPTA_CONTRAOFERTAS } from "../../shared/jobs/precioDelLugar";
 import { searchLocations } from "../../shared/constants/locations";
 import { useMapboxGeocoding, hasMapboxToken } from "../hooks/useMapboxGeocoding";
 import analytics from "../utils/analytics";
@@ -26,6 +27,8 @@ export interface SearchFilters {
   tags: string[];
   minBudget?: number;
   maxBudget?: number;
+  /** Spec 008: solo las publicaciones que aceptan contraofertas (con otro monto o con una cotización). */
+  aceptaContraofertas?: boolean;
   sortBy?: 'date' | 'budget-asc' | 'budget-desc' | 'proximity';
   searchType?: 'jobs' | 'users';
   // Solo para la búsqueda de perfiles (pedido del dueño, 2026-11-12: los filtros van en la barra).
@@ -56,6 +59,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const [tags, setTags] = useState<string[]>([]);
   const [minBudget, setMinBudget] = useState<string>("");
   const [maxBudget, setMaxBudget] = useState<string>("");
+  const [aceptaContraofertas, setAceptaContraofertas] = useState(false);
   const [sortBy, setSortBy] = useState<SearchFilters['sortBy']>('date');
   const [searchType, setSearchType] = useState<'jobs' | 'users'>(pedidaPorLaDireccion.perfiles ? 'users' : 'jobs');
   const [userRole, setUserRole] = useState<PerfilBuscado>('all');
@@ -135,6 +139,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     tags,
     minBudget: minBudget ? parseFloat(minBudget) : undefined,
     maxBudget: maxBudget ? parseFloat(maxBudget) : undefined,
+    aceptaContraofertas: aceptaContraofertas || undefined,
     sortBy,
     searchType,
     userRole,
@@ -258,7 +263,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   // Trigger search whenever filters change
   useEffect(() => {
     triggerRealTimeSearch();
-  }, [query, location, category, tags, minBudget, maxBudget, sortBy, searchType, userRole, userRubro, userMinRating, userLocation, medirDesde?.lat, medirDesde?.lng, presupuestoDePerfil, disponibleEl]);
+  }, [query, location, category, tags, minBudget, maxBudget, aceptaContraofertas, sortBy, searchType, userRole, userRubro, userMinRating, userLocation, medirDesde?.lat, medirDesde?.lng, presupuestoDePerfil, disponibleEl]);
 
   const handleSelectLocation = (locationValue: string) => {
     setLocation(locationValue);
@@ -289,6 +294,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     setTags([]);
     setMinBudget("");
     setMaxBudget("");
+    setAceptaContraofertas(false);
     setSortBy('date');
     setSearchType('jobs');
     setUserRole('all');
@@ -323,7 +329,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     }
   };
 
-  const hasActiveFilters = location || category || tags.length > 0 || minBudget || maxBudget || sortBy !== 'date';
+  const hasActiveFilters = location || category || tags.length > 0 || minBudget || maxBudget || aceptaContraofertas || sortBy !== 'date';
   const hayFiltrosDePerfiles = userRole !== 'all' || !!userRubro || !!userMinRating || !!userLocation.trim() || !!medirDesde || !!presupuestoDePerfil || !!disponibleEl;
   const limpiarFiltrosDePerfiles = () => {
     setUserRole('all');
@@ -431,7 +437,7 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
               <span className="hidden sm:inline text-xs font-medium">{t('jobs.filters')}</span>
               {hasActiveFilters && (
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sky-500 text-xs text-white">
-                  {(location ? 1 : 0) + (category ? 1 : 0) + tags.length + (minBudget ? 1 : 0) + (maxBudget ? 1 : 0) + (sortBy !== 'date' ? 1 : 0)}
+                  {(location ? 1 : 0) + (category ? 1 : 0) + tags.length + (minBudget ? 1 : 0) + (maxBudget ? 1 : 0) + (aceptaContraofertas ? 1 : 0) + (sortBy !== 'date' ? 1 : 0)}
                 </span>
               )}
             </button>
@@ -717,6 +723,17 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
                 </div>
               </div>
             </div>
+
+            {/* Spec 008, T5: «acepta contraofertas». Sin tildar, todas. */}
+            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={aceptaContraofertas}
+                onChange={(e) => setAceptaContraofertas(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+              />
+              {ROTULO_ACEPTA_CONTRAOFERTAS}
+            </label>
 
             {/* Sort By */}
             <div>

@@ -171,7 +171,9 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       nearLat,
       nearLng,
       radiusKm,
+      acceptsCounterOffers, // spec 008, T5: «1» = solo las que aceptan contraofertas (con otro monto o con una cotización)
     } = req.query;
+    const soloConContraofertas = acceptsCounterOffers === '1' || acceptsCounterOffers === 'true';
     // `type=users` CERRADO (2026-12-10, decisión del dueño: «si no se usa, cerralas»): ninguna pantalla buscaba personas por acá. Los perfiles se buscan en
     // `GET /api/users/directory` y por nombre en `GET /api/users/search` (los dos con tolerancia a tildes y mayúsculas).
     if (type === 'users') {
@@ -202,7 +204,7 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     // Generate cache key for this request
     const cacheKey = generateCacheKey('jobs:search', {
       status: estadoPedido ?? 'publicos', category, minPrice, maxPrice, limit: limiteFinal, searchQuery, location, tags, sortBy, clienteFiltro,
-      categoriasPedidas, zonasPedidas, areasPedidas, nearLat, nearLng, radiusKm,
+      categoriasPedidas, zonasPedidas, areasPedidas, nearLat, nearLng, radiusKm, soloConContraofertas,
     });
 
     // Check cache first (cache for 60 seconds for search results)
@@ -268,6 +270,9 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
       const ids = sanearRubros(categoriasPedidas.split(','));
       if (ids.length > 0) query.category = { [Op.in]: ids };
     }
+
+    // Spec 008, T5: filtro «acepta contraofertas». Sin tildar, todas.
+    if (soloConContraofertas) query.allowCounterOffers = true;
 
     // Price range filter (Sequelize syntax)
     if (minPrice || maxPrice) {

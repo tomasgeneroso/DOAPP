@@ -24,6 +24,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../const
 import { useTheme } from '../../context/ThemeContext';
 import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
 import { precioParaMostrar, esACotizar } from '../../../shared/jobs/modalidadDePrecio';
+import { ROTULO_ACEPTA_CONTRAOFERTAS } from '../../../shared/jobs/precioDelLugar';
 
 type SearchTab = 'jobs' | 'users';
 type OrdenDeTrabajos = 'recientes' | 'cercanos';
@@ -52,6 +53,10 @@ export default function SearchScreen() {
   const { user: miCuenta } = useAuth();
   const { punto: medirDesde, delPerfil: midePorElPerfil } = puntoQueSeUsa(miUbicacion.punto, miUbicacion.estado, miCuenta);
   const [ordenDeTrabajos, setOrdenDeTrabajos] = useState<OrdenDeTrabajos>('recientes');
+  // Spec 008, T5: filtro «acepta contraofertas». Sin tildar, todas. La búsqueda lo lee del ref (se arma una sola vez).
+  const [aceptaContraofertas, setAceptaContraofertas] = useState(false);
+  const soloConContraofertas = useRef(false);
+  soloConContraofertas.current = aceptaContraofertas;
   const dias = useMemo(() => diasParaElegir(), []);
   // Cada búsqueda lleva su número: si una respuesta llega tarde (escribiendo rápido) no pisa a la última.
   const numeroDePedido = useRef(0);
@@ -66,6 +71,7 @@ export default function SearchScreen() {
       const filters: any = { status: 'open', limit: 20, ...ordenDeTrabajosPorCercania(cerca) };
       if (query.trim()) filters.query = query;
       if (category) filters.category = category;
+      if (soloConContraofertas.current) filters.acceptsCounterOffers = '1';
       // Solo lo confirmado con el teclado se guarda como texto buscado (Política de privacidad 1.8).
       if (confirmada && query.trim()) filters.guardar = '1';
       const response = await getJobs(filters);
@@ -117,7 +123,7 @@ export default function SearchScreen() {
       }
     }, 500);
     return () => { if (temporizador.current) clearTimeout(temporizador.current); };
-  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, medirDesde?.lat, medirDesde?.lng, ordenDeTrabajos, activeTab, searchJobs, searchUsers]);
+  }, [searchQuery, selectedCategory, ubicacion, minRating, presupuesto, cuando, medirDesde?.lat, medirDesde?.lng, ordenDeTrabajos, aceptaContraofertas, activeTab, searchJobs, searchUsers]);
 
   /** La persona tocó «buscar» en el teclado: se busca ya (sin esperar el medio segundo) y, solo ahora, el servidor guarda el texto buscado. */
   const confirmarBusqueda = () => {
@@ -386,6 +392,19 @@ export default function SearchScreen() {
               </TouchableOpacity>
             ))}
           </View>
+          <TouchableOpacity
+            onPress={() => setAceptaContraofertas((v) => !v)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: aceptaContraofertas }}
+            accessibilityLabel={ROTULO_ACEPTA_CONTRAOFERTAS}
+            testID="filtro-acepta-contraofertas"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+          >
+            <View style={{ width: 18, height: 18, borderRadius: 4, borderWidth: 2, borderColor: aceptaContraofertas ? colors.primary[500] : themeColors.border, backgroundColor: aceptaContraofertas ? colors.primary[500] : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {aceptaContraofertas && <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>✓</Text>}
+            </View>
+            <Text style={[styles.tabsLabel, { color: themeColors.text.secondary }]}>{ROTULO_ACEPTA_CONTRAOFERTAS}</Text>
+          </TouchableOpacity>
           {ordenDeTrabajos === 'cercanos' && (
             <Text style={{ color: themeColors.text.muted, fontSize: fontSize.xs }} testID="aviso-de-cercania">
               {avisoDeCercaniaDeTrabajos(miUbicacion.estado, !!medirDesde, 'app', midePorElPerfil)}

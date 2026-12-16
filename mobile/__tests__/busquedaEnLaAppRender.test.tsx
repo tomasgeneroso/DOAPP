@@ -225,6 +225,19 @@ describe('pantalla de búsqueda de la app: orden, aviso y texto buscado', () => 
     expect(mockUltimaPosicion).not.toHaveBeenCalled();
   });
 
+  it('trabajos: «Acepta contraofertas» tildado pide solo esas; destildado, todas (spec 008, T5)', async () => {
+    const arbol = await dibujar();
+    await pausa(700);
+    expect(leido(arbol)).toContain('Acepta contraofertas');
+    expect(ultimosFiltros().acceptsCounterOffers).toBeUndefined();
+    await act(async () => boton(arbol, 'filtro-acepta-contraofertas').props.onPress());
+    await pausa(700);
+    expect(ultimosFiltros()).toMatchObject({ status: 'open', acceptsCounterOffers: '1' });
+    await act(async () => boton(arbol, 'filtro-acepta-contraofertas').props.onPress());
+    await pausa(700);
+    expect(ultimosFiltros().acceptsCounterOffers).toBeUndefined();
+  });
+
   it('trabajos: «Más cercanos» pide la ubicación y ordena desde ese punto; «Más recientes» la suelta', async () => {
     const arbol = await dibujar();
     await pausa(700);

@@ -59,11 +59,16 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     `tsc` del celular limpio y su jest completo 39 suites, 508/508. Navegador: `contraofertas-008.spec.ts` 2/2 (crear con «no» → la base guarda
     `false` y editar muestra la casilla destildada; sin tocarla queda `true`). `A-publicar-y-pagar` 14/14. `tsc` web limpio.
 
-- [ ] **T5 — Filtro de búsqueda «acepta contraofertas»** · `server/routes/jobs.ts` (listado ~150–280), `client/components/SearchBar.tsx`, `client/pages/Index.tsx`, `mobile/app/(tabs)/search.tsx`
+- [x] **T5 — Filtro de búsqueda «acepta contraofertas»** · `server/routes/jobs.ts` (listado ~150–280), `client/components/SearchBar.tsx`, `client/pages/Index.tsx`, `mobile/app/(tabs)/search.tsx`
   - Parámetro nuevo del listado. Tildado, solo publicaciones con «sí»; sin tildar, todas.
   - **Verificación**: integración (criterio 17): dos publicaciones, una con cada valor; con el filtro sale una, sin el filtro salen las dos.
     Navegador: tildar y ver la lista cambiar.
   - **Riesgo**: romper otros filtros del listado. Mitigación: las pruebas actuales del listado se corren enteras.
+  - ✅ **Verificado 2026-12-16**: parámetro `acceptsCounterOffers=1` en `GET /api/jobs` (entra en la clave de la caché). Integración
+    `listadoPublicoDeTrabajos.test.ts` **antes 17/18 → después 18/18** (con el filtro sale solo la que dice sí; sin él o con `0`, las dos).
+    Listado y búsqueda: 5 archivos, 84/84. Web: casilla en «Filtros», cuenta como filtro activo y «Limpiar» la saca. Navegador
+    `contraofertas-008.spec.ts` 3/3 (tildar oculta la que dice no, destildar la vuelve a mostrar). Celular: casilla en la pestaña Trabajos,
+    `busquedaEnLaAppRender` **antes 12/13 → después 13/13**; jest del celular 509/509, `tsc` limpio. Unitarias web 2817 (+1 omitida).
 
 ---
 

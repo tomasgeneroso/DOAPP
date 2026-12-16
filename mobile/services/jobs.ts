@@ -23,6 +23,8 @@ interface JobFilters {
   tags?: string;
   /** `1` cuando la persona confirmó la búsqueda: el servidor guarda el texto buscado (sin personas ni hora). */
   guardar?: string;
+  /** Spec 008: `1` = solo las publicaciones que aceptan contraofertas. */
+  acceptsCounterOffers?: string;
   /** Con `sortBy=proximity`: desde dónde medir (ubicación aproximada de quien busca, ya redondeada; el servidor no la guarda). */
   nearLat?: number;
   nearLng?: number;

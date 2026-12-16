@@ -56,6 +56,19 @@ describe('GET /api/jobs: sólo lo publicado', () => {
     await crear('Vencido abierto de Ana', ana, { status: 'open', startDate: new Date(Date.now() - 10 * 86_400_000), endDate: new Date(Date.now() - 3 * 86_400_000), endDateFlexible: false });
     await crear('Oferta del 100% de descuento', beto, { status: 'open' });
     await crear('Oferta de 100 pesos', beto, { status: 'open' });
+    await crear('Contraofertas si 008', ana, { status: 'open', allowCounterOffers: true });
+    await crear('Contraofertas no 008', beto, { status: 'open', allowCounterOffers: false });
+  });
+
+  // Spec 008, T5 (criterio 17): «acepta contraofertas» tildado solo trae las que dicen sí; sin tildar, todas.
+  it('acceptsCounterOffers=1 deja solo las que aceptan contraofertas; sin el filtro salen las dos', async () => {
+    const con = titulos(await listar('?query=Contraofertas&acceptsCounterOffers=1&limit=100'));
+    expect(con).toContain('Contraofertas si 008');
+    expect(con).not.toContain('Contraofertas no 008');
+    const sin = titulos(await listar('?query=Contraofertas&limit=100'));
+    expect(sin).toEqual(expect.arrayContaining(['Contraofertas si 008', 'Contraofertas no 008']));
+    const falso = titulos(await listar('?query=Contraofertas&acceptsCounterOffers=0&limit=100'));
+    expect(falso).toEqual(expect.arrayContaining(['Contraofertas si 008', 'Contraofertas no 008']));
   });
 
   afterAll(async () => {

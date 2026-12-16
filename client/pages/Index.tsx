@@ -208,6 +208,7 @@ export default function Index() {
           params.append("minPrice", filters.minBudget.toString());
         if (filters.maxBudget)
           params.append("maxPrice", filters.maxBudget.toString());
+        if (filters.aceptaContraofertas) params.append("acceptsCounterOffers", "1");
         if (filters.sortBy) params.append("sortBy", filters.sortBy);
         // «Más cercanos» mide desde la ubicación aproximada de quien busca.
         if (filters.sortBy === "proximity" && filters.cerca) { params.append("nearLat", String(filters.cerca.lat)); params.append("nearLng", String(filters.cerca.lng)); }
