@@ -102,3 +102,20 @@ Cada tarea se puede revertir sola y trae su verificación. `clarify.md` respondi
 | T8 | hecha | 12 búsquedas pasan a `dni_hash` (registro ×2, completar registro, cambio de cuenta, registro en pasos ×2, Didit, panel de usuarios, identidades baneadas, beneficio de lanzamiento en SQL, borrar sin rastro). `tests/integration/dniCifrado.test.ts` 11/11: un DNI repetido se rechaza (también con puntos, en el modelo), uno baneado no se registra, el panel lo encuentra entero. Integración completa: 229 archivos, 1 falla en una prueba que contaba por `dni` en texto (corregida, 45/45 al repetir). Modelos 203/203. **Cambio visible**: el buscador del panel encuentra el DNI escrito entero, ya no por pedazos. |
 | T9 | hecha | `@AllowNull(false)` en los 3 campos obligatorios de `ModuleConfig` y 11 de `Quote`; `quoteNumber` obligatorio solo en la base (lo pone un `@BeforeCreate`, que corre después de validar). Migración `20261216110000`: mira los nulos antes; completa los que tienen un valor por defecto obvio y saltea con aviso los que no (probado: `status` nulo → «sent», `is_active` nulo → true, `title` nulo → se saltea y avisa; `down` y `up` de nuevo). `audit`: SEC-04 desaparece (baja 2 → 0). Integración completa 229/229. |
 | T10 | hecha | `node specs/tools/audit-model-security.mjs --ci` como puerta en `ci-cd.yml` y `staging.yml` (y `tests/paridadDeStaging.test.ts` lo ata). Verificado: con un modelo de prueba que guarda `password` sin protección sale con 1; sin él, con 0. |
+
+## Verificación de cierre (2026-12-16)
+
+| Qué | Antes | Después |
+|---|---|---|
+| `audit` alta / media / baja | 4 / 2 / 2 | **0** / 1 / **0** (la media que queda: rutas de las fotos del documento, anotada en `spec.md`) |
+| `audit --ci` | — | sale con 0; con un hallazgo alto puesto a propósito, con 1 |
+| `npm run typecheck` | limpio | limpio |
+| `npm test` (unitarias) | 2811 de 2812 | 2817, 1 salteada (la de `CLAUDE.md`) |
+| Integración completa | 223 archivos | 229 archivos (+ `secretosFueraDelAlcance`, `dniCifrado`, `secretosEnElPanel`…), 0 fallas |
+| Modelos | 203 | 203 |
+| `SELECT dni FROM users` | `30000001` | `e727b347…:fd7654c…:…` (texto cifrado); el modelo devuelve `30000001` |
+| Base nueva desde cero | la primera migración fallaba | se arma y `db:migrate` no encuentra nada pendiente (166 migraciones) |
+| Navegador (ingreso, registro, 2FA, pagos…) | 119/119 | **119/119** (25,8 min), con el esquema nuevo armado de cero |
+| Base del navegador después de la corrida | — | 178 personas con DNI: 0 en claro, 178 con huella; 0 contraseñas sin hash |
+
+**Estado: implementada y verificada. Falta la confirmación del dueño para cerrarla (Constitución, art. II).**
