@@ -1,0 +1,125 @@
+# Plan 008 — Precio base con cotizaciones
+
+- **Estado**: propuesto
+- **Depende de**: clarificaciones C1…C9 respondidas (2026-12-16), decisiones D1…D15
+
+## Enfoque
+
+**Primero se fija lo que ya funciona, después se saca lo que sobra, y al final se agrega lo nuevo.**
+
+Las reglas de dinero que decidiste (D2: comisión sobre la diferencia en un aumento; en una baja no vuelve la comisión y el sobrante queda a favor)
+**ya están en el código**, repartidas en tres servicios: la liquidación de una cotización, el presupuesto del trabajo y el cambio de presupuesto.
+Sacar «a cotizar» obliga a tocar justo esos servicios. Entonces, antes de borrar nada, se escriben pruebas que fijan esas reglas con números
+concretos. Si al borrar se rompe una cuenta, la prueba lo dice.
+
+**Lo que se saca se borra, no se esconde** (C4 = A, C3: borrar). Hoy «a cotizar» aparece en 42 archivos (servidor, web, compartido y 8 pantallas
+de la app móvil). «Pago al terminar» aparece en 45, incluidos los términos y 3 pruebas de la app móvil. Una opción escondida sigue costando: cada
+arreglo de dinero hay que pensarlo con ella, y se puede volver a encender por error.
+
+**Una sola regla para «acepta contraofertas»**, compartida por las dos maneras de ofrecer otro precio (postularse con otro monto y mandar una
+cotización formal). Hoy la cotización formal no mira la opción en ningún lado. Con una regla en un solo lugar, el hallazgo no puede volver por una
+tercera puerta.
+
+**Una sola regla para «adónde va una publicación pagada».** Hoy esa decisión está repetida en 5 lugares: el aviso de Mercado Pago, la vuelta del
+pago (dos rutas), el pago con saldo y el aumento de precio. Además, no coinciden: el aviso de Mercado Pago la deja siempre «pendiente de
+aprobación» y no mira el módulo de aprobación (hallazgo, ver «Anotado»). La regla nueva (D14):
+- Mercado Pago verificado: publicada y «sin revisar».
+- Cualquier otro medio: «pendiente de aprobación».
+
+Los 5 lugares pasan a preguntarle a esa regla.
+
+**«Sin revisar» va en un campo aparte** (cuándo y quién la revisó), **no como un estado nuevo**. El muro, la búsqueda, los contadores y las
+pantallas preguntan por «publicada» en decenas de lugares; un estado nuevo obligaría a tocarlos todos y a que ninguno se olvide. Un campo aparte
+no cambia quién ve qué: solo agrega una lista para el administrador.
+
+**Los filtros de postulados se hacen en la pantalla**, sin cambiar el servidor. Cada postulado ya trae puntaje, cantidad de opiniones, profesión y
+precio, y un trabajo tiene pocos postulados. Filtrar en el servidor sumaría una ruta y pruebas sin ganar nada.
+
+**Alternativas descartadas:**
+- *Dejar las columnas de modalidad con un solo valor posible*: más fácil, pero una columna muerta invita a volver a usarla. Se borran, con una
+  migración que se niega si queda algún dato que las use (ver «Datos existentes»).
+- *Esconder «pago al terminar» y dejar el código*: descartado por C4.
+- *Un estado nuevo «publicada sin revisar»*: descartado por lo dicho arriba.
+- *Sacar el módulo «Aprobación de publicaciones pagadas»*: se descarta sacarlo. Se le cambia el significado: **encendido, frena también las
+  publicaciones de Mercado Pago** hasta que un administrador las apruebe. Arranca apagado, que es el comportamiento que pediste. Sirve de freno de
+  emergencia ante una ola de publicaciones falsas y ya existe, con su pantalla y su registro en auditoría. **Si preferís sacarlo, decilo al
+  confirmar.**
+- *El aumento de precio pagado con Mercado Pago*: hoy espera a un administrador. Se le aplica la misma regla que a la publicación (se aplica solo
+  y queda «sin revisar»), para no tener dos criterios para la misma plata. **Si preferís que siga esperando, decilo al confirmar.**
+
+## Orden de trabajo
+
+| Fase | Qué | Por qué en este lugar |
+|---|---|---|
+| **F0** | Contar en staging y en producción (solo lectura): publicaciones a cotizar, órdenes, pagos, contratos y trabajos de «pago al terminar». Pruebas que fijan D2 con números: oferta mayor (paga diferencia + comisión de la diferencia), oferta menor (a favor pendiente, comisión sin cambio, fecha de liberación), suba y baja del presupuesto. | Todo lo que sigue toca esos servicios. Las pruebas tienen que pasar **sobre el código de hoy**: si no pasan, la regla no es la que creemos y se para a preguntar. Los conteos dicen si producción tiene algo que la migración pueda pisar. |
+| **F1** | Regla única «acepta contraofertas»: postulación con otro monto y cotización formal, las dos la respetan. La opción se ve al **crear** (web y móvil), además de al editar. Filtro «acepta contraofertas» en la búsqueda (servidor, web y móvil). | Hoy «a cotizar» fuerza la opción a «sí». Cuando F2 saque la modalidad, todas las publicaciones dependen de esta opción, así que tiene que funcionar antes. |
+| **F2** | Sacar «a cotizar»: crear sin precio o con precio 0 se rechaza con un mensaje claro (lo ve también una app vieja); se borran las ramas de las 42 pantallas y servicios; se borran las publicaciones a cotizar de staging. | Va antes que F3 porque «pago al terminar» **exige** a cotizar: sin la modalidad, «pago al terminar» queda inalcanzable y F3 pasa a ser solo borrar. Al revés, F3 tendría que mantener viva una combinación que después se borra igual. |
+| **F3** | Sacar «pago al terminar»: módulo, órdenes, vencimiento cada hora, rutas, pantallas web y móvil, puerta en reclamos. | Después de F2 ya no se puede usar, así que borrarlo no cambia ningún comportamiento vivo. |
+| **F4** | Regla «adónde va una publicación pagada» (D14) en los 5 lugares; marca «sin revisar» y lista para el administrador con «marcar revisada», pausar o rechazar; el registro de la operación de Mercado Pago como comprobante; el cliente puede subir un comprobante opcional con tarjeta. | Toca los mismos archivos de pagos que F2 y F3; hacerlo después evita pelear con las ramas que se borran. |
+| **F5** | Equipo: la ficha muestra pago total y reparto (D10); al ofertar, «tu parte es $X y tu oferta es solo por tu parte» (web y móvil). | Necesita que F1 esté hecho: la contraoferta por lugar ya usa la regla única. |
+| **F6** | Filtros del cliente sobre sus postulados (opiniones, profesión) y sobre las ofertas (precio, opiniones, profesión), web y móvil. | No depende de nada. Va al final de lo visible para no reabrir pantallas que F1, F2 y F5 están cambiando. |
+| **F7** | Términos: 6.4 reescrito, 6.6 y sección 19 fuera, 7.9 y 7.12 ajustados a los plazos de hoy (D11), en español e inglés; sube la versión y se avisa. Ayuda y correos sin «a cotizar» ni «pago al terminar». | Los términos describen el comportamiento final; se escriben cuando no cambia más. |
+| **F8** | Migración que borra las columnas de modalidad. Va **en un despliegue aparte**, después de que el de F1–F7 esté en staging. | Ver «Datos existentes»: si la columna se borra en el mismo despliegue, durante ~20 s corre código viejo contra una base sin la columna. |
+| **F9** | Verificación de cierre. | — |
+
+F2 y F3 rompen pruebas a propósito: 12 archivos de prueba de «a cotizar» y 5 de «pago al terminar», más las pruebas de navegador que publican a
+cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un lugar que dependía de la modalidad, y conviene encontrarlos todos.
+
+## Riesgos
+
+| Riesgo | Probabilidad | Impacto | Mitigación |
+|---|---|---|---|
+| Al borrar ramas de «a cotizar» en los servicios de dinero cambia una cuenta (comisión, sobrante, fecha). | Media | Alto | F0 fija las reglas antes de tocar nada; esas pruebas corren en cada tarea. |
+| El arranque del servidor vuelve a crear las columnas borradas: el esquema crítico agrega `pricing_mode` y `payment_mode` en cada inicio. | Alta si se olvida | Medio | Se sacan esas líneas en la misma tarea que la migración, con una prueba que falla si el esquema crítico las menciona. |
+| Producción tiene alguna orden o contrato de «pago al terminar». | Baja (módulo apagado por defecto) | Alto | F0 los cuenta. La migración se niega a correr si encuentra alguno; primero se terminan como están. |
+| La publicación automática deja ver algo indebido hasta que alguien lo revise. | Media | Medio | Lista «sin revisar» en el panel, aviso al administrador, y el módulo como freno de emergencia. |
+| Una app móvil vieja manda «a cotizar» o «pago al terminar». | Media | Bajo | «A cotizar» recibe un rechazo que dice «poné un precio» (D7). «Pago al terminar» se ignora y sale con protección, como hoy con el módulo apagado. |
+| Subir la versión de los términos obliga a todos a aceptarlos de nuevo. | Segura | Bajo | Es el camino previsto; menos de 15 usuarios reales. El texto del aviso resume qué cambió. |
+| Algún texto o pantalla sigue hablando de «a cotizar». | Media | Bajo | Criterio 15: búsqueda de los textos en todo el contenido público, debe dar 0. |
+| Los filtros de postulados no andan en la app móvil por diferencias de datos. | Baja | Bajo | Los datos salen de la misma ruta; prueba en las dos. |
+
+## Datos existentes
+
+- **Producción** (usuarios reales, C9): no se borra ni se recalcula nada. Contratos, pagos, saldos y publicaciones quedan como están. F0 confirma
+  que hay 0 publicaciones a cotizar y 0 registros de «pago al terminar». Si aparece alguno, se para y se pregunta.
+- **Staging**: un script borra las publicaciones a cotizar con sus postulaciones, cotizaciones y conversaciones. Por defecto solo lista; borra
+  recién con una marca explícita, y se niega a correr contra producción.
+- **Publicaciones ya publicadas**: el campo nuevo «revisada» se llena como revisada en todas las publicaciones que ya pasaron por un
+  administrador, para que la lista «sin revisar» arranque vacía y no con todo lo viejo.
+- **Migración de columnas (F8)**: borra la modalidad de precio de los trabajos y la modalidad de pago de trabajos y contratos.
+  - **Se niega a correr** si queda alguna fila que use «a cotizar» o «pago al terminar».
+  - El `down` vuelve a crear las columnas con su valor de siempre (precio fijo, con protección). Como en producción todos los datos tienen ese
+    valor, la vuelta atrás reproduce exactamente lo que había.
+  - Lo único irreversible son las filas de staging borradas, que decidiste borrar.
+  - Se prueba ida y vuelta sobre una base con el esquema actual, como en la 001.
+- **El valor «pago al terminar» del tipo de pago** queda en la base: Postgres no permite sacar un valor de un tipo sin reconstruirlo. No lo usa
+  nada después de F3, y se anota.
+- **Mientras la migración está a medias**: F1–F7 dejan de leer las columnas pero no las borran. Así, el código nuevo funciona con la base vieja
+  y el código viejo con la base todavía completa. F8 las borra en un despliegue posterior, cuando ya no corre ningún código que las lea.
+
+## Verificación
+
+**Antes** (F0):
+- Suites completas en verde sobre el código de hoy: unitarias, integración, modelos y navegador.
+- Las pruebas nuevas que fijan D2, en verde sobre el código sin tocar.
+- Conteos de staging y producción anotados.
+
+**Durante**: cada tarea corre sus pruebas más las de D2. Si una de D2 falla, se para.
+
+**Después** (F9):
+
+| Criterio de la spec | Cómo |
+|---|---|
+| 1, 3, 5, 7, 8, 9, 10, 11, 13, 14, 17, 20 | Pruebas de integración nuevas o actualizadas, con nombre de criterio |
+| 2, 4, 12, 18, 19 | Pruebas de navegador nuevas, escritorio y celular |
+| 6 | Prueba de integración: una cotización formal y una contraoferta llegan al contrato solo con su monto total |
+| 15 | Búsqueda de «a cotizar», «pago al terminar» y sus equivalentes en inglés en el contenido público y la app móvil: 0 fuera del historial |
+| 16 | Suites completas + pruebas de la app móvil + auditor de modelos sin hallazgos altos |
+| Datos | Conteos de F0 repetidos en staging después de desplegar; migración ida y vuelta probada |
+| Staging | Recorrido en el navegador sobre staging: publicar con Mercado Pago (gemelo), ver la lista «sin revisar», publicar por transferencia y aprobar, filtrar en la búsqueda y en los postulados |
+
+## Anotado durante la planificación (art. VIII)
+
+- **El aviso de Mercado Pago ignora el módulo de aprobación**: deja la publicación «pendiente de aprobación» siempre. La vuelta del pago sí mira
+  el módulo. Con el módulo apagado, el resultado depende de cuál de los dos llega primero. F4 lo unifica.
+- **«Permitir contraofertas» solo se ofrece al editar**: al crear queda en «sí» sin que el cliente lo vea. F1 lo agrega al crear.
