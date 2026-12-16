@@ -68,6 +68,10 @@ sí / no**.
 - Las reglas de comprobante para tarjeta y transferencia.
 - Qué pasa con las publicaciones a cotizar y las órdenes de pago al terminar que ya existen.
 - Los textos visibles (formularios, ayuda, términos y condiciones, correos) que hablan de «a cotizar» o de «pago al terminar».
+- Filtros de búsqueda de publicaciones «acepta cotización» y «acepta contraoferta» (dueño, 2026-12-16).
+- Filtros del cliente sobre sus postulados (opiniones, profesión) y sobre contraofertas y cotizaciones (precio, opiniones, profesión) (dueño, 2026-12-16).
+- En publicaciones de equipo: el pago total, cómo se reparte, y al ofertar, cuánto es la parte del trabajador (dueño, 2026-12-16).
+- Publicación automática con pago de Mercado Pago verificado (dueño, 2026-12-16, C5).
 
 **No entra:**
 - **El agrupador de proyectos y la fecha por tarea (spec 007)**: tienen su propia spec. Esta solo resuelve el choque de que 007 C1 se apoyaba en «a
@@ -98,6 +102,10 @@ sí / no**.
 | 13 | Tarjeta: el administrador no puede aprobar la publicación sin un comprobante cargado, según lo que se decida en P5. | Prueba de integración: aprobar sin comprobante → rechazo con motivo; con comprobante → aprobada. |
 | 14 | Las publicaciones a cotizar y las órdenes de pago al terminar que ya existen siguen el camino que se decida en P2 y P3, y ningún contrato ni pago hecho cambia de monto. | Prueba de integración con datos de antes del cambio + conteo antes y después en staging. |
 | 15 | Los términos y condiciones, la ayuda y los correos no mencionan «a cotizar» ni «pago al terminar» como opciones vigentes. | Búsqueda de los textos en el contenido público: 0 apariciones fuera del historial de versiones. |
+| 17 | El buscador filtra por «acepta cotización» y por «acepta contraoferta». | Prueba de integración del listado con cada filtro + prueba de navegador. |
+| 18 | El cliente filtra sus postulados por opiniones y profesión, y las ofertas por precio, opiniones y profesión. | Prueba de navegador en la ficha del trabajo con postulados de distinto puntaje, rubro y monto. |
+| 19 | Una publicación de equipo muestra el pago total y el reparto; al ofertar, el trabajador ve su parte. | Prueba de navegador en la ficha y en el formulario de oferta de un equipo de 2. |
+| 20 | Con Mercado Pago verificado, la publicación se publica sola y el administrador ve el registro de la operación como comprobante. | Prueba de integración con el gemelo de Mercado Pago: pagar → en el muro sin intervención; el comprobante tiene número, monto y fecha. |
 | 16 | Nada de lo que ya pasaba se rompe. | Suites completas: unitarias, integración, modelos y navegador. |
 
 ## Restricciones

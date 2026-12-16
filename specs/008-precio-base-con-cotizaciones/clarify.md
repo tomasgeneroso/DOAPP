@@ -31,7 +31,7 @@ las opciones de abajo.
 **Recomendación**: A, porque coincide con los dos filtros que pediste, conserva lo que ya funciona (el detalle y el PDF) y cierra el hallazgo:
 cada manera respeta su propia opción. En los dos casos, al aceptarse, lo único que cuenta para el dinero es el monto total, como decidiste en R1.
 
-**Respuesta**: _(pendiente)_
+**Respuesta**: **A** (dueño, 2026-12-16): «puede habilitar ambas». Dos opciones independientes, «acepta contraofertas» y «acepta cotizaciones»; la publicación puede tener las dos, una o ninguna. Cada una con su filtro, y la cotización formal respeta su propia opción.
 
 ---
 
@@ -48,7 +48,7 @@ acepta; si es menor, la diferencia le queda a favor. Lo que sí cambia es cuánt
 
 **Recomendación**: A, porque es el comportamiento de hoy, no le trae riesgo de dinero al cliente y mantiene los filtros útiles desde el primer día.
 
-**Respuesta**: _(pendiente)_
+**Respuesta**: **A** (dueño, 2026-12-16): las dos arrancan en sí.
 
 ---
 
@@ -67,7 +67,7 @@ en producción, serían pocas o ninguna. Se cuentan antes de cambiar nada.
 **Recomendación**: B, porque permite sacar el código viejo de una vez sin borrar el trabajo de nadie, y con tan pocos usuarios el aviso se puede
 seguir uno por uno.
 
-**Respuesta**: _(pendiente)_
+**Respuesta** (dueño, 2026-12-16): «No importa, borralas, son todas de staging, en producción no hay ninguna a cotizar». Las publicaciones a cotizar que queden se **borran**: es un paso de limpieza en staging, no una migración de datos de producción. Igual se cuenta en producción antes de desplegar, para confirmar que da 0.
 
 ---
 
@@ -86,7 +86,7 @@ silencio.
 **Recomendación**: A, porque es lo que decidiste (sacarlo) y el chequeo previo protege cualquier orden que haya quedado. Publicar con protección no
 le cobra nada distinto al cliente y no rompe la app vieja.
 
-**Respuesta**: _(pendiente)_
+**Respuesta**: **A** (dueño, 2026-12-16).
 
 ---
 
@@ -104,7 +104,9 @@ puede apagar (prueba A15): entonces la publicación se publica sola apenas se co
 
 **Recomendación**: A, porque siempre hay un comprobante verificable, no suma trabajo manual y no rompe la opción de publicar sin aprobación.
 
-**Respuesta**: _(pendiente)_
+**Respuesta** (dueño, 2026-12-16): «A; ¿se puede traer info de la transacción realizada? Si es así no sería obligatorio que el admin suba comprobante: se confiaría en que la app vincule el id de pago a la publicación, verifique saldos y demás y lo confirme. Si es así, al pagar por Mercado Pago se publicaría automáticamente. Si no es así, debe subir un comprobante como lo veníamos haciendo y luego confirmar la publicación».
+
+**Se puede, y ya se hace en parte**: cuando Mercado Pago avisa un pago, el sistema le pide los datos de esa operación a Mercado Pago, comprueba monto exacto, moneda, que no sea en cuotas y que no tenga cupón, marca el pago como verificado y lo vincula a la publicación. Entonces: **con Mercado Pago verificado, la publicación se publica sola** y el comprobante es el registro de esa operación (número, monto, fecha, controles), visible para el administrador. Con transferencia sigue como hasta ahora: comprobante del cliente y aprobación del administrador. Queda una consecuencia para decidir: C8.
 
 ---
 
@@ -121,7 +123,7 @@ contraofertas **por lugar**: cada oferta se compara con el precio de un lugar (p
 
 **Recomendación**: A, porque ya funciona, está probado en staging y no obliga a separar equipos en publicaciones sueltas.
 
-**Respuesta**: _(pendiente)_
+**Respuesta**: **A** (dueño, 2026-12-16), con dos agregados: (1) al ofertar, al trabajador se le dice **cuánto del monto es su parte** (el precio de un lugar) y que su contraoferta o cotización es **solo por su parte**; (2) las publicaciones de equipo muestran el **pago total** y **cómo se reparte** según las reglas de la app. Ver D10.
 
 ---
 
@@ -142,6 +144,45 @@ dos vías: (a) saldo a favor… o (b) devolución al medio de pago». Además, h
 **Recomendación**: A, porque es lo que decidiste (saldo a favor), cumple el plazo que ya prometen los términos y deja una sola regla. El
 cambio en el 7.9 se avisa a los usuarios como cualquier cambio de términos.
 
+**Respuesta** (dueño, 2026-12-16): «primero tiene que ir como saldo a favor y desde la vista de saldo puede retirar o no ese saldo, teniendo en cuenta los tiempos que toma este retiro». Sobre los plazos: «ajustar los términos a lo de ahora». Es decir, **C**: siempre saldo a favor; los dos plazos de hoy se mantienen (oferta menor: cuando la pasarela libera el pago; baja de presupuesto: cuando el trabajo termina y la pasarela liberó el pago), y el 7.9 y el 7.12 se reescriben para decir exactamente eso. El retiro al banco se pide desde la vista de saldo, con los tiempos del retiro a la vista.
+
+## C8. Si con Mercado Pago se publica sola, ¿quién revisa el contenido?
+
+**Contexto**: hoy la aprobación del administrador sirve para dos cosas: comprobar el pago y **revisar lo que se publica** (que no sea una estafa,
+algo prohibido o un dato de contacto para saltear la plataforma). Con la respuesta a C5, el pago lo comprueba la app y la publicación sale sola. No
+encontré ningún filtro automático de contenido en el código (0 resultados). Ya existe el módulo para apagar la aprobación (prueba A15) y el rechazo
+de una publicación ya publicada devuelve el precio como saldo (prueba A14).
+
+| # | Opción | Implica |
+|---|---|---|
+| A | **Se publica sola y el administrador la revisa después**: le aparece en una lista «publicadas sin revisar» y puede pausarla o rechazarla (con el precio devuelto como saldo, como hoy). | Publicación al instante, que es lo que pediste. Algo indebido puede estar visible hasta que alguien lo mire. |
+| B | El pago lo confirma la app, pero el contenido sigue pasando por el administrador antes del muro. | Nada indebido llega al muro, pero la publicación no es automática: espera a una persona, como hoy. |
+| C | Como A, y además un control automático de lo más común (teléfonos, correos y enlaces en el texto) que, si encuentra algo, la deja esperando al administrador. | Lo mejor de las dos, con un poco más de trabajo. Hay que ajustar el control para que no frene publicaciones normales. |
+
+**Recomendación**: C, porque mantiene la publicación automática para casi todos y frena lo más común en estas plataformas (sacar a la gente por
+fuera con un teléfono o un enlace) sin depender de que alguien esté mirando.
+
+**Respuesta**: _(pendiente)_
+
+---
+
+## C9. Confirmar: «lo ya hecho no se recalcula»
+
+**Contexto**: no quedó claro, así que lo explico con un ejemplo. Las reglas nuevas valen **para lo que pase desde el despliegue**. Lo que ya pasó
+queda como está:
+- Un contrato firmado ayer por $10.000, con su comisión cobrada, sigue siendo de $10.000 con esa comisión, aunque hoy se calcularía igual o distinto.
+- Un saldo a favor ya acreditado o pendiente mantiene su monto y su fecha de liberación.
+- Un pago ya hecho no se cobra de nuevo ni se devuelve por el cambio de reglas.
+- Lo único que se toca de lo viejo es lo que decidiste en C3 y C4: se borran las publicaciones a cotizar (solo hay en staging) y se saca «pago al
+  terminar».
+
+| # | Opción | Implica |
+|---|---|---|
+| A | **Lo hecho queda como está**; las reglas nuevas, para lo nuevo. | No hay que tocar plata ya movida ni avisar cambios de montos. Es lo normal con datos históricos. |
+| B | Se revisa lo vigente (contratos sin terminar) para pasarlo a las reglas nuevas. | Hay que recalcular contratos en curso y avisar a las dos partes, con riesgo de discutir montos ya acordados. |
+
+**Recomendación**: A, porque nadie ve cambiar un monto que ya aceptó, y las reglas de dinero de hoy ya coinciden con lo que decidiste (D2).
+
 **Respuesta**: _(pendiente)_
 
 ---
@@ -157,3 +198,8 @@ cambio en el 7.9 se avisa a los usuarios como cualquier cambio de términos.
 | D5 | Los términos pierden la sección 19 («pago al terminar») y el punto 6.6 («publicaciones a cotizar»). El 6.4 se reescribe sin la modalidad. La versión de los términos sube y se avisa a los usuarios. | 2026-12-16 |
 | D6 | Contratos, pagos y saldos ya hechos no se recalculan. | 2026-12-16 |
 | D7 | La app móvil (crear y editar) cambia igual que la web. Una versión vieja que mande «a cotizar» recibe un rechazo claro («poné un precio»), porque una publicación sin precio no puede existir. | 2026-12-16 |
+| D8 | El cliente puede **filtrar los postulados** por opiniones y por profesión, y **filtrar contraofertas y cotizaciones** por precio, opiniones y profesión (dueño). Web y móvil. | 2026-12-16 |
+| D9 | Con Mercado Pago verificado por la app (monto exacto, moneda, sin cuotas, sin cupón, vinculado a la publicación) la publicación se publica sola; el registro de la operación es el comprobante. Con transferencia y Binance, comprobante del cliente y aprobación del administrador, como hasta ahora (dueño, C5). | 2026-12-16 |
+| D10 | Equipo: la ficha muestra el pago total y el reparto según las reglas vigentes: cada lugar vale total ÷ lugares; si la publicación admite empezar con menos, lo de los lugares sin cubrir lo cobran quienes empiezan (regla del 2026-12-10); si no, vuelve como saldo a favor. Al ofertar, el trabajador ve cuánto es su parte y que su oferta es solo por esa parte (dueño, C6). | 2026-12-16 |
+| D11 | Saldo a favor siempre; los plazos de liberación quedan como en el código y los términos 7.9 y 7.12 se ajustan a eso; el retiro se pide desde la vista de saldo con sus tiempos a la vista (dueño, C7). | 2026-12-16 |
+| D12 | Las publicaciones a cotizar de staging se borran; antes de desplegar se confirma que en producción hay 0 (dueño, C3). | 2026-12-16 |
