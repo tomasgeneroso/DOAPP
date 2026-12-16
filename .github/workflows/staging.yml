@@ -74,6 +74,10 @@ jobs:
       - name: Lint del cliente sin errores
         run: npx eslint client
 
+      # GATE (spec 001, T10): ningún modelo con hallazgos de seguridad ALTOS (secretos sin defaultScope/toJSON, datos de identidad en claro).
+      - name: Auditoría de seguridad de los modelos
+        run: node specs/tools/audit-model-security.mjs --ci
+
       - name: Check for critical security issues
         run: |
           echo "🔍 Checking for hardcoded secrets..."

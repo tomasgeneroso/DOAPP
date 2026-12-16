@@ -53,6 +53,13 @@ describe('staging recorre el mismo camino que producción', () => {
     expect(staging).toMatch(/deploy-staging:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
   });
 
+  it('los dos corren la auditoría de los modelos y el lint del cliente como puertas (spec 001 T10, lista de salida 1.5)', () => {
+    for (const flujo of [prod, staging]) {
+      expect(flujo).toContain('run: node specs/tools/audit-model-security.mjs --ci');
+      expect(flujo).toContain('run: npx eslint client\n');
+    }
+  });
+
   it('ningún deploy sale sin la integración contra Postgres, y los dos la corren igual (lista de salida 1.6)', () => {
     expect(prod).toMatch(/\n  deploy:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
     for (const flujo of [prod, staging]) {
