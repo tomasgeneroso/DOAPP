@@ -41,7 +41,7 @@ Cada pregunta tiene opciones y una recomendación con su motivo. Respondé con e
 
 **Recomendación**: B.
 
-**Respuesta** (dueño, 2026-12-16): «No es obligatoria para cada tarea, solo sirve como guía, pero cada tarea debe estar realizada para el final del trabajo para ser considerado el trabajo terminado, sino puede ser utilizado como evidencia para disputa. Solo es obligatoria por trabajo (en las últimas 24 horas)». Es decir, **B**: la fecha de fin es obligatoria por trabajo (parte) y opcional por tarea, donde es solo una guía; el trabajo cuenta como terminado cuando todas sus tareas están hechas, y una tarea sin hacer al final es evidencia para un reclamo. **Por confirmar**: qué quiere decir «en las últimas 24 horas» (ver la pregunta abierta abajo).
+**Respuesta** (dueño, 2026-12-16): «No es obligatoria para cada tarea, solo sirve como guía, pero cada tarea debe estar realizada para el final del trabajo para ser considerado el trabajo terminado, sino puede ser utilizado como evidencia para disputa. Solo es obligatoria por trabajo (en las últimas 24 horas)». Es decir, **B**: la fecha de fin es obligatoria por trabajo (parte) y opcional por tarea, donde es solo una guía; el trabajo cuenta como terminado cuando todas sus tareas están hechas, y una tarea sin hacer al final es evidencia para un reclamo. **Aclarado por el dueño (2026-12-16)**: «la fecha de fin debe estar establecida 24 hr antes del inicio del trabajo». La fecha de fin del trabajo tiene que quedar fijada al menos 24 horas antes de que empiece; después ya no se puede dejar sin fecha.
 
 ---
 
@@ -78,14 +78,12 @@ Cada pregunta tiene opciones y una recomendación con su motivo. Respondé con e
 | D-QA-04 | Un equipo a cotizar no es una bolsa que se reparte: cada parte (trabajo) tiene su propia cotización, trabajador y fechas; cada tarea tiene fecha de fin. | 2026-12-12 |
 | C1 = B | Publicaciones separadas unidas en un proyecto; a cotizar es para un solo trabajador (aplicado al crear). | 2026-12-12 |
 | C2 = A | Cada parte es un trabajo con su contrato y su pago; en equipo se paga la publicación antes de publicar y a cada trabajador al terminar el plazo de retención, que arranca al terminar el trabajo. | 2026-12-16 |
-| C3 = B | Fecha de fin obligatoria por trabajo, guía opcional por tarea; terminado = todas las tareas hechas; tarea sin hacer = evidencia para reclamo. | 2026-12-16 |
+| C3 = B | Fecha de fin obligatoria por trabajo, fijada al menos 24 h antes del inicio; guía opcional por tarea; terminado = todas las tareas hechas; tarea sin hacer = evidencia para reclamo. | 2026-12-16 |
 | C4 = A+B | Fechas: propone el cliente, la cotización puede cambiarlas, vale lo aceptado; cambios después, con aceptación. | 2026-12-16 |
 | C5 = B | Tarea vencida: aviso a las dos partes y se habilita el reclamo; nada de plata automático. | 2026-12-16 |
 
 ## Abierto (2026-12-16)
 
-- **C3, «en las últimas 24 horas»**: ¿quiere decir que la fecha de fin del trabajo tiene que estar puesta como mínimo 24 horas antes de que termine,
-  o que las tareas se pueden marcar hechas hasta 24 horas después del fin? Pendiente del dueño.
 - **Choque con R1** (`specs/REVISAR-ANTES-DE-PRODUCCION.md`): el dueño decidió que **la modalidad «a cotizar» deja de existir**; toda publicación
   tiene precio base y la opción «acepta cotizaciones o no». C1 se apoyaba en «a cotizar = un solo trabajador» (`A_COTIZAR_UN_TRABAJADOR`). Con R1,
-  esa regla se reformula: ¿una publicación de equipo puede aceptar cotizaciones? Se resuelve en la spec de R1 antes de planificar 007.
+  esa regla se reformula: ¿una publicación de equipo puede aceptar cotizaciones? Se resuelve en la spec 008 (C6) antes de planificar 007.

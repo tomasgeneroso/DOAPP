@@ -53,7 +53,7 @@ correr algo, se dice qué quedó sin verificar y por qué.
 | [002](002-filtro-rubros/spec.md) | Filtrar publicaciones por rubro | Clarificación | ⏳ esperando respuestas |
 | [003](003-antecedentes-penales/spec.md) | Antecedentes penales para trabajadores | Clarificación | ⏳ esperando respuestas |
 | 004 | Documentos subidos accesibles sin autenticación | Propuesta | 🔴 hallazgo de 003 |
-| [008](008-precio-base-con-cotizaciones/spec.md) | Precio base con cotizaciones (sin «a cotizar» ni «pago al terminar») | Especificación | ⏳ borrador |
+| [008](008-precio-base-con-cotizaciones/spec.md) | Precio base con cotizaciones (sin «a cotizar» ni «pago al terminar») | Clarificación | ⏳ esperando respuestas |
 
 ## Verificadores
 

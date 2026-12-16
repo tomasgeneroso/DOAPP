@@ -1,6 +1,6 @@
 # Especificación 008 — Precio base con cotizaciones (sin «a cotizar» ni «pago al terminar»)
 
-- **Estado**: borrador
+- **Estado**: en clarificación
 - **Fecha**: 2026-12-16
 - **Confirmada por**: <pendiente>
 - **Origen**: R1 de `specs/REVISAR-ANTES-DE-PRODUCCION.md`, decidida por el dueño el 2026-12-16.
