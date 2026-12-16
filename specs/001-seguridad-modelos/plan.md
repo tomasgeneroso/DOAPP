@@ -1,7 +1,7 @@
 # Plan 001 — Seguridad de los modelos
 
-- **Estado**: propuesto — **no se implementa hasta confirmación**
-- **Supone**: C1=A, C2=C, C3=A, C4=A, C5=A. Si alguna cambia, cambia el plan.
+- **Estado**: confirmado por el dueño (2026-12-16). Implementación en curso: ver `tasks.md`.
+- **Supone**: C1=A, C2=C, C3=A, C4=A, C5=B (todos los hallazgos en esta tanda: el plan ya los cubre). Si alguna cambia, cambia el plan.
 
 ## Enfoque
 

@@ -1,7 +1,6 @@
 # Tareas 001 — Seguridad de los modelos
 
-Cada tarea se puede revertir sola y trae su verificación. **Ninguna está
-empezada**: esperan la confirmación de `clarify.md` y `plan.md`.
+Cada tarea se puede revertir sola y trae su verificación. `clarify.md` respondido y `plan.md` confirmado por el dueño el 2026-12-16.
 
 ---
 
@@ -93,8 +92,8 @@ empezada**: esperan la confirmación de `clarify.md` y `plan.md`.
 
 | Tarea | Estado | Verificada |
 |---|---|---|
-| T1 | pendiente | — |
-| T2 | pendiente | — |
+| T1 | no hizo falta | El arreglo de T2 (commit `3a77a7a`, 2026-11-20) usa una lista explícita dentro de la ruta (`CAMPOS_EDITABLES_DEL_TRABAJO`) en lugar de un helper: cumple lo mismo sin código nuevo. |
+| T2 | hecha (`3a77a7a`) | 2026-12-16: `audit` sin SEC-05; `tests/integration/trabajoEdicion.test.ts` 11/11 (`status`, `publicationPaid`, `clientId`, `doerId`, `permanentlyCancelled` del body se ignoran). **Diferencia con el plan**: `price` sigue editable a propósito: el cambio de presupuesto cobra o devuelve la diferencia (`server/services/cambioDePresupuesto.ts`), regla posterior al plan. |
 | T3 | pendiente | — |
 | T4 | pendiente | — |
 | T5 | pendiente | — |
