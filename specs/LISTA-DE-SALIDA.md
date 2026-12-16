@@ -3,7 +3,7 @@
 Qué tiene que estar resuelto antes de abrir DOAPP al público, con lo que se probó y lo que falta. No es una especificación: cuando un punto
 necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constitución, artículo II).
 
-- **Armada**: 2026-12-15, sobre `staging` en `19fe444` más los cambios de esta tanda.
+- **Armada**: 2026-12-15, sobre `staging` en `19fe444`; actualizada 2026-12-16 con `staging` en `401e61f`.
 - **Leyenda**: ✅ probado y bien · ⚠️ funciona pero hay algo para decidir o mejorar · ❌ falta, bloquea la salida · 🔒 necesita al dueño (dinero real,
   acceso al servidor, una decisión).
 
@@ -25,14 +25,14 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | # | Qué | Estado | Detalle |
 |---|---|---|---|
 | 2.1 | Documentos privados sin sesión (spec 004) | ✅ | Probado en staging con un archivo real (adjunto del ticket de prueba TK-000007, carpeta privada `tickets`): sin sesión 401, con otra cuenta 403, la dueña 200. También frenados: mayúsculas en la carpeta, `../` codificado y la consulta por `/api/archivo`. La spec 004 dice «sin planificar» pero el arreglo ya está (`server/middleware/archivosPrivados.ts`): falta que el dueño la cierre. |
-| 2.2 | Tokens de confirmación en el panel | ✅ arreglado | `/api/admin/users` (lista, detalle y ficha) devolvía el `verificationToken` de cada persona: con él se confirma el correo de otra cuenta. Ahora el panel y los perfiles públicos excluyen una lista única de secretos (`server/utils/secretosDeUsuario.ts`). Prueba: `tests/integration/secretosEnElPanel.test.ts` (falla con el código anterior, pasa con el nuevo). |
+| 2.2 | Tokens de confirmación en el panel | ✅ arreglado | `/api/admin/users` (lista, detalle y ficha) devolvía el `verificationToken` de cada persona: con él se confirma el correo de otra cuenta. Ahora el panel y los perfiles públicos excluyen una lista única de secretos (`server/utils/secretosDeUsuario.ts`). Prueba: `tests/integration/secretosEnElPanel.test.ts` (falla con el código anterior, pasa con el nuevo). | Verificado en staging (`401e61f`): las 10 rutas del panel ya no lo devuelven.
 | 2.3 | Secretos en las respuestas de la API | ✅ | Recorridas en staging 16 rutas de una persona común y 10 del panel: ninguna devuelve contraseñas, semillas del 2FA ni datos de otra persona. `/api/auth/me` y `/api/balance` devuelven el DNI y el CBU **propios**. |
 | 2.4 | Spec 001, H1: los modelos cargan los secretos por defecto | 🔒 | Hoy no se filtra nada (2.3), pero depende de que cada consulta los saque a mano. El plan (`defaultScope` + `toJSON`) está escrito y las 5 preguntas respondidas: **falta que el dueño confirme el plan**. |
 | 2.5 | Spec 001, H2: DNI, fotos del documento y datos bancarios legibles en la base | 🔒 | Un respaldo filtrado los entrega (Ley 25.326). Mismo estado que 2.4. Es la parte más delicada (migración con datos reales). |
 | 2.6 | Spec 001, H4: `ModuleConfig` y `Quote` aceptan filas incompletas | 🔒 | Severidad baja. Mismo plan. |
 | 2.7 | Cabeceras de seguridad, cookie de sesión, CORS | ✅ | HSTS, `nosniff`, `Referrer-Policy`, `frame-ancestors`; la cookie `token` es `httpOnly`, `secure` y `SameSite=Lax`; un origen ajeno no recibe CORS con credenciales. |
 | 2.8 | Freno a intentos de ingreso | ✅ | 10 intentos fallidos seguidos y el 11.º responde 429. |
-| 2.9 | Cabeceras duplicadas y política de scripts | ✅ arreglado / ⚠️ | Un middleware viejo (`securityHeaders`) corría después de helmet y pisaba `X-Frame-Options` con `DENY` (nginx pone `SAMEORIGIN`: salían las dos) y el `Permissions-Policy` con uno que apaga la cámara y la ubicación. Se sacó; `tests/cabecerasYCors.test.ts` frena que vuelva. **Falta decidir:** la web ya manda una CSP con `script-src` en modo *solo informe* (`Content-Security-Policy-Report-Only`); pasarla a obligatoria es la defensa de fondo contra un XSS, pero si falta un dominio se rompe algo (analytics, Facebook, mapas): conviene mirar primero qué informa el navegador. |
+| 2.9 | Cabeceras duplicadas y política de scripts | ✅ arreglado / ⚠️ | Un middleware viejo (`securityHeaders`) corría después de helmet y pisaba `X-Frame-Options` con `DENY` (nginx pone `SAMEORIGIN`: salían las dos) y el `Permissions-Policy` con uno que apaga la cámara y la ubicación. Se sacó; `tests/cabecerasYCors.test.ts` frena que vuelva. Verificado en staging (`401e61f`): la API manda `SAMEORIGIN` y el `Permissions-Policy` con cámara y ubicación; salen dos veces con el mismo valor (nginx y la app), que ya no se contradicen. **Falta decidir:** la web ya manda una CSP con `script-src` en modo *solo informe* (`Content-Security-Policy-Report-Only`); pasarla a obligatoria es la defensa de fondo contra un XSS, pero si falta un dominio se rompe algo (analytics, Facebook, mapas): conviene mirar primero qué informa el navegador. |
 
 ## 3. Dinero
 
