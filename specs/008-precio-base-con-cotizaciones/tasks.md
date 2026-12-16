@@ -98,7 +98,7 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
   - Mercado Pago verificado → publicada y sin revisar; otro medio → pendiente de aprobación; módulo de aprobación encendido → todas pendientes
     (freno). El aumento pagado por Mercado Pago sigue la misma regla. Arregla que el aviso de Mercado Pago ignore el módulo.
   - **Verificación**: integración (criterio 20) con el gemelo de Mercado Pago: pagar → en el muro, sin revisar; transferencia → no aparece
-    hasta aprobar; con el módulo encendido → Mercado Pago también espera. La prueba de navegador A15 se actualiza al significado nuevo.
+    hasta aprobar; con el módulo encendido → Mercado Pago también espera. La prueba de navegador A15 se actualiza al significado nuevo. La prueba de navegador A7 («pagar y cerrar la pestaña antes de volver») hoy acepta «en revisión o publicada»; se ajusta para exigir **publicada y sin revisar** solo con el aviso de Mercado Pago, sin que el cliente vuelva.
   - **Riesgo**: que una publicación pague y no aparezca, o aparezca sin pagar. Mitigación: la prueba cubre los 5 lugares, uno por uno.
 
 - [ ] **T12 — Lista «sin revisar» y comprobantes** · `server/routes/admin/jobs.ts` (ruta nueva «marcar revisada»), `client/pages/admin/JobManager.tsx`, `server/routes/payments.ts` (subir comprobante ~1773)
@@ -123,7 +123,7 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 - [ ] **T14 — Sin montos a medida por trabajador** · `server/routes/proposals.ts` (aprobar)
   - La API de aprobar deja de aceptar un monto a medida por trabajador: el monto es el de la parte o el de su oferta. Ninguna pantalla lo usa
-    (comprobado).
+    (comprobado). El dueño confirmó sacarlo (2026-12-16).
   - **Verificación**: integración: aprobar mandando un monto a medida → se ignora y el contrato sale con el monto de la parte o de la oferta.
   - **Riesgo**: que algún script o prueba lo use. Mitigación: `grep` antes de borrar.
 
