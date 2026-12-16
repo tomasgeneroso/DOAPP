@@ -12,7 +12,7 @@ export const diaYHora = (v: string) => new Date(v).toLocaleString("es-AR", { tim
 export const ESTADOS: Record<string, string> = {
   pending: "Pendiente", ready: "Listo", accepted: "Aceptado", in_progress: "En curso", awaiting_confirmation: "Esperando confirmación",
   completed: "Completado", cancelled: "Cancelado", disputed: "En disputa", rejected: "Rechazado", in_review: "En revisión",
-  draft: "Borrador", pending_payment: "Falta pagar", pending_approval: "A aprobar", open: "Abierto", paused: "Pausado",
+  draft: "Borrador", pending_payment: "Falta pagar", pending_approval: "Pendiente de aprobación", open: "Abierto", paused: "Pausado",
   approved: "Aprobado", processing: "Procesando", held_escrow: "Retenido", refunded: "Devuelto", failed: "Fallido",
   confirmed_for_payout: "A pagar al trabajador", verified: "Verificado", pending_verification: "A verificar",
   escrow: "En garantía", released: "Liberado", held: "Retenido", partially_refunded: "Devuelto en parte", suspended: "Suspendida", expired: "Vencida",

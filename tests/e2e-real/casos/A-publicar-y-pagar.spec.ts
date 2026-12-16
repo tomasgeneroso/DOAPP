@@ -49,10 +49,10 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await expect(page.getByText(/Pago Confirmado/i)).toBeVisible();
     await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
 
-    // Mis trabajos: figura En revisión, no Abierto.
+    // Mis trabajos: figura Pendiente de aprobación, no Abierto.
     await page.goto('/my-jobs');
     await expect(page.getByText(trabajo.datos.titulo)).toBeVisible();
-    await expect(page.getByText(/En revisión\. Ya está pagado/)).toBeVisible();
+    await expect(page.getByText(/Pendiente de aprobación\. Ya está pagado/)).toBeVisible();
 
     // Sin sesión (otra persona que mira el muro) todavía no aparece.
     const visitante = await otraPersona();
@@ -78,7 +78,7 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     const avisos: string[] = [];
     paginaAdmin.on('dialog', (d) => { avisos.push(d.message()); void d.accept(); });
     const fila = filaDelTrabajo(paginaAdmin, trabajo.datos.titulo);
-    await expect(fila).toContainText('En revisión'); // rótulo unificado en c53a650 (antes «Pendiente Aprobación»)
+    await expect(fila).toContainText('Pendiente de aprobación'); // rótulo unificado: el dueño eligió «Pendiente de aprobación» (2026-12-16)
     await fila.getByRole('button', { name: 'Aprobar' }).click();
     await expect(fila).toContainText('Abierto');
     // La tabla se actualiza en vivo y puede cambiar un instante antes de que llegue la respuesta que abre el segundo cartel: se lo espera.

@@ -785,7 +785,7 @@
     "status": {
       "draft": "Borrador",
       "pending_payment": "Pago Pendiente",
-      "pending_approval": "Esperando Aprobación",
+      "pending_approval": "Pendiente de aprobación",
       "open": "Abierto",
       "published": "Publicado",
       "in_progress": "En Progreso",

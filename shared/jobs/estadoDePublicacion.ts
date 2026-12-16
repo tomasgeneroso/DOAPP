@@ -25,7 +25,7 @@ export function estadoDePublicacion(job: { id: string; status: string; pricingMo
       return { etiqueta: 'Sin publicar', explicacion: 'Es a cotizar: no tenés que pagar nada ahora. Para publicarla falta completar tu registro y confirmar tu correo.', enElMuro: false, tono: 'atencion' };
     }
     if (job.status === 'pending_approval') {
-      return { etiqueta: 'En revisión', explicacion: 'Es a cotizar: no hay nada que pagar todavía. Un administrador la revisa y, cuando la aprueba, aparece en el muro.', enElMuro: false, tono: 'espera' };
+      return { etiqueta: 'Pendiente de aprobación', explicacion: 'Es a cotizar: no hay nada que pagar todavía. Un administrador la revisa y, cuando la aprueba, aparece en el muro.', enElMuro: false, tono: 'espera' };
     }
     if (job.status === 'open' || job.status === 'published') {
       return { etiqueta: 'Publicado · a cotizar', explicacion: 'Está en el muro y recibe cotizaciones. No pagás nada hasta aceptar una.', accion: { texto: 'Ver en el muro', ruta: `/jobs/${job.id}` }, enElMuro: true, tono: 'bien' };
@@ -50,7 +50,7 @@ export function estadoDePublicacion(job: { id: string; status: string; pricingMo
       };
     case 'pending_approval':
       return {
-        etiqueta: 'En revisión',
+        etiqueta: 'Pendiente de aprobación',
         explicacion: 'Ya está pagado. Un administrador lo revisa y, cuando lo aprueba, aparece en el muro.',
         enElMuro: false,
         tono: 'espera',

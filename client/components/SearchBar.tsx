@@ -82,6 +82,8 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const querySuggestionsRef = useRef<HTMLDivElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Los filtros de la búsqueda que se mandó sin esperar al tocar una pestaña, para no repetirla con la espera. */
+  const busquedaYaEnviada = useRef<string | null>(null);
 
   // Si la dirección cambia estando ya en el inicio (otro rubro de la portada), el buscador la sigue.
   useEffect(() => {
@@ -152,7 +154,13 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
     }
 
     debounceTimerRef.current = setTimeout(() => {
-      onSearchChange(armarFiltros());
+      const filtros = armarFiltros();
+      // Al cambiar de pestaña la búsqueda ya salió sin esperar (onCambiar); el cambio de tipo vuelve a disparar este efecto y
+      // pedía lo mismo otra vez ~500 ms después (regresión 006, observación C). Si los filtros son los que ya se pidieron, no se repite.
+      const yaPedida = busquedaYaEnviada.current;
+      busquedaYaEnviada.current = null;
+      if (yaPedida !== null && yaPedida === JSON.stringify(filtros)) return;
+      onSearchChange(filtros);
     }, 500); // 500ms debounce
   };
 
@@ -348,7 +356,9 @@ export default function SearchBar({ onSearch, onSearchChange }: SearchBarProps) 
               // La pestaña, el título y el estado de la lista cambian juntos: antes el panel seguía diciendo «Trabajos
               // Disponibles» hasta tocar «Buscar» (informe UX 2026-12-05, hallazgo 6). Se avisa sin esperar el debounce.
               if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-              onSearch({ ...armarFiltros(), searchType: id, location: id === 'users' ? userLocation : location });
+              const filtros = { ...armarFiltros(), searchType: id, location: id === 'users' ? userLocation : location };
+              busquedaYaEnviada.current = JSON.stringify(filtros);
+              onSearch(filtros);
             }}
             opciones={[
               { id: 'jobs' as const, texto: t('home.jobsTab'), icono: <Briefcase className="h-3.5 w-3.5" />, titulo: t('search.jobsTooltip', 'Search available jobs by category, location or description') },

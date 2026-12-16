@@ -2,7 +2,7 @@ type Trabajo = { status: string; previousStatus?: string | null; pausedByAdmin?:
 const rotulos: Record<string, readonly [string,string]> = {
   suspended: ['Pausada: falta la fecha de fin','Paused: missing end date'],
   paused: ['Pausado','Paused'], draft: ['Borrador','Draft'], pending: ['Pendiente','Pending'],
-  pending_payment: ['Esperando pago','Payment pending'], pending_approval: ['En revisión','Under review'],
+  pending_payment: ['Esperando pago','Payment pending'], pending_approval: ['Pendiente de aprobación','Pending approval'],
   open: ['Abierto','Open'], published: ['Publicado','Published'], approved: ['Aprobado','Approved'],
   rejected: ['Rechazado','Rejected'], in_progress: ['En curso','In progress'], completed: ['Completado','Completed'],
   cancelled: ['Cancelado','Cancelled'], disputed: ['En disputa','Disputed'],

@@ -19,7 +19,7 @@ const ESTADO_DEL_TRABAJO: Record<string, string> = {
   completed: "Terminado",
   cancelled: "Cancelado",
   paused: "Pausado",
-  pending_approval: "En revisión",
+  pending_approval: "Pendiente de aprobación",
 };
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-AR", { year: "numeric", month: "short", day: "numeric" });

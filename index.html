@@ -99,11 +99,6 @@
       img[src*="dicebear"], img[src*="avatar"] { aspect-ratio: 1 / 1; }
     </style>
 
-    <!-- Static H1 for search engine crawlers (visually hidden) -->
-    <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">
-      DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow
-    </h1>
-
     <!-- JSON-LD Structured Data: WebSite -->
     <script type="application/ld+json">
     {
@@ -220,7 +215,14 @@
     }
     </script>
 
-    <div id="root"></div>
+    <!-- Contenido de partida, VISIBLE (regresión 006, observación A, 2026-12-16): un buscador que no ejecuta JavaScript lee este título y
+         este texto. React reemplaza todo lo que hay adentro de #root al montar (createRoot), así que en la página viva queda un solo <h1>,
+         el de cada pantalla. Antes era un <h1> oculto fuera de #root: dos <h1> en todas las páginas, el oculto anunciado primero por los
+         lectores de pantalla, y texto escondido que los buscadores pueden tomar como engaño. -->
+    <div id="root"><div style="max-width:40rem;margin:4rem auto;padding:0 1rem;font-family:system-ui,sans-serif;text-align:center;color:#334155">
+      <h1 style="font-size:1.5rem;font-weight:700">DoApp - Plataforma Freelance Argentina con Pagos Seguros mediante Escrow</h1>
+      <p>Publicás trabajos o encontrás oportunidades. Tu dinero queda protegido hasta confirmar el trabajo.</p>
+    </div></div>
 
     <!-- Register Firebase Service Worker for Push Notifications -->
     <script>

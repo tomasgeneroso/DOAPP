@@ -41,7 +41,7 @@ const ENLACES: Record<string, Record<string, (row: any) => string | null>> = {
 /** Estados por los que se puede filtrar cada padrón (los mismos que usa el servidor). */
 const ESTADOS: Record<string, Array<{ value: string; label: string }>> = {
   jobs: [
-    ["draft", "Sin pagar (borrador)"], ["pending_payment", "Pago en proceso"], ["pending_approval", "En revisión"], ["open", "Publicado"],
+    ["draft", "Sin pagar (borrador)"], ["pending_payment", "Pago en proceso"], ["pending_approval", "Pendiente de aprobación"], ["open", "Publicado"],
     ["in_progress", "En curso"], ["paused", "Pausado"], ["suspended", "Pausada: falta la fecha de fin"], ["completed", "Completado"], ["cancelled", "Cancelado"],
   ].map(([value, label]) => ({ value, label })),
   contracts: [

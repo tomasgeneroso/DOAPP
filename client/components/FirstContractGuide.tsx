@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { CheckCircle, Circle, ChevronDown, ChevronUp, X, Sparkles } from "lucide-react";
+import { CheckCircle, Circle, ChevronDown, ChevronUp, X, Sparkles, Minus } from "lucide-react";
 import { useGuiaPasoAPaso } from "./guias/GuiaPasoAPaso";
 import { GUIAS, ORDEN_DE_GUIAS, guiaHecha, type IdDeGuia } from "./guias/guias";
 
@@ -17,6 +17,27 @@ const DESCRIPCION: Record<IdDeGuia, { texto: string; boton: string }> = {
 };
 
 const STORAGE_KEY = "fcg_dismissed";
+/** Minimizada: queda solo un botón chico en la esquina que la vuelve a abrir (regresión 006, observación D, 2026-12-16). */
+const MINIMIZADA_KEY = "fcg_minimizada";
+
+function leer(clave: string): boolean {
+  try {
+    return localStorage.getItem(clave) === "1";
+  } catch {
+    return false; // sin acceso al almacenamiento (modo privado)
+  }
+}
+function guardar(clave: string, valor: boolean) {
+  try {
+    if (valor) localStorage.setItem(clave, "1");
+    else localStorage.removeItem(clave);
+  } catch {
+    /* sin almacenamiento: vale por esta visita */
+  }
+}
+
+/** Pantallas donde el panel tapaba datos que la persona tiene que copiar (titular, CUIT y banco de la transferencia): ahí arranca minimizada. */
+const tapaDatos = (ruta: string) => /\/payment(s)?\b|\/comprobante\b|\/checkout\b/.test(ruta);
 
 export default function FirstContractGuide() {
   const { t } = useTranslation();
@@ -24,13 +45,10 @@ export default function FirstContractGuide() {
   const location = useLocation();
   const { iniciar, guiaActiva, version } = useGuiaPasoAPaso();
   const [expanded, setExpanded] = useState(false);
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY) === "1";
-    } catch {
-      return false; // sin acceso al almacenamiento (modo privado): la guía se muestra
-    }
-  });
+  const [dismissed, setDismissed] = useState(() => leer(STORAGE_KEY));
+  const [minimizada, setMinimizada] = useState(() => leer(MINIMIZADA_KEY));
+  // Abierta a mano en una pantalla de pago: se respeta hasta salir de esa pantalla.
+  const [abiertaEn, setAbiertaEn] = useState<string | null>(null);
 
   if (!isAuthenticated || !user) return null;
 
@@ -53,13 +71,38 @@ export default function FirstContractGuide() {
   if (completedCount === total) return null;
 
   const handleDismiss = () => {
-    try {
-      localStorage.setItem(STORAGE_KEY, "1");
-    } catch {
-      /* sin almacenamiento: se cierra por esta visita */
-    }
+    guardar(STORAGE_KEY, true);
     setDismissed(true);
   };
+
+  const minimizar = () => {
+    setExpanded(false);
+    setAbiertaEn(null);
+    guardar(MINIMIZADA_KEY, true);
+    setMinimizada(true);
+  };
+
+  const abrir = () => {
+    guardar(MINIMIZADA_KEY, false);
+    setMinimizada(false);
+    setAbiertaEn(location.pathname);
+  };
+
+  // Minimizada: un botón redondo en la esquina, que no tapa nada, para volver a abrirla.
+  if (minimizada || (tapaDatos(location.pathname) && abiertaEn !== location.pathname)) {
+    return (
+      <button
+        type="button"
+        onClick={abrir}
+        className="fixed bottom-4 right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 text-white shadow-lg hover:shadow-xl"
+        aria-label={`Abrir la guía de inicio (${completedCount} de ${total})`}
+        title="Abrir la guía de inicio"
+        data-testid="abrir-guia-de-inicio"
+      >
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
+      </button>
+    );
+  }
 
   const empezar = (id: IdDeGuia) => {
     setExpanded(false);
@@ -79,18 +122,19 @@ export default function FirstContractGuide() {
             {completedCount}/{total}
           </span>
           {expanded ? <ChevronDown className="h-4 w-4 text-white" /> : <ChevronUp className="h-4 w-4 text-white" />}
-          {/* Cerrar sin tener que desplegar la guía */}
+          {/* Minimizar sin tener que desplegarla: queda un botón chico para volver a abrirla. Para que no aparezca más, «No mostrar más» adentro. */}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              handleDismiss();
+              minimizar();
             }}
             className="rounded p-0.5 text-white/80 hover:bg-white/20 hover:text-white"
-            aria-label="Cerrar la guía de inicio"
-            title="Cerrar la guía"
+            aria-label="Minimizar la guía de inicio"
+            title="Minimizar la guía"
+            data-testid="minimizar-guia-de-inicio"
           >
-            <X className="h-4 w-4" />
+            <Minus className="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -133,7 +177,7 @@ export default function FirstContractGuide() {
             className="w-full mt-1 flex items-center justify-center gap-1 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors py-1"
           >
             <X className="h-3 w-3" />
-            Cerrar guía
+            No mostrar más la guía
           </button>
         </div>
       )}

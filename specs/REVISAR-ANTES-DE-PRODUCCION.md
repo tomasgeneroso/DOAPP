@@ -5,7 +5,7 @@ especificación (`/specify`) y se marca acá con el número.
 
 | # | Tema | Anotado | Estado |
 |---|---|---|---|
-| R1 | Modalidad «a cotizar» vs. precio base con cotizaciones | 2026-12-12 | Abierto |
+| R1 | Modalidad «a cotizar» vs. precio base con cotizaciones | 2026-12-12 | Decidido el rumbo (2026-12-16); falta la spec |
 
 ---
 
@@ -22,6 +22,16 @@ obliga a cotizar.
 **La alternativa**: se publica con un monto X (pagado al publicar, como un trabajo de precio fijo) y con contraofertas abiertas. Si se acepta una
 cotización mayor, se paga la diferencia; ya existe un circuito parecido para el aumento de precio (`server/services/aumentoDePrecio.ts`,
 `cambioDePresupuesto.ts`).
+
+**Decisión del dueño (2026-12-16)**: «utilizar precio base con cotizaciones, es decir puede recibir otra cotización o contraoferta con tan solo
+un cambio de monto. Si la cotización es menor, entonces el monto queda saldo a favor, siempre siguiendo la regla de que se liquida en los tiempos
+acordados por los T&C.»
+
+Es decir: se publica con un monto X (pagado al publicar); quien trabaja puede mandar una cotización o contraoferta que solo cambia el monto. Si se
+acepta una mayor, se paga la diferencia; si se acepta una **menor**, la diferencia queda como **saldo a favor** de quien publicó y se libera en los
+plazos de los T&C. Como toca plata, se implementa con su propia especificación (`/specify`), no directo. Quedan para el `clarify.md` de esa spec
+las preguntas de abajo que esta decisión no responde: la comisión (sobre X o sobre el importe final), qué pasa con «pago al terminar», y si la
+modalidad «a cotizar» sin precio se mantiene o se reemplaza.
 
 **Preguntas para decidir** (no responder acá: van a un `clarify.md` cuando se abra la spec):
 - ¿Qué conviene a la empresa: cobrar al publicar (hay plata en garantía desde el día uno, menos publicaciones abandonadas) o publicar gratis y

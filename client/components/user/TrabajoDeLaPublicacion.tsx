@@ -22,7 +22,7 @@ const ESTADO: Record<string, string> = {
   completed: 'Terminado',
   cancelled: 'Cancelado',
   paused: 'Pausado',
-  pending_approval: 'En revisión',
+  pending_approval: 'Pendiente de aprobación',
 };
 
 /** El título que va arriba de las fotos que subió quien compartió. */

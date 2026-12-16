@@ -10,7 +10,7 @@ describe('estadoDePublicacion', () => {
 
   it('pagado y esperando al administrador: explica por qué no está en el muro', () => {
     const e = estadoDePublicacion({ id: 'j1', status: 'pending_approval' });
-    expect(e).toMatchObject({ etiqueta: 'En revisión', enElMuro: false, tono: 'espera' });
+    expect(e).toMatchObject({ etiqueta: 'Pendiente de aprobación', enElMuro: false, tono: 'espera' });
     expect(e.explicacion).toMatch(/administrador/);
     expect(e.accion).toBeUndefined(); // no hay nada que hacer: solo esperar
   });
