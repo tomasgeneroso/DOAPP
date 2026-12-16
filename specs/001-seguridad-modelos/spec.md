@@ -126,3 +126,11 @@ sólo del lado de la aplicación.
 
 Van a `clarify.md`: C1 a C5. El plan no se cierra hasta tenerlas
 respondidas.
+
+## Anotado durante la implementación (2026-12-16, artículo VIII)
+
+- **Fotos del documento y selfie** (`dniPhotoFront`, `dniPhotoBack`, `selfieUrl`): la columna guarda la RUTA del archivo, no la imagen.
+  Cifrar la ruta no protege nada; lo que importa es el archivo, que ya está en la carpeta privada y se pide con sesión y siendo su dueño
+  (spec 004, probado en staging). Lo que falta, si se quiere el mismo nivel que el DNI: cifrar el CONTENIDO del archivo en disco, como ya
+  se hace con los archivos de la matrícula (`encryptBuffer`). Queda para una spec propia: toca la carga, la lectura y un backfill de archivos.
+- **`bankingInfo`**: el CBU va cifrado (en `User` y en `WithdrawalRequest`); el alias, el banco y el titular quedan en claro.

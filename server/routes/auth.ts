@@ -65,6 +65,7 @@ const LoginDevice: any = null;
 // ── Email verification helper ─────────────────────────────────────────────────
 import crypto from 'crypto';
 import { fallaDe } from "../services/avisarFalla.js";
+import { huellaDeDni } from '../utils/dniCifrado.js';
 
 function generateVerificationToken(): string {
   return crypto.randomBytes(32).toString('hex');
@@ -235,7 +236,7 @@ router.post(
           res.status(400).json({ success: false, code: 'DNI_NO_VALIDO', field: 'dni', message: imposible });
           return;
         }
-        const dniUsado = await User.findOne({ where: { dni: dniLimpio }, attributes: ['id'] });
+        const dniUsado = await User.findOne({ where: { dniHash: huellaDeDni(dniLimpio) } as any, attributes: ['id'] });
         if (dniUsado) {
           res.status(400).json({
             success: false,
@@ -251,7 +252,7 @@ router.post(
       // El registro persiste para la historia de la app; recuperar la cuenta va por soporte.
       try {
         const bannedWhere: any[] = [{ email: (email || '').toLowerCase().trim() }];
-        if (dniLimpio) bannedWhere.push({ dni: dniLimpio });
+        if (dniLimpio) bannedWhere.push({ dniHash: huellaDeDni(dniLimpio) });
         const bannedIdentity = await BannedIdentity.findOne({
           where: { isActive: true, [Op.or]: bannedWhere },
         });
@@ -821,7 +822,7 @@ router.put("/complete-registration", protect, [
     }
 
     // Check if DNI is already in use
-    const existingUser = await User.findOne({ where: { dni } });
+    const existingUser = await User.findOne({ where: { dniHash: huellaDeDni(dni) } as any });
     if (existingUser && existingUser.id !== req.user.id) {
       res.status(400).json({
         success: false,
@@ -1104,7 +1105,7 @@ router.put("/settings", protect, async (req: AuthRequest, res: Response): Promis
           errorDeDocumento(imposible, 'DNI_NO_VALIDO');
           return;
         }
-        const usado = await User.findOne({ where: { dni: limpio, id: { [Op.ne]: oldUser.id } }, attributes: ['id'] });
+        const usado = await User.findOne({ where: { dniHash: huellaDeDni(limpio), id: { [Op.ne]: oldUser.id } } as any, attributes: ['id'] });
         if (usado) {
           errorDeDocumento('Este DNI ya está registrado en otra cuenta.', 'DNI_EN_USO');
           return;

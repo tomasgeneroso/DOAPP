@@ -25,6 +25,7 @@ import { User } from '../../server/models/sql/User.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { aplicarIdentidadDeDidit, extraerIdentidad } from '../../server/services/identidadDeDidit.js';
 import { crearUsuario } from '../helpers/fixtures.js';
+import { huellaDeDni } from '../../server/utils/dniCifrado.js';
 import { digitoVerificador } from '../../shared/identidad/documentos.js';
 
 // Cada test usa sus propios DNI: el DNI no se repite (índice único), así que los fijos chocarían entre tests.
@@ -80,7 +81,7 @@ describe('DNI y CUIL', () => {
       expect(repetido.status).toBe(400);
       expect(repetido.body.code).toBe('DNI_EN_USO');
       expect(repetido.body.field).toBe('dni'); // la pantalla marca el campo
-      expect(await User.count({ where: { dni } })).toBe(1);
+      expect(await User.count({ where: { dniHash: huellaDeDni(dni) } as any })).toBe(1);
     });
 
     it('sin DNI o con un DNI mal escrito, no se registra', async () => {

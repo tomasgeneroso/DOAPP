@@ -9,6 +9,7 @@ import { avisarConflictoDeDni, yaSeRegistroElConflicto } from './identidadARevis
 import { registrarClaveDePersona } from './identidadDePersona.js';
 import { otorgarContratosLibres } from './exencionDeComision.js';
 import { cuilCoincideConDni, cuilValido, dniValido, formatearCuil, normalizarDni, primerCuilValido, soloDigitos } from '../../shared/identidad/documentos.js';
+import { huellaDeDni } from '../utils/dniCifrado.js';
 
 /**
  * Completar el DNI y el CUIL de la cuenta con lo que Didit leyó del documento.
@@ -153,7 +154,7 @@ export async function aplicarIdentidadDeDidit(user: any, decision: any): Promise
   let dniFinal = dniAnterior;
 
   if (dni && dni !== dniAnterior) {
-    const otra = await User.findOne({ where: { dni, id: { [Op.ne]: user.id } }, attributes: ['id'] });
+    const otra = await User.findOne({ where: { dniHash: huellaDeDni(dni), id: { [Op.ne]: user.id } } as any, attributes: ['id'] });
     if (otra) {
       r.dniEnUsoPorOtraCuenta = true;
       // El estado de Didit se pregunta seguido: el mismo choque se registra y se avisa UNA vez (la lista de revisión no se llena de repetidos).

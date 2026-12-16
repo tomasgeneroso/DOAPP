@@ -280,7 +280,8 @@ export async function otorgarContratosLibres(userId: string, ahora: Date = new D
             )
             AND NOT EXISTS (
               SELECT 1 FROM users otra
-               WHERE users.dni IS NOT NULL AND users.dni <> '' AND otra.dni = users.dni
+               -- Por la huella: el DNI va cifrado con IV al azar y dos iguales no coinciden como texto (spec 001, H2).
+               WHERE users.dni_hash IS NOT NULL AND otra.dni_hash = users.dni_hash
                  AND otra.id <> users.id AND otra.merged_into_id IS NULL AND otra.launch_benefit_granted_at IS NOT NULL
             )
         RETURNING early_user_number`,

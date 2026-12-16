@@ -6,6 +6,7 @@ import { User } from '../../models/sql/User.model.js';
 import { telefonoCuentaParaLaCredibilidad } from '../../services/verificacionDeTelefono.js';
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina.js';
 import { SECRETOS_DE_USUARIO } from "../../utils/secretosDeUsuario.js";
+import { huellaDeDni } from '../../utils/dniCifrado.js';
 
 /**
  * Detailed user "registry" for admins: the full data profile of each user
@@ -24,7 +25,8 @@ function buildWhere(search?: string, status?: string): any {
       { username: { [Op.iLike]: q } },
       { email: { [Op.iLike]: q } },
       { phone: { [Op.iLike]: q } },
-      { dni: { [Op.iLike]: q } },
+      // El DNI va cifrado: se encuentra escribiéndolo entero (su huella), no por pedazos (spec 001, H2).
+      ...(huellaDeDni(search) ? [{ dniHash: huellaDeDni(search) }] : []),
     ];
   }
   // Three disjoint states, so the tabs add up to the total:

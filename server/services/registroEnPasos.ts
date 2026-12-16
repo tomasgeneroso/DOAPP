@@ -6,6 +6,7 @@ import { dniValido, motivoDeDniImposible, normalizarDni } from '../../shared/ide
 import { aplicarIdentidadDeDidit, controlarCoincidencia, leerDocumento } from './identidadDeDidit.js';
 import { otorgarContratosLibres } from './exencionDeComision.js';
 import { verificacionConDiditActiva } from './didit.js';
+import { huellaDeDni } from '../utils/dniCifrado.js';
 
 /**
  * Registro en pasos: 1) correo y contraseña (o Google/X), 2) verificación de identidad con Didit, 3) datos prellenados desde el documento
@@ -152,13 +153,13 @@ export async function completarRegistro(user: any, entrada: EntradaDeCompletar, 
   const usuarioOcupado = await User.findOne({ where: { username, id: { [Op.ne]: user.id } }, attributes: ['id'] });
   if (usuarioOcupado) return { ok: false, estado: 400, field: 'username', message: 'Ese nombre de usuario ya está en uso.' };
 
-  const dniOcupado = await User.findOne({ where: { dni, id: { [Op.ne]: user.id } }, attributes: ['id'] });
+  const dniOcupado = await User.findOne({ where: { dniHash: huellaDeDni(dni), id: { [Op.ne]: user.id } } as any, attributes: ['id'] });
   if (dniOcupado) {
     return { ok: false, estado: 400, code: 'DNI_EN_USO', field: 'dni', message: 'Este DNI ya está registrado en otra cuenta. Si es tuyo, iniciá sesión con esa cuenta; si creés que es un error, escribinos desde el Centro de ayuda.' };
   }
 
   try {
-    const baneada = await BannedIdentity.findOne({ where: { isActive: true, [Op.or]: [{ email: email.toLowerCase().trim() }, { dni }] } });
+    const baneada = await BannedIdentity.findOne({ where: { isActive: true, [Op.or]: [{ email: email.toLowerCase().trim() }, { dniHash: huellaDeDni(dni) }] } });
     if (baneada) return { ok: false, estado: 403, code: 'IDENTITY_BANNED', message: 'Esta identidad está suspendida en DOAPP. Si creés que es un error, escribí a soporte.' };
   } catch (e: any) {
     console.warn('[registro] control de identidad baneada omitido:', e?.message);

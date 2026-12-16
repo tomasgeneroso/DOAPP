@@ -3,6 +3,7 @@ import { Op } from 'sequelize';
 import { protect, authorize, AuthRequest } from '../../middleware/auth.js';
 import { BannedIdentity } from '../../models/sql/BannedIdentity.model.js';
 import { logAudit } from '../../utils/auditLog.js';
+import { huellaDeDni } from '../../utils/dniCifrado.js';
 
 const router = Router();
 router.use(protect, authorize('admin', 'super_admin', 'owner'));
@@ -23,7 +24,8 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
       const q = `%${String(search).trim()}%`;
       where[Op.or] = [
         { email: { [Op.iLike]: q } },
-        { dni: { [Op.iLike]: q } },
+        // El DNI va cifrado: se encuentra escribiéndolo entero (su huella), no por pedazos (spec 001, H2).
+        ...(huellaDeDni(search) ? [{ dniHash: huellaDeDni(search) }] : []),
         { name: { [Op.iLike]: q } },
       ];
     }

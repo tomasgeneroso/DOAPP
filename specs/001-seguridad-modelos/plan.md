@@ -111,3 +111,26 @@ tiene que haber desaparecido y ninguno nuevo tiene que aparecer.
 - `npm run typecheck` y `npm test`.
 - Prueba manual del flujo de autenticación completo.
 - Consulta SQL directa a `users` confirmando que el DNI no se lee.
+
+## Actualización 2026-12-16: H2 es más grande de lo que decía el plan
+
+Al medirlo antes de empezar (artículo VIII) aparecieron cosas que el plan no veía. El enfoque no cambia (C1=A: huella para buscar, dato
+cifrado para mostrar); cambia el tamaño y hay tres decisiones nuevas, tomadas así:
+
+1. **La huella es `huellaDePersona()` (HMAC-SHA256 con `ENCRYPTION_KEY`), no un SHA-256 con sal aparte.** Ya existe y ya se usa para la
+   clave de persona (`identityKey`). Cumple lo mismo que pedía el plan (sin la clave del servidor no se puede recorrer el espacio de 8
+   dígitos) con una sola clave que cuidar. Riesgo que queda igual: cambiar `ENCRYPTION_KEY` deja inservibles las huellas (y el CBU cifrado).
+2. **No son 2 búsquedas: son 12** (`auth.ts` ×5, `registroEnPasos.ts` ×2, `identidadDeDidit.ts`, `bannedIdentities.ts`, `userData.ts`,
+   una consulta SQL en `exencionDeComision.ts` que cruza DNI entre cuentas, y el índice único). Todas pasan a `dni_hash`.
+3. **El índice único `users_dni_unique` pasa a `dni_hash`.** El cifrado usa un IV al azar: dos DNI iguales dan textos distintos y un
+   índice único sobre el texto cifrado ya no frenaría duplicados.
+4. **El buscador del panel por DNI deja de buscar por pedazos.** Hoy `%1234%` encuentra cualquier DNI que contenga esos dígitos; con la
+   huella solo se encuentra el DNI completo. Es la consecuencia directa de C1=A (sin ella habría que descifrar toda la tabla en cada
+   búsqueda). Escribir el DNI entero sigue funcionando.
+5. **Fotos del documento y selfie**: lo que se guarda en la columna es la ruta del archivo; los archivos ya están en la carpeta privada
+   (spec 004, se piden con sesión y dueño). Cifrar la ruta no protege el archivo: queda fuera de esta tanda y anotado en `spec.md`.
+6. `licenseNumber` ya se cifra (`matriculaParaGuardar`) y el CBU de `bankingInfo` también (`encryptCBU`): el auditor los marca porque
+   no reconoce esos ayudantes. Se corrige el auditor, no los modelos.
+
+Orden: T6 (columna `dni_hash` e índice) → T7 (cifrado en el modelo, que también llena la huella, y backfill) → T8 (las 12 búsquedas).
+T7 y T8 van en el mismo commit: con el DNI cifrado y las búsquedas todavía por texto, un DNI repetido o baneado pasaría.

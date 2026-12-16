@@ -12,7 +12,22 @@ const ENCRYPTED_PREFIX = 'ENC:';
  * Obtiene la clave de encriptación desde las variables de entorno
  * Si no existe, genera una clave segura (solo para desarrollo)
  */
+/**
+ * La clave derivada se calcula una vez por valor de ENCRYPTION_KEY: `scryptSync` tarda ~30 ms y se llamaba en CADA cifrado y descifrado. Con el DNI
+ * cifrado (spec 001, H2) un listado de 50 personas pagaba más de un segundo solo en esto.
+ */
+const clavesDerivadas = new Map<string, Buffer>();
+
 function getEncryptionKey(): Buffer {
+  const origen = process.env.ENCRYPTION_KEY || '';
+  const guardada = clavesDerivadas.get(origen);
+  if (guardada) return guardada;
+  const derivada = derivarClave();
+  clavesDerivadas.set(origen, derivada);
+  return derivada;
+}
+
+function derivarClave(): Buffer {
   const key = process.env.ENCRYPTION_KEY;
 
   if (!key) {

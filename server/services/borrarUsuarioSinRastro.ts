@@ -1,6 +1,7 @@
 import { QueryTypes, Transaction } from 'sequelize';
 import fs from 'fs';
 import { rutaDelCurriculum } from './curriculum.js';
+import { huellaDeDni } from '../utils/dniCifrado.js';
 
 /**
  * Borrar una cuenta SIN dejar rastro (pedido del dueño, 2026-11-12: «eliminar este usuario desde la DB y no dejar ningún rastro»).
@@ -90,6 +91,8 @@ function reemplazos(userId: string, email: string, datos: DatosDeLaCuenta = {}) 
     likeUsuarioEntreComillas: usuario ? `%"${escaparLike(usuario)}"%` : null,
     dni: dni || null,
     likeDniEntreComillas: dni ? `%"${escaparLike(dni)}"%` : null,
+    // En `users` y `banned_identities` el DNI va cifrado (spec 001, H2): ahí se lo reconoce por su huella.
+    dniHash: huellaDeDni(dni),
     telefono: telefono || null,
   };
 }
@@ -107,6 +110,7 @@ function condicionDeTexto(c: Columna, r: Reemplazos): string {
   const partes = [`${cast} ILIKE :likeCorreo ESCAPE '\\'`, `${cast} ILIKE :likeId ESCAPE '\\'`];
   if (r.usuario) partes.push(esTexto ? `lower(${col}) = :usuario` : `${cast} ILIKE :likeUsuarioEntreComillas ESCAPE '\\'`);
   if (r.dni) partes.push(esTexto ? `${col} = :dni` : `${cast} ILIKE :likeDniEntreComillas ESCAPE '\\'`);
+  if (r.dniHash && esTexto) partes.push(`${col} = :dniHash`);
   if (r.telefono && esTexto) partes.push(`${col} = :telefono`);
   return `(${partes.join(' OR ')})`;
 }
@@ -120,6 +124,8 @@ export function consultaDeRevision(h: Hallazgo, userId: string, email: string, d
   const partes = [`"${h.columna}"::text ILIKE ${lit('%' + email.toLowerCase() + '%')}`, `"${h.columna}"::text ILIKE ${lit('%' + userId + '%')}`];
   if (datos.username) partes.push(`lower("${h.columna}"::text) IN (${lit(datos.username.toLowerCase())}, ${lit('"' + datos.username.toLowerCase() + '"')})`);
   if (datos.dni) partes.push(`"${h.columna}"::text = ${lit(datos.dni)}`);
+  const huella = huellaDeDni(datos.dni);
+  if (huella) partes.push(`"${h.columna}"::text = ${lit(huella)}`);
   return `SELECT * FROM "${h.tabla}" WHERE ${partes.join(' OR ')};`;
 }
 

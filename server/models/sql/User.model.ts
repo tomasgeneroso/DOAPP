@@ -22,6 +22,7 @@ import { encryptCBU, decryptCBU, maskCBU, encrypt, decrypt, isEncrypted } from '
 import { matriculaLeida, matriculaParaGuardar } from '../../utils/matriculaCifrada.js';
 import { COMMISSION_RATES } from '../../../shared/constants/membershipPricing.js';
 import { limpiarCampos } from '../../utils/limpiarCampos.js';
+import { dniLeido, dniParaGuardar } from '../../utils/dniCifrado.js';
 
 /**
  * User Model - PostgreSQL/Sequelize
@@ -110,7 +111,8 @@ export const SECRETOS_DEL_MODELO_USER = ['password', 'twoFactorSecret', 'twoFact
     { fields: ['email'], unique: true },
     { fields: ['username'], unique: true },
     // El DNI es la clave de la cuenta: no se repite (los que no tienen DNI cargado no cuentan)
-    { name: 'users_dni_unique', fields: ['dni'], unique: true, where: { dni: { [Op.ne]: null } } },
+    // El DNI va cifrado con IV al azar: el índice único va sobre su huella (spec 001, H2).
+    { name: 'users_dni_hash_unique', fields: ['dni_hash'], unique: true, where: { dni_hash: { [Op.ne]: null } } },
     { fields: ['google_id'] },
     { fields: ['facebook_id'] },
     { fields: ['twitter_id'] },
@@ -211,9 +213,23 @@ export class User extends Model {
   @Column({ type: DataType.INTEGER, defaultValue: 0 })
   kycAttempts!: number;
 
-  @Index
-  @Column(DataType.STRING(20))
+  /** Cifrado en la base; se lee en claro (spec 001, H2). Para BUSCAR un DNI se usa `dniHash` (`huellaDeDni`), nunca esta columna. */
+  @Column({
+    type: DataType.TEXT,
+    get(this: User) {
+      return dniLeido(this.getDataValue('dni')) as any;
+    },
+    set(this: User, valor: unknown) {
+      const { cifrado, huella } = dniParaGuardar(valor);
+      this.setDataValue('dni', cifrado as any);
+      this.setDataValue('dniHash', huella as any);
+    },
+  })
   dni?: string;
+
+  /** Huella del DNI (HMAC con la clave del servidor): con ella se busca y se frena un DNI repetido. La llena el setter de `dni`. */
+  @Column({ type: DataType.STRING(64), field: 'dni_hash' })
+  dniHash?: string | null;
 
   @Column(DataType.TEXT)
   dniPhotoFront?: string;

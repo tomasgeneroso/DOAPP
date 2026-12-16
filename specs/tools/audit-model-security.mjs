@@ -81,7 +81,11 @@ function extraerCampos(src) {
     const bloque = m[0];
     campos.push({
       nombre,
-      cifrado: /get\(\)|set\(/.test(bloque) && /encrypt|decrypt/i.test(bloque),
+      // Un getter/setter (con o sin parámetros) que pasa por el cifrado o por los ayudantes que cifran (DNI, matrícula), o un campo cuyo
+      // contenido sensible cifra un hook del modelo (el CBU dentro de bankingInfo, con encryptCBU).
+      cifrado:
+        (/get\(|set\(/.test(bloque) && /encrypt|decrypt|dniLeido|dniParaGuardar|matriculaLeida|matriculaParaGuardar/i.test(bloque)) ||
+        (nombre === 'bankingInfo' && /encryptCBU\(/.test(src)),
       tieneValidacion: /validate\s*:/.test(bloque),
       allowNullExplicito: /allowNull\s*:/.test(bloque),
     });

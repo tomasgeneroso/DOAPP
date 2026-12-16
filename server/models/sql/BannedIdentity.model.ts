@@ -8,6 +8,7 @@ import {
   AllowNull,
   Index,
 } from 'sequelize-typescript';
+import { dniLeido, dniParaGuardar } from '../../utils/dniCifrado.js';
 
 /**
  * Permanent record of the email + DNI of every banned user, kept for the app's
@@ -28,9 +29,23 @@ export class BannedIdentity extends Model {
   email!: string;
 
   // DNI at ban time (may be null if the user never uploaded one).
-  @Index
-  @Column(DataType.STRING)
+  // Cifrado en la base (spec 001, H2); se busca por `dniHash`.
+  @Column({
+    type: DataType.TEXT,
+    get(this: BannedIdentity) {
+      return dniLeido(this.getDataValue('dni')) as any;
+    },
+    set(this: BannedIdentity, valor: unknown) {
+      const { cifrado, huella } = dniParaGuardar(valor);
+      this.setDataValue('dni', cifrado as any);
+      this.setDataValue('dniHash', huella as any);
+    },
+  })
   dni?: string;
+
+  @Index
+  @Column({ type: DataType.STRING(64), field: 'dni_hash' })
+  dniHash?: string | null;
 
   // The user id at ban time — kept for traceability, not a FK (user may be deleted).
   @Column(DataType.UUID)

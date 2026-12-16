@@ -72,6 +72,8 @@ una migración mal hecha cuesta muchísimo más.
 
 **Respuesta: A** (dueño, 2026-10-24, «ok» a la recomendación): se trata como datos reales en producción: migración con backfill por lotes, reversible y con lectura compatible.
 
+**Dato del dueño (2026-12-16)**: producción tiene usuarios reales, menos de 15. El backfill es chico, pero se hace igual: reversible, con conteo antes y después.
+
 ---
 
 ## C4. ¿El auditor bloquea el merge?

@@ -81,7 +81,9 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'users.cv_file', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_file VARCHAR(255)` },
   { label: 'users.cv_uploaded_at', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS cv_uploaded_at TIMESTAMPTZ` },
   // El DNI no se repite (si hoy hubiera repetidos, el índice no se crea y la corrida lo anota en el log; nada se borra)
-  { label: 'users.dni unique', sql: `CREATE UNIQUE INDEX IF NOT EXISTS users_dni_unique ON users (dni) WHERE dni IS NOT NULL AND dni <> ''` },
+  // El DNI va cifrado con IV al azar (spec 001, H2): la unicidad la da su huella. La migración 20261216100000 borra el índice viejo sobre `dni`.
+  { label: 'users.dni_hash column', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS dni_hash VARCHAR(64)` },
+  { label: 'users.dni_hash unique', sql: `CREATE UNIQUE INDEX IF NOT EXISTS users_dni_hash_unique ON users (dni_hash) WHERE dni_hash IS NOT NULL` },
   { label: 'influencer_invites.batch_id', sql: `CREATE INDEX IF NOT EXISTS influencer_invites_batch_id ON influencer_invites (batch_id)` },
   { label: 'users.commission_free_until', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS commission_free_until TIMESTAMPTZ` },
   { label: 'users.influencer_invite_id', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS influencer_invite_id UUID` },
@@ -402,7 +404,8 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
     sql: `CREATE TABLE IF NOT EXISTS banned_identities (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email VARCHAR(255) NOT NULL,
-      dni VARCHAR(255),
+      dni TEXT,
+      dni_hash VARCHAR(64),
       user_id UUID,
       name VARCHAR(255),
       reason TEXT NOT NULL,
@@ -413,7 +416,8 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
     )`,
   },
   { label: 'banned_identities email index', sql: `CREATE INDEX IF NOT EXISTS banned_identities_email ON banned_identities (email)` },
-  { label: 'banned_identities dni index', sql: `CREATE INDEX IF NOT EXISTS banned_identities_dni ON banned_identities (dni)` },
+  { label: 'banned_identities.dni_hash column', sql: `ALTER TABLE banned_identities ADD COLUMN IF NOT EXISTS dni_hash VARCHAR(64)` },
+  { label: 'banned_identities dni_hash index', sql: `CREATE INDEX IF NOT EXISTS banned_identities_dni_hash ON banned_identities (dni_hash)` },
 
   // --- profile credibility ladder: phone verification, selfie, insurance ---
   { label: 'users.phone_verified', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT false` },

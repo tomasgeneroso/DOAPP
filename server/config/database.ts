@@ -136,10 +136,26 @@ export async function initDatabase() {
       console.warn('⚠️  No se pudo encriptar lo anterior de las matrículas (no fatal):', err?.message);
     }
 
+    // Spec 001, H2: cifra los DNI que quedaron en claro y completa su huella. Idempotente; un problema se informa pero no impide arrancar
+    // (el modelo lee igual lo que todavía está en claro). Va DESPUÉS de crear las tablas en desarrollo: por eso corre también tras el sync.
+    const cifrarDnis = async () => {
+      try {
+        const { cifrarDnisExistentes } = await import('../services/dniExistentes.js');
+        const r = await cifrarDnisExistentes();
+        if (r.cifrados || r.huellas || r.choques.length) {
+          console.log(`🔐 DNI: ${r.cifrados} cifrados, ${r.huellas} huellas${r.choques.length ? `; ${r.choques.length} con el mismo DNI que otra cuenta (sin huella, revisar): ${r.choques.join(', ')}` : ''}`);
+        }
+      } catch (err: any) {
+        console.warn('⚠️  No se pudieron cifrar los DNI existentes (no fatal):', err?.message);
+      }
+    };
+    if (isProduction) await cifrarDnis();
+
     // Sync models in development (use migrations in production)
     if (!isProduction) {
       await sequelize.sync({ force: false, alter: false });
       console.log('✅ Database models synchronized');
+      await cifrarDnis();
     }
 
     return sequelize;
