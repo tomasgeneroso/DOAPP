@@ -1,0 +1,187 @@
+# Tareas 008 — Precio base con cotizaciones
+
+Cada tarea se puede revertir sola y trae su verificación. `clarify.md` respondido y `plan.md` confirmado por el dueño el 2026-12-16 (con sus
+ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-por-tandas.sh`; navegador con el entorno local
+(`npm run test:real:entorno` + `E2E_REUSAR=1 npx playwright test --config tests/e2e-real/playwright.local.config.ts --trace off`).
+
+---
+
+## Bloque A — Fijar lo que ya funciona (F0)
+
+- [ ] **T1 — Pruebas de las reglas de dinero (D2)** · `tests/integration/reglasDeDineroDe008.test.ts` (nueva)
+  - Con números fijos, sobre el código de hoy:
+    - Precio 10.000, oferta 12.000 → se piden 2.000 + comisión de 2.000, y no hay contrato sin pagar.
+    - Oferta 8.000 → 2.000 a favor **pendiente** en el libro del cliente, comisión cobrada sin cambio, fecha de liberación = la de la pasarela.
+    - Subir el presupuesto → comisión solo sobre el aumento.
+    - Bajarlo → comisión sin devolver, sobrante a favor, liberación al terminar el trabajo.
+  - **Verificación**: la prueba pasa **sin tocar código de la app**. Si no pasa, se para: la regla no es la que el plan supone.
+  - **Riesgo**: ninguno, solo agrega pruebas.
+
+- [ ] **T2 — Conteo de lo viejo** · `server/scripts/contarModalidadesViejas.ts` (nuevo)
+  - Solo lectura. Cuenta publicaciones a cotizar (por estado), trabajos y contratos con «pago al terminar», pagos de ese tipo y si el módulo está
+    encendido. Imprime números, nunca datos personales.
+  - **Verificación**: corrido en la base de pruebas sembrada da números que coinciden con un `SELECT count(*)` a mano; corrido en staging, los
+    números se anotan acá abajo. En producción lo corre el dueño, o se corre en el despliegue, antes de F8.
+  - **Riesgo**: ninguno, no escribe.
+
+---
+
+## Bloque B — «Acepta contraofertas» (F1) · necesita A
+
+- [ ] **T3 — Regla única para ofrecer otro precio** · `shared/jobs/precioDelLugar.ts`, `server/routes/proposals.ts` (alta ~537), `server/routes/quotes.ts` (crear ~146, contraofertar ~630)
+  - Una función compartida «¿esta publicación acepta este precio?» que usan la postulación y la cotización formal. Con «no», una cotización
+    formal por otro monto se rechaza igual que una postulación (hoy no se mira).
+  - **Verificación**: integración (criterio 5): con «no», postulación con otro monto → 400 y cotización formal con otro total → 400; con «sí»,
+    las dos se aceptan; con el monto exacto se aceptan siempre.
+  - **Riesgo**: rechazar cotizaciones que hoy se aceptan en publicaciones con «no». Es lo buscado. Las cotizaciones ya enviadas no se tocan.
+
+- [ ] **T4 — La opción al crear (web y móvil)** · `client/pages/CreateContractScreen.tsx`, `mobile/app/create-job.tsx`, `server/routes/jobs.ts` (crear ~1344)
+  - El tilde «Acepta contraofertas (con otro monto o con una cotización)» al crear, arrancando en sí (C2). El texto de ayuda explica las dos
+    maneras. Editar ya lo tiene; se le cambia el texto para que diga lo mismo.
+  - **Verificación**: navegador (criterio 4): crear con «no» → la publicación queda con «no» y editar lo muestra destildado; móvil: prueba de
+    la pantalla con el tilde.
+  - **Riesgo**: que un formulario viejo sin el campo quede en «no». Mitigación: sin el campo el servidor deja «sí», como hoy.
+
+- [ ] **T5 — Filtro de búsqueda «acepta contraofertas»** · `server/routes/jobs.ts` (listado ~150–280), `client/components/SearchBar.tsx`, `client/pages/Index.tsx`, `mobile/app/(tabs)/search.tsx`
+  - Parámetro nuevo del listado. Tildado, solo publicaciones con «sí»; sin tildar, todas.
+  - **Verificación**: integración (criterio 17): dos publicaciones, una con cada valor; con el filtro sale una, sin el filtro salen las dos.
+    Navegador: tildar y ver la lista cambiar.
+  - **Riesgo**: romper otros filtros del listado. Mitigación: las pruebas actuales del listado se corren enteras.
+
+---
+
+## Bloque C — Sacar «a cotizar» (F2) · necesita B
+
+- [ ] **T6 — Crear sin precio se rechaza** · `server/routes/jobs.ts` (crear), `shared/jobs/modalidadDePrecio.ts`
+  - Pedir modo «a cotizar» o precio 0 → 400 «Poné un precio: todas las publicaciones tienen precio base» (D7, también para una app vieja).
+  - **Verificación**: integración (criterios 1 y 3).
+  - **Riesgo**: pruebas que publican a cotizar caen. Se actualizan en T7.
+
+- [ ] **T7 — Borrar las ramas de «a cotizar»** · los 42 archivos de la lista del plan (servidor, web, compartido, móvil), más los 12 archivos de prueba
+  - Se borran el modo, los textos («A cotizar», «Precio a definir», «No pagás nada todavía»), el límite de un trabajador
+    (`A_COTIZAR_UN_TRABAJADOR`) y las ramas de pago a $0. El código deja de **leer** la columna, pero la columna queda hasta T17.
+  - **Verificación**: `grep` de `pricingMode`, `esACotizar`, `'quote'` en código de la app = 0; tsc limpio; unitarias, integración y modelos
+    completas; T1 en verde.
+  - **Riesgo**: alto. Cambiar una cuenta de dinero al sacar una rama. Mitigación: T1 corre en cada paso, y la tarea se hace por carpetas
+    (compartido → servidor → web → móvil) con las suites entre cada una.
+
+- [ ] **T8 — Limpiar staging** · `server/scripts/borrarACotizarDeStaging.ts` (nuevo)
+  - Borra las publicaciones a cotizar con sus postulaciones, cotizaciones y conversaciones. Sin `--borrar` solo lista; se niega a correr con
+    `NODE_ENV=production` o contra la base de producción.
+  - **Verificación**: en la base de pruebas, el listado coincide con un `SELECT`, y con `--borrar` el conteo de T2 da 0. Se corre en staging
+    después de desplegar el bloque C.
+  - **Riesgo**: borrar algo que no era a cotizar. Mitigación: el filtro es solo por la modalidad, y la lista se revisa antes de `--borrar`.
+
+---
+
+## Bloque D — Sacar «pago al terminar» (F3) · necesita C
+
+- [ ] **T9 — Borrar el circuito** · `server/services/pagoAlTerminar.ts`, `server/jobs/vencerOrdenesDePago.ts`, `server/routes/paymentOrders.ts`, `server/index.ts` (~434), `server/routes/admin/modules.ts`, `server/routes/disputes.ts` (~123), `server/routes/balance.ts`, `server/routes/webhooks.ts`, `shared/pagos/modoDePago.ts`, `shared/pagos/tiposDePago.ts`, `shared/constants/modulos.ts`, `shared/reglas/puertasDelContrato.ts`, componentes `OrdenDePago`, `AvisoSinProteccion`, `BotonReclamo`, `ComoFuncionaElPago` (web y móvil) y las pantallas que los usan, `mobile/services/pagos.ts`, más los 5 archivos de prueba y los 3 de la app móvil
+  - Un pedido con ese modo (app vieja) se ignora y sale con protección. El modo de pago de trabajos y contratos deja de leerse; las columnas
+    quedan hasta T17.
+  - **Verificación**: `grep` de `on_completion`, `pagoAlTerminar`, `paymentMode` en código de la app = 0 (salvo la migración); el panel de
+    módulos no lo lista (criterio 10); suites completas; T1 en verde.
+  - **Riesgo**: que un contrato viejo de ese modo quede sin pantalla. Mitigación: T2 tiene que dar 0 en staging y en producción antes de
+    desplegar; si no da 0, se para.
+
+---
+
+## Bloque E — Adónde va una publicación pagada (F4) · necesita D
+
+- [ ] **T10 — Marca «revisada»** · migración nueva `jobs.reviewed_at` y `jobs.reviewed_by_id` (nulos), `server/models/sql/Job.model.ts`
+  - Rellena como revisadas las publicaciones que ya pasaron por un administrador (todo lo que no está esperando pago ni aprobación), para que la
+    lista arranque vacía. `down` borra las dos columnas.
+  - **Verificación**: migración ida y vuelta en una base con el esquema actual; después de la ida, 0 publicaciones abiertas «sin revisar».
+  - **Riesgo**: bajo, son columnas nuevas y nulas.
+
+- [ ] **T11 — Regla única del destino** · `shared/jobs/destinoDeLaPublicacionPagada.ts` (nueva), `server/routes/webhooks.ts` (~934), `server/routes/payments.ts` (~1062, ~1157), `server/services/creditoDePublicacion.ts` (~344), `server/services/aumentoDePrecio.ts` (~302)
+  - Mercado Pago verificado → publicada y sin revisar; otro medio → pendiente de aprobación; módulo de aprobación encendido → todas pendientes
+    (freno). El aumento pagado por Mercado Pago sigue la misma regla. Arregla que el aviso de Mercado Pago ignore el módulo.
+  - **Verificación**: integración (criterio 20) con el gemelo de Mercado Pago: pagar → en el muro, sin revisar; transferencia → no aparece
+    hasta aprobar; con el módulo encendido → Mercado Pago también espera. La prueba de navegador A15 se actualiza al significado nuevo.
+  - **Riesgo**: que una publicación pague y no aparezca, o aparezca sin pagar. Mitigación: la prueba cubre los 5 lugares, uno por uno.
+
+- [ ] **T12 — Lista «sin revisar» y comprobantes** · `server/routes/admin/jobs.ts` (ruta nueva «marcar revisada»), `client/pages/admin/JobManager.tsx`, `server/routes/payments.ts` (subir comprobante ~1773)
+  - Lista y filtro «Sin revisar» en Publicaciones, con «Marcar revisada», pausar y rechazar, que ya existen. El registro de la operación de
+    Mercado Pago (número, monto, fecha, controles) se ve como comprobante. Con tarjeta, el cliente puede subir un comprobante opcional y el
+    administrador también puede subir uno. Hoy la subida rechaza los pagos ya procesados (409): se habilita para Mercado Pago como **agregado**,
+    sin cambiar el estado del pago.
+  - **Verificación**: integración (criterios 12 y 13): subir con tarjeta no cambia el estado del pago ni de la publicación; marcar revisada la
+    saca de la lista y queda en auditoría con quién y cuándo. Navegador: la lista, el comprobante de Mercado Pago a la vista y la subida opcional.
+  - **Riesgo**: que la excepción a la regla «pago procesado no admite comprobante» abra la puerta a cambiar un pago por transferencia. Mitigación:
+    la excepción es solo para Mercado Pago, solo agrega, y hay una prueba que lo comprueba con una transferencia.
+
+---
+
+## Bloque F — Equipo (F5) · necesita B
+
+- [ ] **T13 — Pago total, reparto y «tu parte»** · `client/pages/JobDetail.tsx`, `client/pages/JobApplicationSummary.tsx`, `mobile/app/job/[id].tsx`, `mobile/app/job/apply/[id].tsx`, `shared/jobs/plazasSinCubrir.ts`
+  - La ficha de un equipo muestra el pago total, cuánto es cada parte y qué pasa con los lugares sin cubrir (D10). Al ofertar, «Tu parte es $X;
+    tu oferta es solo por tu parte». Si se quiere pagar distinto, la ficha lo dice: es otro trabajo.
+  - **Verificación**: navegador (criterio 19) con un equipo de 2 en escritorio y celular; prueba de la pantalla móvil.
+  - **Riesgo**: bajo, son textos con datos que ya existen.
+
+- [ ] **T14 — Sin montos a medida por trabajador** · `server/routes/proposals.ts` (aprobar)
+  - La API de aprobar deja de aceptar un monto a medida por trabajador: el monto es el de la parte o el de su oferta. Ninguna pantalla lo usa
+    (comprobado).
+  - **Verificación**: integración: aprobar mandando un monto a medida → se ignora y el contrato sale con el monto de la parte o de la oferta.
+  - **Riesgo**: que algún script o prueba lo use. Mitigación: `grep` antes de borrar.
+
+---
+
+## Bloque G — Filtros del cliente (F6) · sin dependencias
+
+- [ ] **T15 — Filtrar postulados y ofertas** · `client/pages/JobDetail.tsx` (lista de postulaciones), `mobile/app/proposals/[id].tsx` o la pantalla móvil equivalente
+  - En la pantalla, sin cambiar el servidor:
+    - Postulados: por puntaje mínimo y por profesión.
+    - Ofertas (con otro monto o con cotización): por rango de precio, puntaje y profesión.
+  - **Verificación**: navegador (criterio 18): 3 postulados de distinto puntaje, profesión y monto; cada filtro deja los que corresponde.
+  - **Riesgo**: bajo.
+
+---
+
+## Bloque H — Textos y términos (F7) · necesita C, D y E
+
+- [ ] **T16 — Términos y ayuda** · `shared/legal/terms.es.ts`, `shared/legal/terms.en.ts`, `shared/legal/terms.structure.ts`, `client/content/ayudas.ts`, `client/pages/admin/manualContenido.ts`, plantillas de correo que lo nombren
+  - 6.4 reescrito sin modalidades; 6.6 y sección 19 fuera; 7.9 y 7.12 con los dos plazos de hoy (D11) y «siempre saldo a favor, retiro desde
+    la vista de saldo»; sube la versión y se avisa a los usuarios.
+  - **Verificación**: criterio 15, búsqueda de «a cotizar», «pago al terminar», «quote», «pay on completion» en contenido público y móvil = 0
+    fuera del historial; prueba de términos actualizada.
+  - **Riesgo**: dejar una referencia cruzada rota (otro punto que cite el 6.6 o el 19). Mitigación: buscar los números de punto citados.
+
+---
+
+## Bloque I — Borrar las columnas viejas (F8) · en un despliegue aparte, después de A–H en staging
+
+- [ ] **T17 — Migración y esquema al arrancar** · migración nueva, `server/config/ensureSchema.ts` (~181–220 y ~382), `server/models/sql/Job.model.ts`, `server/models/sql/Contract.model.ts`
+  - Borra `jobs.pricing_mode`, `jobs.payment_mode` y `contracts.payment_mode`. Se niega si queda alguna fila a cotizar o con «pago al
+    terminar». `down` las recrea con su valor de siempre. El esquema al arrancar deja de crearlas, con una prueba que falla si vuelven. El
+    valor del tipo de pago queda (Postgres no lo saca) y se anota.
+  - **Verificación**: ida y vuelta en una base con el esquema actual; con una fila a cotizar sembrada, la ida falla con un mensaje claro;
+    reiniciar el servidor no las vuelve a crear; suites completas.
+  - **Riesgo**: que corra con código viejo todavía desplegado. Mitigación: va en un despliegue posterior a A–H.
+
+---
+
+## Cierre (F9)
+
+- [ ] **T18 — Verificación de cierre y paso a producción**
+  - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
+    tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción, promoción de staging a producción y prueba
+    de humo.
+
+## Orden de ejecución
+
+A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F y G van en cualquier momento después de B.
+
+- B antes que C: sin «a cotizar», todas las publicaciones dependen de la opción de contraofertas.
+- C antes que D: «pago al terminar» exige «a cotizar»; con C hecho, D es solo borrar.
+- E después de D: comparten los archivos de pagos.
+- H después de C, D y E: los términos describen el comportamiento final.
+- I en un despliegue aparte: el código viejo no corre nunca contra una base sin las columnas.
+
+## Estado
+
+| Tarea | Estado | Verificada |
+|---|---|---|
+| T1–T18 | pendiente | — |
