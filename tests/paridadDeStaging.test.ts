@@ -50,7 +50,16 @@ describe('staging recorre el mismo camino que producción', () => {
   it('el deploy de staging no sale si tipos, hooks o secretos fallan: depende del job de las puertas', () => {
     expect(staging).toMatch(/migrations:\n(?:.*\n)*?\s+needs: lint/);
     expect(staging).toMatch(/build:\n(?:.*\n)*?\s+needs: lint/);
-    expect(staging).toMatch(/deploy-staging:\n(?:.*\n)*?\s+needs: \[build, migrations\]/);
+    expect(staging).toMatch(/deploy-staging:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
+  });
+
+  it('ningún deploy sale sin la integración contra Postgres, y los dos la corren igual (lista de salida 1.6)', () => {
+    expect(prod).toMatch(/\n  deploy:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
+    for (const flujo of [prod, staging]) {
+      expect(flujo).toMatch(/integracion:\n(?:.*\n)*?\s+needs: lint/);
+      expect(flujo).toContain('run: scripts/integracion-por-tandas.sh ${{ matrix.parte }} 4');
+      expect(flujo).toContain('DB_NAME: doapp_test');
+    }
   });
 
   it('los mismos pasos en el servidor, en el mismo orden', () => {

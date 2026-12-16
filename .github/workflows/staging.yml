@@ -87,6 +87,57 @@ jobs:
         run: npm test -- --ci
 
   # ============================================
+  # Integración contra Postgres (lista de salida 1.6)
+  # ============================================
+  # Las pruebas que tocan el dinero, los contratos y los permisos. En un solo proceso se quedan sin memoria: cada máquina corre
+  # una parte, y dentro de ella por tandas (scripts/integracion-por-tandas.sh).
+  integracion:
+    name: Integración (parte ${{ matrix.parte }} de 4)
+    runs-on: ubuntu-latest
+    needs: lint
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: doapp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Integración por tandas
+        env:
+          DB_HOST: localhost
+          DB_PORT: '5432'
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: doapp_test
+        run: scripts/integracion-por-tandas.sh ${{ matrix.parte }} 4
+
+  # ============================================
   # Las migraciones corren limpias desde cero (detecta desvíos de columnas antes de que lleguen al servidor)
   # ============================================
   migrations:
@@ -179,7 +230,7 @@ jobs:
   deploy-staging:
     name: Deploy to Staging VPS
     runs-on: ubuntu-latest
-    needs: [build, migrations]
+    needs: [build, migrations, integracion]
     steps:
       - name: Deploy via SSH
         env:

@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 
 /**
@@ -40,7 +40,9 @@ describe('las copias corregidas de la tabla de comisiones no vuelven', () => {
     expect(leer('client/pages/Index.tsx')).not.toMatch(/Comisiones desde 1%/);
   });
 
-  it('las instrucciones del proyecto no repiten la tabla vieja', () => {
+  // CLAUDE.md lo excluye el .gitignore: está en la máquina del dueño y no en el CI ni en otra copia del repo (lista de salida 6.4).
+  const hayInstrucciones = existsSync(join(process.cwd(), 'CLAUDE.md'));
+  (hayInstrucciones ? it : it.skip)('las instrucciones del proyecto no repiten la tabla vieja', () => {
     const claude = leer('CLAUDE.md');
     expect(claude).not.toMatch(/8% fijo/);
     expect(claude).not.toMatch(/SUPER PRO \(\$8,999/);

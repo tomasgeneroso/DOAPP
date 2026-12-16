@@ -11,12 +11,13 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 
 | # | Qué | Estado | Detalle |
 |---|---|---|---|
-| 1.1 | Unitarias (`npm test`) | ✅ | 2811 de 2812. La que falla lee `CLAUDE.md`, que el `.gitignore` excluye: pasa en la máquina del dueño y falla en cualquier otra (ver 6.4). |
-| 1.2 | Integración completa (`tests/integration`) | ✅ | 223 archivos, 2443 pruebas, todas pasan (2026-12-15, en 9 tandas de 25 archivos: ver 1.6). |
-| 1.3 | Navegador, escritorio y celular (`tests/e2e-real`) | _(se completa abajo)_ | |
+| 1.1 | Unitarias (`npm test`) | ✅ | 2813 pasan y 1 se saltea: la que lee `CLAUDE.md` ahora se saltea cuando el archivo no está (ver 6.4). |
+| 1.2 | Integración completa (`tests/integration` y `tests/routes`) | ✅ | 228 archivos: 223 de `tests/integration` (2443 pruebas) y 5 de `tests/routes` (69 pruebas), todas pasan (2026-12-15/16). |
+| 1.3 | Navegador, escritorio y celular (`tests/e2e-real`) | ✅ | 119 de 119 (escritorio 115, celular 4), contra el build de producción con los gemelos de Mercado Pago, Didit y el correo. |
 | 1.4 | Typecheck | ✅ | Sin errores. |
 | 1.5 | Lint del cliente | ⚠️ | 27 errores y 71 avisos de las reglas nuevas de React (`setState` dentro de efectos, refs leídas al dibujar, `Date.now` al dibujar). El CI solo frena `rules-of-hooks`, que está en 0. Es deuda de rendimiento, no un fallo visible. |
-| 1.6 | **El CI no corre la integración** | ❌ | Ningún workflow corre `tests/integration`: esas pruebas (las que tocan el dinero, los contratos y los permisos) solo corren cuando alguien las lanza a mano. Además, en un solo proceso se quedan sin memoria (2 GB): hay que correrlas por tandas. Propuesta: un job de CI con Postgres que las corra en 8–10 tandas. |
+| 1.6 | El CI corre la integración | ✅ arreglado | Antes ningún workflow corría `tests/integration`. Ahora los dos (`ci-cd.yml` y `staging.yml`) tienen el job `integracion`: Postgres 16, 4 máquinas en paralelo, y dentro de cada una tandas de 25 archivos (`scripts/integracion-por-tandas.sh`, porque en un solo proceso se queda sin memoria). **Ningún deploy sale si falla.** `tests/paridadDeStaging.test.ts` lo ata. |
+| 1.8 | Modelos contra Postgres real (`--selectProjects models`) | ✅ | 8 archivos, 202 pasan y 1 se saltea a propósito. |
 | 1.7 | Migraciones desde cero | ⚠️ | En el CI corren solo como informe (`continue-on-error`): parte del esquema lo arma `ensureSchema` al arrancar, no una migración. Una base nueva (otro servidor, una restauración) depende de eso. |
 
 ## 2. Seguridad
@@ -31,7 +32,7 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 2.6 | Spec 001, H4: `ModuleConfig` y `Quote` aceptan filas incompletas | 🔒 | Severidad baja. Mismo plan. |
 | 2.7 | Cabeceras de seguridad, cookie de sesión, CORS | ✅ | HSTS, `nosniff`, `Referrer-Policy`, `frame-ancestors`; la cookie `token` es `httpOnly`, `secure` y `SameSite=Lax`; un origen ajeno no recibe CORS con credenciales. |
 | 2.8 | Freno a intentos de ingreso | ✅ | 10 intentos fallidos seguidos y el 11.º responde 429. |
-| 2.9 | Cabeceras duplicadas y política de scripts | ⚠️ | Algunas respuestas de la API llevan dos `X-Frame-Options` que se contradicen (`DENY, SAMEORIGIN`: nginx y la app las ponen las dos) y la política de contenido de la web no limita `script-src`. No es explotable solo, pero una CSP con `script-src` es la defensa de fondo contra un XSS. |
+| 2.9 | Cabeceras duplicadas y política de scripts | ✅ arreglado / ⚠️ | Un middleware viejo (`securityHeaders`) corría después de helmet y pisaba `X-Frame-Options` con `DENY` (nginx pone `SAMEORIGIN`: salían las dos) y el `Permissions-Policy` con uno que apaga la cámara y la ubicación. Se sacó; `tests/cabecerasYCors.test.ts` frena que vuelva. **Falta decidir:** la web ya manda una CSP con `script-src` en modo *solo informe* (`Content-Security-Policy-Report-Only`); pasarla a obligatoria es la defensa de fondo contra un XSS, pero si falta un dominio se rompe algo (analytics, Facebook, mapas): conviene mirar primero qué informa el navegador. |
 
 ## 3. Dinero
 
@@ -68,4 +69,4 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 6.1 | Términos, privacidad y facturación revisados por un abogado y un contador | 🔒 |
 | 6.2 | Registro de la base de datos ante la autoridad de datos personales (Ley 25.326) | 🔒 |
 | 6.3 | Claves de producción (Mercado Pago, Didit, correo) cargadas y distintas de las de staging | 🔒 — `server/scripts/paridadDeEntornos.ts` compara qué variables tiene cada entorno (no sus valores) y las migraciones aplicadas: correrlo en el servidor. Que los valores sean los de producción lo confirma el dueño. |
-| 6.4 | `CLAUDE.md` fuera del repo | ⚠️ — la prueba que lo lee falla en el CI y en cualquier otra máquina. Subirlo o que la prueba lo saltee. |
+| 6.4 | `CLAUDE.md` fuera del repo | ✅ — la prueba que lo lee se saltea si no está. Queda la pregunta de fondo: si las instrucciones del proyecto tienen que estar en el repo (hoy el `.gitignore` las excluye, en las líneas 52 y 135). |

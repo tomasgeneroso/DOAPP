@@ -103,6 +103,18 @@ describe('cabeceras de seguridad de la API', () => {
     expect(r.headers['permissions-policy']).toBe(PERMISSIONS_POLICY);
   });
 
+  it('nadie más en el servidor pisa X-Frame-Options ni Permissions-Policy (antes salían dos que se contradecían)', () => {
+    // server/middleware/security.ts ponía su propio juego después de helmet: X-Frame-Options DENY (nginx y helmet: SAMEORIGIN) y un
+    // Permissions-Policy sin cámara ni ubicación, que la app usa. Lista de salida 2.9.
+    const indice = readFileSync(join(process.cwd(), 'server/index.ts'), 'utf8');
+    const seguridad = readFileSync(join(process.cwd(), 'server/middleware/security.ts'), 'utf8');
+    for (const fuente of [indice, seguridad]) {
+      expect(fuente).not.toMatch(/setHeader\(\s*["']X-Frame-Options/i);
+      expect(fuente).not.toMatch(/setHeader\(\s*["']Permissions-Policy/i);
+    }
+    expect(indice).not.toMatch(/securityHeaders/);
+  });
+
   it('el Permissions-Policy deja la cámara y la ubicación solo para el sitio (la app los usa) y apaga el micrófono', () => {
     expect(PERMISSIONS_POLICY).toMatch(/camera=\(self\)/);
     expect(PERMISSIONS_POLICY).toMatch(/geolocation=\(self\)/);

@@ -30,7 +30,6 @@ import { instalarAvisosPorCambios } from "./services/avisosPorCambios.js";
 import {
   xssProtection,
   preventDirectoryTraversal,
-  securityHeaders,
   apiLimiter,
   authLimiter,
   strictLimiter,
@@ -342,8 +341,8 @@ app.use(cookieParser());
 // Va antes de las rutas para alcanzarlas todas, también las que se agreguen.
 app.use(respuestasDeError);
 
-// Security middleware
-app.use(securityHeaders);
+// Las cabeceras de seguridad las ponen helmet y cabecerasDeSeguridad (arriba): un segundo juego acá las pisaba
+// (X-Frame-Options DENY contra SAMEORIGIN, Permissions-Policy sin cámara ni ubicación).
 // Note: sanitizeMongoInput removed - not needed for PostgreSQL
 app.use(xssProtection);
 app.use(preventDirectoryTraversal);

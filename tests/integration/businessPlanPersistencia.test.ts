@@ -7,7 +7,6 @@ import { BusinessPlan } from '../../server/models/sql/BusinessPlan.model.js';
 import cookieParser from 'cookie-parser';
 import { wafMiddleware } from '../../server/middleware/waf.js';
 import {
-  securityHeaders,
   xssProtection,
   preventDirectoryTraversal,
   apiLimiter,
@@ -66,7 +65,6 @@ describe('el plan de negocio se guarda y se recupera', () => {
     app.use(wafMiddleware);
     app.use(express.json({ limit: '10mb' }));
     app.use(cookieParser());
-    app.use(securityHeaders);
     app.use(xssProtection);
     app.use(preventDirectoryTraversal);
     app.use('/api', apiLimiter);
