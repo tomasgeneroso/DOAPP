@@ -1,7 +1,24 @@
 # Plan 008 — Precio base con cotizaciones
 
-- **Estado**: propuesto
+- **Estado**: confirmado (dueño, 2026-12-16), con los ajustes de abajo
 - **Depende de**: clarificaciones C1…C9 respondidas (2026-12-16), decisiones D1…D15
+
+## Ajustes del dueño al confirmar (2026-12-16)
+
+- **Decisiones 1 y 2 aceptadas**: el módulo de aprobación queda como freno de emergencia (arranca apagado), y el aumento de precio pagado por
+  Mercado Pago sigue la misma regla que la publicación.
+- **F4**: el administrador **también puede subir un comprobante** de un pago de Mercado Pago, además del registro automático de la operación y del
+  comprobante opcional del cliente.
+- **F5, reparto equitativo**: el reparto de un equipo es siempre por partes iguales; si se quiere pagar distinto a cada persona, es otro trabajo. Ya
+  es así: cada lugar vale total ÷ lugares, y el presupuesto de los lugares sin cubrir se reparte por igual entre quienes empiezan. Lo único que no
+  cumple es que la API de aprobar una postulación acepta un monto a medida por trabajador. Ninguna pantalla lo usa, y F5 lo saca. La contraoferta
+  de cada trabajador sigue siendo por su parte (C6).
+- **Producción**: cuando todo esté verificado en staging, se pasa a producción. Antes hay que confirmar que `ENCRYPTION_KEY` está cargada en
+  producción, porque la promoción lleva también la spec 001, y hacer el conteo de F0 en producción.
+- **Esquema al arrancar**: el servidor deja de crear `pricing_mode` y `payment_mode` en cada inicio (F8, con prueba que lo impide).
+- **Contraofertas al crear y al editar**: es lo que hace F1.
+- **Riesgo de dinero**: el dueño señala que los datos de staging no importan. Las pruebas de F0 se mantienen igual: protegen el **código** que va
+  a producción, que es el que va a calcular la plata de los usuarios reales.
 
 ## Enfoque
 
@@ -42,10 +59,9 @@ precio, y un trabajo tiene pocos postulados. Filtrar en el servidor sumaría una
 - *Un estado nuevo «publicada sin revisar»*: descartado por lo dicho arriba.
 - *Sacar el módulo «Aprobación de publicaciones pagadas»*: se descarta sacarlo. Se le cambia el significado: **encendido, frena también las
   publicaciones de Mercado Pago** hasta que un administrador las apruebe. Arranca apagado, que es el comportamiento que pediste. Sirve de freno de
-  emergencia ante una ola de publicaciones falsas y ya existe, con su pantalla y su registro en auditoría. **Si preferís sacarlo, decilo al
-  confirmar.**
+  emergencia ante una ola de publicaciones falsas y ya existe, con su pantalla y su registro en auditoría. Aceptado por el dueño.
 - *El aumento de precio pagado con Mercado Pago*: hoy espera a un administrador. Se le aplica la misma regla que a la publicación (se aplica solo
-  y queda «sin revisar»), para no tener dos criterios para la misma plata. **Si preferís que siga esperando, decilo al confirmar.**
+  y queda «sin revisar»), para no tener dos criterios para la misma plata. Aceptado por el dueño.
 
 ## Orden de trabajo
 
@@ -56,11 +72,11 @@ precio, y un trabajo tiene pocos postulados. Filtrar en el servidor sumaría una
 | **F2** | Sacar «a cotizar»: crear sin precio o con precio 0 se rechaza con un mensaje claro (lo ve también una app vieja); se borran las ramas de las 42 pantallas y servicios; se borran las publicaciones a cotizar de staging. | Va antes que F3 porque «pago al terminar» **exige** a cotizar: sin la modalidad, «pago al terminar» queda inalcanzable y F3 pasa a ser solo borrar. Al revés, F3 tendría que mantener viva una combinación que después se borra igual. |
 | **F3** | Sacar «pago al terminar»: módulo, órdenes, vencimiento cada hora, rutas, pantallas web y móvil, puerta en reclamos. | Después de F2 ya no se puede usar, así que borrarlo no cambia ningún comportamiento vivo. |
 | **F4** | Regla «adónde va una publicación pagada» (D14) en los 5 lugares; marca «sin revisar» y lista para el administrador con «marcar revisada», pausar o rechazar; el registro de la operación de Mercado Pago como comprobante; el cliente puede subir un comprobante opcional con tarjeta. | Toca los mismos archivos de pagos que F2 y F3; hacerlo después evita pelear con las ramas que se borran. |
-| **F5** | Equipo: la ficha muestra pago total y reparto (D10); al ofertar, «tu parte es $X y tu oferta es solo por tu parte» (web y móvil). | Necesita que F1 esté hecho: la contraoferta por lugar ya usa la regla única. |
+| **F5** | Equipo: la ficha muestra pago total y reparto por partes iguales (D10); al ofertar, «tu parte es $X y tu oferta es solo por tu parte» (web y móvil); la API deja de aceptar un monto a medida por trabajador. | Necesita que F1 esté hecho: la contraoferta por lugar ya usa la regla única. |
 | **F6** | Filtros del cliente sobre sus postulados (opiniones, profesión) y sobre las ofertas (precio, opiniones, profesión), web y móvil. | No depende de nada. Va al final de lo visible para no reabrir pantallas que F1, F2 y F5 están cambiando. |
 | **F7** | Términos: 6.4 reescrito, 6.6 y sección 19 fuera, 7.9 y 7.12 ajustados a los plazos de hoy (D11), en español e inglés; sube la versión y se avisa. Ayuda y correos sin «a cotizar» ni «pago al terminar». | Los términos describen el comportamiento final; se escriben cuando no cambia más. |
 | **F8** | Migración que borra las columnas de modalidad. Va **en un despliegue aparte**, después de que el de F1–F7 esté en staging. | Ver «Datos existentes»: si la columna se borra en el mismo despliegue, durante ~20 s corre código viejo contra una base sin la columna. |
-| **F9** | Verificación de cierre. | — |
+| **F9** | Verificación de cierre en staging; con la confirmación del cierre, promoción a producción (conteo de F0 en producción y `ENCRYPTION_KEY` confirmada antes). | — |
 
 F2 y F3 rompen pruebas a propósito: 12 archivos de prueba de «a cotizar» y 5 de «pago al terminar», más las pruebas de navegador que publican a
 cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un lugar que dependía de la modalidad, y conviene encontrarlos todos.
