@@ -1,6 +1,6 @@
 # Especificación 008 — Precio base con cotizaciones (sin «a cotizar» ni «pago al terminar»)
 
-- **Estado**: en clarificación
+- **Estado**: clarificada (2026-12-16)
 - **Fecha**: 2026-12-16
 - **Confirmada por**: <pendiente>
 - **Origen**: R1 de `specs/REVISAR-ANTES-DE-PRODUCCION.md`, decidida por el dueño el 2026-12-16.
@@ -68,7 +68,7 @@ sí / no**.
 - Las reglas de comprobante para tarjeta y transferencia.
 - Qué pasa con las publicaciones a cotizar y las órdenes de pago al terminar que ya existen.
 - Los textos visibles (formularios, ayuda, términos y condiciones, correos) que hablan de «a cotizar» o de «pago al terminar».
-- Filtros de búsqueda de publicaciones «acepta cotización» y «acepta contraoferta» (dueño, 2026-12-16).
+- Filtro de búsqueda de publicaciones «acepta contraofertas» (dueño, 2026-12-16; uno solo, ver clarify C1).
 - Filtros del cliente sobre sus postulados (opiniones, profesión) y sobre contraofertas y cotizaciones (precio, opiniones, profesión) (dueño, 2026-12-16).
 - En publicaciones de equipo: el pago total, cómo se reparte, y al ofertar, cuánto es la parte del trabajador (dueño, 2026-12-16).
 - Publicación automática con pago de Mercado Pago verificado (dueño, 2026-12-16, C5).
@@ -91,7 +91,7 @@ sí / no**.
 | 2 | Ningún formulario (web ni móvil) ofrece «a cotizar» ni «pago al terminar». | Prueba de navegador del formulario de publicar + búsqueda de esos textos en las pantallas de creación y edición, web y móvil: 0 apariciones. |
 | 3 | Toda publicación nueva queda sin publicar hasta que se paga. | Prueba de integración: crear → no aparece en el muro hasta confirmar el pago. |
 | 4 | Al crear y al editar se elige «acepta cotizaciones: sí / no». | Prueba de navegador: el campo está en las dos pantallas y lo elegido queda guardado. |
-| 5 | Con «no», una oferta por otro monto se rechaza; con «sí», se acepta. | Prueba de integración: postularse con monto distinto → rechazo con «no», alta con «sí». |
+| 5 | Con «no», una oferta por otro monto se rechaza, sea solo el monto o una cotización formal; con «sí», se aceptan las dos. | Prueba de integración: postularse con otro monto y mandar una cotización formal → las dos rechazadas con «no»; las dos aceptadas con «sí». |
 | 6 | Una cotización o contraoferta cambia solo el monto respecto de la publicación. | Prueba de integración según lo que se decida en P1. |
 | 7 | Aceptar una oferta mayor que lo pagado no crea el contrato hasta pagar la diferencia más la comisión sobre la diferencia. | Prueba de integración: precio 10.000, oferta 12.000 → se pide pagar 2.000 + comisión de 2.000; sin pagar no hay contrato. |
 | 8 | Aceptar una oferta menor deja la diferencia como saldo a favor pendiente, sin devolver la comisión ya cobrada, y la libera en el plazo que se decida en P7. | Prueba de integración: precio 10.000, oferta 8.000 → 2.000 pendientes en el libro del cliente, comisión cobrada sin cambio, disponibles en la fecha prevista y no antes. |
@@ -102,10 +102,10 @@ sí / no**.
 | 13 | Tarjeta: el administrador no puede aprobar la publicación sin un comprobante cargado, según lo que se decida en P5. | Prueba de integración: aprobar sin comprobante → rechazo con motivo; con comprobante → aprobada. |
 | 14 | Las publicaciones a cotizar y las órdenes de pago al terminar que ya existen siguen el camino que se decida en P2 y P3, y ningún contrato ni pago hecho cambia de monto. | Prueba de integración con datos de antes del cambio + conteo antes y después en staging. |
 | 15 | Los términos y condiciones, la ayuda y los correos no mencionan «a cotizar» ni «pago al terminar» como opciones vigentes. | Búsqueda de los textos en el contenido público: 0 apariciones fuera del historial de versiones. |
-| 17 | El buscador filtra por «acepta cotización» y por «acepta contraoferta». | Prueba de integración del listado con cada filtro + prueba de navegador. |
+| 17 | El buscador filtra por «acepta contraofertas». | Prueba de integración del listado con el filtro + prueba de navegador. |
 | 18 | El cliente filtra sus postulados por opiniones y profesión, y las ofertas por precio, opiniones y profesión. | Prueba de navegador en la ficha del trabajo con postulados de distinto puntaje, rubro y monto. |
 | 19 | Una publicación de equipo muestra el pago total y el reparto; al ofertar, el trabajador ve su parte. | Prueba de navegador en la ficha y en el formulario de oferta de un equipo de 2. |
-| 20 | Con Mercado Pago verificado, la publicación se publica sola y el administrador ve el registro de la operación como comprobante. | Prueba de integración con el gemelo de Mercado Pago: pagar → en el muro sin intervención; el comprobante tiene número, monto y fecha. |
+| 20 | Con Mercado Pago verificado, la publicación se publica sola, queda «sin revisar» para el administrador y ve el registro de la operación como comprobante; si nadie la revisa, sigue publicada. Con otro medio, no se publica sin aprobación. | Prueba de integración con el gemelo de Mercado Pago: pagar → en el muro sin intervención, marcada sin revisar, comprobante con número, monto y fecha; marcarla revisada la saca de la lista. Pagar por transferencia → no aparece hasta aprobarla. |
 | 16 | Nada de lo que ya pasaba se rompe. | Suites completas: unitarias, integración, modelos y navegador. |
 
 ## Restricciones

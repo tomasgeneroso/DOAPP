@@ -31,7 +31,7 @@ las opciones de abajo.
 **Recomendación**: A, porque coincide con los dos filtros que pediste, conserva lo que ya funciona (el detalle y el PDF) y cierra el hallazgo:
 cada manera respeta su propia opción. En los dos casos, al aceptarse, lo único que cuenta para el dinero es el monto total, como decidiste en R1.
 
-**Respuesta**: **A** (dueño, 2026-12-16): «puede habilitar ambas». Dos opciones independientes, «acepta contraofertas» y «acepta cotizaciones»; la publicación puede tener las dos, una o ninguna. Cada una con su filtro, y la cotización formal respeta su propia opción.
+**Respuesta** (dueño, 2026-12-16, **reemplaza** la primera respuesta, que era «A, puede habilitar ambas»): «se puede contraofertar o no; si se puede, entonces se puede contraofertar con una cotización o solo con otro monto; si no se puede, entonces no se pueden ambas». Hay **una sola opción**, «acepta contraofertas: sí / no». Con sí, quien trabaja ofrece otro precio de cualquiera de las dos maneras: solo el monto, o una cotización con detalle y PDF. Con no, ninguna de las dos. Esto cierra el hallazgo: la cotización formal pasa a respetar la opción. Como hay una sola opción, los dos filtros de búsqueda pedidos («acepta cotización» y «acepta contraoferta») quedan en **uno**, «acepta contraofertas» (D3).
 
 ---
 
@@ -162,7 +162,9 @@ de una publicación ya publicada devuelve el precio como saldo (prueba A14).
 **Recomendación**: C, porque mantiene la publicación automática para casi todos y frena lo más común en estas plataformas (sacar a la gente por
 fuera con un teléfono o un enlace) sin depender de que alguien esté mirando.
 
-**Respuesta**: _(pendiente)_
+**Respuesta** (dueño, 2026-12-16): «se publica sola pero queda en revisión para un admin, el admin da el visto de revisado o no. Si no se revisa, pero está pagada por MP, entonces sigue publicada. Ahora, si se paga por otro medio, debe ser aprobada por un admin». Es decir:
+- **Mercado Pago verificado**: se publica sola y queda marcada «sin revisar» para el administrador. Él marca «revisada» o «no está bien»; si nadie la revisa, sigue publicada. «No está bien» usa lo que ya existe para pausar o rechazar una publicación (el rechazo devuelve el precio como saldo, prueba A14).
+- **Otros medios** (transferencia, Binance, saldo): un administrador la aprueba antes de que se publique, como hoy.
 
 ---
 
@@ -183,7 +185,7 @@ queda como está:
 
 **Recomendación**: A, porque nadie ve cambiar un monto que ya aceptó, y las reglas de dinero de hoy ya coinciden con lo que decidiste (D2).
 
-**Respuesta**: _(pendiente)_
+**Respuesta** (dueño, 2026-12-16): en **staging** no importa: lo viejo se borra. En **producción** hay usuarios reales y no se elimina nada: lo ya hecho queda como está (**A**). Las reglas nuevas valen para lo nuevo.
 
 ---
 
@@ -193,7 +195,7 @@ queda como está:
 |---|---|---|
 | D1 | Se saca «a cotizar»: toda publicación tiene precio base y se paga antes de publicarse (dueño). | 2026-12-16 |
 | D2 | Comisión sobre el precio final; un aumento paga comisión sobre la diferencia; una baja no devuelve comisión y el sobrante queda a favor (dueño). Ya funciona así en el código; se fija con pruebas. | 2026-12-16 |
-| D3 | Filtros de búsqueda «acepta cotización» y «acepta contraoferta» (dueño). Cada filtro muestra solo las publicaciones que tienen esa opción en sí; sin tildar, se ven todas. | 2026-12-16 |
+| D3 | Filtro de búsqueda «acepta contraofertas» (dueño). Con la respuesta final a C1 hay una sola opción, así que los dos filtros pedidos quedan en uno. Tildado muestra solo las publicaciones que aceptan; sin tildar, se ven todas. | 2026-12-16 |
 | D4 | Binance sigue las reglas de la transferencia: comprobante obligatorio para el cliente y para el administrador, como hoy. | 2026-12-16 |
 | D5 | Los términos pierden la sección 19 («pago al terminar») y el punto 6.6 («publicaciones a cotizar»). El 6.4 se reescribe sin la modalidad. La versión de los términos sube y se avisa a los usuarios. | 2026-12-16 |
 | D6 | Contratos, pagos y saldos ya hechos no se recalculan. | 2026-12-16 |
@@ -203,3 +205,8 @@ queda como está:
 | D10 | Equipo: la ficha muestra el pago total y el reparto según las reglas vigentes: cada lugar vale total ÷ lugares; si la publicación admite empezar con menos, lo de los lugares sin cubrir lo cobran quienes empiezan (regla del 2026-12-10); si no, vuelve como saldo a favor. Al ofertar, el trabajador ve cuánto es su parte y que su oferta es solo por esa parte (dueño, C6). | 2026-12-16 |
 | D11 | Saldo a favor siempre; los plazos de liberación quedan como en el código y los términos 7.9 y 7.12 se ajustan a eso; el retiro se pide desde la vista de saldo con sus tiempos a la vista (dueño, C7). | 2026-12-16 |
 | D12 | Las publicaciones a cotizar de staging se borran; antes de desplegar se confirma que en producción hay 0 (dueño, C3). | 2026-12-16 |
+| D13 | Una sola opción «acepta contraofertas»; con sí, la contraoferta puede ser solo un monto o una cotización con detalle; con no, ninguna de las dos (dueño, C1 final). | 2026-12-16 |
+| D14 | Pago por Mercado Pago verificado: publicada al instante y «sin revisar» para el administrador, que la marca revisada o la pausa o rechaza con lo que ya existe. Otros medios: aprobación previa del administrador (dueño, C8). | 2026-12-16 |
+| D15 | Staging se limpia (se borra lo viejo); en producción no se borra ni se recalcula nada de usuarios reales (dueño, C9). | 2026-12-16 |
+
+**Clarificación completa** (2026-12-16): todas las preguntas tienen respuesta. Sigue `/plan`.
