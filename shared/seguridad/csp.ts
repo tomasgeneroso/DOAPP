@@ -21,6 +21,7 @@ export const ORIGENES = {
     'https://www.googletagmanager.com', // Google Analytics (GoogleAnalytics.tsx, utils/analytics.ts)
     'https://connect.facebook.net', // SDK de Facebook (FacebookSDK.tsx)
     'https://unpkg.com', // Leaflet y markercluster (mapas)
+    'https://static.cloudflareinsights.com', // Cloudflare Web Analytics: lo inyecta Cloudflare en el HTML (visto en staging, 2026-12-16)
   ],
   estilos: [
     'https://fonts.googleapis.com', // tipografías
@@ -29,6 +30,8 @@ export const ORIGENES = {
   fuentes: ['https://fonts.gstatic.com'],
   conexiones: [
     'wss://doapparg.com', // Socket.io (Safari viejo no cuenta wss como 'self')
+    'wss://staging.doapparg.com', // lo mismo en staging (el archivo de nginx es uno solo para los dos)
+    'https://cloudflareinsights.com', // a donde el beacon de Cloudflare manda las mediciones
     'https://www.google-analytics.com',
     'https://*.google-analytics.com',
     'https://*.analytics.google.com',

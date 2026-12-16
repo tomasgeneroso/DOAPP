@@ -15,10 +15,10 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 1.2 | Integración completa (`tests/integration` y `tests/routes`) | ✅ | 228 archivos: 223 de `tests/integration` (2443 pruebas) y 5 de `tests/routes` (69 pruebas), todas pasan (2026-12-15/16). |
 | 1.3 | Navegador, escritorio y celular (`tests/e2e-real`) | ✅ | 119 de 119 (escritorio 115, celular 4), contra el build de producción con los gemelos de Mercado Pago, Didit y el correo. |
 | 1.4 | Typecheck | ✅ | Sin errores. |
-| 1.5 | Lint del cliente | ⚠️ | 27 errores y 71 avisos de las reglas nuevas de React (`setState` dentro de efectos, refs leídas al dibujar, `Date.now` al dibujar). El CI solo frena `rules-of-hooks`, que está en 0. Es deuda de rendimiento, no un fallo visible. |
+| 1.5 | Lint del cliente | ✅ arreglado | 0 errores (98 avisos). Los 27 «errores» eran tres reglas del React Compiler (`set-state-in-effect`, `refs`, `purity`) que el plugin v7 trae como error; el proyecto usa React 18 **sin** el compilador y lo que marcaban son patrones correctos (cargar datos en un efecto, una ref con el último callback, `Date.now()` en una cuenta regresiva). Quedan como aviso. A cambio, el CI ahora frena **cualquier** error de lint del cliente (antes solo `rules-of-hooks`). |
 | 1.6 | El CI corre la integración | ✅ arreglado | Antes ningún workflow corría `tests/integration`. Ahora los dos (`ci-cd.yml` y `staging.yml`) tienen el job `integracion`: Postgres 16, 4 máquinas en paralelo, y dentro de cada una tandas de 25 archivos (`scripts/integracion-por-tandas.sh`, porque en un solo proceso se queda sin memoria). **Ningún deploy sale si falla.** `tests/paridadDeStaging.test.ts` lo ata. |
 | 1.8 | Modelos contra Postgres real (`--selectProjects models`) | ✅ | 8 archivos, 203 de 203. La de banear estaba salteada: usaba un id de admin inventado que la base rechaza; ahora crea un admin real. |
-| 1.7 | Migraciones desde cero | ⚠️ | En el CI corren solo como informe (`continue-on-error`): parte del esquema lo arma `ensureSchema` al arrancar, no una migración. Una base nueva (otro servidor, una restauración) depende de eso. |
+| 1.7 | Una base nueva se puede armar | ✅ arreglado | Las migraciones solas no arman una base vacía (la primera ya falla: `payments` la creó `sync()`, no una migración). `server/scripts/crearBaseNueva.ts` arma el esquema desde los modelos (el mismo contra el que corre toda la integración), aplica RLS y anota las migraciones; se niega si la base tiene tablas. El CI lo corre sobre un Postgres vacío y exige que `db:migrate` no encuentre nada pendiente: pasó de informe a **puerta**. Probado acá: 64 tablas, 21 con RLS, 165 migraciones anotadas. |
 
 ## 2. Seguridad
 
@@ -32,25 +32,25 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 2.6 | Spec 001, H4: `ModuleConfig` y `Quote` aceptan filas incompletas | 🔒 | Severidad baja. Mismo plan. |
 | 2.7 | Cabeceras de seguridad, cookie de sesión, CORS | ✅ | HSTS, `nosniff`, `Referrer-Policy`, `frame-ancestors`; la cookie `token` es `httpOnly`, `secure` y `SameSite=Lax`; un origen ajeno no recibe CORS con credenciales. |
 | 2.8 | Freno a intentos de ingreso | ✅ | 10 intentos fallidos seguidos y el 11.º responde 429. |
-| 2.9 | Cabeceras duplicadas y política de scripts | ✅ arreglado / ⚠️ | Un middleware viejo (`securityHeaders`) corría después de helmet y pisaba `X-Frame-Options` con `DENY` (nginx pone `SAMEORIGIN`: salían las dos) y el `Permissions-Policy` con uno que apaga la cámara y la ubicación. Se sacó; `tests/cabecerasYCors.test.ts` frena que vuelva. Verificado en staging (`401e61f`): la API manda `SAMEORIGIN` y el `Permissions-Policy` con cámara y ubicación; salen dos veces con el mismo valor (nginx y la app), que ya no se contradicen. **Falta decidir:** la web ya manda una CSP con `script-src` en modo *solo informe* (`Content-Security-Policy-Report-Only`); pasarla a obligatoria es la defensa de fondo contra un XSS, pero si falta un dominio se rompe algo (analytics, Facebook, mapas): conviene mirar primero qué informa el navegador. |
+| 2.9 | Cabeceras duplicadas y política de scripts | ✅ arreglado / ⚠️ | Un middleware viejo (`securityHeaders`) corría después de helmet y pisaba `X-Frame-Options` con `DENY` (nginx pone `SAMEORIGIN`: salían las dos) y el `Permissions-Policy` con uno que apaga la cámara y la ubicación. Se sacó; `tests/cabecerasYCors.test.ts` frena que vuelva. Verificado en staging (`401e61f`): la API manda `SAMEORIGIN` y el `Permissions-Policy` con cámara y ubicación; salen dos veces con el mismo valor (nginx y la app), que ya no se contradicen. **Falta decidir:** la web ya manda una CSP con `script-src` en modo *solo informe* (`Content-Security-Policy-Report-Only`); pasarla a obligatoria es la defensa de fondo contra un XSS, pero si falta un dominio se rompe algo (analytics, Facebook, mapas): conviene mirar primero qué informa el navegador. | **Avance (2026-12-16)**: recorrí staging con la política en modo aviso y lo único que bloquearía es el analytics de Cloudflare (`static.cloudflareinsights.com`), que ya se agregó. Para encenderla: `CSP_SOLO_AVISA = false` en `shared/seguridad/csp.ts`, `npx tsx server/scripts/generarSeguridadNginx.ts` y copiar `nginx/seguridad.conf` al servidor (no lo instala el deploy). 🔒 Desde acá no se pudo cargar Facebook ni Google Tag Manager (la red de esta sesión los bloquea): conviene mirar la consola de producción un día antes de encenderla.
 
 ## 3. Dinero
 
 | # | Qué | Estado | Detalle |
 |---|---|---|---|
-| 3.1 | Cobro real con Mercado Pago de producción | 🔒 | Nunca se probó: todo fue con el gemelo de Mercado Pago o con saldo. Desde esta sesión no se puede (la red no llega a Mercado Pago y hace falta una tarjeta real). Propuesta: el dueño publica un trabajo de monto mínimo en producción, lo paga con su tarjeta y lo cancela. |
-| 3.2 | Reembolso real | 🔒 | Lo mismo: el reembolso de 3.1, desde el panel. Ver que llegue a la tarjeta y que el saldo y la auditoría cuadren. |
-| 3.3 | Transferencia bancaria real | 🔒 | Una transferencia real a la cuenta de DOAPP, el comprobante y la aprobación desde el panel. |
+| 3.1 | Cobro real con Mercado Pago de producción | 🔒 | Nunca se probó: todo fue con el gemelo de Mercado Pago o con saldo. Desde esta sesión no se puede (la red no llega a Mercado Pago y hace falta una tarjeta real). Propuesta: el dueño publica un trabajo de monto mínimo en producción, lo paga con su tarjeta y lo cancela. | **El dueño lo prueba en producción** (2026-12-16).
+| 3.2 | Reembolso real | 🔒 | Lo mismo: el reembolso de 3.1, desde el panel. Ver que llegue a la tarjeta y que el saldo y la auditoría cuadren. | **El dueño lo prueba en producción** (2026-12-16).
+| 3.3 | Transferencia bancaria real | 🔒 | Una transferencia real a la cuenta de DOAPP, el comprobante y la aprobación desde el panel. | **El dueño lo prueba en producción** (2026-12-16).
 | 3.4 | Pago con saldo, equipos y reintegros | ✅ | Probado hoy de punta a punta en staging (regresión 006, hallazgo 25) y en la integración. |
-| 3.5 | Retiro real a una cuenta bancaria | 🔒 | Un retiro chico de una cuenta de prueba, hasta que la plata llega. |
+| 3.5 | Retiro real a una cuenta bancaria | 🔒 | Un retiro chico de una cuenta de prueba, hasta que la plata llega. | **El dueño lo prueba en producción** (2026-12-16).
 
 ## 4. Operación
 
 | # | Qué | Estado | Detalle |
 |---|---|---|---|
 | 4.1 | Copias de seguridad de la base | 🔒 ❌ | No hay nada en el repo que las haga; si existen, son un cron del servidor que desde acá no se ve. Hay que confirmar que existen, que salen del servidor y **probar una restauración**. |
-| 4.2 | Monitoreo y alertas | ❌ | No hay monitoreo externo de errores ni de caídas: solo la prueba de humo de cada deploy. Propuesta: un aviso de caída (un servicio de uptime) y un registro de errores del servidor y de la web. |
-| 4.3 | Carga | 🔒 | No se probó. Staging y producción están en el mismo servidor (los dos deploys usan el mismo `SSH_HOST`): una prueba de carga sobre staging puede afectar a producción. Necesita el OK del dueño y un horario. |
+| 4.2 | Monitoreo y alertas | ⚠️ en parte | `.github/workflows/vigilancia.yml`: cada 10 minutos corre la prueba de humo contra producción y staging; si falla dos veces seguidas, GitHub te manda un correo. **Empieza cuando llegue a master** (GitHub solo corre lo programado desde la rama principal). Falta, si lo querés: un registro de errores del servidor y de la web (Sentry o similar), que necesita una cuenta tuya. |
+| 4.3 | Carga | 🔒 | No se probó. Staging y producción están en el mismo servidor (los dos deploys usan el mismo `SSH_HOST`): una prueba de carga sobre staging puede afectar a producción. Necesita el OK del dueño y un horario. | Producción tiene menos de 15 usuarios reales (2026-12-16): no bloquea la salida; conviene antes de una campaña que traiga mucha gente junta.
 | 4.4 | Deploy de staging | ✅ | Probado hoy: un corte de SSH al servidor dejó el commit anterior andando (rollback) y el reintento desplegó bien. |
 
 ## 5. Decisiones abiertas

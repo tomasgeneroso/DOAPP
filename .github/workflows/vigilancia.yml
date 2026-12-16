@@ -1,0 +1,42 @@
+# ============================================
+# Vigilancia: ¿el sitio está arriba? (lista de salida 4.2)
+# ============================================
+# Cada 10 minutos corre la prueba de humo (.github/scripts/humo-del-entorno.mjs) contra producción y staging. Si falla dos veces seguidas
+# (con un minuto entre una y otra, para no avisar por un corte de segundos) el job queda en rojo y GitHub le manda un correo a quien
+# modificó este archivo por última vez en la rama principal (Settings → Notifications → Actions: «Send notifications for failed workflows»).
+#
+# Ojo: GitHub corre los `schedule` SOLO desde la rama por defecto (master): empieza a vigilar cuando esto llega ahí. No reemplaza un
+# servicio de uptime externo (si GitHub se cae, esto también), pero es gratis y no necesita una cuenta nueva.
+
+name: Vigilancia
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigilancia
+  cancel-in-progress: false
+
+jobs:
+  arriba:
+    name: ${{ matrix.sitio }} responde
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        sitio: ['https://doapparg.com', 'https://staging.doapparg.com']
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Prueba de humo (dos intentos)
+        run: |
+          node .github/scripts/humo-del-entorno.mjs "${{ matrix.sitio }}" && exit 0
+          echo "Falló una vez; reintento en 60 s…"
+          sleep 60
+          node .github/scripts/humo-del-entorno.mjs "${{ matrix.sitio }}"
