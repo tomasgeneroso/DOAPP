@@ -74,10 +74,15 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque C — Sacar «a cotizar» (F2) · necesita B
 
-- [ ] **T6 — Crear sin precio se rechaza** · `server/routes/jobs.ts` (crear), `shared/jobs/modalidadDePrecio.ts`
+- [x] **T6 — Crear sin precio se rechaza** · `server/routes/jobs.ts` (crear), `shared/jobs/modalidadDePrecio.ts`
   - Pedir modo «a cotizar» o precio 0 → 400 «Poné un precio: todas las publicaciones tienen precio base» (D7, también para una app vieja).
   - **Verificación**: integración (criterios 1 y 3).
   - **Riesgo**: pruebas que publican a cotizar caen. Se actualizan en T7.
+  - ✅ **Verificado 2026-12-16**: `precioBaseObligatorio.test.ts` **antes 4/5 fallan → después 5/5** (modo a cotizar con o sin precio, sin precio
+    y precio 0 → 400 `PRECIO_OBLIGATORIO` «Poné un precio: todas las publicaciones tienen precio base.» y no se crea nada; con precio, 201 fijo).
+    Los 7 archivos que publican por la ruta más D2: 71/73; caen solo los 2 casos de `aCotizarUnTrabajador.test.ts` que crean a cotizar
+    (esperado: ese archivo sale en T7). **Anotado para T9**: con el módulo de pago al terminar encendido, la ruta todavía convierte el pedido en
+    «a cotizar» (precio 0) después de este control; se va con T9.
 
 - [ ] **T7 — Borrar las ramas de «a cotizar»** · los 42 archivos de la lista del plan (servidor, web, compartido, móvil), más los 12 archivos de prueba
   - Se borran el modo, los textos («A cotizar», «Precio a definir», «No pagás nada todavía»), el límite de un trabajador

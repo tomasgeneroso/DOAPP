@@ -84,7 +84,7 @@ import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 import { reactivarRequiereRevision } from '../../shared/jobs/reactivarPublicacion.js';
-import { motivoDeLugaresACotizar, A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio.js';
+import { motivoDeLugaresACotizar, A_COTIZAR_UN_TRABAJADOR, PRECIO_OBLIGATORIO, MENSAJE_PRECIO_OBLIGATORIO } from '../../shared/jobs/modalidadDePrecio.js';
 import { motivoDeCodigoPostalDeOtraProvincia } from '../../shared/geo/provinciaDelCodigoPostal.js';
 import { puedeVolverAPublicarse, motivoDelFinFlexibleFueraDePlazo, FIN_FLEXIBLE_FUERA_DE_PLAZO } from '../../shared/jobs/fechaDeFinFlexible.js';
 
@@ -1037,11 +1037,8 @@ router.post(
     body("title").trim().notEmpty().withMessage("El título es requerido"),
     body("summary").trim().notEmpty().withMessage("El resumen es requerido"),
     body("description").trim().notEmpty().withMessage("La descripción es requerida"),
-    // El precio es opcional cuando se publica "a cotizar": ahí no hay monto que
-    // validar todavía. El mínimo se controla igual, pero recién al aceptar la
-    // cotización, que es cuando existe un precio real.
+    // Spec 008 (D7): toda publicación tiene precio base; «a cotizar» ya no existe (el rechazo con su motivo va primero, en el manejador).
     body("price")
-      .if((_v: any, { req }: any) => req.body?.pricingMode !== 'quote')
       .isNumeric().withMessage("El precio debe ser un número")
       .custom((value) => {
         const num = Number(value);
@@ -1057,6 +1054,12 @@ router.post(
   ],
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
+      // Spec 008, T6 (D7): sin precio, con precio 0 o pidiendo «a cotizar» (una app vieja) se rechaza con un motivo claro.
+      const precioPedido = req.body?.price;
+      if (req.body?.pricingMode === 'quote' || precioPedido === undefined || precioPedido === null || String(precioPedido).trim() === '' || !(Number(precioPedido) > 0)) {
+        res.status(400).json({ success: false, code: PRECIO_OBLIGATORIO, message: MENSAJE_PRECIO_OBLIGATORIO });
+        return;
+      }
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
         // Con el motivo en `message`: sin él la pantalla mostraba «Error al crear el trabajo» sin decir qué campo estaba mal.

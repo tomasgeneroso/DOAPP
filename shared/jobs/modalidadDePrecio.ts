@@ -57,3 +57,7 @@ export function motivoDeLugaresACotizar(aCotizar: boolean, lugares: number): str
 export function repartoDeUnEquipoACotizar(maxWorkers: number): string {
   return `Este trabajo es para ${maxWorkers} trabajadores y es a cotizar: todavía no tiene precio, así que no hay un total para repartir. Cada persona manda su cotización y el importe se define cuando el cliente acepta una.`;
 }
+
+/** Spec 008 (D7): ya no hay «a cotizar»; toda publicación tiene precio base. Se rechaza el modo viejo y el precio vacío o 0. */
+export const PRECIO_OBLIGATORIO = 'PRECIO_OBLIGATORIO';
+export const MENSAJE_PRECIO_OBLIGATORIO = 'Poné un precio: todas las publicaciones tienen precio base.';
