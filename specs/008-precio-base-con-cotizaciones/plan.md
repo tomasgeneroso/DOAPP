@@ -100,8 +100,13 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   que hay 0 publicaciones a cotizar y 0 registros de «pago al terminar». Si aparece alguno, se para y se pregunta.
 - **Staging**: un script borra las publicaciones a cotizar con sus postulaciones, cotizaciones y conversaciones. Por defecto solo lista; borra
   recién con una marca explícita, y se niega a correr contra producción.
-- **Publicaciones ya publicadas**: el campo nuevo «revisada» se llena como revisada en todas las publicaciones que ya pasaron por un
+- **Publicaciones ya publicadas**: el campo «revisada» se llena como revisada en todas las publicaciones que ya pasaron por un
   administrador, para que la lista «sin revisar» arranque vacía y no con todo lo viejo.
+  - **Cambio durante T10 (2026-12-16)**: no hacen falta columnas nuevas. `jobs.reviewed_at` y `jobs.reviewed_by` ya existen y significan lo
+    mismo (las llena el administrador al aprobar, rechazar o con «marcar revisor»). Se reusan: nula = sin revisar. El relleno pone
+    `reviewed_at = created_at` sin revisor y solo en abiertas, en curso, terminadas, pausadas y suspendidas, porque las métricas y el aviso de
+    «sin postulaciones» leen `COALESCE(reviewed_at, created_at)` como momento de publicación (así no cambia) y cuentan una cancelada con
+    `reviewed_at` como «llegó a publicarse» (por eso las canceladas no se tocan). Sin cambio de comportamiento para el dueño.
 - **Migración de columnas (F8)**: borra la modalidad de precio de los trabajos y la modalidad de pago de trabajos y contratos.
   - **Se niega a correr** si queda alguna fila que use «a cotizar» o «pago al terminar».
   - El `down` vuelve a crear las columnas con su valor de siempre (precio fijo, con protección). Como en producción todos los datos tienen ese

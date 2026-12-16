@@ -148,11 +148,18 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque E — Adónde va una publicación pagada (F4) · necesita D
 
-- [ ] **T10 — Marca «revisada»** · migración nueva `jobs.reviewed_at` y `jobs.reviewed_by_id` (nulos), `server/models/sql/Job.model.ts`
+- [x] **T10 — Marca «revisada»** · migración nueva `jobs.reviewed_at` y `jobs.reviewed_by_id` (nulos), `server/models/sql/Job.model.ts`
   - Rellena como revisadas las publicaciones que ya pasaron por un administrador (todo lo que no está esperando pago ni aprobación), para que la
     lista arranque vacía. `down` borra las dos columnas.
   - **Verificación**: migración ida y vuelta en una base con el esquema actual; después de la ida, 0 publicaciones abiertas «sin revisar».
   - **Riesgo**: bajo, son columnas nuevas y nulas.
+  - **Hecho (2026-12-16)**, con un cambio anotado en el plan: las columnas ya existían (`reviewed_at`, `reviewed_by`), así que no se crean; la
+    migración `20261216120000-publicaciones-revisadas.cjs` solo rellena (`reviewed_at = created_at`, sin revisor, en abiertas, en curso,
+    terminadas, pausadas y suspendidas) y su `down` deshace exactamente eso. Comentario del significado en `Job.model.ts`.
+    **Verificación**: `migracionPublicacionesRevisadas` (nueva; antes no podía correr) 2/2: ida dos veces, marca las publicadas, no toca
+    borrador, esperando pago o aprobación, canceladas ni las que ya tenían revisor, no mueve `COALESCE(reviewed_at, created_at)`, y deja 0
+    abiertas sin revisar en la base; vuelta deshace solo lo suyo. tsc limpio; unitarias 187/187. En una base nueva queda anotada como
+    aplicada (`crearBaseNueva`); el paso de CI «deshacer la última migración» corre su `down`/`up`.
 
 - [ ] **T11 — Regla única del destino** · `shared/jobs/destinoDeLaPublicacionPagada.ts` (nueva), `server/routes/webhooks.ts` (~934), `server/routes/payments.ts` (~1062, ~1157), `server/services/creditoDePublicacion.ts` (~344), `server/services/aumentoDePrecio.ts` (~302)
   - Mercado Pago verificado → publicada y sin revisar; otro medio → pendiente de aprobación; módulo de aprobación encendido → todas pendientes

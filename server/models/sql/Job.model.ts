@@ -271,6 +271,11 @@ export class Job extends Model {
   @BelongsTo(() => User, 'reviewedBy')
   reviewer?: User;
 
+  /**
+   * Revisada por un administrador (spec 008, T10). Nula = «sin revisar»: una publicación pagada por Mercado Pago se publica sola y queda así
+   * hasta que alguien la mira; aprobar, rechazar o «marcar revisor» en el panel la llenan. Las métricas leen `COALESCE(reviewed_at, created_at)`
+   * como el momento de publicación. La migración 20261216120000 marcó como revisadas las que ya estaban publicadas.
+   */
   @Column(DataType.DATE)
   reviewedAt?: Date;
 
