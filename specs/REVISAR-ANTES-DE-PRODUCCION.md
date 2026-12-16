@@ -5,7 +5,7 @@ especificación (`/specify`) y se marca acá con el número.
 
 | # | Tema | Anotado | Estado |
 |---|---|---|---|
-| R1 | Modalidad «a cotizar» vs. precio base con cotizaciones | 2026-12-12 | Decidido el rumbo (2026-12-16); falta la spec |
+| R1 | Modalidad «a cotizar» vs. precio base con cotizaciones | 2026-12-12 | Decidido (2026-12-16) → spec 008 |
 
 ---
 
@@ -32,6 +32,17 @@ acepta una mayor, se paga la diferencia; si se acepta una **menor**, la diferenc
 plazos de los T&C. Como toca plata, se implementa con su propia especificación (`/specify`), no directo. Quedan para el `clarify.md` de esa spec
 las preguntas de abajo que esta decisión no responde: la comisión (sobre X o sobre el importe final), qué pasa con «pago al terminar», y si la
 modalidad «a cotizar» sin precio se mantiene o se reemplaza.
+
+**Respuestas del dueño a las preguntas de abajo (2026-12-16)**:
+- **Comisión**: sobre el precio final. Si el precio sube, se cobra otra comisión sobre la diferencia. Si baja, la comisión ya cobrada **no se
+  devuelve** y el sobrante del precio queda como saldo a favor.
+- **«Pago al terminar»**: se saca.
+- **Modalidades**: «a cotizar» deja de existir. Toda publicación tiene precio base y una opción «acepta cotizaciones: sí / no»; si dice sí,
+  puede recibir cotizaciones.
+- **Comprobantes** (relacionado): con tarjeta, subir comprobante es **opcional para el cliente y obligatorio para el administrador que aprueba la
+  publicación**; con transferencia es obligatorio para el cliente y para el administrador.
+
+Con esto R1 queda decidido y pasa a su especificación (spec 008).
 
 **Preguntas para decidir** (no responder acá: van a un `clarify.md` cuando se abra la spec):
 - ¿Qué conviene a la empresa: cobrar al publicar (hay plata en garantía desde el día uno, menos publicaciones abandonadas) o publicar gratis y
