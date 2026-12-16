@@ -118,8 +118,10 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
   - ✅ **Verificado 2026-12-16** (en la base de pruebas): `borrarACotizarDeStaging.test.ts` 4/4: con `doapp` se niega y no toca nada; sin
     `--borrar` lo listado coincide con el `SELECT` y no borra; con `--borrar` se va la a cotizar con sus cotizaciones, postulaciones,
     conversación y mensajes, y quedan intactas la de precio fijo (con sus hijos) y la a cotizar con contrato; el conteo de T2 da 0 cuando no
-    queda ninguna. Por consola contra `doapp_e2e`: lista 0; contra `doapp`: se niega. Paridad y workflows 18/18. **Falta**: correrlo en
-    staging después de desplegar el bloque C (se anota en el cierre).
+    queda ninguna. Por consola contra `doapp_e2e`: lista 0; contra `doapp`: se niega. Paridad y workflows 18/18. **En staging (2026-12-16)**:
+    el despliegue de `5edf813` contó 12 a cotizar (2 abiertas, 5 pausadas, 5 suspendidas), todas borrables, y 0 de pago al terminar con el
+    módulo apagado. Con el despliegue manual con «borrar_a_cotizar» (corrida 49912916255) se borraron las 12 y el conteo dio 0 en todo:
+    «No queda nada de las modalidades viejas». Producción no se tocó.
 
 ---
 
