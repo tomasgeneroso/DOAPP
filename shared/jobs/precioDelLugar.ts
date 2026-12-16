@@ -37,3 +37,8 @@ export function motivoDeOfertaNoPermitida(
   if (trabajo.pricingMode === 'quote') return null;
   return esContraoferta(trabajo, precioOfrecido) ? MENSAJE_SIN_CONTRAOFERTAS : null;
 }
+
+/** El texto de la opción, igual en la web y en la app (spec 008, T4). */
+export const ROTULO_ACEPTA_CONTRAOFERTAS = 'Acepta contraofertas';
+export const AYUDA_ACEPTA_CONTRAOFERTAS =
+  'Los trabajadores pueden ofrecerte otro precio, solo con el monto o con una cotización detallada. Si lo desactivás, solo pueden postularse al precio que fijaste.';

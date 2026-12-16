@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
+import { AYUDA_ACEPTA_CONTRAOFERTAS, ROTULO_ACEPTA_CONTRAOFERTAS } from '../../shared/jobs/precioDelLugar';
 import {
   View,
   Text,
@@ -76,6 +77,8 @@ export default function CreateJobScreen() {
    * No paga nada al publicar: el cobro ocurre al aceptar una cotizacion.
    */
   const [aCotizar, setACotizar] = useState(false);
+  // Spec 008, T4: arranca en sí (C2), como en la web.
+  const [aceptaContraofertas, setAceptaContraofertas] = useState(true);
 
   /**
    * Pagar al terminar, sin retencion. Solo aparece si el modulo esta
@@ -199,6 +202,7 @@ export default function CreateJobScreen() {
           ? {}
           : { tasks: tareas.filter((t) => t.title.trim()).map((t) => ({ title: t.title.trim(), dueDate: diaParaElServidor(t.dueDate) || null })) }),
         maxWorkers: aCotizar ? LUGARES_A_COTIZAR : parseInt(maxWorkers) || 1,
+        allowCounterOffers: aCotizar ? true : aceptaContraofertas,
         completionRequirements: requirements.filter(r => r.trim()),
       };
 
@@ -479,6 +483,29 @@ export default function CreateJobScreen() {
                     Precio mínimo: $1,000 ARS
                   </Text>
                   {errors.price && <Text style={styles.errorText}>{errors.price}</Text>}
+                  <TouchableOpacity
+                    style={styles.casilla}
+                    onPress={() => setAceptaContraofertas((v) => !v)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: aceptaContraofertas }}
+                    testID="acepta-contraofertas"
+                  >
+                    <View
+                      style={[
+                        styles.caja,
+                        {
+                          borderColor: aceptaContraofertas ? colors.primary[500] : themeColors.border,
+                          backgroundColor: aceptaContraofertas ? colors.primary[500] : 'transparent',
+                        },
+                      ]}
+                    >
+                      {aceptaContraofertas && <Check size={13} color="#fff" />}
+                    </View>
+                    <View style={styles.casillaTexto}>
+                      <Text style={[styles.casillaTitulo, { color: themeColors.text.primary }]}>{ROTULO_ACEPTA_CONTRAOFERTAS}</Text>
+                      <Text style={[styles.helperText, { color: themeColors.text.muted }]}>{AYUDA_ACEPTA_CONTRAOFERTAS}</Text>
+                    </View>
+                  </TouchableOpacity>
                 </>
               )}
 

@@ -22,8 +22,9 @@ consulta antes de planificar.
 
 **3. Dos circuitos para cotizar.**
 - La **postulación con precio** (una postulación con otro monto que el publicado es una contraoferta). La publicación ya tiene la opción «permitir
-  contraofertas» (sí por defecto), pero **solo se ofrece al editar**, no al crear (comprobado: el campo aparece en la pantalla de edición y en ninguna
-  de creación), y se fuerza a «sí» cuando el trabajo es a cotizar.
+  contraofertas» (sí por defecto). En la web se ofrece al crear y al editar; en el **celular no estaba en ninguna de las dos** pantallas. Se fuerza a
+  «sí» cuando el trabajo es a cotizar. *(Corregido el 2026-12-16 en T4: antes decía «solo se ofrece al editar»; salió de una búsqueda cortada. Ver
+  plan, «Anotado».)*
 - La **cotización formal**: un documento con ítems, impuestos y PDF, con 11 rutas propias (crear, editar, aceptar, contraofertar, aceptar
   contraoferta, pagar, rechazar, PDF…) y 3 pantallas.
 

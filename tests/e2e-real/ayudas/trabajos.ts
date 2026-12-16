@@ -17,6 +17,8 @@ export interface DatosDelTrabajo {
   diasHastaElInicio: number;
   /** Horas de inicio y de fin a elegir («22:00»). Sin esto quedan las que propone el calendario. */
   horas?: [string, string];
+  /** «Acepta contraofertas» (spec 008). Sin esto queda como lo propone el formulario (sí). */
+  aceptaContraofertas?: boolean;
 }
 
 let serie = 0;
@@ -72,6 +74,7 @@ export async function llenarYPublicar(page: Page, t: DatosDelTrabajo): Promise<v
   await page.getByPlaceholder('Ej: Palermo, Villa Crespo').fill(t.barrio);
   await page.getByPlaceholder('Ej: C1425 o 1425').fill(t.codigoPostal);
   await elegirFechas(page, t.diasHastaElInicio, t.horas);
+  if (t.aceptaContraofertas !== undefined) await page.getByRole('checkbox', { name: /Acepta contraofertas/ }).setChecked(t.aceptaContraofertas);
   await page.getByRole('button', { name: 'Publicar trabajo' }).click();
   // Si todavía no cargó sus datos bancarios, la web se lo ofrece antes de seguir: una persona toca «Continuar sin agregar».
   const sinDatos = page.getByRole('button', { name: 'Continuar sin agregar' });

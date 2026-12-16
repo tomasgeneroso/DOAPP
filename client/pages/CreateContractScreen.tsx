@@ -917,9 +917,9 @@ export default function CreateContractScreen() {
                           className="mt-0.5 rounded border-gray-300 text-sky-600 shadow-sm focus:ring-sky-500 dark:bg-slate-700 dark:border-slate-600"
                         />
                         <span>
-                          <span className="block text-gray-800 dark:text-slate-200 font-medium">{t('jobs.allowCounterOffers', 'Permitir contraofertas')}</span>
+                          <span className="block text-gray-800 dark:text-slate-200 font-medium">{t('jobs.allowCounterOffers', 'Acepta contraofertas')}</span>
                           <span className="block text-xs text-gray-500 dark:text-slate-400">
-                            {t('jobs.allowCounterOffersHint', 'Si lo desactivás, solo pueden postularse al precio que fijaste.')}
+                            {t('jobs.allowCounterOffersHint', 'Los trabajadores pueden ofrecerte otro precio, solo con el monto o con una cotización detallada. Si lo desactivás, solo pueden postularse al precio que fijaste.')}
                           </span>
                         </span>
                       </label>

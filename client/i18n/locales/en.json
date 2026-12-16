@@ -1092,8 +1092,8 @@
       "approved": "Approved",
       "rejected": "Rejected"
     },
-    "allowCounterOffers": "Allow counter-offers",
-    "allowCounterOffersHint": "If you disable it, applicants can only apply at the price you set.",
+    "allowCounterOffers": "Accepts counter-offers",
+    "allowCounterOffersHint": "Workers can offer you a different price, with just the amount or with a detailed quote. If you disable it, they can only apply at the price you set.",
     "noTaskAssigned": "No task assigned",
     "photos": "Job photos",
     "sinFotosIlustracion": "You did not upload photos: the category illustration is shown.",

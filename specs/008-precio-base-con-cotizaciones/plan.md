@@ -138,4 +138,6 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
 
 - **El aviso de Mercado Pago ignora el módulo de aprobación**: deja la publicación «pendiente de aprobación» siempre. La vuelta del pago sí mira
   el módulo. Con el módulo apagado, el resultado depende de cuál de los dos llega primero. F4 lo unifica.
-- **«Permitir contraofertas» solo se ofrece al editar**: al crear queda en «sí» sin que el cliente lo vea. F1 lo agrega al crear.
+- ~~**«Permitir contraofertas» solo se ofrece al editar**~~ **Corregido en T4 (2026-12-16)**: era falso para la web, que ya lo tenía al crear
+  (escondido cuando el trabajo es a cotizar); la afirmación salió de una búsqueda recortada. Lo que faltaba era el **celular**, al crear y al
+  editar. F1 lo agrega ahí y unifica el rótulo y la ayuda.

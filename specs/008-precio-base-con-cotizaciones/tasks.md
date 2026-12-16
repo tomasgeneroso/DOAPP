@@ -46,12 +46,18 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     precio publicado —también el de un lugar en un equipo de 2— entra; con «sí», entran las dos). Cotizaciones, postulaciones y D2: 14 archivos,
     133/133. La contraoferta del **cliente** a una cotización recibida no se frena: la opción es sobre lo que ofrecen los trabajadores.
 
-- [ ] **T4 — La opción al crear (web y móvil)** · `client/pages/CreateContractScreen.tsx`, `mobile/app/create-job.tsx`, `server/routes/jobs.ts` (crear ~1344)
+- [x] **T4 — La opción al crear (web y móvil)** · `client/pages/CreateContractScreen.tsx`, `mobile/app/create-job.tsx`, `server/routes/jobs.ts` (crear ~1344)
   - El tilde «Acepta contraofertas (con otro monto o con una cotización)» al crear, arrancando en sí (C2). El texto de ayuda explica las dos
     maneras. Editar ya lo tiene; se le cambia el texto para que diga lo mismo.
   - **Verificación**: navegador (criterio 4): crear con «no» → la publicación queda con «no» y editar lo muestra destildado; móvil: prueba de
     la pantalla con el tilde.
   - **Riesgo**: que un formulario viejo sin el campo quede en «no». Mitigación: sin el campo el servidor deja «sí», como hoy.
+  - **Hallazgo (art. III)**: la web **ya tenía** la casilla al crear; lo que faltaba era el celular, al crear y al editar
+    (`mobile/app/job/edit/[id].tsx` se sumó a la tarea). Corregidos spec y plan. El servidor no cambió.
+  - ✅ **Verificado 2026-12-16**: rótulo y ayuda comunes en `shared/jobs/precioDelLugar.ts`, usados por web (i18n es/en) y celular. Celular:
+    `aceptaContraofertas.test.ts` **antes 3/3 fallan → después 3/3** (casilla en crear y editar, se envía `allowCounterOffers`, por defecto sí);
+    `tsc` del celular limpio y su jest completo 39 suites, 508/508. Navegador: `contraofertas-008.spec.ts` 2/2 (crear con «no» → la base guarda
+    `false` y editar muestra la casilla destildada; sin tocarla queda `true`). `A-publicar-y-pagar` 14/14. `tsc` web limpio.
 
 - [ ] **T5 — Filtro de búsqueda «acepta contraofertas»** · `server/routes/jobs.ts` (listado ~150–280), `client/components/SearchBar.tsx`, `client/pages/Index.tsx`, `mobile/app/(tabs)/search.tsx`
   - Parámetro nuevo del listado. Tildado, solo publicaciones con «sí»; sin tildar, todas.

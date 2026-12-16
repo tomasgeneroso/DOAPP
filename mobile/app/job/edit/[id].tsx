@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, Check } from 'lucide-react-native';
 import { useTheme } from '../../../context/ThemeContext';
 import { useAuth } from '../../../context/AuthContext';
 import { get, put } from '../../../services/api';
@@ -15,6 +15,7 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../co
 import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
 import { AVISO_FIN_FLEXIBLE } from '../../../../shared/jobs/fechaDeFinFlexible';
 import { precioParaMostrar } from '../../../../shared/jobs/modalidadDePrecio';
+import { AYUDA_ACEPTA_CONTRAOFERTAS, ROTULO_ACEPTA_CONTRAOFERTAS } from '../../../../shared/jobs/precioDelLugar';
 
 export default function EditJobScreen() {
   const router = useRouter();
@@ -34,6 +35,7 @@ export default function EditJobScreen() {
   const [price, setPrice] = useState('');
   // H-01 (informe del 12/12): a cotizar no tiene precio que editar.
   const [aCotizar, setACotizar] = useState(false);
+  const [aceptaContraofertas, setAceptaContraofertas] = useState(true);
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
@@ -63,6 +65,7 @@ export default function EditJobScreen() {
         setDescription(j.description || '');
         setPrice(j.price?.toString() || '');
         setACotizar(j.pricingMode === 'quote');
+        setAceptaContraofertas(j.allowCounterOffers !== false);
         setCategory(j.category || '');
         setLocation(j.location || '');
         setNeighborhood(j.neighborhood || '');
@@ -93,7 +96,7 @@ export default function EditJobScreen() {
       const body: any = {
         title, description, category,
         location, neighborhood, endDateFlexible,
-        ...(aCotizar ? {} : { price: Number(price) }),
+        ...(aCotizar ? {} : { price: Number(price), allowCounterOffers: aceptaContraofertas }),
       };
       if (startDate && startDate !== diasCargados.inicio) body.startDate = startDate;
       if (!endDateFlexible && endDate && endDate !== diasCargados.fin) body.endDate = endDate;
@@ -176,6 +179,23 @@ export default function EditJobScreen() {
             </Text>
           ) : (
             <TextInput style={inputStyle} value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0" placeholderTextColor={themeColors.text.muted} />
+          )}
+          {!aCotizar && (
+            <TouchableOpacity
+              onPress={() => setAceptaContraofertas((v) => !v)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: aceptaContraofertas }}
+              testID="acepta-contraofertas"
+              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.lg }}
+            >
+              <View style={{ width: 20, height: 20, borderRadius: 4, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 2, borderColor: aceptaContraofertas ? colors.primary[500] : themeColors.border, backgroundColor: aceptaContraofertas ? colors.primary[500] : 'transparent' }}>
+                {aceptaContraofertas && <Check size={13} color="#fff" />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: themeColors.text.primary, fontWeight: fontWeight.semibold }}>{ROTULO_ACEPTA_CONTRAOFERTAS}</Text>
+                <Text style={{ color: themeColors.text.muted, fontSize: fontSize.sm }}>{AYUDA_ACEPTA_CONTRAOFERTAS}</Text>
+              </View>
+            </TouchableOpacity>
           )}
 
           <Text style={labelStyle}>Categoría *</Text>
