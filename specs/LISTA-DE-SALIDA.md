@@ -17,7 +17,7 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 1.4 | Typecheck | ✅ | Sin errores. |
 | 1.5 | Lint del cliente | ⚠️ | 27 errores y 71 avisos de las reglas nuevas de React (`setState` dentro de efectos, refs leídas al dibujar, `Date.now` al dibujar). El CI solo frena `rules-of-hooks`, que está en 0. Es deuda de rendimiento, no un fallo visible. |
 | 1.6 | El CI corre la integración | ✅ arreglado | Antes ningún workflow corría `tests/integration`. Ahora los dos (`ci-cd.yml` y `staging.yml`) tienen el job `integracion`: Postgres 16, 4 máquinas en paralelo, y dentro de cada una tandas de 25 archivos (`scripts/integracion-por-tandas.sh`, porque en un solo proceso se queda sin memoria). **Ningún deploy sale si falla.** `tests/paridadDeStaging.test.ts` lo ata. |
-| 1.8 | Modelos contra Postgres real (`--selectProjects models`) | ✅ | 8 archivos, 202 pasan y 1 se saltea a propósito. |
+| 1.8 | Modelos contra Postgres real (`--selectProjects models`) | ✅ | 8 archivos, 203 de 203. La de banear estaba salteada: usaba un id de admin inventado que la base rechaza; ahora crea un admin real. |
 | 1.7 | Migraciones desde cero | ⚠️ | En el CI corren solo como informe (`continue-on-error`): parte del esquema lo arma `ensureSchema` al arrancar, no una migración. Una base nueva (otro servidor, una restauración) depende de eso. |
 
 ## 2. Seguridad

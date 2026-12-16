@@ -158,8 +158,9 @@ describe('User Model', () => {
       expect(overall).toBeCloseTo(4.5);
     });
 
-    it.skip('should ban user', async () => {
-      const adminId = 'admin-uuid-123';
+    it('should ban user', async () => {
+      const admin = await User.create({ name: 'Admin', email: 'admin-ban@example.com', username: 'adminban', password: 'hashedPassword123' });
+      const adminId = admin.id;
       await user.ban(adminId, 'Violated terms of service');
 
       expect(user.isBanned).toBe(true);
