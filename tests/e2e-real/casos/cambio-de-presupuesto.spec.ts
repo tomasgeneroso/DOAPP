@@ -13,8 +13,8 @@ const idDe = async (correo: string) => (await consulta<{ id: string }>('SELECT i
 /** Un trabajo publicado y pagado por transferencia (con su pago confirmado: sin él no se puede dejar plata a favor). */
 async function trabajoPagado(cliente: string, titulo: string): Promise<string> {
   const [{ id: jobId }] = await consulta<{ id: string }>(
-    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, pricing_mode, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '3 days', now() + interval '4 days', $2, 'open', ARRAY[]::uuid[], true, 'fixed', now(), now())
+    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '3 days', now() + interval '4 days', $2, 'open', ARRAY[]::uuid[], true, now(), now())
      RETURNING id`,
     [titulo, cliente],
   );
@@ -135,8 +135,8 @@ test('el resumen previo al pago dice cuándo se puede editar el contrato (plegad
   const publica = await administradorEn(page, 'admin');
   const cliente = await idDe(publica.correo);
   const [{ id: jobId }] = await consulta<{ id: string }>(
-    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, pricing_mode, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '10 hours', now() + interval '1 day', $2, 'pending_payment', ARRAY[]::uuid[], false, 'fixed', now(), now())
+    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '10 hours', now() + interval '1 day', $2, 'pending_payment', ARRAY[]::uuid[], false, now(), now())
      RETURNING id`,
     [`[PRUEBA] Reglas ${Date.now()}`, cliente],
   );

@@ -42,7 +42,6 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
       rejectedReason: (job as any).rejectedReason,
       cancelledAt: (job as any).cancelledAt,
       cancellationReason: (job as any).cancellationReason,
-      pricingMode: (job as any).pricingMode,
     },
     pago: pago
       ? {

@@ -18,7 +18,7 @@ describe('QA006 búsqueda y migraciones reversibles (base de pruebas aislada)', 
   const ids: string[] = [];
   beforeAll(async () => {
     owner=await crearUsuario({role:'admin',adminRole:'owner'});
-    job=await crearTrabajo(owner.id,{status:'suspended',pricingMode:'quote',price:0});
+    job=await crearTrabajo(owner.id,{status:'suspended',price:15000});
     app.use('/api/admin/search',(await import('../../server/routes/admin/search.js')).default);
   });
   afterAll(async () => {

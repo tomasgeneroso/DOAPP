@@ -265,7 +265,6 @@ router.get(
           estadoBase: job.status,
           estado,
           precio: Number(job.price) || 0,
-          modo: job.pricingMode || 'fixed',
           pagada: !!job.publicationPaid,
           diasHabiles: dias,
           cotizaciones: c.total,

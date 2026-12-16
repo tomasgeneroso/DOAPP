@@ -35,7 +35,6 @@ import NeighborhoodAutocomplete from "@/components/ui/NeighborhoodAutocomplete";
 import { useCoherenciaDeDireccion } from "@/hooks/useCoherenciaDeDireccion";
 import Transicion from "../components/ui/Transicion";
 import { bloqueoDelPresupuesto } from "../../shared/jobs/cambioDePresupuesto";
-import { precioParaMostrar } from "../../shared/jobs/modalidadDePrecio";
 import DireccionDeDestino from '../components/jobs/DireccionDeDestino';
 import type { Destino } from '../../shared/jobs/destinoYPies';
 import { sinEnviarConEnter } from '../utils/senalarCampo';
@@ -118,8 +117,6 @@ export default function EditJobScreen() {
   const [originalEndDate, setOriginalEndDate] = useState("");
   const [endDateFlexible, setEndDateFlexible] = useState(false);
   const [allowCounterOffers, setAllowCounterOffers] = useState(true);
-  // A cotizar: no hay precio publicado, así que no se ofrece cerrar a contraofertas (QA-006-04; el servidor lo fuerza igual).
-  const [aCotizar, setACotizar] = useState(false);
   const [overlapWarning, setOverlapWarning] = useState<{ message: string; jobTitle: string } | null>(null);
   const [userJobs, setUserJobs] = useState<any[]>([]);
 
@@ -209,7 +206,6 @@ export default function EditJobScreen() {
           setEndDate(job.endDate ? new Date(job.endDate).toISOString() : "");
           setEndDateFlexible(job.endDateFlexible || false);
           setAllowCounterOffers(job.allowCounterOffers !== false);
-          setACotizar(job.pricingMode === 'quote');
           setExistingImages(job.images || []);
           setPiesDeLasQueEstaban(job.imageCaptions || {});
           setDestino(job.destination || null);
@@ -434,7 +430,7 @@ export default function EditJobScreen() {
     submitData.append("title", title);
     submitData.append("summary", summary);
     submitData.append("description", description);
-    if (!aCotizar && price !== precioCargado) submitData.append("price", price);
+    if (price !== precioCargado) submitData.append("price", price);
     submitData.append("category", selectedCategory);
     submitData.append("tags", JSON.stringify(selectedTags));
     submitData.append("allowCounterOffers", String(allowCounterOffers));
@@ -759,14 +755,6 @@ export default function EditJobScreen() {
 
             <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-6">
               <div className="sm:col-span-3">
-                {/* H-01 (informe del 12/12): a cotizar no tiene presupuesto; pedirlo obligaba a inventar un monto para poder guardar. */}
-                {aCotizar ? (
-                  <FormField label={t('jobs.budgetLabel', 'Budget (ARS)')} icon={DollarSign}>
-                    <p className="text-sm text-slate-700 dark:text-slate-200" data-testid="presupuesto-a-cotizar">
-                      {precioParaMostrar({ pricingMode: 'quote' })}. El importe lo define la cotización que aceptes.
-                    </p>
-                  </FormField>
-                ) : (
                 <FormField label={t('jobs.budgetLabel', 'Budget (ARS)')} icon={DollarSign} required>
                   <MontoEnPesos
                     value={price}
@@ -777,16 +765,15 @@ export default function EditJobScreen() {
                     className="block w-full rounded-md border-0 py-1.5 px-3 text-gray-900 dark:text-white dark:bg-slate-700 shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-slate-600 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-sky-600 sm:text-sm sm:leading-6 disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </FormField>
-                )}
-                {!aCotizar && frenoDelPrecio && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300" data-testid="precio-bloqueado">{frenoDelPrecio.mensaje}</p>}
-                {!aCotizar && precioSeCambiaAparte && (
+                {frenoDelPrecio && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300" data-testid="precio-bloqueado">{frenoDelPrecio.mensaje}</p>}
+                {precioSeCambiaAparte && (
                   <p className="mt-2 text-xs text-amber-700 dark:text-amber-300" data-testid="precio-se-cambia-aparte">
                     La publicación está pagada: el precio se cambia con «Cambiar presupuesto», en{' '}
                     <Link to={`/jobs/${id}`} className="font-semibold underline">la página del trabajo</Link>.
                   </p>
                 )}
                 {/* Counter-offers: defined next to the price */}
-                {!aCotizar && <label className="flex items-start gap-2 mt-2 cursor-pointer">
+                <label className="flex items-start gap-2 mt-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={allowCounterOffers}
@@ -800,7 +787,7 @@ export default function EditJobScreen() {
                       {t('jobs.allowCounterOffersHint', 'Los trabajadores pueden ofrecerte otro precio, solo con el monto o con una cotización detallada. Si lo desactivás, solo pueden postularse al precio que fijaste.')}
                     </span>
                   </span>
-                </label>}
+                </label>
               </div>
               <div className="sm:col-span-2">
                 <FormField label={t('jobs.cityLabel', 'City')} icon={MapPin} required>

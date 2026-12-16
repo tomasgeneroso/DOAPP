@@ -398,7 +398,7 @@ describe('webhooks de MercadoPago', () => {
       process.env.MP_WEBHOOK_PROCESA_PAGOS = 'true';
       const doer: any = await crearUsuario({ role: 'doer' });
       usuariosCreados.push(doer.id);
-      const trabajo: any = await crearTrabajo(usuario.id, { status: 'open', price: 10000, pricingMode: 'quote' });
+      const trabajo: any = await crearTrabajo(usuario.id, { status: 'open', price: 10000 });
       trabajosCreados.push(trabajo.id);
       const propuesta: any = await Proposal.create({
         jobId: trabajo.id, clientId: usuario.id, freelancerId: doer.id, proposedPrice: 12000,

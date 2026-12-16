@@ -1,6 +1,5 @@
 import { crearGuardiaDelCodigoPostal } from "../../shared/geo/guardiaDelCodigoPostal";
 import { useState, useEffect, useRef, lazy, Suspense, useId, isValidElement, cloneElement, type ReactElement } from "react";
-import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
 import { codigoPostalDeLaProvincia, direccionDeOtraZona } from "../../shared/geo/provinciaDelCodigoPostal";
 import { motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from "../../shared/jobs/fechaDeFinFlexible";
 import { borrarBorrador, guardarBorrador, haceCuanto, leerBorrador } from "../utils/borradorDeTrabajo";
@@ -144,11 +143,6 @@ export default function CreateContractScreen() {
   const [budget, setBudget] = useState(borrador?.budget ?? "");
   const [latitude, setLatitude] = useState<number | null>(borrador?.latitude ?? null);
   const [longitude, setLongitude] = useState<number | null>(borrador?.longitude ?? null);
-  const [isQuotable, setIsQuotable] = useState(borrador?.isQuotable ?? false); // "A cotizar" option
-  // D-QA-04: a cotizar es para un solo trabajador (shared/jobs/modalidadDePrecio.ts).
-  useEffect(() => {
-    if (isQuotable && maxWorkers > LUGARES_A_COTIZAR) setMaxWorkers(LUGARES_A_COTIZAR);
-  }, [isQuotable, maxWorkers]);
 
   /**
    * Pago al terminar. Dos estados: si la opcion existe y si el cliente la
@@ -206,7 +200,6 @@ export default function CreateContractScreen() {
         addressNumber,
         addressDetails,
         budget,
-        isQuotable,
         allowCounterOffers,
         singleDelivery,
         maxWorkers,
@@ -226,7 +219,7 @@ export default function CreateContractScreen() {
     return () => window.clearTimeout(timer);
   }, [
     user?.id, cambiosDelFormulario, selectedCategory, selectedTags, location, neighborhood, postalCode, addressStreet, addressNumber, addressDetails, budget,
-    isQuotable, allowCounterOffers, singleDelivery, maxWorkers, requirements, tareas, vacancyTaskAssignments, endDateFlexible, startDate, endDate,
+    allowCounterOffers, singleDelivery, maxWorkers, requirements, tareas, vacancyTaskAssignments, endDateFlexible, startDate, endDate,
     latitude, longitude, sinProteccion, textoDelFormulario, destino,
   ]);
 
@@ -426,17 +419,16 @@ export default function CreateContractScreen() {
     submitData.append("description", formDataFromForm.get("description") as string);
     // El backend necesita saber el modo, no deducirlo de un precio vacío: de eso
     // depende si se cobra al publicar o al aceptar la cotización.
-    submitData.append("pricingMode", isQuotable ? "quote" : "fixed");
     // Solo si la opcion estaba disponible: mandar el modo sin que el modulo
     // este encendido no rompe nada -el servidor lo ignora- pero tampoco tiene
     // sentido, y ensucia el log de advertencias del servidor.
     if (pagoAlTerminarDisponible && sinProteccion) {
       submitData.append('paymentMode', 'on_completion');
     }
-    submitData.append("price", isQuotable ? "0" : ((formDataFromForm.get("budget") as string) || "0"));
+    submitData.append("price", (formDataFromForm.get("budget") as string) || "0");
     submitData.append("category", selectedCategory);
     submitData.append("tags", JSON.stringify(selectedTags));
-    submitData.append("allowCounterOffers", String(isQuotable ? true : allowCounterOffers));
+    submitData.append("allowCounterOffers", String(allowCounterOffers));
     submitData.append("location", formDataFromForm.get("location") as string);
     if (neighborhood) submitData.append("neighborhood", neighborhood);
     if (postalCode) submitData.append("postalCode", postalCode);
@@ -825,91 +817,25 @@ export default function CreateContractScreen() {
               <div className="sm:col-span-3">
                 <FormField label={t('jobs.budgetLabel', 'Budget (ARS)')} icon={DollarSign}>
                   <div className="space-y-3">
-                    {!isQuotable && (
-                      <MontoEnPesos
+                    <MontoEnPesos
                         name="budget"
                         value={budget}
                         onChange={setBudget}
-                        required={!isQuotable}
+                        required
                         placeholder="15.000"
                         className="block w-full rounded-md border-0 py-1.5 px-3 text-gray-900 dark:text-white dark:bg-slate-700 shadow-sm ring-1 ring-inset ring-gray-300 dark:ring-slate-600 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-sky-600 sm:text-sm sm:leading-6"
                       />
-                    )}
-                    {isQuotable && (
-                      <input
-                        type="hidden"
-                        name="budget"
-                        value=""
-                      />
-                    )}
-                    {!isQuotable && (
-                        // El estimado completo (precio, comisión, procesamiento, IVA y total) con la misma cuenta que el cobro: antes solo decía «Comisión mínima $3.600»,
-                        // que durante la beta no se cobra, y el total de Mercado Pago sorprendía.
-                        <EstimadoDelPago precio={Number(budget) || 0} />
-                    )}
-                    <label
-                      className={`flex items-center gap-2 text-sm ${
-                        sinProteccion ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isQuotable}
-                        onChange={(e) => setIsQuotable(e.target.checked)}
-                        disabled={sinProteccion}
-                        className="rounded border-gray-300 text-sky-600 shadow-sm focus:ring-sky-500 disabled:opacity-60 dark:bg-slate-700 dark:border-slate-600"
-                      />
-                      <span className="text-gray-700 dark:text-gray-300">
-                        {t('jobs.quotable', 'A cotizar (el postulante propone el precio)')}
-                      </span>
-                    </label>
-                    {sinProteccion && (
-                      /*
-                        Pagar al terminar obliga a cotizar, y conviene decir por
-                        qué en vez de dejar una casilla trabada sin explicación.
-                        Sin plata retenida, lo único que respalda el acuerdo es
-                        el acuerdo: si al final las partes no coinciden en qué
-                        se había pactado, no hay fondos que repartir. Entonces
-                        el pacto tiene que estar escrito y detallado.
-                      */
-                      <p className="text-xs text-amber-700 dark:text-amber-400">
-                        Los trabajos que se pagan al terminar van siempre a cotizar: el precio
-                        tiene que quedar acordado y detallado antes de empezar, porque no hay
-                        dinero retenido que respalde el acuerdo.
-                      </p>
-                    )}
-                    {/* La diferencia entre los dos modos no es sólo cuándo se
-                        paga: publicar con precio pago compra permanencia en el
-                        muro. Conviene decirlo acá y no en los términos. */}
+                    {/* El estimado completo (precio, comisión, procesamiento, IVA y total) con la misma cuenta que el cobro: antes solo decía «Comisión mínima $3.600»,
+                        que durante la beta no se cobra, y el total de Mercado Pago sorprendía. */}
+                    <EstimadoDelPago precio={Number(budget) || 0} />
+                    {/* Publicar con precio pago compra permanencia en el muro. Conviene decirlo acá y no en los términos. */}
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {isQuotable ? (
-                        <>
-                          No pagás nada ahora: el precio se define cuando aceptás una cotización.
-                          Las publicaciones a cotizar{' '}
-                          <span className="font-medium">se pausan a los 10 días hábiles</span> si no
-                          aceptás ninguna, y las podés reanudar cuando quieras sin perder las
-                          cotizaciones recibidas.{' '}
-                          <a
-                            href="/legal/terminos-y-condiciones#s6p6"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-sky-600 dark:text-sky-400 underline"
-                          >
-                            Ver condiciones
-                          </a>
-                          .
-                        </>
-                      ) : (
-                        <>
-                          Al abonar la publicación,{' '}
-                          <span className="font-medium">tu trabajo no se pausa por inactividad</span>{' '}
-                          y queda publicado hasta que vos lo canceles. Si un trabajador cotiza por
-                          menos, la diferencia te queda como saldo a favor.
-                        </>
-                      )}
+                      Al abonar la publicación,{' '}
+                      <span className="font-medium">tu trabajo no se pausa por inactividad</span>{' '}
+                      y queda publicado hasta que vos lo canceles. Si un trabajador cotiza por
+                      menos, la diferencia te queda como saldo a favor.
                     </p>
-                    {!isQuotable && (
-                      <label className="flex items-start gap-2 text-sm cursor-pointer">
+                    <label className="flex items-start gap-2 text-sm cursor-pointer">
                         <input
                           type="checkbox"
                           checked={allowCounterOffers}
@@ -923,7 +849,6 @@ export default function CreateContractScreen() {
                           </span>
                         </span>
                       </label>
-                    )}
 
                     {/*
                       Pago al terminar. La opción existe sólo si el módulo está
@@ -942,9 +867,6 @@ export default function CreateContractScreen() {
                             checked={sinProteccion}
                             onChange={(e) => {
                               setSinProteccion(e.target.checked);
-                              // El servidor lo fuerza igual; esto es para que
-                              // la pantalla no muestre un estado que no existe.
-                              if (e.target.checked) setIsQuotable(true);
                             }}
                             className="mt-0.5 rounded border-amber-400 text-amber-600 shadow-sm focus:ring-amber-500 dark:bg-slate-700"
                           />
@@ -1235,8 +1157,8 @@ export default function CreateContractScreen() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setMaxWorkers(Math.min(isQuotable ? LUGARES_A_COTIZAR : 5, maxWorkers + 1))}
-                    disabled={maxWorkers >= (isQuotable ? LUGARES_A_COTIZAR : 5)}
+                    onClick={() => setMaxWorkers(Math.min(5, maxWorkers + 1))}
+                    disabled={maxWorkers >= 5}
                     data-testid="sumar-trabajador"
                     className="w-10 h-10 rounded-lg border border-gray-300 dark:border-slate-600 flex items-center justify-center text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
@@ -1247,9 +1169,6 @@ export default function CreateContractScreen() {
                   {maxWorkers === 1 ? t('contracts.oneWorker', '1 worker') : t('contracts.nWorkers', '{{count}} workers', { count: maxWorkers })}
                 </span>
               </div>
-              {isQuotable && (
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-300" data-testid="a-cotizar-un-trabajador">{MENSAJE_A_COTIZAR_UN_TRABAJADOR}</p>
-              )}
               {maxWorkers > 1 && (
                 <div className="mt-3 p-3 rounded-lg bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800">
                   <p className="text-sm text-sky-700 dark:text-sky-300">
@@ -1270,7 +1189,7 @@ export default function CreateContractScreen() {
                     <span><strong>No</strong>: puede empezar igual con menos de lo requerido (por ejemplo 1 de {maxWorkers}).</span>
                   </label>
                   {partialStartAllowed && (
-                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-empezar-con-menos">{textoDelFormularioSiEmpiezaConMenos(maxWorkers, isQuotable)}</p>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300" data-testid="aviso-empezar-con-menos">{textoDelFormularioSiEmpiezaConMenos(maxWorkers)}</p>
                   )}
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Los trabajadores lo ven antes de postularse.</p>
                 </fieldset>

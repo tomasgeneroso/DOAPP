@@ -16,8 +16,6 @@ export interface TrabajoParaResumir {
   publicationPaid?: boolean | null;
   publicationPaymentId?: string | null;
   cancellationRequestedAt?: Date | string | null;
-  /** «quote» = a cotizar: se publica sin pagar y el precio se define (y se paga) al aceptar una cotización. Ver shared/jobs/modalidadDePrecio.ts. */
-  pricingMode?: string | null;
 }
 
 export interface ContratoParaResumir {
@@ -70,8 +68,6 @@ export function estadoDelPagoDePublicacion(trabajo: TrabajoParaResumir, pagos: P
   if (p && RECHAZADO.includes(p.status)) return { clave: 'rechazado', rotulo: 'Pago rechazado', pagoId: p.id };
   if (trabajo.publicationPaid || (p && PLATA_ADENTRO.includes(p.status))) return { clave: 'verificado', rotulo: 'Pago verificado', pagoId: p?.id ?? null };
   if (p && EN_REVISION.includes(p.status)) return { clave: 'en_revision', rotulo: 'Pago en revisión', pagoId: p.id };
-  // A cotizar y sin ningún pago: no hay deuda. Se paga al aceptar una cotización (QA-006-01: decía «Sin pagar» / «Falta pagar la publicación»).
-  if (trabajo.pricingMode === 'quote') return { clave: 'a_cotizar', rotulo: 'A cotizar: sin pago hasta aceptar una cotización', pagoId: null };
   return { clave: 'sin_pagar', rotulo: 'Sin pagar', pagoId: p?.id ?? null };
 }
 
@@ -161,8 +157,6 @@ export function estadoFinal(trabajo: TrabajoParaResumir, contratos: ContratoPara
   // la lista de estados conocidos, y la persona veía «Falta pagar la publicación».
   if (trabajo.status === 'suspended') return { clave: 'suspendida', rotulo: rotuloDeEstadoDePublicacion(trabajo) };
   const pago = estadoDelPagoDePublicacion(trabajo, pagos);
-  // A cotizar sin publicar: no falta ningún pago (falta completar el registro para publicar). Nunca «esperando pago» (QA-006-01).
-  if (pago.clave === 'a_cotizar' && trabajo.status === 'draft') return { clave: 'sin_publicar', rotulo: 'Sin publicar' };
   if (['draft', 'pending_payment'].includes(trabajo.status) || (!['open', 'paused', 'pending_approval', 'in_progress', 'completed'].includes(trabajo.status)) || pago.clave === 'sin_pagar') {
     return { clave: 'esperando_pago', rotulo: 'Esperando pago' };
   }
@@ -181,7 +175,7 @@ export function alertaDeLaFila(trabajo: TrabajoParaResumir, contratos: ContratoP
   if (trabajo.status === 'in_progress' && v.length > 0 && v.every((c) => c.status === 'completed')) {
     return 'Todos sus contratos terminaron pero la publicación sigue «en curso»: se cierra sola en unos minutos.';
   }
-  if (v.some((c) => ['in_progress', 'awaiting_confirmation', 'completed'].includes(c.status)) && pago.clave !== 'verificado' && pago.clave !== 'a_cotizar') {
+  if (v.some((c) => ['in_progress', 'awaiting_confirmation', 'completed'].includes(c.status)) && pago.clave !== 'verificado') {
     return 'Hay un contrato en marcha pero el pago de la publicación no figura como verificado.';
   }
   if (trabajo.status === 'cancelled' && v.some((c) => !['completed', 'cancelled', 'rejected'].includes(c.status))) {

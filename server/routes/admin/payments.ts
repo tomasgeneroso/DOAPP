@@ -1301,7 +1301,7 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
     const trabajosDeLaPagina: any[] = trabajoDeCadaPago.size
       ? await Job.findAll({
           where: { id: { [Op.in]: [...new Set(trabajoDeCadaPago.values())] } } as any,
-          attributes: ['id', 'status', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt', 'pricingMode'],
+          attributes: ['id', 'status', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt'],
         })
       : [];
     const resumenes = await resumenesDeTrabajos(trabajosDeLaPagina);

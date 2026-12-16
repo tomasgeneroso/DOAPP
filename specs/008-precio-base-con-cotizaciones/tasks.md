@@ -84,13 +84,25 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     (esperado: ese archivo sale en T7). **Anotado para T9**: con el módulo de pago al terminar encendido, la ruta todavía convierte el pedido en
     «a cotizar» (precio 0) después de este control; se va con T9.
 
-- [ ] **T7 — Borrar las ramas de «a cotizar»** · los 42 archivos de la lista del plan (servidor, web, compartido, móvil), más los 12 archivos de prueba
+- [x] **T7 — Borrar las ramas de «a cotizar»** · los 42 archivos de la lista del plan (servidor, web, compartido, móvil), más los 12 archivos de prueba
   - Se borran el modo, los textos («A cotizar», «Precio a definir», «No pagás nada todavía»), el límite de un trabajador
     (`A_COTIZAR_UN_TRABAJADOR`) y las ramas de pago a $0. El código deja de **leer** la columna, pero la columna queda hasta T17.
   - **Verificación**: `grep` de `pricingMode`, `esACotizar`, `'quote'` en código de la app = 0; tsc limpio; unitarias, integración y modelos
     completas; T1 en verde.
   - **Riesgo**: alto. Cambiar una cuenta de dinero al sacar una rama. Mitigación: T1 corre en cada paso, y la tarea se hace por carpetas
     (compartido → servidor → web → móvil) con las suites entre cada una.
+  - ✅ **Verificado 2026-12-16**: 41 archivos de la app (compartido, servidor, web y celular) sin la modalidad: crear nace siempre en borrador
+    esperando el pago; sin «A cotizar», «Precio a definir», «No pagás nada todavía», `A_COTIZAR_UN_TRABAJADOR` ni las ramas de pago a $0
+    (resumen, detalle y estado de la publicación, panel, padrones, expediente). `shared/jobs/modalidadDePrecio.ts` queda con el precio y el
+    rechazo de T6. El código no lee ni escribe `pricing_mode`; quedan a propósito: el modelo (la columna, hasta T17), `ensureSchema` (T17), el
+    script de conteo de T2 y el rechazo del modo viejo (D7). Pruebas: se borran 3 archivos que solo probaban «a cotizar»
+    (`aCotizarSinDeudaFicticia`, `aCotizarSinPrecioCero`, `aCotizarUnTrabajador`); 16 se ajustan (sin `pricingMode`, precio real). En
+    `correoConfirmado` el caso pasaba de casualidad (con «a cotizar» ahora es 400 y caía en un `else`): queda exigiendo 201 en borrador.
+    Resultados: `tsc` web y celular limpios; eslint 0 errores; unitarias 2805 (+1 omitida); modelos 203/203; integración completa 231
+    archivos, **2534/2534**; D2 43/43 (también después de cada carpeta); celular 509/509. Navegador: `contraofertas-008` 3/3,
+    `A-publicar-y-pagar`, `cambio-de-presupuesto` y `botones-que-faltaban` 24/25 en la tanda, y A14 pasa sola (falló una vez con la
+    integración corriendo en paralelo: un botón que tardó en habilitarse; se anota como intermitente). Hallazgos en el plan, «Anotado
+    durante la implementación».
 
 - [ ] **T8 — Limpiar staging** · `server/scripts/borrarACotizarDeStaging.ts` (nuevo)
   - Borra las publicaciones a cotizar con sus postulaciones, cotizaciones y conversaciones. Sin `--borrar` solo lista; se niega a correr con

@@ -7,10 +7,11 @@ import { esCategoriaDeTicket, CATEGORIAS_DE_TICKET } from '../shared/tickets/rep
 import { codigoPostalMasCompleto, codigosPostalesEquivalentes } from '../shared/geo/coherenciaDeDireccion.js';
 describe('Regresión 006', () => {
   it('H11/H12: L2755 no muestra estado interno ni precio ficticio', () => {
-    const job = { id: 'bc75f572-9222-43aa-9f22-8e4e3e5d5449', status: 'suspended', pricingMode: 'quote', price: 0 };
+    const job = { id: 'bc75f572-9222-43aa-9f22-8e4e3e5d5449', status: 'suspended', price: 15000 };
     expect(rotuloDeEstadoDePublicacion(job)).toBe('Pausada: falta la fecha de fin');
     expect(rotuloDeEstadoDePublicacion(job,'en')).toBe('Paused: missing end date');
-    expect(precioParaMostrar(job)).toBe('A cotizar · Precio a definir');
+    // Spec 008: ya no hay «a cotizar»; el precio es siempre el precio base.
+    expect(precioParaMostrar(job)).toBe('$15.000');
     expect(rotuloDeEstadoDePublicacion({status:'paused'})).toBe('Pausado');
     expect(rotuloDeEstadoDePublicacion({status:'paused', pausedByAdmin:true})).toBe('Pausada por el equipo');
   });

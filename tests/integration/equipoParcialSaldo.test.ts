@@ -60,7 +60,7 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     } as any);
     pagos.push(pago.id);
     const t: any = await crearTrabajo(cliente.id, {
-      status: 'open', price: 5000, maxWorkers: 2, publicationPaid: true, publicationPaidAt: new Date(), pricingMode: 'fixed', publicationPaymentId: pago.id,
+      status: 'open', price: 5000, maxWorkers: 2, publicationPaid: true, publicationPaidAt: new Date(), publicationPaymentId: pago.id,
       startDate: new Date(Date.now() + (dia += 3) * 86_400_000),
     });
     jobs.push(t.id);

@@ -504,17 +504,8 @@ export class Job extends Model {
   // ============================================
 
   /**
-   * Como se define el precio del trabajo.
-   *
-   *   'fixed'  el cliente pone un monto y lo paga al publicar. Es un techo:
-   *            si el trabajador cotiza mas, hay que pagar la diferencia para
-   *            contratarlo.
-   *   'quote'  "a cotizar". No se paga nada al publicar; se paga al aceptar
-   *            una cotizacion.
-   *
-   * La diferencia importa porque cambia cuando entra la plata. Un trabajo 'quote'
-   * ocupa lugar en el muro sin que nadie haya pagado, y por eso se pausa solo si
-   * no consigue cotizacion aceptada.
+   * VIEJA (spec 008): «a cotizar» ya no existe y el código no lee ni escribe esta columna; toda publicación tiene precio base. Queda mapeada
+   * solo hasta que T17 la borre en un despliegue aparte (borrarla del modelo antes rompería las consultas mientras la columna exista).
    */
   @Default('fixed')
   @AllowNull(false)

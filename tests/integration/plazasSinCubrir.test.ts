@@ -50,7 +50,7 @@ describe('trabajo pagado para varios cuya publicación admite empezar con menos:
     } as any);
     pagos.push(pago.id);
     const t: any = await crearTrabajo(cliente.id, {
-      status: 'open', price: precio, maxWorkers: lugares, publicationPaid: true, publicationPaidAt: new Date(), pricingMode: 'fixed', publicationPaymentId: pago.id,
+      status: 'open', price: precio, maxWorkers: lugares, publicationPaid: true, publicationPaidAt: new Date(), publicationPaymentId: pago.id,
       startDate: new Date(Date.now() + (dia += 3) * 86_400_000), title: 'Pintar el edificio', ...extra,
     });
     jobs.push(t.id);

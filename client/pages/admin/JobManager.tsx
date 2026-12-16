@@ -1,5 +1,5 @@
 import { rotuloDeEstadoDePublicacion, sePuedeReanudarDesdeModeracion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
-import { esACotizar, precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
+import { precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
 import { useState, useEffect, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
 import EliminarTrabajoDefinitivamente from "../../components/admin/EliminarTrabajoDefinitivamente";
@@ -754,7 +754,7 @@ export default function AdminJobManager() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                       <div>
-                        {esACotizar(job as any) ? precioParaMostrar(job as any) : `${job.currency || 'ARS'} ${precioParaMostrar({ price: job.price || job.budget })}`}
+                        {`${job.currency || 'ARS'} ${precioParaMostrar({ price: job.price || job.budget })}`}
                         {job.pendingNewPrice && (
                           <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
                             <span className="animate-pulse">⏳</span> Nuevo: ${job.pendingNewPrice.toLocaleString()}
@@ -802,7 +802,7 @@ export default function AdminJobManager() {
                             <EliminarTrabajoDefinitivamente trabajoId={job.id} titulo={job.title} token={localStorage.getItem("token")} alBorrar={() => { fetchJobs(); fetchStats(); }} />
                           </div>
                         </div>
-                      ) : (['draft', 'pending', 'pending_payment', 'pending_approval'].includes(job.status) && !job.publicationPaid && !job.paymentProof && (job as any).pricingMode !== 'quote') ? (
+                      ) : (['draft', 'pending', 'pending_payment', 'pending_approval'].includes(job.status) && !job.publicationPaid && !job.paymentProof) ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300 cursor-help" title="Esperando pago: la publicación no fue abonada ni tiene comprobante subido todavía.">
                           Esperando pago
                         </span>

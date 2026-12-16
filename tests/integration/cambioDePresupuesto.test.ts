@@ -55,7 +55,7 @@ describe('cambiar el presupuesto', () => {
   /** Un cliente nuevo por caso: así el saldo y los asientos de uno no se mezclan con los de otro. */
   const armar = async (datos: Record<string, unknown> = {}, pago: Record<string, unknown> | false = {}) => {
     const cliente: any = await crearUsuario({ role: 'client' });
-    const trabajo: any = await crearTrabajo(cliente.id, { price: 100000, status: 'open', publicationPaid: true, pricingMode: 'fixed', startDate: enDias(5), endDate: enDias(6), ...datos });
+    const trabajo: any = await crearTrabajo(cliente.id, { price: 100000, status: 'open', publicationPaid: true, startDate: enDias(5), endDate: enDias(6), ...datos });
     if (pago !== false && trabajo.publicationPaid) await pagarLaPublicacion(trabajo, pago);
     return { cliente, trabajo };
   };

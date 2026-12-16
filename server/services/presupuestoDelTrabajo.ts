@@ -49,7 +49,6 @@ export interface TrabajoConPresupuesto {
   id: string | number;
   price?: unknown;
   publicationPaid?: unknown;
-  pricingMode?: unknown;
 }
 
 /** Lo que suman los contratos vigentes del trabajo. */
@@ -76,11 +75,11 @@ export async function presupuestoDevuelto(jobId: string): Promise<number> {
 }
 
 /**
- * Cuánto del presupuesto pagado no está contratado ni devuelto. Un trabajo que no se pagó a precio fijo no tiene presupuesto que repartir: 0.
+ * Cuánto del presupuesto pagado no está contratado ni devuelto. Un trabajo que no se pagó no tiene presupuesto que repartir: 0.
  * Es lo que respalda a un trabajador más (si cotiza más, la diferencia se cobra) y lo que sobra al cerrar el equipo.
  */
 export async function presupuestoSinAsignar(job: TrabajoConPresupuesto): Promise<number> {
-  const pagado = job.publicationPaid && job.pricingMode === 'fixed' ? Number(job.price) || 0 : 0;
+  const pagado = job.publicationPaid ? Number(job.price) || 0 : 0;
   if (pagado <= 0) return 0;
   const [contratado, devuelto] = await Promise.all([presupuestoContratado(String(job.id)), presupuestoDevuelto(String(job.id))]);
   return r2(Math.max(0, pagado - contratado - devuelto));
@@ -311,7 +310,6 @@ export async function devolverPresupuestosSinUsar(): Promise<number> {
   const candidatos = (await Job.findAll({
     where: {
       publicationPaid: true,
-      pricingMode: 'fixed',
       [Op.and]: [sequelize.literal('cardinality("Job"."selected_workers") >= 1')],
       [Op.or]: [{ status: { [Op.in]: ['open', 'in_progress'] } }, { status: 'completed', updatedAt: { [Op.gte]: hace7Dias } }],
     } as never,

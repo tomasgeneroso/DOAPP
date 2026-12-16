@@ -39,7 +39,7 @@ describe('RLS por HTTP: el trabajador acepta la baja de presupuesto y el cliente
     app.use('/api/jobs', (await import('../../server/routes/jobs.js')).default);
     cliente = await crearUsuario({ role: 'client' });
     trabajador = await crearUsuario({ role: 'doer' });
-    trabajo = await crearTrabajo(cliente.id, { status: 'open', price: 10000, publicationPaid: true, pricingMode: 'fixed', selectedWorkers: [trabajador.id] });
+    trabajo = await crearTrabajo(cliente.id, { status: 'open', price: 10000, publicationPaid: true, selectedWorkers: [trabajador.id] });
     await pagarLaPublicacion(trabajo);
     await crearContrato({ jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id }, { status: 'accepted', price: 10000 });
     const pedido = await request(app).patch(`/api/jobs/${trabajo.id}/budget`).set(con(cliente)).send({ newPrice: 8000, reason: 'Se achicó el trabajo', aceptaEfectos: true });

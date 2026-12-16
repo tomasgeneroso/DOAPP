@@ -1,4 +1,3 @@
-import { precioParaMostrar, esACotizar } from "../../../shared/jobs/modalidadDePrecio";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -21,7 +20,6 @@ interface Fila {
   id: string;
   titulo: string;
   precio: number;
-  pricingMode?: string | null;
   estadoDelTrabajo: string;
   creadaEl: string;
   cliente: { id: string; nombre: string } | null;
@@ -198,7 +196,7 @@ export default function PanelGeneralDePublicaciones() {
                     <div className="font-medium text-slate-900 dark:text-white">{f.titulo}</div>
                     <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                       <IdBadge id={f.id} />
-                      <span>{esACotizar(f) ? precioParaMostrar(f) : pesos(f.precio)} · {fecha(f.creadaEl)}</span>
+                      <span>{pesos(f.precio)} · {fecha(f.creadaEl)}</span>
                     </div>
                     {f.coincide.length > 0 && (
                       <p className="mt-1 text-xs text-sky-700 dark:text-sky-300">Coincide: {f.coincide.join(' · ')}</p>

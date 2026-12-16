@@ -20,7 +20,6 @@ export interface FilaDelPanel {
   id: string;
   titulo: string;
   precio: number;
-  pricingMode?: string | null;
   estadoDelTrabajo: string;
   creadaEl: string;
   cliente: { id: string; nombre: string } | null;
@@ -89,7 +88,7 @@ async function relacionadosDe(trabajos: any[]) {
 /** El resumen (estado final, contrato, pago y alerta) de UNA publicación, a partir de sus filas de la base. */
 function resumirTrabajo(t: any, cs: any[], ps: any[], cobrosEnSuSaldo: ReadonlySet<string> = new Set()) {
   return resumenDePublicacion(
-    { status: t.status, publicationPaid: t.publicationPaid, publicationPaymentId: t.publicationPaymentId, cancellationRequestedAt: t.cancellationRequestedAt, pricingMode: t.pricingMode, previousStatus: t.previousStatus, pausedByAdmin: t.pausedByAdmin },
+    { status: t.status, publicationPaid: t.publicationPaid, publicationPaymentId: t.publicationPaymentId, cancellationRequestedAt: t.cancellationRequestedAt, previousStatus: t.previousStatus, pausedByAdmin: t.pausedByAdmin },
     cs.map((c) => ({ id: String(c.id), status: c.status, paymentStatus: c.paymentStatus, cobroEnSuSaldo: cobrosEnSuSaldo.has(String(c.id)) })),
     ps.map((p) => ({ id: String(p.id), status: p.status, paymentType: p.paymentType, contractId: p.contractId, amount: p.amount })),
   );
@@ -105,7 +104,7 @@ export async function resumenesDeTrabajos(trabajos: any[]): Promise<Map<string, 
   return new Map(trabajos.map((t) => [String(t.id), resumirTrabajo(t, contratosPorTrabajo.get(String(t.id)) ?? [], pagosPorTrabajo.get(String(t.id)) ?? [], cobrosEnSuSaldo)]));
 }
 
-const ATRIBUTOS_DEL_TRABAJO = ['id', 'status', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt', 'clientId', 'pricingMode', 'previousStatus', 'pausedByAdmin'];
+const ATRIBUTOS_DEL_TRABAJO = ['id', 'status', 'publicationPaid', 'publicationPaymentId', 'cancellationRequestedAt', 'clientId', 'previousStatus', 'pausedByAdmin'];
 
 /**
  * La situación de cada CONTRATO para quien lo mira (cliente o trabajador): el MISMO estado que ve el equipo, dicho para esa persona (`shared/jobs/situacionParaLaPersona.ts`).
@@ -182,7 +181,6 @@ export async function panelDePublicaciones(opciones: { q?: string; estado?: stri
         id: String(t.id),
         titulo: String(t.title ?? ''),
         precio: Number(t.price) || 0,
-        pricingMode: t.pricingMode,
         estadoDelTrabajo: String(t.status),
         creadaEl: new Date(t.createdAt).toISOString(),
         cliente: t.client ? { id: String(t.client.id), nombre: String(t.client.name) } : null,

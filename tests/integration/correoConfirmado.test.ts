@@ -126,18 +126,13 @@ describe('correo confirmado para publicar o trabajar', () => {
         .field('category', 'plomeria')
         .field('location', 'Resistencia, Chaco')
         .field('startDate', new Date(Date.now() + 5 * 86_400_000).toISOString())
-        .field('endDate', new Date(Date.now() + 6 * 86_400_000).toISOString())
-        .field('pricingMode', 'quote');
-      // Aunque el trabajo sea «a cotizar» (que se publica de entrada), sin correo confirmado queda en borrador.
-      if (r.status === 201) {
-        expect(r.body.requiresEmail).toBe(true);
-        expect(r.body.code).toBe('EMAIL_REQUIRED');
-        expect(r.body.message).toMatch(/Confirmá tu correo electrónico/);
-        expect(r.body.job.status).not.toBe('open');
-      } else {
-        // la creación puede rechazar otros datos de la prueba; lo que importa es que NO se publicó
-        expect(r.body.job?.status).not.toBe('open');
-      }
+        .field('endDate', new Date(Date.now() + 6 * 86_400_000).toISOString());
+      // Spec 008: ya no hay «a cotizar» (que se publicaba de entrada); sin correo confirmado se crea en borrador y lo explica.
+      expect(r.status).toBe(201);
+      expect(r.body.requiresEmail).toBe(true);
+      expect(r.body.code).toBe('EMAIL_REQUIRED');
+      expect(r.body.message).toMatch(/Confirmá tu correo electrónico/);
+      expect(r.body.job.status).toBe('draft');
     });
   });
 

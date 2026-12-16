@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { LUGARES_A_COTIZAR, MENSAJE_A_COTIZAR_UN_TRABAJADOR } from '../../shared/jobs/modalidadDePrecio';
 import { AYUDA_ACEPTA_CONTRAOFERTAS, ROTULO_ACEPTA_CONTRAOFERTAS } from '../../shared/jobs/precioDelLugar';
 import {
   View,
@@ -66,24 +65,12 @@ export default function CreateJobScreen() {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
-  /**
-   * "A cotizar": se publica sin precio y lo propone el trabajador.
-   *
-   * Faltaba en mobile y estaba en la web desde hace rato, asi que un cliente
-   * que entraba por el telefono no tenia como publicar un trabajo cuyo precio
-   * no sabia -que en oficios es el caso normal: nadie sabe cuanto sale
-   * arreglar algo hasta que alguien lo mira-.
-   *
-   * No paga nada al publicar: el cobro ocurre al aceptar una cotizacion.
-   */
-  const [aCotizar, setACotizar] = useState(false);
   // Spec 008, T4: arranca en sí (C2), como en la web.
   const [aceptaContraofertas, setAceptaContraofertas] = useState(true);
 
   /**
    * Pagar al terminar, sin retencion. Solo aparece si el modulo esta
-   * encendido, y obliga a cotizar: sin plata retenida lo unico que respalda el
-   * acuerdo es el acuerdo, asi que tiene que estar escrito y detallado.
+   * encendido (spec 008, T9: se va).
    */
   const [pagoAlTerminarDisponible, setPagoAlTerminarDisponible] = useState(false);
   const [sinProteccion, setSinProteccion] = useState(false);
@@ -126,13 +113,10 @@ export default function CreateJobScreen() {
     if (!title.trim()) newErrors.title = 'El título es requerido';
     if (!description.trim()) newErrors.description = 'La descripción es requerida';
     if (!category) newErrors.category = 'Selecciona una categoría';
-    // A cotizar se publica sin precio: validarlo seria pedir justo lo que el
-    // cliente dijo que no sabe.
-    if (!aCotizar) {
-      if (!price || isNaN(parseFloat(price))) newErrors.price = 'Ingresa un precio válido';
-      else if (parseFloat(price) < 1000) newErrors.price = 'El precio mínimo es $1,000 ARS';
-      else if (parseFloat(price) > 999999999) newErrors.price = 'El precio máximo es $999,999,999 ARS';
-    }
+    // Spec 008: toda publicación tiene precio base.
+    if (!price || isNaN(parseFloat(price))) newErrors.price = 'Ingresa un precio válido';
+    else if (parseFloat(price) < 1000) newErrors.price = 'El precio mínimo es $1,000 ARS';
+    else if (parseFloat(price) > 999999999) newErrors.price = 'El precio máximo es $999,999,999 ARS';
     if (!location.trim()) newErrors.location = 'La ubicación es requerida';
     {
       const separada = sanearCalle(addressStreet);
@@ -178,9 +162,8 @@ export default function CreateJobScreen() {
         category,
         // El backend necesita saber el modo, no deducirlo de un precio vacio:
         // de eso depende si se cobra al publicar o al aceptar la cotizacion.
-        pricingMode: aCotizar ? 'quote' : 'fixed',
-        price: aCotizar ? 0 : parseFloat(price),
-        budget: aCotizar ? 0 : parseFloat(price),
+        price: parseFloat(price),
+        budget: parseFloat(price),
         ...(pagoAlTerminarDisponible && sinProteccion ? { paymentMode: 'on_completion' } : {}),
         location: location.trim(),
         neighborhood: neighborhood.trim() || undefined,
@@ -201,8 +184,8 @@ export default function CreateJobScreen() {
         ...(entregaUnica
           ? {}
           : { tasks: tareas.filter((t) => t.title.trim()).map((t) => ({ title: t.title.trim(), dueDate: diaParaElServidor(t.dueDate) || null })) }),
-        maxWorkers: aCotizar ? LUGARES_A_COTIZAR : parseInt(maxWorkers) || 1,
-        allowCounterOffers: aCotizar ? true : aceptaContraofertas,
+        maxWorkers: parseInt(maxWorkers) || 1,
+        allowCounterOffers: aceptaContraofertas,
         completionRequirements: requirements.filter(r => r.trim()),
       };
 
@@ -455,15 +438,13 @@ export default function CreateJobScreen() {
               {errors.description && <Text style={styles.errorText}>{errors.description}</Text>}
             </View>
 
-            {/* Precio, o a cotizar */}
+            {/* Precio base (spec 008: toda publicación tiene precio) */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, { color: themeColors.text.primary }]}>
-                <DollarSign size={16} color={themeColors.text.secondary} /> Precio (ARS){' '}
-                {aCotizar ? '' : '*'}
+                <DollarSign size={16} color={themeColors.text.secondary} /> Precio (ARS) *
               </Text>
 
-              {!aCotizar && (
-                <>
+              <>
                   <TextInput
                     style={[
                       styles.input,
@@ -506,36 +487,7 @@ export default function CreateJobScreen() {
                       <Text style={[styles.helperText, { color: themeColors.text.muted }]}>{AYUDA_ACEPTA_CONTRAOFERTAS}</Text>
                     </View>
                   </TouchableOpacity>
-                </>
-              )}
-
-              {/* A cotizar. Deshabilitado si el pago es al terminar: ese modo lo exige. */}
-              <TouchableOpacity
-                style={[styles.casilla, sinProteccion && styles.casillaTrabada]}
-                onPress={() => !sinProteccion && setACotizar((v) => !v)}
-                disabled={sinProteccion}
-              >
-                <View
-                  style={[
-                    styles.caja,
-                    {
-                      borderColor: aCotizar ? colors.primary[500] : themeColors.border,
-                      backgroundColor: aCotizar ? colors.primary[500] : 'transparent',
-                    },
-                  ]}
-                >
-                  {aCotizar && <Check size={13} color="#fff" />}
-                </View>
-                <View style={styles.casillaTexto}>
-                  <Text style={[styles.casillaTitulo, { color: themeColors.text.primary }]}>
-                    A cotizar
-                  </Text>
-                  <Text style={[styles.helperText, { color: themeColors.text.muted }]}>
-                    Publicás sin precio y el trabajador propone cuánto sale. No pagás nada ahora:
-                    se cobra al aceptar una cotización.
-                  </Text>
-                </View>
-              </TouchableOpacity>
+              </>
 
               {/* Pago al terminar, si el módulo está encendido. */}
               {pagoAlTerminarDisponible && (
@@ -553,9 +505,6 @@ export default function CreateJobScreen() {
                   onPress={() => {
                     const nuevo = !sinProteccion;
                     setSinProteccion(nuevo);
-                    // El servidor lo fuerza igual; esto es para que la pantalla
-                    // no muestre un estado que no existe.
-                    if (nuevo) setACotizar(true);
                   }}
                 >
                   <View
@@ -575,8 +524,7 @@ export default function CreateJobScreen() {
                     </Text>
                     <Text style={[styles.helperText, { color: colors.warning[600] }]}>
                       No retenemos el dinero: pagás cuando el trabajo esté hecho, por una orden que
-                      genera nuestra app. Va siempre a cotizar, porque sin dinero retenido el
-                      precio tiene que quedar acordado y detallado antes de empezar.
+                      genera nuestra app.
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -730,13 +678,12 @@ export default function CreateJobScreen() {
                 ]}
                 placeholder="1"
                 placeholderTextColor={themeColors.text.muted}
-                value={aCotizar ? String(LUGARES_A_COTIZAR) : maxWorkers}
+                value={maxWorkers}
                 onChangeText={setMaxWorkers}
-                editable={!aCotizar}
                 keyboardType="numeric"
               />
               <Text style={[styles.helperText, { color: themeColors.text.muted }]}>
-                {aCotizar ? MENSAJE_A_COTIZAR_UN_TRABAJADOR : 'Para trabajos que requieren múltiples personas'}
+                Para trabajos que requieren múltiples personas
               </Text>
             </View>
 

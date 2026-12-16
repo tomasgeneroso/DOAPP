@@ -5,11 +5,11 @@ import { puedeModerarPublicaciones } from '../shared/admin/rolesDeModeracion';
 
 /** H-09 (informe del 12/12): una publicación cancelada sola por falta de fecha de fin no es una deuda. H-07: quién modera. */
 describe('suspendida por falta de fecha de fin (H-09)', () => {
-  const trabajo = (over: Record<string, unknown>) => ({ id: 'j', status: 'suspended', pricingMode: 'quote', price: 0, publicationPaid: false, ...over }) as any;
+  const trabajo = (over: Record<string, unknown>) => ({ id: 'j', status: 'suspended', price: 15000, publicationPaid: false, ...over }) as any;
 
-  it('a cotizar o pagada: «Suspendida», nunca «Esperando pago»', () => {
+  it('sin pagar o pagada: «Suspendida», nunca «Esperando pago»', () => {
     expect(estadoFinal(trabajo({}), [], []).clave).toBe('suspendida');
-    expect(estadoFinal(trabajo({ pricingMode: 'fixed', price: 15000, publicationPaid: true }), [], []).clave).toBe('suspendida');
+    expect(estadoFinal(trabajo({ publicationPaid: true }), [], []).clave).toBe('suspendida');
   });
 
   it('quien publicó lee qué hacer, sin «Falta pagar la publicación»', () => {

@@ -31,7 +31,6 @@ import SituacionDeLaOperacion from '../components/SituacionDeLaOperacion';
 import { useEventoEnVivo, useRecargaJuntada } from '../hooks/useSocket';
 import { relojArgentino, textoDelCalendario } from '../../shared/fechas/zonaArgentina';
 import ImagenDelTrabajo from '../components/ImagenDelTrabajo';
-import { precioParaMostrar, esACotizar } from '../../shared/jobs/modalidadDePrecio';
 
 const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DAY_NAMES_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -391,7 +390,7 @@ export default function MyJobsScreen() {
         <View style={styles.infoRow}>
           <DollarSign size={14} color={themeColors.text.muted} />
           <Text style={[styles.infoText, { color: themeColors.text.secondary }]}>
-            {esACotizar(item as any) ? precioParaMostrar(item as any) : formatPrice(item.price || item.budget)}
+            {formatPrice(item.price || item.budget)}
           </Text>
         </View>
 
@@ -413,7 +412,7 @@ export default function MyJobsScreen() {
 
       {/* Por qué no está en el muro y qué sigue (solo las publicaciones propias que todavía no se ven) */}
       {['draft', 'pending_payment', 'pending_approval', 'paused'].includes(item.status) && (() => {
-        const estado = estadoDePublicacion({ id: item.id, status: item.status, pricingMode: (item as any).pricingMode });
+        const estado = estadoDePublicacion({ id: item.id, status: item.status });
         if (!estado.explicacion) return null;
         const aviso = estado.tono === 'atencion' ? colors.warning[600] : colors.primary[600];
         return (

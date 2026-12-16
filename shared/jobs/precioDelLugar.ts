@@ -30,11 +30,10 @@ export const MENSAJE_SIN_CONTRAOFERTAS = 'Este trabajo no acepta contraofertas: 
  * opción: la cotización formal la ignoraba (hallazgo de la clarificación 008, C1).
  */
 export function motivoDeOfertaNoPermitida(
-  trabajo: { price?: unknown; maxWorkers?: unknown; allowCounterOffers?: unknown; pricingMode?: unknown } | null | undefined,
+  trabajo: { price?: unknown; maxWorkers?: unknown; allowCounterOffers?: unknown } | null | undefined,
   precioOfrecido: unknown,
 ): string | null {
   if (!trabajo || trabajo.allowCounterOffers !== false) return null;
-  if (trabajo.pricingMode === 'quote') return null;
   return esContraoferta(trabajo, precioOfrecido) ? MENSAJE_SIN_CONTRAOFERTAS : null;
 }
 

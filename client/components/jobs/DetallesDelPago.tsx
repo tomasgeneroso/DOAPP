@@ -65,7 +65,7 @@ export default function DetallesDelPago({
         {paraEquipo ? <ShieldCheck className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" /> : <Receipt className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />}
         <h2 className="flex-1 text-lg font-bold text-slate-900 dark:text-white">{paraEquipo ? "Detalles del pago (equipo)" : "Detalles del pago"}</h2>
         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200" data-testid="resumen-del-pago">
-          {detalle.aCotizarSinPago ? detalle.estadoDelPago : `${detalle.estadoDelPago} · ${pesos(detalle.monto)}`}
+          {`${detalle.estadoDelPago} · ${pesos(detalle.monto)}`}
         </span>
         <ChevronDown className={`h-5 w-5 text-slate-500 transition-transform ${abierto ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
@@ -74,7 +74,7 @@ export default function DetallesDelPago({
         <div id={idDelPanel} className="space-y-4 px-5 pb-5">
           <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
             <Dato rotulo="Estado del pago" valor={detalle.estadoDelPago} />
-            <Dato rotulo="Monto" valor={detalle.aCotizarSinPago ? "A definir con la cotización" : `${pesos(detalle.monto)} ARS`} />
+            <Dato rotulo="Monto" valor={`${pesos(detalle.monto)} ARS`} />
             <Dato rotulo="Comisión de DOAPP (importe)" valor={pesos(detalle.comision)} testid="dato-comision" />
             <Dato rotulo="Tasa de comisión" valor={`${detalle.tasaDeComision.toFixed(1)} %`} testid="dato-tasa" />
             {/* QA-006-09: de qué está hecho el total, según el pago guardado. Lo que no cierra se muestra, no se supone. */}

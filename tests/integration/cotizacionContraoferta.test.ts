@@ -30,7 +30,7 @@ describe('cotizaciones: siempre con trabajo y contraoferta', () => {
   let app: Express;
   let cliente: any, trabajador: any, otro: any;
   const como = (u: any) => ({ Authorization: `Bearer ${jwt.sign({ id: u.id, email: u.email }, process.env.JWT_SECRET || 'test-secret')}` });
-  const trabajoDe = (dueno: any, over: Record<string, unknown> = {}) => crearTrabajo(dueno.id, { status: 'open', price: 10000, pricingMode: 'fixed', publicationPaid: true, ...over });
+  const trabajoDe = (dueno: any, over: Record<string, unknown> = {}) => crearTrabajo(dueno.id, { status: 'open', price: 10000, publicationPaid: true, ...over });
   const cotizar = (quien: any, body: Record<string, unknown>) =>
     request(app).post('/api/quotes').set(como(quien)).send({ title: 'Arreglo', items: [{ qty: 1, description: 'Mano de obra', unitPrice: 10000 }], taxRate: 21, ...body });
   const post = (quien: any, ruta: string, body: Record<string, unknown> = {}) => request(app).post(ruta).set(como(quien)).send(body);

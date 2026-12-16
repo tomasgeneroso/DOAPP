@@ -141,3 +141,13 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
 - ~~**«Permitir contraofertas» solo se ofrece al editar**~~ **Corregido en T4 (2026-12-16)**: era falso para la web, que ya lo tenía al crear
   (escondido cuando el trabajo es a cotizar); la afirmación salió de una búsqueda recortada. Lo que faltaba era el **celular**, al crear y al
   editar. F1 lo agrega ahí y unifica el rótulo y la ayuda.
+
+## Anotado durante la implementación (art. VIII)
+
+- **El precio en el celular al crear no filtra bien lo que se escribe** (T7, 2026-12-16; viene del commit `3a77a7a`, anterior a esta spec):
+  en `mobile/app/create-job.tsx` las expresiones del campo perdieron las barras invertidas (`/D/g` en vez de `/\D/g`, `(d{3})` en vez de
+  `(\d{3})`). Quita la letra «D» en vez de lo que no es número y no pone los puntos de miles. Con el teclado numérico casi no se nota, pero
+  un punto o una coma escritos llegan al servidor (`parseFloat("15.000")` = 15). No es de esta spec: queda para que el dueño decida.
+- **El botón «Enviar cotización» se ve aunque la publicación no acepte contraofertas** (T7): en la ficha web, después de postularse, el
+  botón aparece siempre. Desde T3 el servidor rechaza la cotización por otro total con «no», así que no hay riesgo de dinero, pero la pantalla
+  ofrece algo que después se rechaza. Encaja en F1; se puede sumar a T15 (filtros y ofertas) o como arreglo aparte, lo que diga el dueño.

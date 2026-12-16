@@ -68,7 +68,6 @@ import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../const
 import { getCategoryById } from '../../services/jobs';
 import { resumenDeCancelacion, type RespuestaDeCancelacion } from '../../utils/resumenDeCancelacion';
 import ImagenDelTrabajo from '../../components/ImagenDelTrabajo';
-import { precioParaMostrar, esACotizar } from '../../../shared/jobs/modalidadDePrecio';
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -495,7 +494,7 @@ export default function JobDetailScreen() {
         {/* Title, Price & Category */}
         <Text style={[styles.title, { color: themeColors.text.primary }]}>{job.title}</Text>
         <Text style={[styles.price, { color: themeColors.primary[600] }]}>
-          {esACotizar(job as any) ? precioParaMostrar(job as any) : formatPrice(job.price || job.budget)}
+          {formatPrice(job.price || job.budget)}
         </Text>
         <View style={[styles.categoryBadge, { backgroundColor: themeColors.primary[50] }]}>
           <Text style={[styles.categoryText, { color: themeColors.primary[600] }]}>
@@ -563,7 +562,7 @@ export default function JobDetailScreen() {
               <Text style={[styles.infoText, { color: themeColors.text.primary }]}>
                 {job.maxWorkers} trabajadores · el total se divide: ${precioDeUnLugar(job).toLocaleString('es-AR')} para cada uno
                 {/* QA-006-07: la regla de las plazas sin cubrir se explica mientras el equipo se arma; con el trabajo ya empezado vale lo pactado en los contratos. */}
-                {!equipoEnFormacion(job.status) ? ' · lo que cobra cada persona es lo pactado en su contrato' : (job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers, esACotizar(job as any))}`}
+                {!equipoEnFormacion(job.status) ? ' · lo que cobra cada persona es lo pactado en su contrato' : (job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers)}`}
               </Text>
             </View>
           )}
@@ -617,7 +616,7 @@ export default function JobDetailScreen() {
               <View style={styles.infoGridItem}>
                 <Text style={[styles.infoGridLabel, { color: themeColors.text.secondary }]}>Precio</Text>
                 <Text style={[styles.infoGridValue, { color: themeColors.text.primary }]}>
-                  {esACotizar(job as any) ? precioParaMostrar(job as any) : formatPrice(job.price || job.budget)}
+                  {formatPrice(job.price || job.budget)}
                 </Text>
               </View>
               <View style={styles.infoGridItem}>

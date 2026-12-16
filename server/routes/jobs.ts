@@ -84,7 +84,7 @@ import { CATALOGO_DE_PROBLEMAS } from "../../shared/errores/catalogoDeProblemas.
 import { leerDestino, leerPies, leerMapaDePies, piesDeLasFotos } from "../../shared/jobs/destinoYPies.js";
 import { fechaDelPedido } from '../../shared/fechas/zonaArgentina.js';
 import { reactivarRequiereRevision } from '../../shared/jobs/reactivarPublicacion.js';
-import { motivoDeLugaresACotizar, A_COTIZAR_UN_TRABAJADOR, PRECIO_OBLIGATORIO, MENSAJE_PRECIO_OBLIGATORIO } from '../../shared/jobs/modalidadDePrecio.js';
+import { PRECIO_OBLIGATORIO, MENSAJE_PRECIO_OBLIGATORIO } from '../../shared/jobs/modalidadDePrecio.js';
 import { motivoDeCodigoPostalDeOtraProvincia } from '../../shared/geo/provinciaDelCodigoPostal.js';
 import { puedeVolverAPublicarse, motivoDelFinFlexibleFueraDePlazo, FIN_FLEXIBLE_FUERA_DE_PLAZO } from '../../shared/jobs/fechaDeFinFlexible.js';
 
@@ -1113,7 +1113,7 @@ router.post(
        * un formulario viejo en caché o alguien probando la API, y en los dos
        * casos el resultado correcto es el modo seguro.
        */
-      const { esModoValido, MODO_POR_DEFECTO, REQUIERE_COTIZACION } = await import(
+      const { esModoValido, MODO_POR_DEFECTO } = await import(
         '../../shared/pagos/modoDePago.js'
       );
       const { moduloPagoAlTerminarActivo } = await import('../services/pagoAlTerminar.js');
@@ -1147,41 +1147,6 @@ router.post(
       const bloqueoParaPublicar = bloqueoParaOperar(req.user as any);
       const identityVerified = bloqueoParaPublicar === null;
 
-      // "A cotizar": el cliente no fija precio y no paga nada al publicar. El
-      // precio real aparece cuando un trabajador cotiza, y se cobra al aceptar
-      // esa cotizacion. Publica sin pasar por el pago, pero sigue necesitando
-      // identidad verificada como cualquier publicacion.
-      let pricingMode: 'fixed' | 'quote' =
-        req.body.pricingMode === 'quote' ? 'quote' : 'fixed';
-
-      /**
-       * Pagar al terminar obliga a cotizar.
-       *
-       * Sin protección de pago no hay nada que respalde el acuerdo salvo el
-       * acuerdo mismo, así que el acuerdo tiene que existir de verdad y tiene
-       * que estar detallado: qué incluye el precio, cuánto es cada cosa. Una
-       * cotización aceptada es ese papel.
-       *
-       * La diferencia práctica es grande. Con protección, si al final las dos
-       * partes no coinciden en qué se había acordado, hay plata retenida y un
-       * administrador puede repartirla. Sin protección no hay nada que
-       * repartir: lo único que queda es el papel. Entonces el papel tiene que
-       * ser bueno.
-       *
-       * Se fuerza en vez de rechazar: el formulario ya lo impone, así que un
-       * 'fixed' que llegue acá es un cliente viejo en caché, no alguien
-       * pidiendo otra cosa. Devolverle un error no le explica nada.
-       */
-      if (modoDePago === 'on_completion' && REQUIERE_COTIZACION.on_completion && pricingMode !== 'quote') {
-        console.warn(
-          `⚠️ Trabajo con pago al terminar publicado con precio fijo por ${req.user.id}. Se publica a cotizar.`,
-        );
-        pricingMode = 'quote';
-      }
-
-      // Solo se publica de entrada un trabajo «a cotizar» (no hay precio que cobrar todavía: se cobra al aceptar la cotización).
-      const willPublish = pricingMode === 'quote' && identityVerified;
-
       // Process uploaded images
       const uploadedFiles = req.files as Express.Multer.File[];
       const imageUrls = uploadedFiles?.map(file => `/uploads/job-images/${file.filename}`) || [];
@@ -1199,12 +1164,6 @@ router.post(
       // Parse and validate maxWorkers (1-5)
       let maxWorkers = parseInt(req.body.maxWorkers) || 1;
       maxWorkers = Math.max(1, Math.min(5, maxWorkers));
-      // D-QA-04: a cotizar es para un solo trabajador. Se rechaza en vez de recortar: recortarlo en silencio publicaría otra cosa de la que pidió.
-      const motivoDeLugares = motivoDeLugaresACotizar(pricingMode === 'quote', maxWorkers);
-      if (motivoDeLugares) {
-        res.status(400).json({ success: false, code: A_COTIZAR_UN_TRABAJADOR, message: motivoDeLugares });
-        return;
-      }
 
       // Parse endDateFlexible - defaults to false
       const endDateFlexible = req.body.endDateFlexible === 'true' || req.body.endDateFlexible === true;
@@ -1334,7 +1293,7 @@ router.post(
         title: req.body.title,
         summary: req.body.summary,
         description: req.body.description,
-        price: pricingMode === 'quote' ? 0 : Number(req.body.price),
+        price: Number(req.body.price),
         category: req.body.category,
         tags: tags || [],
         location: req.body.location,
@@ -1348,18 +1307,14 @@ router.post(
         startDate: req.body.startDate,
         endDate: endDateFlexible ? null : req.body.endDate,
         endDateFlexible,
-        // A cotizar no hay precio publicado del que apartarse: «sin contraofertas» dejaba rechazar TODA cotización (cualquier importe difiere de $0). Se ignora (QA-006-04).
-        allowCounterOffers: pricingMode === 'quote' ? true : !(req.body.allowCounterOffers === 'false' || req.body.allowCounterOffers === false),
+        allowCounterOffers: !(req.body.allowCounterOffers === 'false' || req.body.allowCounterOffers === false),
         remoteOk: req.body.remoteOk === 'true',
         images: imageUrls,
         clientId: req.user.id, // Sequelize uses camelCase foreign keys
-        pricingMode,
         paymentMode: modoDePago,
-        status: willPublish ? "open" : "draft", // Publish only if free-eligible AND KYC-verified
-        // Un trabajo "a cotizar" publica sin pagar, pero no esta pagado: la
-        // liquidacion al aceptar la cotizacion se apoya en este campo para
-        // saber cuanto cobrar, y marcarlo en true le regalaria el trabajo.
-        publicationPaid: willPublish && pricingMode === 'fixed',
+        // Spec 008: toda publicación tiene precio base y se paga antes de publicar, así que nace en borrador (esperando el pago, o la identidad).
+        status: "draft",
+        publicationPaid: false,
         publicationAmount: 0, // Will be calculated if payment needed
         maxWorkers, // New: support for multiple workers (1-5)
         // ¿Puede empezar con menos trabajadores de los pedidos? Por defecto sí.
@@ -1428,20 +1383,8 @@ router.post(
         }
       );
 
-      // Notify admin panel of new job (only if published)
-      if (willPublish) {
-        socketService.notifyNewJob(populatedJob?.toJSON());
-      }
-
-      // Different responses: published / draft pending KYC / needs payment.
-      if (willPublish) {
-        res.status(201).json({
-          success: true,
-          message: "Trabajo publicado exitosamente",
-          job: populatedJob?.toJSON(),
-          requiresPayment: false,
-        });
-      } else if (!identityVerified) {
+      // Two responses: draft pending KYC / needs payment.
+      if (!identityVerified) {
         const sinCorreo = bloqueoParaPublicar?.codigo === 'EMAIL_REQUIRED';
         res.status(201).json({
           success: true,
@@ -1569,12 +1512,6 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     for (const campo of CAMPOS_EDITABLES_DEL_TRABAJO) {
       if (req.body[campo] !== undefined) updateData[campo] = req.body[campo];
     }
-    // H-01 (informe del 12/12): una publicación a cotizar no tiene precio que editar: lo define la cotización aceptada (que la pasa a precio fijo).
-    // Se ignora en vez de rechazar: un formulario viejo en caché lo manda, y la persona solo quería guardar el resto.
-    if ((job as any).pricingMode === 'quote' && req.body.price !== undefined) {
-      delete updateData.price;
-      delete req.body.price;
-    }
 
     // Los requisitos de finalización pesan en un reclamo: con contrato quedan fijos, igual que la lista de tareas (pedido del dueño, 2026-12-02). Quitar uno se
     // deja (lo pierde quien publicó); sumar o reescribir uno no.
@@ -1595,8 +1532,6 @@ router.put("/:id", protect, upload.array('images', 5), async (req: AuthRequest, 
     // Coerce the counter-offer flag from a FormData string to a boolean
     if (updateData.allowCounterOffers !== undefined) {
       updateData.allowCounterOffers = !(updateData.allowCounterOffers === 'false' || updateData.allowCounterOffers === false);
-      // A cotizar no se puede cerrar a contraofertas: no hay precio publicado (QA-006-04).
-      if ((job as any).pricingMode === 'quote') updateData.allowCounterOffers = true;
     }
 
     // Coerce coordinates from FormData strings to numbers (null when cleared)

@@ -31,7 +31,8 @@ export interface BorradorDeTrabajo {
   addressNumber: string;
   addressDetails: string;
   budget: string;
-  isQuotable: boolean;
+  /** Spec 008: ya no existe «a cotizar»; un borrador viejo puede traerlo y se ignora. */
+  isQuotable?: boolean;
   allowCounterOffers: boolean;
   singleDelivery: boolean;
   maxWorkers: number;

@@ -38,24 +38,17 @@ export function montosConElReparto(montosActuales: number[], sobrante: number): 
 
 export const porcentajeDelPresupuesto = (monto: number, presupuesto: number): number => (presupuesto > 0 ? r2((monto / presupuesto) * 100) : 0);
 
-/**
- * Un equipo A COTIZAR no tiene presupuesto publicado ni pagado al publicar (shared/jobs/modalidadDePrecio.ts): decir «ya lo pagaste al publicar» o «se reparte todo
- * el presupuesto» era falso (informe QA 006, QA-006-04). Cómo se reparte un equipo a cotizar con varias cotizaciones aceptadas queda como decisión pendiente en la
- * spec 006; estos textos dicen solo lo que hoy es cierto.
- */
-const TEXTO_EQUIPO_A_COTIZAR = `Es a cotizar: cada persona cobra el importe de la cotización que le aceptes. No hay un presupuesto publicado, así que no hay plazas sin cubrir que repartir.`;
-
 /** Al crear una publicación para varios, junto a la pregunta «¿la cantidad de trabajadores es imprescindible?». */
-export const textoDelFormularioSiEmpiezaConMenos = (lugares: number, aCotizar = false): string =>
-  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si empieza con menos, quienes empiezan se reparten TODO el presupuesto (con 1 de ${lugares}, esa persona cobra el 100 %): ya lo pagaste al publicar y no queda saldo a favor por las plazas sin cubrir.`;
+export const textoDelFormularioSiEmpiezaConMenos = (lugares: number): string =>
+  `Si empieza con menos, quienes empiezan se reparten TODO el presupuesto (con 1 de ${lugares}, esa persona cobra el 100 %): ya lo pagaste al publicar y no queda saldo a favor por las plazas sin cubrir.`;
 
 /** En la publicación y antes de postularse: lo que cobra quien trabaja si el equipo empieza incompleto. */
-export const textoDeLaPublicacionSiEmpiezaConMenos = (lugares: number, aCotizar = false): string =>
-  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si empieza con menos de ${lugares}, quienes empiezan se reparten todo el presupuesto: con 1 de ${lugares}, esa persona cobra el 100 %.`;
+export const textoDeLaPublicacionSiEmpiezaConMenos = (lugares: number): string =>
+  `Si empieza con menos de ${lugares}, quienes empiezan se reparten todo el presupuesto: con 1 de ${lugares}, esa persona cobra el 100 %.`;
 
 /** Quien se postula ve, además de lo que le tocaría con el equipo completo, lo que pasa si empieza con menos. */
-export const textoParaQuienSePostula = (lugares: number, aCotizar = false): string =>
-  aCotizar ? TEXTO_EQUIPO_A_COTIZAR : `Si el trabajo empieza con menos de ${lugares} personas, el presupuesto de las plazas sin cubrir se reparte entre quienes empiezan (si sos la única persona, cobrás el 100 %). Lo ves en tu contrato.`;
+export const textoParaQuienSePostula = (lugares: number): string =>
+  `Si el trabajo empieza con menos de ${lugares} personas, el presupuesto de las plazas sin cubrir se reparte entre quienes empiezan (si sos la única persona, cobrás el 100 %). Lo ves en tu contrato.`;
 
 export interface RepartoAnunciado {
   titulo?: string;

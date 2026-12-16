@@ -501,15 +501,12 @@ router.post(
         return;
       }
 
-      // Una postulación sin importe nunca puede contratarse (la aprobación pide más de cero): se frena al crearla. A cotizar no hay precio publicado
-      // al que postularse, así que la postulación ES el importe que cotiza esa persona (informe QA 006, QA-006-04).
+      // Una postulación sin importe nunca puede contratarse (la aprobación pide más de cero): se frena al crearla.
       if (!(Number(proposedPrice) > 0)) {
         res.status(400).json({
           success: false,
-          code: (job as any).pricingMode === 'quote' ? 'COTIZACION_SIN_IMPORTE' : 'PRECIO_INVALIDO',
-          message: (job as any).pricingMode === 'quote'
-            ? 'Este trabajo es a cotizar: indicá el importe que cotizás (mayor a cero).'
-            : 'El precio propuesto tiene que ser mayor a cero.',
+          code: 'PRECIO_INVALIDO',
+          message: 'El precio propuesto tiene que ser mayor a cero.',
         });
         return;
       }
@@ -533,8 +530,7 @@ router.post(
       // Detectar si es contraoferta (precio diferente al publicado PARA ESE LUGAR: en un trabajo de 2 lugares de $10.000, pedir $5.000 es el precio publicado, no una contraoferta).
       const lugares = lugaresDelTrabajo(job);
       const precioDelLugar = precioDeUnLugar(job);
-      // A cotizar no hay precio publicado: lo que manda cada persona es su cotización, no una contraoferta (antes «Precio original: $0»). QA-006-04.
-      const isCounterOffer = (job as any).pricingMode === 'quote' ? false : esContraoferta(job, proposedPrice);
+      const isCounterOffer = esContraoferta(job, proposedPrice);
 
       // «Acepta contraofertas»: la misma regla que la cotización formal (spec 008, T3).
       const motivoOferta = motivoDeOfertaNoPermitida(job as any, proposedPrice);

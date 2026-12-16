@@ -63,7 +63,7 @@ describe('en la beta, el contrato que sale de una propuesta aprobada no lleva co
   });
 
   it('aprobar una propuesta crea el contrato con comisión 0 y total = precio', async () => {
-    const trabajo: any = await crearTrabajo(cliente.id, { status: 'open', price: 10000, publicationPaid: true, pricingMode: 'fixed', startDate: new Date(Date.now() + 10 * 86_400_000) });
+    const trabajo: any = await crearTrabajo(cliente.id, { status: 'open', price: 10000, publicationPaid: true, startDate: new Date(Date.now() + 10 * 86_400_000) });
     jobs.push(trabajo.id);
     const propuesta: any = await Proposal.create({
       jobId: trabajo.id, clientId: cliente.id, freelancerId: trabajador.id, proposedPrice: 10000,

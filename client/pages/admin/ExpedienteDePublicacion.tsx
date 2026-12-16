@@ -16,10 +16,8 @@ import type { CambioDeTarea } from "../../../shared/jobs/cambiosDeTareas";
 import { HistorialDeCambiosDelTrabajo } from "../../components/jobs/CambiosDelTrabajo";
 import type { CambioDelTrabajo } from "../../../shared/jobs/cambiosDelTrabajo";
 import { queHacerConElPagoAlTrabajador, enlaceAlPagoAlTrabajador } from "../../../shared/pagos/pagoAlTrabajadorDesdeLaPublicacion";
-import { precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
 
 /** H-09: una publicación a cotizar no tiene un pago pendiente: se cobra al aceptar una cotización. */
-const SIN_PAGO_HASTA_COTIZAR_ADMIN = "A cotizar: no hay pago de publicación; se cobra al aceptar una cotización.";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
@@ -34,7 +32,7 @@ interface Movimiento {
 interface Evento { fecha: string; tipo: "publicacion" | "pago" | "saldo" | "contrato" | "postulacion" | "auditoria" | "tareas"; titulo: string; detalle?: string; quien?: string | null; monto?: number | null }
 interface Expediente {
   publicacion: {
-    id: string; titulo: string; estado: string; previousStatus?: string | null; pausedByAdmin?: boolean; precio: number; precioOriginal: number; modoDePrecio: string | null; trabajadoresPedidos: number; trabajadoresElegidos: number;
+    id: string; titulo: string; estado: string; previousStatus?: string | null; pausedByAdmin?: boolean; precio: number; precioOriginal: number; trabajadoresPedidos: number; trabajadoresElegidos: number;
     puedeEmpezarConMenos: boolean; inicio: string | null; fin: string | null; creadaEl: string | null; dueno: Persona | null; figuraPagada: boolean;
     pagadaEl: string | null; pagoId: string | null; pagadaConSaldo: boolean; creditoVinculado: number; revisadaPor: Persona | null; revisadaEl: string | null;
     motivoDeRechazo: string | null; pausadaPorAdmin: boolean; reprogramadaDesde: { inicio: string | null; fin: string | null; el: string | null } | null;
@@ -325,7 +323,7 @@ function Pagina({ jobId }: { jobId: string }) {
           <h1 className="truncate text-2xl font-bold text-slate-900 dark:text-white">{p.titulo}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${p.estado === "cancelled" ? "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200" : "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200"}`}>{rotuloDeEstadoDePublicacion({ status: p.estado, previousStatus: p.previousStatus, pausedByAdmin: p.pausedByAdmin })}</span>
-            <span className="tabular-nums font-semibold">{p.modoDePrecio === 'quote' ? precioParaMostrar({ pricingMode: 'quote' }) : $(p.precio)}</span>
+            <span className="tabular-nums font-semibold">{$(p.precio)}</span>
             <span>Dueño: <PersonaEnlace p={p.dueno} /></span>
           </p>
           <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{p.id}</p>
@@ -347,7 +345,7 @@ function Pagina({ jobId }: { jobId: string }) {
           <div className="grid gap-4 md:grid-cols-3">
             <Tarjeta titulo="La publicación">
               <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5 text-sm">
-                <Dato rotulo="Precio">{p.modoDePrecio === 'quote' ? precioParaMostrar({ pricingMode: 'quote' }) : <>{$(p.precio)}{p.modoDePrecio ? <span className="ml-1 text-xs text-slate-500">({p.modoDePrecio})</span> : null}</>}{p.precioOriginal !== p.precio ? <span data-testid="precio-original" className="block text-xs text-slate-500 dark:text-slate-400">Se creó con {$(p.precioOriginal)}</span> : null}</Dato>
+                <Dato rotulo="Precio">{$(p.precio)}{p.precioOriginal !== p.precio ? <span data-testid="precio-original" className="block text-xs text-slate-500 dark:text-slate-400">Se creó con {$(p.precioOriginal)}</span> : null}</Dato>
                 <Dato rotulo="Equipo">{p.trabajadoresElegidos} de {p.trabajadoresPedidos}{p.trabajadoresPedidos > 1 ? (p.puedeEmpezarConMenos ? " · puede empezar con menos" : " · necesita el equipo completo") : ""}</Dato>
                 <Dato rotulo="Fechas">{p.inicio ? diaYHora(p.inicio) : "—"}{p.fin ? ` → ${dia(p.fin)}` : ""}</Dato>
                 {p.reprogramadaDesde && <Dato rotulo="Reprogramada"><span className="text-amber-700 dark:text-amber-300">antes: {p.reprogramadaDesde.inicio ? diaYHora(p.reprogramadaDesde.inicio) : "—"}{p.reprogramadaDesde.fin ? ` → ${dia(p.reprogramadaDesde.fin)}` : ""}</span></Dato>}
@@ -380,7 +378,7 @@ function Pagina({ jobId }: { jobId: string }) {
               ) : p.figuraPagada ? (
                 <p className="flex items-start gap-2 text-sm font-medium text-red-700 dark:text-red-400"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Figura pagada, pero no hay pago registrado ni descuento de saldo: no se cobró.</p>
               ) : (
-                <p className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300"><CircleDashed className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {p.modoDePrecio === 'quote' ? SIN_PAGO_HASTA_COTIZAR_ADMIN : 'Todavía no se pagó.'}</p>
+                <p className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-300"><CircleDashed className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Todavía no se pagó.</p>
               )}
             </Tarjeta>
 

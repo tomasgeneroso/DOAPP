@@ -35,8 +35,6 @@ export interface EntradaDelDetalle {
     rejectedReason?: string | null;
     cancelledAt?: Date | string | null;
     cancellationReason?: string | null;
-    /** «quote» = a cotizar: no se paga al publicar. */
-    pricingMode?: string | null;
   };
   pago: null | {
     id?: string;
@@ -79,8 +77,6 @@ export interface DetalleDelPagoDeLaPublicacion {
   /** Las partes del cobro según el pago guardado (QA-006-09). Vacío sin pago. */
   partes: ParteDelCobro[];
   estadoDelPago: string;
-  /** A cotizar y sin ningún pago: no hay importe que mostrar (nunca «$0»). QA-006-01. */
-  aCotizarSinPago?: boolean;
   monto: number;
   /** El IMPORTE que cobra DOAPP (en pesos). */
   comision: number;
@@ -130,8 +126,6 @@ const YA_PUBLICADO = ['open', 'in_progress', 'completed', 'paused', 'disputed'];
 
 function aprobacionDelPago(e: EntradaDelDetalle): AprobacionDelDetalle {
   const p = e.pago;
-  // A cotizar: no hay pago pendiente, hay una cotización por aceptar (QA-006-01). `sin_dato` no se dibuja como «Pago por aprobar».
-  if (!p && !e.trabajo.publicationPaid && e.trabajo.pricingMode === 'quote') return { modo: 'sin_dato', cuando: null, quien: null, texto: 'A cotizar: el pago se hace al aceptar una cotización.' };
   if (!p) return { modo: 'pendiente', cuando: null, quien: null, texto: 'Todavía no hay un pago.' };
   if (p.approvedAt) {
     const quien = e.verNombres ? p.approvedByName ?? null : null;
@@ -270,14 +264,12 @@ export function armarDetalleDelPagoDeLaPublicacion(e: EntradaDelDetalle): Detall
   const monto = num(p?.amount ?? e.trabajo.price);
   const comision = num(p?.platformFee);
   const tasa = num(p?.platformFeePercentage);
-  const aCotizarSinPago = !p && !e.trabajo.publicationPaid && e.trabajo.pricingMode === 'quote';
   const base = {
-    estadoDelPago: e.trabajo.publicationPaid ? 'Pagado' : p ? rotuloDelEstadoDeUnPago(p.status).rotulo : aCotizarSinPago ? 'A cotizar: sin pago hasta aceptar una cotización' : 'Esperando pago',
-    aCotizarSinPago,
+    estadoDelPago: e.trabajo.publicationPaid ? 'Pagado' : p ? rotuloDelEstadoDeUnPago(p.status).rotulo : 'Esperando pago',
     monto,
     comision,
     tasaDeComision: tasa,
-    partes: p && !aCotizarSinPago
+    partes: p
       ? partesDelCobro({ total: monto, precio: num(e.trabajo.price), comision, procesamientoSinIva: p.processingCharge == null ? null : num(p.processingCharge) })
       : [],
     metodo: rotuloDelMetodo(p?.paymentMethod),

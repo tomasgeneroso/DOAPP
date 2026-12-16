@@ -46,7 +46,7 @@ describe('reclamo: hace falta un pago confirmado cuando se paga al terminar', ()
 
     cliente = await crearUsuario();
     trabajador = await crearUsuario();
-    trabajo = await crearTrabajo(cliente.id, { paymentMode: 'on_completion', pricingMode: 'quote' });
+    trabajo = await crearTrabajo(cliente.id, { paymentMode: 'on_completion' });
     contrato = await crearContrato(
       { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
       { status: 'awaiting_confirmation', paymentMode: 'on_completion', paymentStatus: 'pending' },

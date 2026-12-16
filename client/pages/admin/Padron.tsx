@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { CATEGORIAS, PRIORIDADES, ESTADOS as ESTADOS_TICKET, opcionesTicket, rotuloTicket } from "../../../shared/tickets/rotulos";
 import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
-import { precioParaMostrar, esACotizar } from "../../../shared/jobs/modalidadDePrecio";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import { useEffect, useState, useCallback } from "react";
 import { Helmet } from "react-helmet-async";
@@ -285,7 +284,7 @@ export default function Padron({
               <tr key={r.id} className={`text-gray-800 dark:text-gray-200 ${tone ? TONE_ROW[tone] : ""}`}>
                 {columns.map((c) => {
                   const destino = (c.link ?? ENLACES[entity]?.[c.key])?.(r);
-                  const texto = entity === "jobs" && c.key === "status" ? rotuloDeEstadoDePublicacion(r as any, i18n.language) : entity === "jobs" && c.key === "price" && esACotizar(r as any) ? precioParaMostrar(r as any) : entity === "tickets" && c.key === "category" ? rotuloTicket(CATEGORIAS, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "priority" ? rotuloTicket(PRIORIDADES, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "status" ? rotuloTicket(ESTADOS_TICKET, String(r[c.key]), i18n.language) : fmt(r[c.key], c.type);
+                  const texto = entity === "jobs" && c.key === "status" ? rotuloDeEstadoDePublicacion(r as any, i18n.language) : entity === "tickets" && c.key === "category" ? rotuloTicket(CATEGORIAS, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "priority" ? rotuloTicket(PRIORIDADES, String(r[c.key]), i18n.language) : entity === "tickets" && c.key === "status" ? rotuloTicket(ESTADOS_TICKET, String(r[c.key]), i18n.language) : fmt(r[c.key], c.type);
                   return (
                     <td key={c.key} className="px-3 py-2 max-w-[280px] truncate" title={texto}>
                       {destino ? (

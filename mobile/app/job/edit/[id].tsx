@@ -14,7 +14,6 @@ import { interpretarGuardadoDelTrabajo } from '../../../services/cambiosConAcept
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { diaArgentino } from '../../../../shared/fechas/zonaArgentina';
 import { AVISO_FIN_FLEXIBLE } from '../../../../shared/jobs/fechaDeFinFlexible';
-import { precioParaMostrar } from '../../../../shared/jobs/modalidadDePrecio';
 import { AYUDA_ACEPTA_CONTRAOFERTAS, ROTULO_ACEPTA_CONTRAOFERTAS } from '../../../../shared/jobs/precioDelLugar';
 
 export default function EditJobScreen() {
@@ -33,8 +32,6 @@ export default function EditJobScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  // H-01 (informe del 12/12): a cotizar no tiene precio que editar.
-  const [aCotizar, setACotizar] = useState(false);
   const [aceptaContraofertas, setAceptaContraofertas] = useState(true);
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
@@ -64,7 +61,6 @@ export default function EditJobScreen() {
         setTitle(j.title || '');
         setDescription(j.description || '');
         setPrice(j.price?.toString() || '');
-        setACotizar(j.pricingMode === 'quote');
         setAceptaContraofertas(j.allowCounterOffers !== false);
         setCategory(j.category || '');
         setLocation(j.location || '');
@@ -87,7 +83,7 @@ export default function EditJobScreen() {
 
   const handleSave = async () => {
     if (!title.trim()) { setError('El título es requerido'); return; }
-    if (!aCotizar && (!price || isNaN(Number(price)) || Number(price) <= 0)) { setError('El precio debe ser un número mayor a cero'); return; }
+    if (!price || isNaN(Number(price)) || Number(price) <= 0) { setError('El precio debe ser un número mayor a cero'); return; }
     if (!category) { setError('Seleccioná una categoría'); return; }
 
     setSaving(true);
@@ -96,7 +92,8 @@ export default function EditJobScreen() {
       const body: any = {
         title, description, category,
         location, neighborhood, endDateFlexible,
-        ...(aCotizar ? {} : { price: Number(price), allowCounterOffers: aceptaContraofertas }),
+        price: Number(price),
+        allowCounterOffers: aceptaContraofertas,
       };
       if (startDate && startDate !== diasCargados.inicio) body.startDate = startDate;
       if (!endDateFlexible && endDate && endDate !== diasCargados.fin) body.endDate = endDate;
@@ -172,16 +169,9 @@ export default function EditJobScreen() {
             multiline numberOfLines={4}
           />
 
-          <Text style={labelStyle}>Precio (ARS){aCotizar ? '' : ' *'}</Text>
-          {aCotizar ? (
-            <Text style={{ color: themeColors.text.secondary, marginBottom: spacing.lg }}>
-              {precioParaMostrar({ pricingMode: 'quote' })}. El importe lo define la cotización que aceptes.
-            </Text>
-          ) : (
-            <TextInput style={inputStyle} value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0" placeholderTextColor={themeColors.text.muted} />
-          )}
-          {!aCotizar && (
-            <TouchableOpacity
+          <Text style={labelStyle}>Precio (ARS) *</Text>
+          <TextInput style={inputStyle} value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0" placeholderTextColor={themeColors.text.muted} />
+          <TouchableOpacity
               onPress={() => setAceptaContraofertas((v) => !v)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: aceptaContraofertas }}
@@ -196,7 +186,6 @@ export default function EditJobScreen() {
                 <Text style={{ color: themeColors.text.muted, fontSize: fontSize.sm }}>{AYUDA_ACEPTA_CONTRAOFERTAS}</Text>
               </View>
             </TouchableOpacity>
-          )}
 
           <Text style={labelStyle}>Categoría *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.lg }}>

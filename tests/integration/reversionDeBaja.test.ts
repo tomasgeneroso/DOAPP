@@ -32,7 +32,7 @@ const callado = () => undefined;
 const casoDeStaging = async (opciones: { pendiente: boolean; contratoBajado?: boolean; sinElegido?: boolean }) => {
   const cliente: any = await crearUsuario({ role: 'client' });
   const trabajador: any = await crearUsuario({ role: 'doer' });
-  const trabajo: any = await crearTrabajo(cliente.id, { price: 40000, status: 'in_progress', publicationPaid: true, pricingMode: 'fixed' });
+  const trabajo: any = await crearTrabajo(cliente.id, { price: 40000, status: 'in_progress', publicationPaid: true });
   await pagarLaPublicacion(trabajo, { paymentMethod: 'mercadopago' });
   const contrato: any = opciones.sinElegido ? null : await crearContrato({ jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id }, { status: 'in_progress', price: opciones.contratoBajado ? 20000 : 40000, commission: 0, totalPrice: opciones.contratoBajado ? 20000 : 40000 });
   await conSistema(() => Job.update({ price: 20000 } as any, { where: { id: trabajo.id } as any }));

@@ -22,7 +22,6 @@ import { sequelize, initDatabase } from '../config/database.js';
     WHERE j.publication_paid = true
       AND COALESCE(j.publication_amount, 0) = 0
       AND j.publication_payment_id IS NULL
-      AND j.pricing_mode = 'fixed'
       AND j.status IN ('open', 'in_progress', 'completed', 'paused')
     ORDER BY j.created_at DESC
   `);

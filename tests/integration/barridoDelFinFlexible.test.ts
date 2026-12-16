@@ -34,7 +34,7 @@ describe('barrido de la fecha de fin flexible (H-03)', () => {
   });
 
   it('una a cotizar de 2 lugares, sin fin y con el inicio en 11 h: se cancela sola una vez', async () => {
-    const j = await trabajo({ pricingMode: 'quote', price: 0, maxWorkers: 2, publicationPaid: false, startDate: new Date(Date.now() + 11 * 3_600_000) });
+    const j = await trabajo({ price: 20000, maxWorkers: 2, publicationPaid: false, startDate: new Date(Date.now() + 11 * 3_600_000) });
     await barrerFinesFlexibles();
     expect((await Job.findByPk(j.id))!.status).toBe('suspended');
     await barrerFinesFlexibles();

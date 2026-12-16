@@ -18,8 +18,8 @@ const capturar = async (page: Page, ruta: string) => {
 /** Un trabajo publicado y pagado, con su trabajador elegido (por las rutas de verdad). Devuelve el contrato. */
 async function contratoEnMarcha(cliente: Page, trabajador: Page, clienteId: string, titulo: string): Promise<{ jobId: string; contratoId: string }> {
   const [{ id: jobId }] = await consulta<{ id: string }>(
-    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, pricing_mode, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '3 days', now() + interval '4 days', $2, 'open', ARRAY[]::uuid[], true, 'fixed', now(), now())
+    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, selected_workers, publication_paid, created_at, updated_at)
+     VALUES (gen_random_uuid(), $1, 'Pintar una habitación', 'Pintar las paredes de una habitación mediana.', 40000, 'Pintura', 'Corrientes', now() + interval '3 days', now() + interval '4 days', $2, 'open', ARRAY[]::uuid[], true, now(), now())
      RETURNING id`,
     [titulo, clienteId],
   );

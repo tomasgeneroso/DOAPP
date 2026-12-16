@@ -13,7 +13,7 @@ import {
 /** Un trabajo a medio crear no se pierde: se guarda en el navegador, por cuenta, y vuelve a cargarse. */
 const vacio = {
   title: '', summary: '', description: '', category: '', tags: [] as string[], location: '', neighborhood: '', postalCode: '', addressStreet: '',
-  addressNumber: '', addressDetails: '', budget: '', isQuotable: false, allowCounterOffers: true, singleDelivery: true, maxWorkers: 1,
+  addressNumber: '', addressDetails: '', budget: '', allowCounterOffers: true, singleDelivery: true, maxWorkers: 1,
   requirements: ['', '', ''], tareas: [{ title: '', dueDate: null }], vacancyTaskAssignments: [], endDateFlexible: false, startDate: null, endDate: null,
   latitude: null, longitude: null, sinProteccion: false,
 };

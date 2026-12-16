@@ -210,7 +210,7 @@ export async function auditarSaldos(): Promise<ResultadoAuditoria> {
   }
   const pagadasSinRespaldo = await Job.findAll({
     where: { publicationPaid: true, publicationPaymentId: null, status: { [Op.notIn]: ['draft', 'pending_payment'] } } as any,
-    attributes: ['id', 'title', 'clientId', 'price', 'status', 'pricingMode'],
+    attributes: ['id', 'title', 'clientId', 'price', 'status'],
     limit: 5000,
   });
   for (const j of pagadasSinRespaldo as any[]) {

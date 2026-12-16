@@ -59,8 +59,8 @@ export interface QuoteSettlement {
 export async function settleQuote(job: Job, precioCotizado: number): Promise<QuoteSettlement> {
   const acordado = Math.max(0, Number(precioCotizado) || 0);
 
-  // Sólo cuenta como pagado lo que efectivamente se cobró. Un trabajo 'quote'
-  // o uno publicado y no pagado todavía valen cero acá, no su precio publicado.
+  // Sólo cuenta como pagado lo que efectivamente se cobró. Un trabajo
+  // publicado y no pagado todavía vale cero acá, no su precio publicado.
   // Y de lo pagado, sólo lo que queda sin asignar: en un trabajo para varios, lo
   // que ya respalda el contrato de otro trabajador no sirve para éste, y lo que
   // ya se devolvió al saldo tampoco.
@@ -701,7 +701,6 @@ export async function confirmarPagoDeCotizacion(
   // saldo, el presupuesto pagado es eso MÁS lo acordado ahora: pisarlo con el
   // acordado solo dejaría sin respaldo a los demás.
   job.price = (await presupuestoContratado(String(job.id))) + (await presupuestoDevuelto(String(job.id))) + montoAcordado;
-  (job as any).pricingMode = 'fixed';
   (job as any).publicationPaid = true;
   (job as any).publicationPaidAt = new Date();
   await job.save();

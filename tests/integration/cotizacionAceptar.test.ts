@@ -49,7 +49,7 @@ describe('cotizaciones: aceptar y crear', () => {
       subtotal: 10000, taxRate: 0, taxAmount: 0, otherTaxes: [], total: 10000, status: 'sent',
       senderInfo: { name: 'a', email: 'a@a.a' }, recipientInfo: { name: 'b', email: 'b@b.b' }, ...over,
     } as any);
-  const trabajoDe = (dueno: any, over: Record<string, unknown> = {}) => crearTrabajo(dueno.id, { status: 'open', price: 10000, pricingMode: 'fixed', publicationPaid: true, ...over });
+  const trabajoDe = (dueno: any, over: Record<string, unknown> = {}) => crearTrabajo(dueno.id, { status: 'open', price: 10000, publicationPaid: true, ...over });
 
   beforeAll(async () => {
     app = express();

@@ -89,7 +89,6 @@ export interface ExpedienteDePublicacion {
     precio: number;
     /** El precio con el que se creó (si después se cambió, `precio` es el de hoy). */
     precioOriginal: number;
-    modoDePrecio: string | null;
     trabajadoresPedidos: number;
     trabajadoresElegidos: number;
     puedeEmpezarConMenos: boolean;
@@ -519,7 +518,6 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     pausedByAdmin: job.pausedByAdmin,
     precio: Number(job.price) || 0,
     precioOriginal,
-    modoDePrecio: job.pricingMode ?? null,
     trabajadoresPedidos: Number(job.maxWorkers) || 1,
     trabajadoresElegidos: elegidos,
     puedeEmpezarConMenos: job.partialStartAllowed !== false,
