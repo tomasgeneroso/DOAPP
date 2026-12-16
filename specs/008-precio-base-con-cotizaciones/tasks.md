@@ -125,13 +125,22 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque D — Sacar «pago al terminar» (F3) · necesita C
 
-- [ ] **T9 — Borrar el circuito** · `server/services/pagoAlTerminar.ts`, `server/jobs/vencerOrdenesDePago.ts`, `server/routes/paymentOrders.ts`, `server/index.ts` (~434), `server/routes/admin/modules.ts`, `server/routes/disputes.ts` (~123), `server/routes/balance.ts`, `server/routes/webhooks.ts`, `shared/pagos/modoDePago.ts`, `shared/pagos/tiposDePago.ts`, `shared/constants/modulos.ts`, `shared/reglas/puertasDelContrato.ts`, componentes `OrdenDePago`, `AvisoSinProteccion`, `BotonReclamo`, `ComoFuncionaElPago` (web y móvil) y las pantallas que los usan, `mobile/services/pagos.ts`, más los 5 archivos de prueba y los 3 de la app móvil
+- [x] **T9 — Borrar el circuito** · `server/services/pagoAlTerminar.ts`, `server/jobs/vencerOrdenesDePago.ts`, `server/routes/paymentOrders.ts`, `server/index.ts` (~434), `server/routes/admin/modules.ts`, `server/routes/disputes.ts` (~123), `server/routes/balance.ts`, `server/routes/webhooks.ts`, `shared/pagos/modoDePago.ts`, `shared/pagos/tiposDePago.ts`, `shared/constants/modulos.ts`, `shared/reglas/puertasDelContrato.ts`, componentes `OrdenDePago`, `AvisoSinProteccion`, `BotonReclamo`, `ComoFuncionaElPago` (web y móvil) y las pantallas que los usan, `mobile/services/pagos.ts`, más los 5 archivos de prueba y los 3 de la app móvil
   - Un pedido con ese modo (app vieja) se ignora y sale con protección. El modo de pago de trabajos y contratos deja de leerse; las columnas
     quedan hasta T17.
   - **Verificación**: `grep` de `on_completion`, `pagoAlTerminar`, `paymentMode` en código de la app = 0 (salvo la migración); el panel de
     módulos no lo lista (criterio 10); suites completas; T1 en verde.
   - **Riesgo**: que un contrato viejo de ese modo quede sin pantalla. Mitigación: T2 tiene que dar 0 en staging y en producción antes de
     desplegar; si no da 0, se para.
+  - **Hecho (2026-12-16, `7c2a1f4`)**: fuera el servicio, las rutas de órdenes, la tarea que las vencía, las ramas del webhook, del reclamo
+    y de la publicación, la contraseña de acción del modo, los componentes (web y celular), la pantalla de órdenes del panel y la opción al
+    crear. El panel no lista ni deja ver o cambiar el módulo viejo aunque su fila siga (`MODULOS_RETIRADOS`). La sección 19 ya no entra en
+    los términos (texto en T16; el plazo quedó fijo en 7 hasta entonces). Columnas y `ensureSchema` quedan para T17.
+    **Verificación**: `grep` en código de la app = sólo lo esperado (columnas y `ensureSchema` → T17, script de conteo, lista de retirados,
+    pruebas). `pagoAlTerminarRetirado` antes 0/4, después 4/4 (pedido viejo sale con protección; el panel no lo lista ni deja cambiarlo; la
+    app no monta las órdenes). tsc web y celular limpios; lint web 0 errores; unitarias 187/187 (2776); modelos 203/203; integración
+    232/232 archivos (2535); celular 509/509. Se borraron `pagoAlTerminar.test.ts` y `reclamoSinPago.test.ts`. **Falta**: T2 en 0 en staging
+    y en producción antes de desplegarla (no se mezcla a staging hasta entonces). Anotado en el plan: «Reportar» en la lista web.
 
 ---
 
