@@ -35,12 +35,16 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque B — «Acepta contraofertas» (F1) · necesita A
 
-- [ ] **T3 — Regla única para ofrecer otro precio** · `shared/jobs/precioDelLugar.ts`, `server/routes/proposals.ts` (alta ~537), `server/routes/quotes.ts` (crear ~146, contraofertar ~630)
+- [x] **T3 — Regla única para ofrecer otro precio** · `shared/jobs/precioDelLugar.ts`, `server/routes/proposals.ts` (alta ~537), `server/routes/quotes.ts` (crear ~146, contraofertar ~630)
   - Una función compartida «¿esta publicación acepta este precio?» que usan la postulación y la cotización formal. Con «no», una cotización
     formal por otro monto se rechaza igual que una postulación (hoy no se mira).
   - **Verificación**: integración (criterio 5): con «no», postulación con otro monto → 400 y cotización formal con otro total → 400; con «sí»,
     las dos se aceptan; con el monto exacto se aceptan siempre.
   - **Riesgo**: rechazar cotizaciones que hoy se aceptan en publicaciones con «no». Es lo buscado. Las cotizaciones ya enviadas no se tocan.
+  - ✅ **Verificado 2026-12-16**: `aceptaContraofertas.test.ts` **antes 3/6** (con el código sin cambiar, la cotización formal por otro total entraba con
+    «no») → **después 6/6** (con «no», postulación y cotización por otro monto → 400 `SIN_CONTRAOFERTAS`, el borrador se guarda pero no se envía; el
+    precio publicado —también el de un lugar en un equipo de 2— entra; con «sí», entran las dos). Cotizaciones, postulaciones y D2: 14 archivos,
+    133/133. La contraoferta del **cliente** a una cotización recibida no se frena: la opción es sobre lo que ofrecen los trabajadores.
 
 - [ ] **T4 — La opción al crear (web y móvil)** · `client/pages/CreateContractScreen.tsx`, `mobile/app/create-job.tsx`, `server/routes/jobs.ts` (crear ~1344)
   - El tilde «Acepta contraofertas (con otro monto o con una cotización)» al crear, arrancando en sí (C2). El texto de ayuda explica las dos

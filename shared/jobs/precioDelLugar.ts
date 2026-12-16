@@ -21,3 +21,19 @@ export function precioDeUnLugar(trabajo: { price?: unknown; maxWorkers?: unknown
 export function esContraoferta(trabajo: { price?: unknown; maxWorkers?: unknown } | null | undefined, precioOfrecido: unknown): boolean {
   return Math.abs(Number(precioOfrecido) - precioDeUnLugar(trabajo)) > 0.009;
 }
+
+export const MENSAJE_SIN_CONTRAOFERTAS = 'Este trabajo no acepta contraofertas: ofrecé el precio publicado para tu lugar, con otro monto o con una cotización no se puede.';
+
+/**
+ * La ÚNICA regla de «acepta contraofertas» (spec 008, D13): con «no», ningún otro precio —ni una postulación con otro monto ni una cotización
+ * formal por otro total— entra; con «sí», entran las dos maneras. Devuelve el motivo del rechazo o null. Antes solo la postulación miraba la
+ * opción: la cotización formal la ignoraba (hallazgo de la clarificación 008, C1).
+ */
+export function motivoDeOfertaNoPermitida(
+  trabajo: { price?: unknown; maxWorkers?: unknown; allowCounterOffers?: unknown; pricingMode?: unknown } | null | undefined,
+  precioOfrecido: unknown,
+): string | null {
+  if (!trabajo || trabajo.allowCounterOffers !== false) return null;
+  if (trabajo.pricingMode === 'quote') return null;
+  return esContraoferta(trabajo, precioOfrecido) ? MENSAJE_SIN_CONTRAOFERTAS : null;
+}

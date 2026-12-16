@@ -27,7 +27,7 @@ import { logger } from "../services/logger.js";
 import { settleQuote } from "../services/quotePayment.js";
 import { intentarDevolverPresupuesto } from "../services/presupuestoDelTrabajo.js";
 import { calculateCommission } from "../services/commissionService.js";
-import { esContraoferta, lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar.js";
+import { esContraoferta, lugaresDelTrabajo, motivoDeOfertaNoPermitida, precioDeUnLugar } from "../../shared/jobs/precioDelLugar.js";
 import { POLITICAS } from "../../shared/constants/policies.js";
 import { avisarContratoAlChatDelEquipo, sincronizarChatDelEquipo } from "../services/chatDelEquipo.js";
 import { PROPUESTA_DESACTUALIZADA, MENSAJE_PROPUESTA_DESACTUALIZADA, contratar, ContratacionFrenada } from "../services/contratacion.js";
@@ -536,13 +536,10 @@ router.post(
       // A cotizar no hay precio publicado: lo que manda cada persona es su cotización, no una contraoferta (antes «Precio original: $0»). QA-006-04.
       const isCounterOffer = (job as any).pricingMode === 'quote' ? false : esContraoferta(job, proposedPrice);
 
-      // Respetar la configuración del dueño: si el trabajo no permite contraofertas,
-      // la propuesta debe coincidir con el precio publicado.
-      if (isCounterOffer && (job as any).allowCounterOffers === false) {
-        res.status(400).json({
-          success: false,
-          message: "Este trabajo no permite contraofertas. Debés postularte al precio publicado.",
-        });
+      // «Acepta contraofertas»: la misma regla que la cotización formal (spec 008, T3).
+      const motivoOferta = motivoDeOfertaNoPermitida(job as any, proposedPrice);
+      if (motivoOferta) {
+        res.status(400).json({ success: false, code: 'SIN_CONTRAOFERTAS', message: motivoOferta });
         return;
       }
 

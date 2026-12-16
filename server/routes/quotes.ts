@@ -16,7 +16,7 @@ import { generateQuotePDF } from '../services/pdfGenerator.js';
 import { getIO } from '../services/socket.js';
 import { calculateCommission } from '../services/commissionService.js';
 import { settleQuote } from '../services/quotePayment.js';
-import { esContraoferta, precioDeUnLugar } from '../../shared/jobs/precioDelLugar.js';
+import { esContraoferta, motivoDeOfertaNoPermitida, precioDeUnLugar } from '../../shared/jobs/precioDelLugar.js';
 import { requireKyc } from '../middleware/auth.js';
 import { requirePostWorkRating, requireNotSuspended } from '../middleware/postWorkRating.js';
 import { splitFees } from '../../shared/pricing/processingCost.js';
@@ -266,6 +266,13 @@ router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
     const otherTaxesTotal = (otherTaxes as any[]).reduce((s: number, t: any) => s + (subtotal * (t.rate / 100)), 0);
     const total = subtotal + taxAmount + otherTaxesTotal;
 
+    // «Acepta contraofertas»: una cotización por otro total es otra manera de ofrecer otro precio (spec 008, T3). Un borrador no se envía, así que no se frena.
+    const motivoOferta = status !== 'draft' && trabajo ? motivoDeOfertaNoPermitida(trabajo, total) : null;
+    if (motivoOferta) {
+      res.status(400).json({ success: false, code: 'SIN_CONTRAOFERTAS', message: motivoOferta });
+      return;
+    }
+
     const quote = await Quote.create({
       senderId: req.user.id || req.user.id,
       recipientId,
@@ -425,6 +432,16 @@ router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
       taxAmount = subtotal * (newTaxRate / 100);
       const otherTotal = newOtherTaxes.reduce((s: number, t: any) => s + (subtotal * (t.rate / 100)), 0);
       total = subtotal + taxAmount + otherTotal;
+    }
+
+    // Editar un borrador o una rechazada la ENVÍA: misma regla que al crear (spec 008, T3).
+    if ((quote as any).jobId) {
+      const trabajoDeLaCotizacion: any = await Job.findByPk((quote as any).jobId);
+      const motivoOferta = motivoDeOfertaNoPermitida(trabajoDeLaCotizacion, total);
+      if (motivoOferta) {
+        res.status(400).json({ success: false, code: 'SIN_CONTRAOFERTAS', message: motivoOferta });
+        return;
+      }
     }
 
     const wasRejected = quote.status === 'rejected';
