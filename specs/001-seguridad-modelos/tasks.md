@@ -94,9 +94,9 @@ Cada tarea se puede revertir sola y trae su verificación. `clarify.md` respondi
 |---|---|---|
 | T1 | no hizo falta | El arreglo de T2 (commit `3a77a7a`, 2026-11-20) usa una lista explícita dentro de la ruta (`CAMPOS_EDITABLES_DEL_TRABAJO`) en lugar de un helper: cumple lo mismo sin código nuevo. |
 | T2 | hecha (`3a77a7a`) | 2026-12-16: `audit` sin SEC-05; `tests/integration/trabajoEdicion.test.ts` 11/11 (`status`, `publicationPaid`, `clientId`, `doerId`, `permanentlyCancelled` del body se ignoran). **Diferencia con el plan**: `price` sigue editable a propósito: el cambio de presupuesto cobra o devuelve la diferencia (`server/services/cambioDePresupuesto.ts`), regla posterior al plan. |
-| T3 | pendiente | — |
-| T4 | pendiente | — |
-| T5 | pendiente | — |
+| T3 | hecha (`2ff0646`) | `audit`: SEC-01 de User, RefreshToken y PasswordResetToken desaparecen (alta 4 → 1), ninguno nuevo. `tests/integration/secretosFueraDelAlcance.test.ts`: sin scope no vienen, con `withSecrets` sí, un `include` tampoco los trae y guardar no los borra. Integración completa 229/229. El auditor no reconocía `@DefaultScope`: se corrigió. |
+| T4 | hecha (`2ff0646`) | 16 lecturas de secretos pasan a `withSecrets` (ingreso, 2FA del panel, clave de panel, cambio y alta de contraseña, verificación del dueño, teléfono, exportación). La integración encontró 11 pruebas que leían secretos con `findByPk` (ninguna en el código de la app); algunas, como las de borrar el 2FA, habrían pasado vacías. Los flujos en el navegador se prueban al cerrar (ver Verificación de cierre). |
+| T5 | hecha | `JSON.stringify` de una fila leída con `withSecrets` no contiene el hash, la semilla, el token ni el código (prueba en `secretosFueraDelAlcance.test.ts`, 7/7). Integración completa 229/229 y unitarias 2816. Límite anotado: un modelo anidado en un `include` se serializa sin pasar por su `toJSON`; ahí protege T3. |
 | T6 | pendiente | — |
 | T7 | pendiente | — |
 | T8 | pendiente | — |

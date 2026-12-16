@@ -70,3 +70,26 @@ describe('secretos fuera del alcance por defecto', () => {
     expect(p.get('token')).toBeUndefined();
   });
 });
+
+describe('toJSON: segunda capa (T5)', () => {
+  it('aunque se lea con withSecrets, al pasar a JSON no salen los secretos', async () => {
+    const u: any = await crearUsuario({ twoFactorSecret: 'OTRA-SEMILLA', verificationToken: 'OTRO-TOKEN', phoneVerificationCode: '111222' });
+    const conSecretos: any = await User.scope('withSecrets').findByPk(u.id);
+    expect(conSecretos.password).toMatch(/^\$2[aby]\$/); // la fila sí los tiene
+    const texto = JSON.stringify(conSecretos);
+    expect(texto).not.toContain(conSecretos.password);
+    for (const s of ['OTRA-SEMILLA', 'OTRO-TOKEN', '111222', '"password"', '"twoFactorSecret"']) expect(texto).not.toContain(s);
+    expect(JSON.parse(texto).email).toBe(u.email);
+  });
+
+  it('lo mismo con los tokens', async () => {
+    const u: any = await crearUsuario();
+    await RefreshToken.create({ userId: u.id, token: 'otro-hash-del-refresh', createdByIp: '127.0.0.1', expiresAt: new Date(Date.now() + 86_400_000) } as any);
+    const r: any = await RefreshToken.scope('withSecrets').findOne({ where: { token: 'otro-hash-del-refresh' } as any });
+    expect(r.token).toBe('otro-hash-del-refresh');
+    expect(JSON.stringify(r)).not.toContain('otro-hash-del-refresh');
+    await PasswordResetToken.create({ userId: u.id, token: 'c'.repeat(64), expiresAt: new Date(Date.now() + 3_600_000) } as any);
+    const p: any = await PasswordResetToken.scope('withSecrets').findOne({ where: { token: 'c'.repeat(64) } as any });
+    expect(JSON.stringify(p)).not.toContain('c'.repeat(64));
+  });
+});

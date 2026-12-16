@@ -44,6 +44,17 @@ export const SECRETOS_DEL_MODELO_REFRESHTOKEN = ['token', 'replacedByToken'] as 
   ],
 })
 export class RefreshToken extends Model {
+  /**
+   * Spec 001, H1 (T5): segunda capa. Aunque alguien lea la fila con `scope('withSecrets')`, al convertirla en JSON (una respuesta, un
+   * registro, un evento del socket) los secretos no salen. Ojo: un RefreshToken anidado en otro modelo (un `include`) se serializa con
+   * `get({ plain: true })` y no pasa por acá; ahí protege el `@DefaultScope`.
+   */
+  toJSON(): any {
+    const valores: any = super.toJSON();
+    for (const campo of SECRETOS_DEL_MODELO_REFRESHTOKEN) delete valores[campo];
+    return valores;
+  }
+
   @Column({
     type: DataType.UUID,
     defaultValue: DataType.UUIDV4,
