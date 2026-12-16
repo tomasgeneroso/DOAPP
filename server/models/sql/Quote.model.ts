@@ -48,14 +48,17 @@ export class Quote extends Model {
   @Column({ type: DataType.UUID, defaultValue: DataType.UUIDV4, primaryKey: true })
   declare id: string;
 
+  // Obligatorio en la BASE (migración 20261216110000), no en el modelo: lo pone el hook @BeforeCreate, que corre DESPUÉS de validar.
   @Column({ type: DataType.STRING(20), unique: true })
   quoteNumber!: string;
 
   @Default('sent')
+  @AllowNull(false)
   @Column(DataType.STRING(20))
   status!: QuoteStatus;
 
   @ForeignKey(() => User)
+  @AllowNull(false)
   @Column(DataType.UUID)
   senderId!: string;
 
@@ -63,6 +66,7 @@ export class Quote extends Model {
   sender!: User;
 
   @ForeignKey(() => User)
+  @AllowNull(false)
   @Column(DataType.UUID)
   recipientId!: string;
 
@@ -85,27 +89,34 @@ export class Quote extends Model {
   @Column(DataType.UUID)
   conversationId?: string;
 
+  @AllowNull(false)
   @Column(DataType.STRING(200))
   title!: string;
 
   @Default([])
+  @AllowNull(false)
   @Column(DataType.JSONB)
   items!: QuoteItem[];
 
+  @AllowNull(false)
   @Column(DataType.DECIMAL(12, 2))
   subtotal!: number;
 
   @Default(21)
+  @AllowNull(false)
   @Column(DataType.DECIMAL(5, 2))
   taxRate!: number;
 
+  @AllowNull(false)
   @Column(DataType.DECIMAL(12, 2))
   taxAmount!: number;
 
   @Default([])
+  @AllowNull(false)
   @Column(DataType.JSONB)
   otherTaxes!: Array<{ name: string; rate: number; amount: number }>;
 
+  @AllowNull(false)
   @Column(DataType.DECIMAL(12, 2))
   total!: number;
 
@@ -126,6 +137,7 @@ export class Quote extends Model {
   rejectionReason?: string;
 
   @Default(0)
+  @AllowNull(false)
   @Column(DataType.INTEGER)
   revisionCount!: number;
 

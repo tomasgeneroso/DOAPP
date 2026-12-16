@@ -1,5 +1,5 @@
 import { DataTypes } from 'sequelize';
-import { Table, Column, Model, Default, CreatedAt, UpdatedAt, Index } from 'sequelize-typescript';
+import { Table, Column, Model, Default, CreatedAt, UpdatedAt, Index, AllowNull } from 'sequelize-typescript';
 
 /**
  * ModuleConfig: Controla qué módulos/features están activos en la plataforma.
@@ -10,9 +10,11 @@ export class ModuleConfig extends Model {
   @Column({ type: DataTypes.STRING, primaryKey: true })
   moduleId!: string; // ej: 'payment:mercadopago', 'dashboard:analytics'
 
+  @AllowNull(false)
   @Column({ type: DataTypes.STRING })
   category!: string; // 'payment', 'dashboard', 'admin', 'feature'
 
+  @AllowNull(false)
   @Column({ type: DataTypes.STRING })
   name!: string; // ej: 'MercadoPago', 'Analytics'
 
@@ -20,6 +22,7 @@ export class ModuleConfig extends Model {
   description?: string; // Descripción de qué hace este módulo
 
   @Default(true)
+  @AllowNull(false)
   @Column({ type: DataTypes.BOOLEAN })
   isActive!: boolean; // true = activo, false = desactivado
 
