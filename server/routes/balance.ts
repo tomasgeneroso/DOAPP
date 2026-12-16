@@ -261,7 +261,6 @@ const ETIQUETA_DEL_TIPO: Record<string, string> = {
   profile_promotion: 'Promoción del perfil',
   budget_increase: 'Aumento de presupuesto',
   quote_payment: 'Pago de cotización',
-  on_completion: 'Pago al terminar el trabajo',
   membership: 'Membresía PRO',
 };
 const ETIQUETA_DEL_ESTADO: Record<string, string> = {

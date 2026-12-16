@@ -15,7 +15,7 @@ const vacio = {
   title: '', summary: '', description: '', category: '', tags: [] as string[], location: '', neighborhood: '', postalCode: '', addressStreet: '',
   addressNumber: '', addressDetails: '', budget: '', allowCounterOffers: true, singleDelivery: true, maxWorkers: 1,
   requirements: ['', '', ''], tareas: [{ title: '', dueDate: null }], vacancyTaskAssignments: [], endDateFlexible: false, startDate: null, endDate: null,
-  latitude: null, longitude: null, sinProteccion: false,
+  latitude: null, longitude: null,
 };
 
 const almacenFalso = (): Almacen & { datos: Map<string, string> } => {

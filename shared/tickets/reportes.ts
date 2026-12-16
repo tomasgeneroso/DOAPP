@@ -2,8 +2,8 @@
  * Escribirle a soporte sobre un contrato o un usuario: reportar un problema o dejar una sugerencia.
  *
  * Regla del dueño: SIEMPRE se puede, sin importar el estado. Un contrato pendiente, cancelado, rechazado, en disputa o terminado se reporta igual; un
- * usuario suspendido, sin verificar o dado de baja también. El reclamo con intervención de DOAPP (la disputa) es otra cosa y sí depende del estado y del
- * pago (ver pagos/modoDePago.ts): acá no hay ninguna condición.
+ * usuario suspendido, sin verificar o dado de baja también. El reclamo con intervención de DOAPP (la disputa) es otra cosa y sí depende del estado del
+ * contrato: acá no hay ninguna condición.
  *
  * Servidor, web y app leen de este archivo para que lo que se manda y lo que se acepta no diverjan. Divergió: el modal de reporte de perfiles mandaba
  * `description` y la categoría `abuse`, que el servidor no conoce, y ningún reporte de usuario llegó nunca; y el formulario del ticket mandaba

@@ -141,7 +141,6 @@ describe('puedePagarElContrato', () => {
     for (const status of ['pending', 'in_progress', 'completed', 'cancelled', 'disputed']) {
       expect(puedePagarElContrato(contrato({ status }), true)).toBe(false);
     }
-    expect(puedePagarElContrato(contrato({ paymentMode: 'on_completion' }), true)).toBe(false);
     expect(puedePagarElContrato(null, true)).toBe(false);
   });
 });

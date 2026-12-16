@@ -211,18 +211,12 @@ function legalToMarkdown(copy: Record<string, string>, keys: string[], title: st
 }
 
 /**
- * Los terminos en markdown, con las clausulas que correspondan.
- *
- * La seccion del pago al terminar entra o sale segun el modulo: la version que
- * lee un buscador -o un modelo- tiene que ser la misma que ve un usuario en la
- * pantalla, no una copia congelada con una modalidad que quizas no existe.
+ * Los terminos en markdown: la misma version que ve un usuario en la pantalla.
  */
 router.get('/md/terminos', async (_req: Request, res: Response) => {
-  const { moduloPagoAlTerminarActivo } = await import('../services/pagoAlTerminar.js');
-  const pagoAlTerminar = await moduloPagoAlTerminarActivo().catch(() => false);
   sendMarkdown(
     res,
-    legalToMarkdown(termsEs, termsBodyKeys({ pagoAlTerminar }), 'Términos y Condiciones de DoApp'),
+    legalToMarkdown(termsEs, termsBodyKeys(), 'Términos y Condiciones de DoApp'),
   );
 });
 
@@ -272,13 +266,10 @@ export const markdownNegotiation = Router();
 
 markdownNegotiation.get('/legal/terminos-y-condiciones', async (req, res, next) => {
   if (!wantsMarkdown(req)) return next();
-  // Mismas cláusulas que ve el usuario en la pantalla: la sección del pago al
-  // terminar entra o sale según el módulo.
-  const { moduloPagoAlTerminarActivo } = await import('../services/pagoAlTerminar.js');
-  const pagoAlTerminar = await moduloPagoAlTerminarActivo().catch(() => false);
+  // Mismas cláusulas que ve el usuario en la pantalla.
   sendMarkdown(
     res,
-    legalToMarkdown(termsEs, termsBodyKeys({ pagoAlTerminar }), 'Términos y Condiciones de DoApp'),
+    legalToMarkdown(termsEs, termsBodyKeys(), 'Términos y Condiciones de DoApp'),
   );
 });
 

@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import type { Job } from "@/types";
 import { getClientInfo } from "@/lib/utils";
-import AvisoSinProteccion from "@/components/pagos/AvisoSinProteccion";
 import Transicion from "../components/ui/Transicion";
 import { lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
 import { textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
@@ -303,9 +302,6 @@ export default function JobApplicationSummary() {
                 última pantalla antes de comprometer tiempo, así que acá el
                 aviso va completo y no compacto.
               */}
-              {job.paymentMode === "on_completion" && (
-                <AvisoSinProteccion momento="postulacion" rol="trabajador" className="mb-6" />
-              )}
 
               {/* Dates Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">

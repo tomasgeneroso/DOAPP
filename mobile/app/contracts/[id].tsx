@@ -37,7 +37,6 @@ import FotosDeEntrega, { SelectorDeFotos } from '../../components/FotosDeEntrega
 import { leerClave } from '../../services/respuesta';
 import { post } from '../../services/api';
 import DailyLogPanel from '../../components/DailyLogPanel';
-import OrdenDePago from '../../components/OrdenDePago';
 import PagoDelContrato from '../../components/PagoDelContrato';
 import EmparejamientoDelContrato from '../../components/EmparejamientoDelContrato';
 import SolicitudesDelContrato from '../../components/SolicitudesDelContrato';
@@ -543,13 +542,7 @@ export default function ContractDetailScreen() {
                 Estado del pago
               </Text>
               <Text style={[styles.detailValue, { color: themeColors.text.primary }]}>
-                {/*
-                  En el modo sin proteccion no hay nada retenido, asi que decir
-                  "Retenido en escrow" seria falso. Se dice lo que hay.
-                */}
-                {contract.paymentMode === 'on_completion'
-                  ? 'Se paga al terminar (sin retencion)'
-                  : contract.paymentStatus === 'pending_verification'
+                {contract.paymentStatus === 'pending_verification'
                   ? 'Pago recibido: un administrador lo verifica'
                   : contract.paymentStatus === 'held_escrow' || contract.paymentStatus === 'escrow'
                   ? 'Retenido en escrow'
@@ -567,17 +560,6 @@ export default function ContractDetailScreen() {
           {/* Cuándo se libera el dinero y desde cuándo lo puede retirar el trabajador. */}
           <LiquidacionDelPago liquidacion={(contract as any).liquidacion} rol={isDoer ? 'trabajador' : isClient ? 'cliente' : 'otro'} />
 
-          {/*
-            El panel de la orden. Se dibuja solo si el contrato es de los que
-            se pagan al terminar -consulta el modo por su cuenta- y adentro ya
-            lleva el aviso con el rol, asi que no va tambien el aviso suelto:
-            seria decir lo mismo dos veces en la misma pantalla.
-          */}
-          <OrdenDePago
-            contractId={contract.id || (contract as any)._id}
-            estadoDelContrato={contract.status}
-            esCliente={isClient}
-          />
         </View>
 
         {/* Parties */}

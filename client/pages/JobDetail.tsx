@@ -85,8 +85,6 @@ import JobActionsMenu from "../components/jobDetail/JobActionsMenu";
 import ClientDropdownMenu from "../components/jobDetail/ClientDropdownMenu";
 import CotizacionesDelTrabajo from "../components/jobDetail/CotizacionesDelTrabajo";
 import AdminJobDetailsPanel from "../components/jobDetail/AdminJobDetailsPanel";
-import AvisoSinProteccion from "../components/pagos/AvisoSinProteccion";
-import ComoFuncionaElPago from "../components/pagos/ComoFuncionaElPago";
 import { rutaAnterior } from "../utils/rutaAnterior";
 import Transicion from "../components/ui/Transicion";
 import DetallesDelPago from "../components/jobs/DetallesDelPago";
@@ -1898,21 +1896,6 @@ export default function JobDetail() {
 
               {/* Un trabajo con cotización: las cotizaciones ligadas y el precio acordado (visibles solo para el cliente y para quien cotizó). */}
               {user && job?.id && <CotizacionesDelTrabajo jobId={String(job.id)} />}
-
-              {/*
-                Sin protección de pago: va acá arriba, pegado al precio, y no
-                al final de la página. Quien lee una publicación decide en los
-                primeros segundos, y este dato cambia quién corre el riesgo.
-              */}
-              {job.paymentMode === "on_completion" && (
-                <>
-                  <AvisoSinProteccion momento="publicacion" className="mt-4" />
-                  {/* El que mira esto suele ser un trabajador decidiendo si
-                      se postula, y la comparacion entre los dos modos es lo
-                      que le falta para decidir. */}
-                  <ComoFuncionaElPago className="mt-3" />
-                </>
-              )}
 
               <div className="my-4 h-px bg-slate-200 dark:bg-slate-700"></div>
 

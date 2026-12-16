@@ -18,15 +18,12 @@ import { POLITICAS, DISPUTA_AVISO_DIAS_ANTES } from '../constants/policies.js';
 import { COMMISSION_RATES, MEMBERSHIP_PRICES_EUR, MEMBERSHIP_PROMO_DAYS } from '../constants/membershipPricing.js';
 import { MINIMUM_COMMISSION_EUR } from '../pricing/minimums.js';
 import { IVA } from '../pricing/processingCost.js';
-import { DIAS_PARA_PAGAR_LA_ORDEN } from '../pagos/modoDePago.js';
 
 const P = POLITICAS;
 const COMISION = COMMISSION_RATES.free;
 const COMISION_PRO = COMMISSION_RATES.pro;
-// Payment order validity. Interpolated, never written: if the code changes the
-// term and the clause still states another number, the binding one is the one
-// the user read.
-const DIAS_ORDEN = DIAS_PARA_PAGAR_LA_ORDEN;
+// Section 19 (pay on completion) is no longer shown: the mode left with spec 008 (T9). Its text goes in T16.
+const DIAS_ORDEN = 7;
 const PRO_EUR = MEMBERSHIP_PRICES_EUR.pro;
 const IVA_PCT = Math.round(IVA * 100);
 const PARTE_TRABAJADOR_PCT = Math.round(P.CANCELACION_TARDIA_PARTE_TRABAJADOR * 100);

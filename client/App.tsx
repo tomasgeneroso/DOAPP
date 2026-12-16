@@ -163,7 +163,6 @@ const CorreosMasivos = lazy(() => import("./pages/admin/CorreosMasivos"));
 const BajaDeCorreos = lazy(() => import("./pages/BajaDeCorreos"));
 const Encuesta = lazy(() => import("./pages/Encuesta"));
 const Regalo = lazy(() => import("./pages/Regalo"));
-const AdminOrdenesDePago = lazy(() => import("./pages/admin/OrdenesDePago"));
 const AdminUnitEconomics = lazy(() => import("./pages/admin/UnitEconomics"));
 const Analisis = lazy(() => import("./pages/Analisis"));
 const ModerationHub = lazy(() => import("./pages/admin/ModerationHub"));
@@ -782,7 +781,6 @@ export default function App() {
               <Route path="pending-payments" element={<PendingPayments />} />
               {/* Cola del camino manual del pago al terminar: las de Mercado
                   Pago las confirma el webhook y no pasan por acá. */}
-              <Route path="ordenes-de-pago" element={<AdminOrdenesDePago />} />
               <Route path="financial-transactions" element={<FinancialTransactions />} />
               <Route path="audit-logs" element={<AuditLogs />} />
               {/* Legacy/hub links without a dedicated page → redirect to where that

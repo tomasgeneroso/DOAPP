@@ -151,3 +151,6 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
 - **El botón «Enviar cotización» se ve aunque la publicación no acepte contraofertas** (T7): en la ficha web, después de postularse, el
   botón aparece siempre. Desde T3 el servidor rechaza la cotización por otro total con «no», así que no hay riesgo de dinero, pero la pantalla
   ofrece algo que después se rechaza. Encaja en F1; se puede sumar a T15 (filtros y ofertas) o como arreglo aparte, lo que diga el dueño.
+- **«Reportar» en la lista de contratos de la web puede llevar al contrato en vez de al reclamo** (T9): el botón está dentro del enlace de
+  la tarjeta y no frena el clic, así que después de ir a «nuevo reclamo» el enlace de la tarjeta navega al contrato. Ya pasaba antes con
+  el botón que se borró (`BotonReclamo`, versión habilitada); T9 lo dejó igual. No mueve dinero: queda para que el dueño decida.

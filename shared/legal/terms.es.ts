@@ -20,7 +20,6 @@ import { COMMISSION_RATES, MEMBERSHIP_PRICES_EUR } from '../constants/membership
 import { MINIMUM_COMMISSION_EUR } from '../pricing/minimums.js';
 import { IVA } from '../pricing/processingCost.js';
 import { beneficiosPro } from '../constants/beneficiosPro.js';
-import { DIAS_PARA_PAGAR_LA_ORDEN } from '../pagos/modoDePago.js';
 
 const P = POLITICAS;
 const COMISION = COMMISSION_RATES.free;
@@ -33,10 +32,8 @@ const PARTE_TRABAJADOR_PCT = Math.round(P.CANCELACION_TARDIA_PARTE_TRABAJADOR * 
 const REVISION_PARTE_PCT = Math.round(P.CANCELACION_EN_REVISION_PARTE_COMISION * 100);
 const REVISION_COMISION_PCT = Math.round(COMISION * P.CANCELACION_EN_REVISION_PARTE_COMISION * 1000) / 10;
 const REVISION_PISO_EUR = Math.round(MINIMUM_COMMISSION_EUR * P.CANCELACION_EN_REVISION_PARTE_COMISION * 100) / 100;
-// Vigencia de la orden de pago al terminar. Se interpola, no se escribe: si el
-// plazo cambia en el codigo y el termino sigue diciendo otro numero, el que
-// vale legalmente es el que leyo el usuario.
-const DIAS_ORDEN = DIAS_PARA_PAGAR_LA_ORDEN;
+// La seccion 19 (pago al terminar) ya no se muestra: la modalidad se fue con la spec 008 (T9). Su texto sale en T16.
+const DIAS_ORDEN = 7;
 
 export const termsEs: Record<string, string> = {
   "metaTitle": "Términos y Condiciones - DOAPP",

@@ -56,7 +56,6 @@ import { startVencimientoDeAvisos } from "./services/publicidadPagada.js";
 import { startCampanasDeCorreoJob } from "./jobs/campanasDeCorreo.js";
 import { startAutoConfirmContractsJob } from "./jobs/autoConfirmContracts.js";
 import { startCicloDelContratoJob } from "./jobs/cicloDelContrato.js";
-import { startVencerOrdenesDePagoJob } from "./jobs/vencerOrdenesDePago.js";
 import { startDevolucionDePresupuestoJob } from "./jobs/devolucionDePresupuesto.js";
 import { startChatsDelEquipoJob } from "./jobs/chatsDelEquipo.js";
 import { startAprobarAumentosDePrecioJob } from "./jobs/aprobarAumentosDePrecio.js";
@@ -98,7 +97,6 @@ import adminHubsRoutes from "./routes/admin/hubs.js";
 
 // Payment routes
 import paymentsRoutes from "./routes/payments.js";
-import paymentOrderRoutes from "./routes/paymentOrders.js";
 
 // Matching routes
 import matchingRoutes from "./routes/matching.js";
@@ -431,8 +429,6 @@ app.use("/api/contracts", contractsRoutes);
 app.use("/api/payments", paymentsRoutes);
 // Pedidos de reembolso de pagos por transferencia (lado del cliente; el equipo los resuelve en /api/admin/refund-requests).
 app.use("/api/refund-requests", (await import('./routes/refundRequests.js')).default);
-// Ordenes de pago del modo sin proteccion (pago al terminar).
-app.use("/api/payment-orders", paymentOrderRoutes);
 app.use("/api/matching", matchingRoutes);
 // La negociación por contrato cambiaba el precio y las fechas acordadas sin las comprobaciones de dinero, y ninguna pantalla la usaba (2026-11-27).
 app.use("/api/negotiation", (_req, res) => {
@@ -635,7 +631,6 @@ startCicloDelContratoJob();
 // Chequeos de cada parte de DOAPP: avisan por correo si algo deja de andar (solo en el servidor).
 startChequeosDeSalud();
 if (avisosAlDuenoActivos()) void import('./services/avisoAlDueno.js').then((x) => x.recordarALosDuenos()).catch(() => undefined);
-startVencerOrdenesDePagoJob();
 startDevolucionDePresupuestoJob();
 startChatsDelEquipoJob();
 startAprobarAumentosDePrecioJob();

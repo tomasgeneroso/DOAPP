@@ -16,7 +16,7 @@ import {
   completeActionPasswordReset,
 } from '../../server/services/actionPassword.js';
 
-const ACCION = ACTIONS.PAYMENT_MODE;
+const ACCION = ACTIONS.PROMOTE_TO_PROD;
 
 describe('ActionPassword: los hashes no salen por defecto', () => {
   afterAll(async () => {

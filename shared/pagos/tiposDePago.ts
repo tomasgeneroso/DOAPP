@@ -12,7 +12,6 @@ export const NOMBRE_DEL_TIPO_DE_PAGO: Readonly<Record<string, string>> = {
   contract_payment: 'Pago de un contrato',
   contract: 'Pago de un contrato',
   escrow_deposit: 'Pago de un contrato',
-  on_completion: 'Pago al terminar el trabajo',
   escrow_release: 'Liberación de la garantía',
   refund: 'Devolución',
 };

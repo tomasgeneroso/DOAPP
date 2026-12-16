@@ -4,9 +4,9 @@ import { ModuleConfig } from '../models/sql/ModuleConfig.model.js';
  * Si un módulo está encendido, preguntado desde el servidor.
  *
  * `server/routes/config.ts` ya publica la lista para el navegador, pero el
- * navegador no puede ser la autoridad: un cliente que manda
- * `paymentMode: 'on_completion'` con el módulo apagado tiene que chocar contra
- * el servidor, no contra una pantalla que decidió no mostrar el botón.
+ * navegador no puede ser la autoridad: un pedido que el módulo no permite
+ * tiene que chocar contra el servidor, no contra una pantalla que decidió no
+ * mostrar el botón.
  *
  * Caché corta a propósito. Es una lectura que ocurre en cada publicación y en
  * cada contrato, y el dato cambia una vez cada varios meses; pero medio minuto

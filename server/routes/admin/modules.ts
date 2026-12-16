@@ -3,8 +3,6 @@ import { protect, authorize, AuthRequest } from '../../middleware/auth.js';
 import { ModuleConfig } from '../../models/sql/ModuleConfig.model.js';
 import { olvidarModulos } from '../../services/moduleFlags.js';
 import { logAudit, getSeverityForAction } from '../../utils/auditLog.js';
-import { ACTIONS, isActionPasswordSet, verifyActionPassword } from '../../services/actionPassword.js';
-import { MODULO_PAGO_AL_TERMINAR } from '../../../shared/pagos/modoDePago.js';
 import { MODULO_APROBACION_DE_PUBLICACIONES, MODULO_VERIFICACION_DIDIT } from '../../../shared/constants/modulos.js';
 import { diditConfigProblem, verificacionConDiditActiva, fijarVerificacionConDidit } from '../../services/didit.js';
 import { cargarVerificacionDelPanel } from '../../services/verificacionDelPanel.js';
@@ -15,16 +13,10 @@ const router = Router();
 router.use(protect, authorize('admin', 'owner'));
 
 /**
- * Módulos que no se prenden y apagan como una preferencia de interfaz.
- *
- * El pago al terminar cambia quién corre el riesgo en cada trabajo que se
- * publique después, y agrega cláusulas a los términos y condiciones. Pide el
- * dueño, contraseña de acción, y deja asiento. Los otros módulos siguen como
- * estaban: encender y apagar un panel de analytics no necesita ceremonia.
+ * Módulos que ya no existen y pueden seguir teniendo su fila en `module_configs` (la tabla no se toca en producción).
+ * El panel no los lista ni los deja cambiar. «Pago al terminar» se fue con la spec 008 (T9): todo trabajo es con protección de pago.
  */
-const MODULOS_SENSIBLES: Record<string, { accion: (typeof ACTIONS)[keyof typeof ACTIONS] }> = {
-  [MODULO_PAGO_AL_TERMINAR]: { accion: ACTIONS.PAYMENT_MODE },
-};
+export const MODULOS_RETIRADOS: ReadonlySet<string> = new Set(['payment:on_completion']);
 
 /**
  * Módulos que cambia SOLO el dueño y que dejan asiento, sin contraseña de acción (no mueven plata ni cambian los términos, pero sí cambian a quién se le exige qué).
@@ -64,16 +56,6 @@ export const DEFAULT_MODULES = [
     name: 'Transferencia bancaria',
     description: 'Transferencia manual con comprobante (24-48hs)',
     isActive: true,
-  },
-  {
-    moduleId: MODULO_PAGO_AL_TERMINAR,
-    category: 'payment',
-    name: 'Pago al terminar (sin protección)',
-    description:
-      'Permite publicar trabajos sin dinero retenido: el cliente paga cuando el trabajo está hecho, ' +
-      'por una orden que genera la app. Cambia quién corre el riesgo y agrega cláusulas a los ' +
-      'términos. Apagado por defecto; cambiarlo pide contraseña.',
-    isActive: false,
   },
   {
     moduleId: MODULO_APROBACION_DE_PUBLICACIONES,
@@ -120,7 +102,8 @@ export const DEFAULT_MODULES = [
  */
 router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
-    let modules = await ModuleConfig.findAll({ order: [['category', 'ASC']] });
+    const vigentes = (lista: ModuleConfig[]) => lista.filter((m) => !MODULOS_RETIRADOS.has(m.moduleId));
+    let modules = vigentes(await ModuleConfig.findAll({ order: [['category', 'ASC']] }));
 
     /**
      * Sembrar los que falten, no sólo cuando la tabla está vacía.
@@ -138,7 +121,7 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
     if (faltantes.length > 0) {
       await ModuleConfig.bulkCreate(faltantes);
       console.log(`✅ ${faltantes.length} módulo(s) nuevo(s): ${faltantes.map((f) => f.moduleId).join(', ')}`);
-      modules = await ModuleConfig.findAll({ order: [['category', 'ASC']] });
+      modules = vigentes(await ModuleConfig.findAll({ order: [['category', 'ASC']] }));
     }
 
     res.json({
@@ -164,7 +147,7 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
  */
 router.get('/:moduleId', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const module = await ModuleConfig.findByPk(req.params.moduleId);
+    const module = MODULOS_RETIRADOS.has(req.params.moduleId) ? null : await ModuleConfig.findByPk(req.params.moduleId);
 
     if (!module) {
       res.status(404).json({ success: false, message: 'Module not found' });
@@ -194,9 +177,9 @@ router.get('/:moduleId', async (req: AuthRequest, res: Response): Promise<void> 
  */
 router.patch('/:moduleId', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { isActive, config, password } = req.body;
+    const { isActive, config } = req.body;
 
-    const module = await ModuleConfig.findByPk(req.params.moduleId);
+    const module = MODULOS_RETIRADOS.has(req.params.moduleId) ? null : await ModuleConfig.findByPk(req.params.moduleId);
     if (!module) {
       res.status(404).json({ success: false, message: 'Module not found' });
       return;
@@ -223,40 +206,6 @@ router.patch('/:moduleId', async (req: AuthRequest, res: Response): Promise<void
       }
     }
 
-    const sensible = MODULOS_SENSIBLES[req.params.moduleId];
-    if (sensible) {
-      if (req.user?.adminRole !== 'owner' && req.user?.role !== 'owner') {
-        res.status(403).json({ success: false, message: 'Este módulo lo cambia sólo el dueño.' });
-        return;
-      }
-
-      if (!(await isActionPasswordSet(sensible.accion))) {
-        res.status(400).json({
-          success: false,
-          code: 'SIN_PASSWORD',
-          message:
-            'Este módulo necesita una contraseña propia y todavía no existe. Creala antes de cambiarlo.',
-        });
-        return;
-      }
-
-      if (!(await verifyActionPassword(sensible.accion, String(password || '')))) {
-        await logAudit({
-          req,
-          action: 'module_change_denied',
-          category: 'system',
-          severity: getSeverityForAction('module_change_denied'),
-          description: `Intento de cambiar ${req.params.moduleId} con contrasena incorrecta`,
-          targetModel: 'ModuleConfig',
-          // `targetId` es una columna UUID y el id de un módulo es texto («payment:on_completion»): ahí el INSERT fallaba y `logAudit` lo tragaba en silencio,
-          // así que estos asientos nunca se guardaron. El id del módulo va en `targetIdentifier` (texto).
-          targetIdentifier: req.params.moduleId,
-        });
-        res.status(401).json({ success: false, message: 'Contraseña incorrecta.' });
-        return;
-      }
-    }
-
     const antes = module.isActive;
 
     if (isActive !== undefined) module.isActive = isActive;
@@ -270,7 +219,7 @@ router.patch('/:moduleId', async (req: AuthRequest, res: Response): Promise<void
     // La verificación con Didit la leen puertas y pantallas de forma síncrona: se actualiza en este proceso ya mismo (los demás la toman con el refresco periódico).
     if (req.params.moduleId === MODULO_VERIFICACION_DIDIT) fijarVerificacionConDidit(module.isActive);
 
-    if ((sensible || delDueno) && antes !== module.isActive) {
+    if (delDueno && antes !== module.isActive) {
       await logAudit({
         req,
         action: module.isActive ? 'module_enabled' : 'module_disabled',
@@ -278,7 +227,8 @@ router.patch('/:moduleId', async (req: AuthRequest, res: Response): Promise<void
         severity: getSeverityForAction(module.isActive ? 'module_enabled' : 'module_disabled'),
         description: `${module.name}: ${antes ? 'activo' : 'inactivo'} -> ${module.isActive ? 'activo' : 'inactivo'}`,
         targetModel: 'ModuleConfig',
-        targetIdentifier: req.params.moduleId, // no `targetId`: es UUID (ver arriba)
+        // `targetId` es una columna UUID y el id de un módulo es texto: el id va en `targetIdentifier`.
+        targetIdentifier: req.params.moduleId,
         changes: [{ field: 'isActive', oldValue: antes, newValue: module.isActive }],
       });
     }

@@ -83,14 +83,7 @@ export type PaymentType =
   /** Días de promoción del perfil (se paga con Mercado Pago; al confirmarse activa los días reservados). */
   | 'profile_promotion'
   /** El aviso de un anunciante (se paga después de aprobado; al confirmarse se publica). */
-  | 'advertisement'
-  /**
-   * La orden de pago del modo sin protección: se crea cuando el trabajo
-   * termina y el cliente la paga ahí. Es una fila de payments como cualquier
-   * otra —así hereda comprobantes, comisión, cargo de procesamiento y
-   * webhook— pero con `isEscrow` en false, porque nunca hubo nada retenido.
-   */
-  | 'on_completion';
+  | 'advertisement';
 
 export type PaymentMethod = 'paypal' | 'mercadopago' | 'astropay' | 'bank_transfer' | 'binance' | 'balance';
 
@@ -332,11 +325,8 @@ export class Payment extends Model {
   moneyReleaseDate?: Date | null;
 
   /**
-   * Cuándo vence esta fila, si vence.
-   *
-   * Sólo la usan las órdenes de pago al terminar (`paymentType:
-   * 'on_completion'`): una orden abierta para siempre es un contrato que nunca
-   * cierra y plata que nadie reclama. El resto de los pagos la deja en null.
+   * Cuándo vence esta fila, si vence. La usaban sólo las órdenes de pago al
+   * terminar, que se fueron con la spec 008 (T9): hoy queda en null.
    */
   @Column(DataType.DATE)
   expiresAt?: Date | null;

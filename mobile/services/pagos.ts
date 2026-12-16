@@ -134,9 +134,7 @@ export function interpretarContrato(contrato: any): SeguimientoDelPago {
   if (!ESTADOS_DE_PAGO_REGISTRADO.includes(estado)) return { fase: 'esperando' };
   return confirmado(
     '¡Recibimos tu pago!',
-    contrato?.paymentMode === 'on_completion'
-      ? 'El pago de la orden quedó confirmado.'
-      : 'Tu pago quedó registrado y está pendiente de que un administrador lo verifique; te avisamos apenas pase a garantía.',
+    'Tu pago quedó registrado y está pendiente de que un administrador lo verifique; te avisamos apenas pase a garantía.',
   );
 }
 
@@ -222,7 +220,7 @@ export async function iniciarPagoDelAumento(jobId: string): Promise<InicioDePago
 
 /**
  * ¿Se le ofrece pagar la garantía de este contrato a quien lo mira?
- * Sólo el cliente, con el contrato ya aprobado por administración, sin pago hecho y que no sea de los que se pagan al terminar.
+ * Sólo el cliente, con el contrato ya aprobado por administración y sin pago hecho.
  */
 export function puedePagarElContrato(contrato: any, soyElCliente: boolean): boolean {
   return Boolean(
@@ -230,7 +228,6 @@ export function puedePagarElContrato(contrato: any, soyElCliente: boolean): bool
       contrato &&
       // Si el contrato sale del presupuesto que ya se pagó al publicar, no se paga de nuevo (lo calcula el servidor: `cubiertoPorLaPublicacion`).
       contrato.cubiertoPorLaPublicacion !== true &&
-      contrato.paymentMode !== 'on_completion' &&
       ['ready', 'accepted'].includes(String(contrato.status)) &&
       String(contrato.paymentStatus) === 'pending',
   );

@@ -44,8 +44,6 @@ import {
 } from "lucide-react";
 import { rutaParaReportar } from "../../shared/tickets/reportes";
 import { usePermissions } from "@/hooks/usePermissions";
-import OrdenDePago from "@/components/pagos/OrdenDePago";
-import BotonReclamo from "@/components/pagos/BotonReclamo";
 import AvisoDeRetornoDePago from "@/components/pagos/AvisoDeRetornoDePago";
 import LiquidacionDelPago from "@/components/LiquidacionDelPago";
 import HuboProblemas, { AvisoDeProblemaAbierto } from "@/components/contracts/HuboProblemas";
@@ -673,11 +671,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
           <AvisoDeRetornoDePago
             confirmado={["pending_verification", "held_escrow", "held", "escrow", "pending_payout", "released", "completed"].includes(contract.paymentStatus)}
             onActualizar={loadContract}
-            textoConfirmado={
-              contract.paymentMode === "on_completion"
-                ? "El pago de la orden quedó confirmado."
-                : "Tu pago quedó registrado y está pendiente de que un administrador lo verifique; te avisamos apenas pase a garantía."
-            }
+            textoConfirmado="Tu pago quedó registrado y está pendiente de que un administrador lo verifique; te avisamos apenas pase a garantía."
           />
 
           {/* Header */}
@@ -738,21 +732,15 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                   {loadingChat ? t('common.loading', 'Loading...') : t('contracts.chat', 'Chat')}
                 </button>
                 {hasPermission(PERMISSIONS.DISPUTE_CREATE) && ['in_progress', 'completed', 'awaiting_confirmation'].includes(contract?.status || '') && (
-                  /*
-                    El botón se apaga solo cuando el contrato es de los que se
-                    pagan al terminar y todavía no hay pago confirmado. En los
-                    contratos con protección se comporta como siempre.
-                  */
-                  <BotonReclamo
-                    contrato={contract}
-                    esCliente={isClient}
-                    onReclamar={() => navigate(`/disputes/new?contractId=${id}`)}
-                    onIrAPagar={() => {
-                      document
-                        .getElementById('orden-de-pago')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/disputes/new?contractId=${id}`)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-500 transition-all duration-200 hover:border-red-200 hover:bg-red-50 hover:text-red-600 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-red-800/60 dark:hover:bg-red-900/20 dark:hover:text-red-400"
+                    title="Reportar problemas con este contrato"
+                  >
+                    <Flag className="h-4 w-4" aria-hidden="true" />
+                    Reportar problema
+                  </button>
                 )}
               </div>
             </div>
@@ -760,7 +748,7 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
 
           {/*
             Soporte: SIEMPRE se puede reportar un problema o dejar una sugerencia, sea cual sea el estado del contrato (pendiente, cancelado, rechazado, en
-            disputa, terminado...). El reclamo con intervención de DOAPP es otra cosa y depende del estado y del pago; esto no depende de nada.
+            disputa, terminado...). El reclamo con intervención de DOAPP es otra cosa y depende del estado del contrato; esto no depende de nada.
           */}
           <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-800">
             <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200">
@@ -782,20 +770,6 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                 Reportar a {(isClient ? contract.doer?.name : contract.client?.name) || 'la otra persona'}
               </Link>
             )}
-          </div>
-
-          {/*
-            Pago al terminar. El propio panel decide si dibujarse: consulta el
-            modo del contrato y no aparece en los que tienen protección, que
-            son la enorme mayoría.
-          */}
-          <div id="orden-de-pago">
-            <OrdenDePago
-              contractId={contract.id}
-              estadoDelContrato={contract.status}
-              esCliente={isClient}
-              className="mb-6"
-            />
           </div>
 
           {/* Contract Details */}

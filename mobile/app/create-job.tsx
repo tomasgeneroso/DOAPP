@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { AYUDA_ACEPTA_CONTRAOFERTAS, ROTULO_ACEPTA_CONTRAOFERTAS } from '../../shared/jobs/precioDelLugar';
 import {
   View,
@@ -35,7 +35,6 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { createJob, createJobPaymentOrder, getCategories } from '../services/jobs';
-import { get as apiGet } from '../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../constants/theme';
 import LocationAutocomplete from '../components/ui/LocationAutocomplete';
 import DireccionDelTrabajo from '../components/ui/DireccionDelTrabajo';
@@ -68,26 +67,6 @@ export default function CreateJobScreen() {
   // Spec 008, T4: arranca en sí (C2), como en la web.
   const [aceptaContraofertas, setAceptaContraofertas] = useState(true);
 
-  /**
-   * Pagar al terminar, sin retencion. Solo aparece si el modulo esta
-   * encendido (spec 008, T9: se va).
-   */
-  const [pagoAlTerminarDisponible, setPagoAlTerminarDisponible] = useState(false);
-  const [sinProteccion, setSinProteccion] = useState(false);
-
-  useEffect(() => {
-    let vivo = true;
-    apiGet<{ activo: boolean }>('/payment-orders/estado-del-modulo', false)
-      .then((r: any) => {
-        if (vivo && r?.data) setPagoAlTerminarDisponible(Boolean(r.data.activo));
-      })
-      .catch(() => {
-        /* sin respuesta la opcion no aparece: el modo seguro es el normal */
-      });
-    return () => {
-      vivo = false;
-    };
-  }, []);
   const [location, setLocation] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [addressStreet, setAddressStreet] = useState('');
@@ -160,11 +139,8 @@ export default function CreateJobScreen() {
         summary: desc.length > 150 ? desc.substring(0, 150) + '...' : desc,
         description: desc,
         category,
-        // El backend necesita saber el modo, no deducirlo de un precio vacio:
-        // de eso depende si se cobra al publicar o al aceptar la cotizacion.
         price: parseFloat(price),
         budget: parseFloat(price),
-        ...(pagoAlTerminarDisponible && sinProteccion ? { paymentMode: 'on_completion' } : {}),
         location: location.trim(),
         neighborhood: neighborhood.trim() || undefined,
         ...(() => {
@@ -489,46 +465,6 @@ export default function CreateJobScreen() {
                   </TouchableOpacity>
               </>
 
-              {/* Pago al terminar, si el módulo está encendido. */}
-              {pagoAlTerminarDisponible && (
-                <TouchableOpacity
-                  style={[
-                    styles.casilla,
-                    {
-                      backgroundColor: colors.warning[50],
-                      borderWidth: 1,
-                      borderColor: colors.warning[100],
-                      borderRadius: borderRadius.md,
-                      padding: spacing.sm,
-                    },
-                  ]}
-                  onPress={() => {
-                    const nuevo = !sinProteccion;
-                    setSinProteccion(nuevo);
-                  }}
-                >
-                  <View
-                    style={[
-                      styles.caja,
-                      {
-                        borderColor: sinProteccion ? colors.warning[600] : colors.warning[100],
-                        backgroundColor: sinProteccion ? colors.warning[600] : 'transparent',
-                      },
-                    ]}
-                  >
-                    {sinProteccion && <Check size={13} color="#fff" />}
-                  </View>
-                  <View style={styles.casillaTexto}>
-                    <Text style={[styles.casillaTitulo, { color: colors.warning[600] }]}>
-                      Pagar al terminar, sin protección de pago
-                    </Text>
-                    <Text style={[styles.helperText, { color: colors.warning[600] }]}>
-                      No retenemos el dinero: pagás cuando el trabajo esté hecho, por una orden que
-                      genera nuestra app.
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )}
             </View>
 
             {/* Ubicación, calle y número: lugares y calles reales; elegir una dirección completa barrio y código postal */}

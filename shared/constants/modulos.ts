@@ -1,8 +1,7 @@
 /**
  * Identificadores de módulos (interruptores que el owner enciende y apaga desde el panel de Módulos).
  *
- * Viven en `shared/` para que el servidor, el panel y las pruebas digan lo mismo. El de pago al terminar tiene su
- * propio archivo (`shared/pagos/modoDePago.ts`) porque agrega reglas de responsabilidad y cláusulas legales.
+ * Viven en `shared/` para que el servidor, el panel y las pruebas digan lo mismo.
  */
 
 /**

@@ -44,7 +44,8 @@ export interface BorradorDeTrabajo {
   endDate: string | null;
   latitude: number | null;
   longitude: number | null;
-  sinProteccion: boolean;
+  /** VIEJO (spec 008, T9): el pago al terminar ya no existe. Los borradores guardados antes lo traen y se ignora. */
+  sinProteccion?: boolean;
   /** Dirección de destino (mudanzas, mandados). Los borradores de antes no la tienen. */
   destino?: import("../../shared/jobs/destinoYPies").Destino | null;
 }

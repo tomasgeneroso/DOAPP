@@ -95,12 +95,12 @@ describe('interpretarContrato (pago de un contrato)', () => {
     }
   });
 
-  it('el texto distingue la orden de pago al terminar de la garantía', () => {
-    const orden = interpretarContrato({ paymentStatus: 'completed', paymentMode: 'on_completion' });
+  it('spec 008 T9: un contrato viejo marcado «al terminar» se trata como cualquiera (no hay orden de pago)', () => {
+    const viejo = interpretarContrato({ paymentStatus: 'completed', paymentMode: 'on_completion' });
     const garantia = interpretarContrato({ paymentStatus: 'pending_verification' });
-    if (orden.fase === 'confirmado' && garantia.fase === 'confirmado') {
-      expect(orden.texto).toContain('orden');
-      expect(garantia.texto).toContain('administrador');
+    if (viejo.fase === 'confirmado' && garantia.fase === 'confirmado') {
+      expect(viejo.texto).toBe(garantia.texto);
+      expect(viejo.texto).not.toContain('orden');
     } else {
       throw new Error('los dos tenían que estar confirmados');
     }

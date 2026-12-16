@@ -34,7 +34,6 @@ export const PUERTAS_QUE_ESCRIBEN_EL_CONTRATO: PuertaDelContrato[] = [
   { archivo: 'server/routes/admin/pendingPayments.ts', quien: ['equipo'], que: 'Marcar pagado al trabajador.' },
   { archivo: 'server/services/disputeResolution.ts', quien: ['equipo', 'automatico'], que: 'Resolver un reclamo: liberar, devolver o volver el contrato a su estado anterior.' },
   { archivo: 'server/services/escrowAutomation.ts', quien: ['automatico'], que: 'Libera la garantía del contrato.' },
-  { archivo: 'server/services/pagoAlTerminar.ts', quien: ['automatico', 'persona'], que: 'Estado del pago del contrato al terminarse.' },
   { archivo: 'server/services/cobrosDelTrabajador.ts', quien: ['persona'], que: 'Marca que el trabajador pidió el cobro (no mueve plata).' },
   { archivo: 'server/services/problemasDelTrabajo.ts', quien: ['persona'], que: '«Hubo problemas»: pausa la confirmación del contrato.' },
   { archivo: 'server/services/quotePayment.ts', quien: ['persona', 'equipo'], que: 'Anota el cobro del contrato y cancela el contrato de una cotización.' },

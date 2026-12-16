@@ -19,9 +19,7 @@ import { getContracts } from '../../services/contracts';
 import { leerLista } from '../../services/respuesta';
 import { Contract, Job, User as UserType } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
-import AvisoSinProteccion from '../../components/AvisoSinProteccion';
 import SituacionDeLaOperacion from '../../components/SituacionDeLaOperacion';
-import { puedeReclamar } from '../../../shared/pagos/modoDePago';
 
 type TabType = 'as_client' | 'as_worker';
 
@@ -135,16 +133,6 @@ export default function ContractsScreen() {
     const doer = item.doer as UserType;
     const otherPerson = activeTab === 'as_client' ? doer : client;
 
-    /**
-     * Los contratos sin pago todavía pesan menos en la lista.
-     *
-     * Un contrato pagado es plata que existe; uno que se paga al terminar y no
-     * se pagó todavía es una promesa. Que se vean iguales hace que el ojo los
-     * cuente igual, y eso lleva a planificar sobre plata que puede no llegar.
-     * Igual que en la web.
-     */
-    const sinPagar = !puedeReclamar(item as any);
-
     return (
       <TouchableOpacity
         style={[
@@ -152,8 +140,6 @@ export default function ContractsScreen() {
           {
             backgroundColor: themeColors.card,
             borderColor: themeColors.border,
-            opacity: sinPagar ? 0.7 : 1,
-            borderStyle: sinPagar ? 'dashed' : 'solid',
           },
         ]}
         onPress={() => router.push(`/contracts/${item.id}`)}
@@ -173,14 +159,12 @@ export default function ContractsScreen() {
         <Text
           style={[
             styles.jobTitle,
-            { color: sinPagar ? themeColors.text.secondary : themeColors.text.primary },
+            { color: themeColors.text.primary },
           ]}
           numberOfLines={2}
         >
           {job?.title || 'Trabajo'}
         </Text>
-
-        {sinPagar && <AvisoSinProteccion momento="publicacion" compacto />}
 
         <View style={styles.contractInfo}>
           <View style={styles.infoRow}>
@@ -330,7 +314,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
+  },
+
+
+
+
   listContent: {
     padding: spacing.lg,
     paddingBottom: spacing['3xl'],

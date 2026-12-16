@@ -45,7 +45,6 @@ export function etiquetaDelTipoDePago(tipo: unknown): string {
     escrow_deposit: 'Garantía de un contrato',
     contract: 'Garantía de un contrato',
     membership: 'Membresía',
-    on_completion: 'Orden de pago al terminar',
   };
   return mapa[t] || t || 'Pago';
 }
