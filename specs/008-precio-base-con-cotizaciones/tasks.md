@@ -104,12 +104,22 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     integración corriendo en paralelo: un botón que tardó en habilitarse; se anota como intermitente). Hallazgos en el plan, «Anotado
     durante la implementación».
 
-- [ ] **T8 — Limpiar staging** · `server/scripts/borrarACotizarDeStaging.ts` (nuevo)
+- [x] **T8 — Limpiar staging** · `server/scripts/borrarACotizarDeStaging.ts` (nuevo)
   - Borra las publicaciones a cotizar con sus postulaciones, cotizaciones y conversaciones. Sin `--borrar` solo lista; se niega a correr con
     `NODE_ENV=production` o contra la base de producción.
   - **Verificación**: en la base de pruebas, el listado coincide con un `SELECT`, y con `--borrar` el conteo de T2 da 0. Se corre en staging
     después de desplegar el bloque C.
   - **Riesgo**: borrar algo que no era a cotizar. Mitigación: el filtro es solo por la modalidad, y la lista se revisa antes de `--borrar`.
+  - **Ajuste**: staging corre con `NODE_ENV=production` (ecosystem de staging), así que negarse por `NODE_ENV` le impedía correr justo ahí.
+    La guarda es por la base: solo corre si el nombre dice staging o pruebas, y nunca con `doapp` (la de producción, la misma que usa
+    `guardaDeStaging`). Una a cotizar con contrato o pago no se borra: se lista aparte para mirarla a mano.
+  - **Cómo se corre en staging**: cada deploy de staging la lista (solo números e ids); borra únicamente si el deploy se lanza a mano con
+    «borrar_a_cotizar» tildado, y después vuelve a contar (T2).
+  - ✅ **Verificado 2026-12-16** (en la base de pruebas): `borrarACotizarDeStaging.test.ts` 4/4: con `doapp` se niega y no toca nada; sin
+    `--borrar` lo listado coincide con el `SELECT` y no borra; con `--borrar` se va la a cotizar con sus cotizaciones, postulaciones,
+    conversación y mensajes, y quedan intactas la de precio fijo (con sus hijos) y la a cotizar con contrato; el conteo de T2 da 0 cuando no
+    queda ninguna. Por consola contra `doapp_e2e`: lista 0; contra `doapp`: se niega. Paridad y workflows 18/18. **Falta**: correrlo en
+    staging después de desplegar el bloque C (se anota en el cierre).
 
 ---
 

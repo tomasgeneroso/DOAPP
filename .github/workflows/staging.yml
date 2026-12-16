@@ -14,7 +14,12 @@
 name: Deploy to Staging
 
 on:
-  workflow_dispatch: {}            # botón «Run workflow» (se elige la rama)
+  workflow_dispatch:                # botón «Run workflow» (se elige la rama)
+    inputs:
+      borrar_a_cotizar:
+        description: 'Spec 008, T8: borrar de STAGING las publicaciones «a cotizar» que lista el deploy (sin tildar, solo las lista)'
+        type: boolean
+        default: false
   push:
     branches: [staging]            # o una rama `staging` que se despliega sola
 
@@ -250,6 +255,7 @@ jobs:
       - name: Deploy via SSH
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}
+          BORRAR_A_COTIZAR: ${{ inputs.borrar_a_cotizar && '1' || '0' }}
         uses: appleboy/ssh-action@55dabf81b49d4120609345970c91507e2d734799 # v1.0.0
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -259,7 +265,7 @@ jobs:
           # GITHUB_REF_NAME es una variable del runner de GitHub: NO existe en la sesión SSH del servidor salvo
           # que se la pase. Sin esto `origin/${GITHUB_REF_NAME:-master}` caía siempre en master y staging
           # desplegaba master aunque se hubiera disparado desde otra rama.
-          envs: GITHUB_REF_NAME
+          envs: GITHUB_REF_NAME,BORRAR_A_COTIZAR
           # Mismo tiempo máximo que producción: npm install, build, migraciones, reinicio y la espera de que levante no entran en los 10 minutos por defecto.
           command_timeout: 25m
           debug: true
@@ -355,6 +361,15 @@ jobs:
 
             echo "🔢 Lo que queda de «a cotizar» y «pago al terminar» (spec 008, solo lectura, solo números):"
             npx tsx server/scripts/contarModalidadesViejas.ts || echo "⚠️  No se pudo contar (spec 008, T2)."
+
+            # Spec 008, T8: las publicaciones «a cotizar» de staging. Siempre se listan; se borran solo si el deploy se lanzó a mano con
+            # «borrar_a_cotizar» tildado. El script se niega a correr contra la base de producción.
+            if [ "${BORRAR_A_COTIZAR:-0}" = "1" ]; then
+              npx tsx server/scripts/borrarACotizarDeStaging.ts --borrar || echo "⚠️  No se pudo borrar (spec 008, T8)."
+              npx tsx server/scripts/contarModalidadesViejas.ts || true
+            else
+              npx tsx server/scripts/borrarACotizarDeStaging.ts || echo "⚠️  No se pudo listar (spec 008, T8)."
+            fi
 
             echo "⚖️  Paridad con producción (solo nombres de variables, commit y migraciones; nunca valores):"
             trap - ERR

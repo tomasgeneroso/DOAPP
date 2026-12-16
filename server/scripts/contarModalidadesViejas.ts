@@ -42,10 +42,12 @@ export async function contarModalidadesViejas(): Promise<Record<string, number>>
   return r;
 }
 
-if (process.argv[1]?.endsWith('contarModalidadesViejas.ts')) {
+async function principal(): Promise<void> {
   const r = await contarModalidadesViejas();
   const total = Object.values(r).reduce((s, n) => s + n, 0);
   console.log(total === 0 ? '✅ No queda nada de las modalidades viejas.' : '⚠️  Queda algo: revisar antes de borrar las columnas (spec 008, T17).');
   await sequelize.close();
   process.exit(0);
 }
+
+if (process.argv[1]?.endsWith('contarModalidadesViejas.ts')) void principal();
