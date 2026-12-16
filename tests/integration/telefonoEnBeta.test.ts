@@ -70,7 +70,7 @@ describe('verificación del teléfono: solo con la versión real', () => {
       expect(r.body.code).toBe('PHONE_VERIFICATION_NOT_IN_BETA');
       expect(r.body.message).toMatch(/versión real/i);
       expect(mockEnviar).not.toHaveBeenCalled();
-      expect(((await User.findByPk(persona.id)) as any).phoneVerificationCode).toBeNull(); // ni se guardó un código
+      expect(((await User.scope('withSecrets').findByPk(persona.id)) as any).phoneVerificationCode).toBeNull(); // ni se guardó un código
     });
 
     it('tampoco acepta un código, aunque hubiera uno guardado de antes', async () => {
@@ -101,7 +101,7 @@ describe('verificación del teléfono: solo con la versión real', () => {
       const enviado = await request(app).post('/api/auth/phone/send-code').set(con()).send({ phone: '+5491112345678' });
       expect(enviado.status).toBe(200);
       expect(mockEnviar).toHaveBeenCalledTimes(1);
-      const codigo = ((await User.findByPk(persona.id)) as any).phoneVerificationCode;
+      const codigo = ((await User.scope('withSecrets').findByPk(persona.id)) as any).phoneVerificationCode;
 
       const mal = await request(app).post('/api/auth/phone/verify-code').set(con()).send({ code: '000000' });
       expect(mal.status).toBe(400);

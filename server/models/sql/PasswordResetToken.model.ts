@@ -9,6 +9,8 @@ import {
   Default,
   AllowNull,
   Index,
+  DefaultScope,
+  Scopes,
 } from 'sequelize-typescript';
 import { User } from './User.model.js';
 import crypto from 'crypto';
@@ -24,6 +26,14 @@ import crypto from 'crypto';
  * - Invalidación automática de tokens previos
  */
 
+/**
+ * Spec 001, H1 (T3): los secretos no salen en ninguna consulta salvo que se los pida con `PasswordResetToken.scope('withSecrets')`.
+ * Antes dependía de que cada una de las consultas los sacara a mano con `attributes`.
+ */
+export const SECRETOS_DEL_MODELO_PASSWORDRESETTOKEN = ['token'] as const;
+
+@DefaultScope(() => ({ attributes: { exclude: [...SECRETOS_DEL_MODELO_PASSWORDRESETTOKEN] } }))
+@Scopes(() => ({ withSecrets: {} }))
 @Table({
   tableName: 'password_reset_tokens',
   timestamps: false, // Solo usamos createdAt custom

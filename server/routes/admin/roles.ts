@@ -763,7 +763,7 @@ router.put(
         return res.status(400).json({ success: false, errors: errors.array() });
       }
 
-      const adminUser = await User.findByPk(req.user.id);
+      const adminUser = await User.scope('withSecrets').findByPk(req.user.id);
       if (!adminUser || adminUser.adminRole !== "owner") {
         return res.status(403).json({ success: false, message: "Solo el owner puede configurar la contraseña de emergencia" });
       }

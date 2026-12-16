@@ -91,8 +91,9 @@ function extraerCampos(src) {
 
 function protecciones(src) {
   return {
-    defaultScope: /defaultScope\s*:/.test(src),
-    scopes: /\bscopes\s*:/.test(src),
+    // En @Table({ defaultScope: … }) o con los decoradores de sequelize-typescript (@DefaultScope / @Scopes), que hacen lo mismo.
+    defaultScope: /defaultScope\s*:/.test(src) || /@DefaultScope\s*\(/.test(src),
+    scopes: /\bscopes\s*:/.test(src) || /@Scopes\s*\(/.test(src),
     toJSON: /\btoJSON\s*\(/.test(src),
     usaCifrado: /encrypt|decrypt/i.test(src),
     // @AllowNull(false) del decorador de sequelize-typescript

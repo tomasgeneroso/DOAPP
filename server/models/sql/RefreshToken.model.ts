@@ -9,6 +9,8 @@ import {
   Default,
   AllowNull,
   Index,
+  DefaultScope,
+  Scopes,
 } from 'sequelize-typescript';
 import { User } from './User.model.js';
 
@@ -22,6 +24,14 @@ import { User } from './User.model.js';
  * - Expiración automática
  */
 
+/**
+ * Spec 001, H1 (T3): los secretos no salen en ninguna consulta salvo que se los pida con `RefreshToken.scope('withSecrets')`.
+ * Antes dependía de que cada una de las consultas los sacara a mano con `attributes`.
+ */
+export const SECRETOS_DEL_MODELO_REFRESHTOKEN = ['token', 'replacedByToken'] as const;
+
+@DefaultScope(() => ({ attributes: { exclude: [...SECRETOS_DEL_MODELO_REFRESHTOKEN] } }))
+@Scopes(() => ({ withSecrets: {} }))
 @Table({
   tableName: 'refresh_tokens',
   timestamps: true,

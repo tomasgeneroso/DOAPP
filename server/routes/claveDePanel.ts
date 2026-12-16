@@ -43,7 +43,7 @@ const rastro = (req: AuthRequest, action: string, description: string) =>
 const VALE_POR = `Vale ${DIAS_QUE_DURA_LA_CLAVE_DE_PANEL} días: al vencer, la generás de nuevo poniendo la que tenías.`;
 
 /** La cuenta con su contraseña (`protect` la excluye). */
-const cuentaDe = (userId: string) => User.findByPk(userId);
+const cuentaDe = (userId: string) => User.scope('withSecrets').findByPk(userId);
 
 async function avisarPorCorreo(destino: string | undefined, asunto: string, texto: string): Promise<void> {
   if (!destino) return;

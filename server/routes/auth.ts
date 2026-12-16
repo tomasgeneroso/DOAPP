@@ -459,7 +459,7 @@ router.post(
       const where = identificador.includes('@') ? { email: identificador } : { username: identificador };
 
       // Buscar usuario con password
-      const user = await User.findOne({
+      const user = await User.scope('withSecrets').findOne({
         where,
         attributes: { include: ['password'] }
       });
@@ -2112,7 +2112,7 @@ router.post(
         return;
       }
 
-      const user = await User.findByPk(req.user.id);
+      const user = await User.scope('withSecrets').findByPk(req.user.id);
       if (!user) {
         res.status(404).json({ success: false, message: "Usuario no encontrado" });
         return;
@@ -2180,7 +2180,7 @@ router.post(
         return;
       }
 
-      const user = await User.findByPk(req.user.id);
+      const user = await User.scope('withSecrets').findByPk(req.user.id);
       if (!user) {
         res.status(404).json({ success: false, message: "Usuario no encontrado" });
         return;
@@ -2315,7 +2315,7 @@ router.post(
         res.status(400).json({ success: false, message: errors.array()[0].msg, errors: errors.array() });
         return;
       }
-      const user = await User.findByPk(req.user.id);
+      const user = await User.scope('withSecrets').findByPk(req.user.id);
       if (!user) { res.status(404).json({ success: false, message: "Usuario no encontrado" }); return; }
       if (!user.password) {
         res.status(400).json({ success: false, message: "Todavía no tenés contraseña: usá «Establecer contraseña»." });
@@ -2351,7 +2351,7 @@ router.post(
 // @access  Private
 router.get("/has-password", protect, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const user = await User.findByPk(req.user.id, { attributes: ['password', 'googleId', 'facebookId', 'twitterId'] });
+    const user = await User.scope('withSecrets').findByPk(req.user.id, { attributes: ['password', 'googleId', 'facebookId', 'twitterId'] });
     res.json({
       success: true,
       hasPassword: !!(user?.password && user.password.length > 0),
@@ -2886,7 +2886,7 @@ router.post("/phone/send-code", protect, async (req: AuthRequest, res: Response)
       res.status(403).json({ success: false, code: "PHONE_VERIFICATION_NOT_IN_BETA", message: MENSAJE_TELEFONO_EN_BETA });
       return;
     }
-    const user = await User.findByPk(req.user!.id);
+    const user = await User.scope('withSecrets').findByPk(req.user!.id);
     if (!user) { res.status(404).json({ success: false, message: "Usuario no encontrado" }); return; }
 
     const phone = ((req.body?.phone as string) || user.phone || '').trim();
@@ -2970,7 +2970,7 @@ router.post("/phone/verify-code", protect, async (req: AuthRequest, res: Respons
     const code = String(req.body?.code || '').trim();
     if (!code) { res.status(400).json({ success: false, message: "Ingresá el código" }); return; }
 
-    const user = await User.findByPk(req.user!.id);
+    const user = await User.scope('withSecrets').findByPk(req.user!.id);
     if (!user) { res.status(404).json({ success: false, message: "Usuario no encontrado" }); return; }
 
     if (!user.phoneVerificationCode || !user.phoneVerificationExpires) {

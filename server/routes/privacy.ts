@@ -260,7 +260,7 @@ router.post(
       const { reason, password } = req.body;
 
       // Verificar contraseña
-      const user = await User.findByPk(req.user.id, {
+      const user = await User.scope('withSecrets').findByPk(req.user.id, {
         attributes: { include: ['password'] },
       });
       if (!user || !(await user.comparePassword(password))) {

@@ -37,7 +37,7 @@ describe('lo que se vacía queda anotado antes de borrarse', () => {
   let admin: any;
   const creados: string[] = [];
   const con = (u: any) => ({ Authorization: `Bearer ${jwt.sign({ id: u.id, email: u.email }, process.env.JWT_SECRET || 'test-secret')}` });
-  const fila = async (id: string) => (await User.findByPk(id)) as any;
+  const fila = async (id: string) => (await User.scope('withSecrets').findByPk(id)) as any;
   const asiento = async (action: string, targetId: string) => {
     // Algunos asientos se escriben sin esperar (void): se consulta unos instantes.
     for (let i = 0; i < 20; i++) {

@@ -126,7 +126,7 @@ router.post("/verify", async (req: AuthRequest, res: Response): Promise<void> =>
       return;
     }
 
-    const user = await User.findByPk(req.user.id);
+    const user = await User.scope('withSecrets').findByPk(req.user.id);
 
     if (!user || !user.twoFactorSecret) {
       res.status(400).json({
@@ -194,7 +194,7 @@ router.post("/disable", async (req: AuthRequest, res: Response): Promise<void> =
       return;
     }
 
-    const user = await User.findByPk(req.user.id);
+    const user = await User.scope('withSecrets').findByPk(req.user.id);
 
     if (!user) {
       res.status(404).json({
@@ -274,7 +274,7 @@ router.post("/validate", async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
-    const user = await User.findByPk(req.user.id);
+    const user = await User.scope('withSecrets').findByPk(req.user.id);
 
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       res.status(400).json({
@@ -349,7 +349,7 @@ router.get("/backup-codes", (_req: AuthRequest, res: Response): void => {
 router.post("/backup-codes", async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { code } = req.body ?? {};
-    const user = await User.findByPk(req.user.id);
+    const user = await User.scope('withSecrets').findByPk(req.user.id);
 
     if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
       res.status(400).json({

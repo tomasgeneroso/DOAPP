@@ -33,7 +33,7 @@ describe('2FA: códigos de respaldo y tope de intentos', () => {
     creados.push(u.id);
     return { u, secreto };
   };
-  const codigosEnBase = async (id: string) => ((await User.findByPk(id)) as any).twoFactorBackupCodes as string[];
+  const codigosEnBase = async (id: string) => ((await User.scope('withSecrets').findByPk(id)) as any).twoFactorBackupCodes as string[];
 
   beforeAll(async () => {
     app = express();

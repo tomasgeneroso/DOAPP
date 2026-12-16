@@ -14,6 +14,8 @@ import {
   AllowNull,
   Unique,
   Index,
+  DefaultScope,
+  Scopes,
 } from 'sequelize-typescript';
 import * as bcrypt from 'bcryptjs';
 import { encryptCBU, decryptCBU, maskCBU, encrypt, decrypt, isEncrypted } from '../../utils/encryption.js';
@@ -92,6 +94,14 @@ export interface AvailabilitySchedule {
   exceptions?: AvailabilityException[];
 }
 
+/**
+ * Spec 001, H1 (T3): los secretos no salen en ninguna consulta salvo que se los pida con `User.scope('withSecrets')`.
+ * Antes dependía de que cada una de las consultas los sacara a mano con `attributes`.
+ */
+export const SECRETOS_DEL_MODELO_USER = ['password', 'twoFactorSecret', 'twoFactorBackupCodes', 'verificationToken', 'phoneVerificationCode'] as const;
+
+@DefaultScope(() => ({ attributes: { exclude: [...SECRETOS_DEL_MODELO_USER] } }))
+@Scopes(() => ({ withSecrets: {} }))
 @Table({
   tableName: 'users',
   timestamps: true,

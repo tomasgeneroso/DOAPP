@@ -138,7 +138,7 @@ describe('auditoría de seguridad del 24 de noviembre', () => {
   describe('restablecer contraseña', () => {
     it('en la base se guarda solo el hash del token, y el token en claro sigue sirviendo para verificarlo', async () => {
       const { token } = await (PasswordResetToken as any).generateToken(ana.id, '127.0.0.1', 'prueba');
-      const fila: any = await PasswordResetToken.findOne({ where: { userId: ana.id, used: false } });
+      const fila: any = await PasswordResetToken.scope('withSecrets').findOne({ where: { userId: ana.id, used: false } });
       expect(fila.token).not.toBe(token);
       expect(fila.token).toBe((PasswordResetToken as any).hashDelToken(token));
       expect(await (PasswordResetToken as any).verifyToken(token)).toBeTruthy();

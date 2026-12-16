@@ -176,7 +176,7 @@ describe('rutas de seguridad', () => {
     expect(bien.body.logout).toBe(true);
     // todas las demás sesiones (los tokens de renovación) quedan cerradas
     expect(((await RefreshToken.findOne({ where: { token: hashDelRefresh(sesionAbierta) } })) as any).isRevoked).toBe(true);
-    const g: any = await User.findByPk(u.id);
+    const g: any = await User.scope('withSecrets').findByPk(u.id);
     expect(await g.comparePassword('clave-nueva-456')).toBe(true);
     expect(await g.comparePassword('clave-vieja-123')).toBe(false);
     expect(correos.some((x) => x[0] === 'sendPasswordChangedEmail')).toBe(true);
@@ -233,11 +233,11 @@ describe('rutas de seguridad', () => {
     const equivocado = await request(app).post('/api/auth/set-password').set(con(u)).send({ newPassword: 'clave-nueva-456', code: malo });
     expect(equivocado.status).toBe(400);
     expect(equivocado.body.code).toBe('INCORRECTO');
-    expect(((await User.findByPk(u.id)) as any).password ?? null).toBeNull();
+    expect(((await User.scope('withSecrets').findByPk(u.id)) as any).password ?? null).toBeNull();
 
     const ok = await request(app).post('/api/auth/set-password').set(con(u)).send({ newPassword: 'clave-nueva-456', code: real });
     expect(ok.status).toBe(200);
-    expect(((await User.findByPk(u.id)) as any).password).toBeTruthy();
+    expect(((await User.scope('withSecrets').findByPk(u.id)) as any).password).toBeTruthy();
     // el código se gastó: con el mismo no se vuelve a establecer
     expect((await request(app).post('/api/auth/set-password').set(con(u)).send({ newPassword: 'otra-clave-789', code: real })).status).toBe(400);
   });
