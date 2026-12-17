@@ -61,7 +61,7 @@ import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmac
 import TrabajadoresSugeridos from '../../components/TrabajadoresSugeridos';
 import AvisoDeInvitacion from '../../components/AvisoDeInvitacion';
 import { precioDeUnLugar } from '../../../shared/jobs/precioDelLugar';
-import { textoDeLaPublicacionSiEmpiezaConMenos, equipoEnFormacion } from '../../../shared/jobs/plazasSinCubrir';
+import { textoDeLaPublicacionSiEmpiezaConMenos, equipoEnFormacion, textoDelPagoDelEquipo, textoSiNoSeCubreElEquipo, TEXTO_PARA_PAGAR_DISTINTO } from '../../../shared/jobs/plazasSinCubrir';
 import { Job, Proposal, UserSummary, Contract } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { getCategoryById } from '../../services/jobs';
@@ -553,11 +553,21 @@ export default function JobDetailScreen() {
           {job.maxWorkers && job.maxWorkers > 1 && (
             <View style={styles.infoRow}>
               <Users size={18} color={themeColors.text.secondary} />
-              <Text style={[styles.infoText, { color: themeColors.text.primary }]}>
-                {job.maxWorkers} trabajadores · el total se divide: ${precioDeUnLugar(job).toLocaleString('es-AR')} para cada uno
-                {/* QA-006-07: la regla de las plazas sin cubrir se explica mientras el equipo se arma; con el trabajo ya empezado vale lo pactado en los contratos. */}
-                {!equipoEnFormacion(job.status) ? ' · lo que cobra cada persona es lo pactado en su contrato' : (job as any).partialStartAllowed === false ? ' · necesita el equipo completo para empezar' : ` · puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers)}`}
-              </Text>
+              {/* QA-006-07: la regla de las plazas sin cubrir se explica mientras el equipo se arma; con el trabajo ya empezado vale lo pactado en los contratos. */}
+              {equipoEnFormacion(job.status) ? (
+                // Spec 008 (D10): el pago total, el reparto en partes iguales y qué pasa con los lugares sin cubrir.
+                <Text style={[styles.infoText, { color: themeColors.text.primary }]} testID="reparto-del-equipo">
+                  {textoDelPagoDelEquipo(job)}{' '}
+                  {(job as any).partialStartAllowed === false
+                    ? textoSiNoSeCubreElEquipo(job.maxWorkers)
+                    : `Puede empezar con menos si el cliente lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers)}`}{' '}
+                  {TEXTO_PARA_PAGAR_DISTINTO}
+                </Text>
+              ) : (
+                <Text style={[styles.infoText, { color: themeColors.text.primary }]}>
+                  {job.maxWorkers} trabajadores · el total se divide: ${precioDeUnLugar(job).toLocaleString('es-AR')} para cada uno · lo que cobra cada persona es lo pactado en su contrato
+                </Text>
+              )}
             </View>
           )}
 

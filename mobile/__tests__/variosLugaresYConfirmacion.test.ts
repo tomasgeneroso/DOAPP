@@ -95,3 +95,20 @@ describe('confirmar el trabajo y problemas', () => {
     expect(f).toContain('testID="confirmar-trabajo"');
   });
 });
+
+describe('equipo: pago total, reparto y «tu parte» (spec 008, T13)', () => {
+  it('la ficha del trabajo dice el pago total, el reparto y que para pagar distinto es otro trabajo', () => {
+    const f = leer('app/job/[id].tsx');
+    expect(f).toContain('testID="reparto-del-equipo"');
+    expect(f).toContain('textoDelPagoDelEquipo(job)');
+    expect(f).toContain('TEXTO_PARA_PAGAR_DISTINTO');
+    expect(f).toContain('textoSiNoSeCubreElEquipo');
+  });
+
+  it('al ofertar se ve «tu parte» y ya no dice que el cliente puede repartir distinto', () => {
+    const f = leer('app/job/apply/[id].tsx');
+    expect(f).toContain('testID="tu-parte"');
+    expect(f).toContain('textoDeTuParte(job)');
+    expect(f).not.toContain('reparte distinto');
+  });
+});

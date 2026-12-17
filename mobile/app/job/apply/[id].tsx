@@ -8,7 +8,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { get, post } from '../../../services/api';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../../constants/theme';
 import { lugaresDelTrabajo, precioDeUnLugar } from '../../../../shared/jobs/precioDelLugar';
-import { textoParaQuienSePostula } from '../../../../shared/jobs/plazasSinCubrir';
+import { textoParaQuienSePostula, textoDeTuParte, TEXTO_PARA_PAGAR_DISTINTO } from '../../../../shared/jobs/plazasSinCubrir';
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from '../../../../shared/momentos/momentos';
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from '../../../../shared/contratos/inicioYFinDelContrato';
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from '../../../../shared/pagos/cobroEnEspera';
@@ -133,8 +133,11 @@ export default function JobApplyScreen() {
                     Este trabajo busca {lugaresDelTrabajo(job)} trabajadores ({Array.isArray(job.selectedWorkers) ? job.selectedWorkers.length : 0} de {lugaresDelTrabajo(job)} ya elegidos): tu postulación queda como propuesta y el cliente elige a quiénes contrata.
                   </Text>
                   <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>
-                    {`El total de $${Number(job.price).toLocaleString('es-AR')} se divide entre los trabajadores: si te eligen, cobrás $${precioDeUnLugar(job).toLocaleString('es-AR')} (si al elegirte el cliente reparte distinto, lo ves en tu contrato).`}
+                    {`El total de $${Number(job.price).toLocaleString('es-AR')} se divide entre los trabajadores en partes iguales: si te eligen, cobrás $${precioDeUnLugar(job).toLocaleString('es-AR')}.`}
                   </Text>
+                  {/* Spec 008 (D10): al ofertar, cuánto es su parte y que la oferta es solo por esa parte. */}
+                  <Text style={[styles.avisoTexto, { color: colors.primary[800], fontWeight: '600' }]} testID="tu-parte">{textoDeTuParte(job)}</Text>
+                  <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>{TEXTO_PARA_PAGAR_DISTINTO}</Text>
                   <Text style={[styles.avisoTexto, { color: colors.primary[800] }]}>
                     {job.partialStartAllowed === false
                       ? `Necesita los ${lugaresDelTrabajo(job)} trabajadores para empezar: no arranca hasta cubrir todos los lugares, aunque a vos te hayan elegido.`

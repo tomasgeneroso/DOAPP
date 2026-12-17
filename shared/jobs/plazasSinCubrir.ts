@@ -110,3 +110,31 @@ export function textoDelRepartoAplicado(p: { lugares: number; presupuesto: numbe
   const sinCubrir = Math.round((p.presupuesto - suma) * 100) / 100;
   return sinCubrir > 0.009 ? `${base} ${enPesos(sinCubrir)} no forman parte de ningún contrato.` : base;
 }
+
+/*
+ * Spec 008, T13 (D10): la ficha de un equipo dice el pago total y cómo se reparte, y al ofertar quien trabaja ve su parte. Cada lugar vale
+ * total ÷ lugares; no hay montos a medida por trabajador (T14): para pagar distinto, se publica otro trabajo.
+ */
+type TrabajoDeEquipo = { price?: unknown; maxWorkers?: unknown } | null | undefined;
+const lugaresDe = (t: TrabajoDeEquipo): number => {
+  const n = Math.floor(Number(t?.maxWorkers));
+  return Number.isFinite(n) && n > 1 ? n : 1;
+};
+const parteDe = (t: TrabajoDeEquipo): number => {
+  const total = Number(t?.price);
+  return Number.isFinite(total) ? r2(total / lugaresDe(t)) : 0;
+};
+
+/** «Pago total $10.000 para 2 lugares: cada lugar cobra $5.000 (el total en partes iguales).» */
+export const textoDelPagoDelEquipo = (t: TrabajoDeEquipo): string =>
+  `Pago total ${$(Number(t?.price) || 0)} para ${lugaresDe(t)} lugares: cada lugar cobra ${$(parteDe(t))} (el total en partes iguales).`;
+
+/** Lo que pasa con los lugares sin cubrir cuando la publicación exige el equipo completo. */
+export const textoSiNoSeCubreElEquipo = (lugares: number): string =>
+  `Necesita los ${lugares} trabajadores para empezar: si no se cubren todos los lugares, no empieza y lo pagado vuelve como saldo a favor de quien publicó.`;
+
+export const TEXTO_PARA_PAGAR_DISTINTO = 'Todos los lugares cobran lo mismo: para pagarle distinto a alguien, se publica otro trabajo.';
+
+/** Al ofertar (postularse con otro monto o cotizar): cuánto es su parte y que la oferta es solo por esa parte. */
+export const textoDeTuParte = (t: TrabajoDeEquipo): string =>
+  `Tu parte es ${$(parteDe(t))}. Tu oferta, con otro monto o con una cotización, es solo por tu parte, no por el total de ${$(Number(t?.price) || 0)}.`;

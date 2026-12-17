@@ -201,11 +201,16 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque F — Equipo (F5) · necesita B
 
-- [ ] **T13 — Pago total, reparto y «tu parte»** · `client/pages/JobDetail.tsx`, `client/pages/JobApplicationSummary.tsx`, `mobile/app/job/[id].tsx`, `mobile/app/job/apply/[id].tsx`, `shared/jobs/plazasSinCubrir.ts`
+- [x] **T13 — Pago total, reparto y «tu parte»** · `client/pages/JobDetail.tsx`, `client/pages/JobApplicationSummary.tsx`, `mobile/app/job/[id].tsx`, `mobile/app/job/apply/[id].tsx`, `shared/jobs/plazasSinCubrir.ts`
   - La ficha de un equipo muestra el pago total, cuánto es cada parte y qué pasa con los lugares sin cubrir (D10). Al ofertar, «Tu parte es $X;
     tu oferta es solo por tu parte». Si se quiere pagar distinto, la ficha lo dice: es otro trabajo.
   - **Verificación**: navegador (criterio 19) con un equipo de 2 en escritorio y celular; prueba de la pantalla móvil.
   - **Riesgo**: bajo, son textos con datos que ya existen.
+  - ✅ **Verificado 2026-12-17**: textos en `shared/jobs/plazasSinCubrir.ts` (pago total y parte, sin cubrir con equipo completo → saldo a favor,
+    «para pagar distinto, otro trabajo», «tu parte»): unitarias antes 4 fallaban, después 14/14; celular antes 2 fallaban, después 516/516.
+    Navegador `equipo-pago-total-y-tu-parte.spec.ts` (equipo de 2, flexible y completo: ficha, postulación y cotización) antes fallaba en
+    escritorio y celular, después 2/2; los demás recorridos con equipos (regresión 006 y otros 6 archivos) 28/28. Unitarias 2796; tipos limpios;
+    lint sin advertencias nuevas. Se sacó «si al elegirte el cliente reparte distinto» (web y celular): con T14 no hay montos a medida.
 
 - [ ] **T14 — Sin montos a medida por trabajador** · `server/routes/proposals.ts` (aprobar)
   - La API de aprobar deja de aceptar un monto a medida por trabajador: el monto es el de la parte o el de su oferta. Ninguna pantalla lo usa

@@ -80,3 +80,26 @@ describe('textos del reparto: los mismos en el formulario, la publicación, la p
     expect(textoDeLaPartePorPlazasSinCubrir(2500, 5000)).toMatch(/pasó de \$2\.500 a \$5\.000/);
   });
 });
+
+/** Spec 008, T13 (D10): la ficha de un equipo dice el pago total y el reparto; al ofertar, «tu parte». */
+describe('equipo: pago total, reparto y «tu parte» (spec 008, D10)', () => {
+  it('el pago total y cuánto cobra cada lugar, en partes iguales', async () => {
+    const { textoDelPagoDelEquipo } = await import('../shared/jobs/plazasSinCubrir.js');
+    expect(textoDelPagoDelEquipo({ price: 10000, maxWorkers: 2 })).toBe('Pago total $10.000 para 2 lugares: cada lugar cobra $5.000 (el total en partes iguales).');
+  });
+
+  it('si exige el equipo completo y no se cubre, no empieza y lo pagado vuelve como saldo a favor', async () => {
+    const { textoSiNoSeCubreElEquipo } = await import('../shared/jobs/plazasSinCubrir.js');
+    expect(textoSiNoSeCubreElEquipo(3)).toBe('Necesita los 3 trabajadores para empezar: si no se cubren todos los lugares, no empieza y lo pagado vuelve como saldo a favor de quien publicó.');
+  });
+
+  it('para pagar distinto, es otro trabajo', async () => {
+    const { TEXTO_PARA_PAGAR_DISTINTO } = await import('../shared/jobs/plazasSinCubrir.js');
+    expect(TEXTO_PARA_PAGAR_DISTINTO).toBe('Todos los lugares cobran lo mismo: para pagarle distinto a alguien, se publica otro trabajo.');
+  });
+
+  it('al ofertar: tu parte, y que la oferta es solo por esa parte', async () => {
+    const { textoDeTuParte } = await import('../shared/jobs/plazasSinCubrir.js');
+    expect(textoDeTuParte({ price: 10000, maxWorkers: 2 })).toBe('Tu parte es $5.000. Tu oferta, con otro monto o con una cotización, es solo por tu parte, no por el total de $10.000.');
+  });
+});

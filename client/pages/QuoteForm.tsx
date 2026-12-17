@@ -1,4 +1,6 @@
 import { motivoDeItemsInvalidos } from '../../shared/cotizaciones/items';
+import { textoDeTuParte } from '../../shared/jobs/plazasSinCubrir';
+import { lugaresDelTrabajo } from '../../shared/jobs/precioDelLugar';
 import { useParametrosDeLaRuta } from '../utils/datosDeLaDireccion';
 import { minimoHoy } from '../../shared/fechas/limites';
 import { useState, useEffect, useRef } from 'react';
@@ -86,6 +88,7 @@ export default function QuoteForm() {
   const [senderInfo, setSenderInfo] = useState({ name: user?.name || '', address: '', city: '', cuit: '', email: user?.email || '' });
   const [recipientInfo, setRecipientInfo] = useState({ name: '', address: '', city: '', cuit: '' });
   const [jobTitle, setJobTitle] = useState('');
+  const [tuParte, setTuParte] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [jobSearch, setJobSearch] = useState('');
   const [jobResults, setJobResults] = useState<any[]>([]);
@@ -122,6 +125,8 @@ export default function QuoteForm() {
         .then(d => {
           if (d.success && d.job) {
             setJobTitle(d.job.title);
+            // Spec 008 (D10): en un equipo la cotización es por UN lugar.
+            setTuParte(lugaresDelTrabajo(d.job) > 1 ? textoDeTuParte(d.job) : null);
             if (!isEdit) setSinCotizacion(!aceptaCotizacion(d.job));
             if (applyMode && !isEdit) setTitle(`Cotización para: ${d.job.title}`);
           }
@@ -365,6 +370,9 @@ export default function QuoteForm() {
                 <p className="text-xs text-sky-600 dark:text-sky-400 mt-0.5">
                   {t('quote.autoContractNote')}
                 </p>
+              )}
+              {tuParte && (
+                <p className="text-xs font-semibold text-sky-800 dark:text-sky-200 mt-1" data-testid="tu-parte">{tuParte}</p>
               )}
             </div>
           </div>

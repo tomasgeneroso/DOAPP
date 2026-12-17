@@ -54,7 +54,7 @@ import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
 import { aceptaCotizacion, esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
 import { contratoAceptadoPorLasDosPartes } from "../../shared/contratos/aceptacion";
-import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula, equipoEnFormacion, textoDelRepartoAplicado } from "../../shared/jobs/plazasSinCubrir";
+import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula, equipoEnFormacion, textoDelRepartoAplicado, textoDelPagoDelEquipo, textoSiNoSeCubreElEquipo, TEXTO_PARA_PAGAR_DISTINTO, textoDeTuParte } from "../../shared/jobs/plazasSinCubrir";
 import { avisoDeCancelacion } from "../../shared/jobs/avisoDeCancelacion";
 import { sePuedeDarPorTerminado, AVISO_DE_CONTRATO_FALTANTE } from "../../shared/jobs/coherenciaDeEstados";
 import { SuspendedNotice, CancellationMark } from "../components/CancellationLadder";
@@ -2063,20 +2063,29 @@ export default function JobDetail() {
                       )}
                     </p>
                   )}
-                  <p className="mt-2 text-xs text-purple-700 dark:text-purple-300">
-                    {/* QA-006-07: con el equipo ya cerrado se cuenta lo pactado en los contratos, no la regla vigente (no se recalcula un contrato cerrado). */}
-                    {!equipoEnFormacion(job.status) && allContractsData
-                      ? textoDelRepartoAplicado({
-                          lugares: job.maxWorkers || 1,
-                          presupuesto: Number(job.price) || 0,
-                          montos: allContractsData.contracts.filter((x) => !["cancelled", "rejected"].includes(String(x.status))).map((x) => Number(x.price) || 0),
-                        })
-                      : !equipoEnFormacion(job.status)
-                      ? null
-                      : (job as any).partialStartAllowed === false
-                      ? `Necesita los ${job.maxWorkers} trabajadores sí o sí para iniciar el trabajo: no empieza hasta cubrir todos los lugares.`
-                      : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers || 1)}`}
-                  </p>
+                  {/* Spec 008 (D10): mientras se arma el equipo, el pago total, el reparto en partes iguales y qué pasa con los lugares sin cubrir. */}
+                  {equipoEnFormacion(job.status) ? (
+                    <div className="mt-2 space-y-1 text-xs text-purple-700 dark:text-purple-300" data-testid="reparto-del-equipo">
+                      <p className="font-semibold">{textoDelPagoDelEquipo(job as any)}</p>
+                      <p>
+                        {(job as any).partialStartAllowed === false
+                          ? textoSiNoSeCubreElEquipo(job.maxWorkers || 1)
+                          : `Puede empezar igual con menos de ${job.maxWorkers} trabajadores si el dueño lo confirma. ${textoDeLaPublicacionSiEmpiezaConMenos(job.maxWorkers || 1)}`}
+                      </p>
+                      <p>{TEXTO_PARA_PAGAR_DISTINTO}</p>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-purple-700 dark:text-purple-300">
+                      {/* QA-006-07: con el equipo ya cerrado se cuenta lo pactado en los contratos, no la regla vigente (no se recalcula un contrato cerrado). */}
+                      {allContractsData
+                        ? textoDelRepartoAplicado({
+                            lugares: job.maxWorkers || 1,
+                            presupuesto: Number(job.price) || 0,
+                            montos: allContractsData.contracts.filter((x) => !["cancelled", "rejected"].includes(String(x.status))).map((x) => Number(x.price) || 0),
+                          })
+                        : null}
+                    </p>
+                  )}
                   {isOwnJob &&
                     job.status === "open" &&
                     (job as any).partialStartAllowed !== false &&
@@ -3505,7 +3514,8 @@ export default function JobDetail() {
                       {`El total de $${Number(job.price).toLocaleString("es-AR")} se divide entre ellos: cada uno cobra $${precioDeUnLugar(job as any).toLocaleString("es-AR")}. `}
                       {(job as any).partialStartAllowed === false
                         ? `Necesita los ${job.maxWorkers} trabajadores: no empieza hasta cubrir todos los lugares.`
-                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma. ${textoParaQuienSePostula(job.maxWorkers || 1)}`}
+                        : `Puede empezar con menos de ${job.maxWorkers} si el cliente lo confirma. ${textoParaQuienSePostula(job.maxWorkers || 1)}`}{" "}
+                      <span data-testid="tu-parte-en-la-ficha">{textoDeTuParte(job as any)}</span>
                     </p>
                   )}
                   {hasApplied ? (

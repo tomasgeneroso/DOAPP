@@ -25,7 +25,7 @@ import type { Job } from "@/types";
 import { getClientInfo } from "@/lib/utils";
 import Transicion from "../components/ui/Transicion";
 import { aceptaCotizacion, lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
-import { textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
+import { textoParaQuienSePostula, textoDeTuParte, TEXTO_PARA_PAGAR_DISTINTO } from "../../shared/jobs/plazasSinCubrir";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from "../../shared/contratos/inicioYFinDelContrato";
 import { AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from "../../shared/pagos/cobroEnEspera";
@@ -429,8 +429,11 @@ export default function JobApplicationSummary() {
                   Este trabajo busca <strong>{lugares} trabajadores</strong> ({yaElegidos} de {lugares} ya elegidos): tu postulación queda como propuesta y el cliente elige a quiénes contrata.
                 </p>
                 <p>
-                  El total de <strong>${Number(job.price).toLocaleString("es-AR")}</strong> se divide entre los trabajadores: si te eligen, cobrás <strong>${precioPorLugar.toLocaleString("es-AR")}</strong> (si al elegirte el cliente reparte distinto, lo ves en tu contrato).
+                  El total de <strong>${Number(job.price).toLocaleString("es-AR")}</strong> se divide entre los trabajadores en partes iguales: si te eligen, cobrás <strong>${precioPorLugar.toLocaleString("es-AR")}</strong>.
                 </p>
+                {/* Spec 008 (D10): al ofertar, cuánto es su parte y que la oferta es solo por esa parte. */}
+                <p className="font-semibold" data-testid="tu-parte">{textoDeTuParte(job as any)}</p>
+                <p>{TEXTO_PARA_PAGAR_DISTINTO}</p>
                 <p>
                   {puedeEmpezarConMenos
                     ? `Puede empezar con menos de ${lugares} trabajadores si el cliente lo confirma, así que tu trabajo podría empezar antes de que se complete el equipo. ${textoParaQuienSePostula(lugares)}`
