@@ -215,11 +215,13 @@ export const POLITICAS = {
   CANCELACION_EN_REVISION_PARTE_COMISION: 0.5,
 
   /**
-   * Dias habiles sin cotizacion aceptada antes de pausar una publicacion sin
-   * pagar (server/jobs/pauseStaleJobs.ts). Ya no figura en los terminos: el
-   * punto 6.6 se elimino con la spec 008 (T16).
+   * Dias habiles sin postulacion aceptada a partir de los cuales el tablero de
+   * publicaciones del panel (GET /api/admin/jobs/board) marca una publicacion
+   * como trabada, para que alguien llame al cliente. No pausa ni cambia nada:
+   * la pausa automatica de las publicaciones sin pagar se borro con la spec 008
+   * (con 008 toda publicacion abierta esta pagada). No figura en los terminos.
    */
-  COTIZAR_DIAS_HABILES_ANTES_DE_PAUSAR: 10,
+  DIAS_HABILES_PARA_MARCAR_TRABADA: 10,
 
   /**
    * Ventana de la puntuacion publica.

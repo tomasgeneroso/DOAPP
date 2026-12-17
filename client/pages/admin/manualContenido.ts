@@ -96,7 +96,7 @@ export const MANUAL: EntradaManual[] = [
     resumen: "La cola de revisión y qué pasa con la plata en cada decisión.",
     claves: ["publicación", "aprobar", "rechazar", "cancelar", "tablero", "revisión"],
     cuerpo: [
-      "El tablero ordena por lo que está trabado, no por fecha. Primero «Pidió cancelar», después «Pagada fantasma» (pagó y nadie la atiende).",
+      "El tablero ordena por lo que está trabado, no por fecha. Primero «Pidió cancelar», después las vencidas: «el cliente no eligió» (hay que llamarlo a él) y «nadie se postuló» (hay que revisar la publicación). Ninguna se pausa sola: pagaron la publicación.",
       "<b>Rechazar exige motivo</b> (10 caracteres o más). El cliente lo lee tal cual, así que escribilo como para que pueda corregir y volver a publicar.",
       "Rechazar y aprobar una cancelación liquidan igual: sin trabajador seleccionado, precio y comisión vuelven a su saldo a favor. Solo si retira ese saldo al banco se le descuenta media comisión. El costo de procesamiento del pago no vuelve: ya se lo llevó la pasarela, y el mensaje al cliente lo dice.",
       "No se puede aprobar una publicación cuyo dueño ya pidió cancelar: el panel rebota. Si querés publicarla igual, hablá con el cliente primero.",

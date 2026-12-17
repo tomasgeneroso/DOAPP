@@ -794,12 +794,11 @@ export default function CreateContractScreen() {
                     {/* El estimado completo (precio, comisión, procesamiento, IVA y total) con la misma cuenta que el cobro: antes solo decía «Comisión mínima $3.600»,
                         que durante la beta no se cobra, y el total de Mercado Pago sorprendía. */}
                     <EstimadoDelPago precio={Number(budget) || 0} />
-                    {/* Publicar con precio pago compra permanencia en el muro. Conviene decirlo acá y no en los términos. */}
+                    {/* Pagar la publicación compra permanencia en el muro. Conviene decirlo acá y no en los términos. */}
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Al abonar la publicación,{' '}
-                      <span className="font-medium">tu trabajo no se pausa por inactividad</span>{' '}
-                      y queda publicado hasta que vos lo canceles. Si un trabajador cotiza por
-                      menos, la diferencia te queda como saldo a favor.
+                      Una vez paga, tu publicación{' '}
+                      <span className="font-medium">queda publicada hasta que vos la canceles</span>.
+                      Si aceptás una oferta por menos, la diferencia te queda como saldo a favor.
                     </p>
                     <label className="flex items-start gap-2 text-sm cursor-pointer">
                         <input

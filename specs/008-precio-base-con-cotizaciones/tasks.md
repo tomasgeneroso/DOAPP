@@ -299,6 +299,19 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     Las pantallas que aprueban (Publicaciones y Pagos pendientes) ya muestran el `message` del servidor.
 
 
+- [x] **T18b — Borrar la pausa automática (`pauseStaleJobs`)** · `server/jobs/pauseStaleJobs.ts` (borrado), `server/index.ts`,
+  `shared/constants/policies.ts`, `server/services/quotePayment.ts`, `server/routes/admin/jobs.ts` (tablero), `client/pages/admin/JobBoard.tsx`,
+  `client/pages/admin/manualContenido.ts`, `client/pages/CreateContractScreen.tsx`
+  - Decisión del dueño (2026-12-17): se borra. Pausaba las publicaciones abiertas **sin pagar** con 10 días hábiles sin postulación
+    aceptada; con 008 no queda ninguna, así que no hacía nada. La columna `paused_for_inactivity_at` y «Reanudar» quedan por si hay alguna
+    pausada de antes.
+  - Lo que arrastraba: el plazo lo sigue usando el tablero del panel para marcar las trabadas (la constante pasa a llamarse
+    `DIAS_HABILES_PARA_MARCAR_TRABADA`). El estado «Pagada fantasma» ya no distinguía nada (toda abierta está pagada): una vencida dice si
+    nadie se postuló o si el cliente no eligió, sin «se va a pausar en la próxima corrida». La pantalla de crear decía «al abonar, tu
+    trabajo no se pausa por inactividad»: ahora «una vez paga, queda publicada hasta que la canceles». El tablero habla de postulaciones.
+  - ✅ **Verificado 2026-12-17**: `panelDePublicaciones.test.ts` con un caso nuevo (dos vencidas pagadas): antes 2/3 (salía «pagada
+    fantasma»), después 3/3; `estadisticasDeTrabajos` 3/3; unitarias 2804; tipos limpios.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción, promoción de staging a producción y prueba

@@ -188,7 +188,7 @@ router.get(
   requireAdminRole,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const { diasHabilesDesde, DIAS_HABILES_ANTES_DE_PAUSAR } = await import(
+      const { diasHabilesDesde, DIAS_HABILES_PARA_MARCAR_TRABADA } = await import(
         '../../services/quotePayment.js'
       );
       const { Proposal } = await import('../../models/sql/Proposal.model.js');
@@ -227,17 +227,8 @@ router.get(
         const c = porJob.get(job.id) || { total: 0, aceptadas: 0 };
         const desde = job.resumedAt || job.createdAt;
         const dias = diasHabilesDesde(new Date(desde));
-        const vencida = dias >= DIAS_HABILES_ANTES_DE_PAUSAR && c.aceptadas === 0;
+        const vencida = dias >= DIAS_HABILES_PARA_MARCAR_TRABADA && c.aceptadas === 0;
 
-        /**
-         * "Pagada fantasma": pagada, vencida y sin cotización aceptada.
-         *
-         * No se pausa porque pagar compra permanencia, y esa promesa se
-         * respeta. Pero sigue siendo una publicación que nadie atiende, y el
-         * que cotiza sobre ella pierde el tiempo igual. Que aparezca marcada
-         * acá permite que alguien llame al cliente antes de que el trabajador
-         * se lleve la mala experiencia.
-         */
         /**
          * Los estados distinguen DOS cosas distintas, y confundirlas fue el
          * error de la primera version:
@@ -252,7 +243,6 @@ router.get(
          * distintos a dos personas distintas.
          */
         let estado:
-          | 'pagada_fantasma'
           | 'pausada_inactividad'
           | 'vencida_nadie_cotizo'
           | 'vencida_sin_elegir'
@@ -266,8 +256,9 @@ router.get(
         // demás: no se aprueba lo que el dueño ya no quiere.
         if (job.cancellationRequestedAt) estado = 'cancelacion_pendiente';
         else if (job.status === 'pending_approval') estado = 'esperando_aprobacion';
+        // Pausada por la regla vieja de las publicaciones sin pagar (se borró con la spec 008): solo puede quedar alguna de antes.
         else if (job.pausedForInactivityAt) estado = 'pausada_inactividad';
-        else if (vencida && job.publicationPaid) estado = 'pagada_fantasma';
+        // Con la spec 008 toda publicación abierta está pagada: pasado el plazo no se pausa (pagar compra permanencia), se marca para llamar.
         else if (vencida) estado = c.total === 0 ? 'vencida_nadie_cotizo' : 'vencida_sin_elegir';
         // Dentro del plazo pero ya lleva días sin que nadie cotice: es el aviso
         // temprano, cuando todavía se puede corregir el precio o el texto.
@@ -324,7 +315,7 @@ router.get(
       }
 
       // Los totales se cuentan sobre todo lo traído, no sobre lo filtrado: si
-      // no, el contador de "pagadas fantasma" mostraría 0 al filtrar por otra
+      // no, el contador de un estado mostraría 0 al filtrar por otra
       // cosa y no se podría navegar entre estados.
       const resumen = filas.reduce<Record<string, number>>((acc, f) => {
         acc[f.estado] = (acc[f.estado] || 0) + 1;
@@ -335,7 +326,7 @@ router.get(
         success: true,
         data: resultado,
         resumen,
-        umbralDiasHabiles: DIAS_HABILES_ANTES_DE_PAUSAR,
+        umbralDiasHabiles: DIAS_HABILES_PARA_MARCAR_TRABADA,
         orden: { ordenarPor, direccion: direccion === 1 ? 'asc' : 'desc' },
       });
     } catch (error: any) {

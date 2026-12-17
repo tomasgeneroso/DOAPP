@@ -45,7 +45,6 @@ import { startBlogDraftGenerationJob } from "./jobs/generateBlogDrafts.js";
 import { startAutoCancelExpiredJobsJob } from "./jobs/autoCancelExpiredJobs.js";
 import { startJobReminderJob } from "./jobs/jobReminders.js";
 import { startSuspendFlexibleEndDateJob } from "./jobs/suspendFlexibleEndDateJobs.js";
-import { startPauseStaleJobs } from "./jobs/pauseStaleJobs.js";
 import { startReconciliation } from "./services/reconciliation.js";
 import { startAuditoriaNocturna } from "./jobs/auditoriaNocturna.js";
 import { startDisputeSilenceJob } from "./jobs/disputeSilence.js";
@@ -597,7 +596,6 @@ startJobReminderJob();
 
 // Initialize suspend jobs with flexible end date (24h before start without end date)
 startSuspendFlexibleEndDateJob();
-startPauseStaleJobs();
 // Conciliación diaria: el único control que encuentra lo que los demás no vieron.
 startReconciliation();
 // Auditoría de saldos todas las noches (3 AM): avisa a administración si algo no cierra.

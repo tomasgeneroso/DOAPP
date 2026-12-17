@@ -1,4 +1,4 @@
-import { diasHabilesDesde, DIAS_HABILES_ANTES_DE_PAUSAR } from '../server/services/quotePayment.js';
+import { diasHabilesDesde, DIAS_HABILES_PARA_MARCAR_TRABADA } from '../server/services/quotePayment.js';
 
 /**
  * settleQuote toca la base (comision por usuario), asi que su prueba vive en el
@@ -17,7 +17,7 @@ describe('dias habiles', () => {
 
   it('dos semanas corridas son diez dias habiles', () => {
     // Es exactamente el umbral de la pausa: 10 habiles = 14 corridos.
-    expect(diasHabilesDesde(lunes, new Date(2026, 2, 16))).toBe(DIAS_HABILES_ANTES_DE_PAUSAR);
+    expect(diasHabilesDesde(lunes, new Date(2026, 2, 16))).toBe(DIAS_HABILES_PARA_MARCAR_TRABADA);
   });
 
   it('un fin de semana solo no suma nada', () => {

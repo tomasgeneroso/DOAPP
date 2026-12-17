@@ -67,6 +67,24 @@ describe('panel de publicaciones (administración)', () => {
     expect(Object.values(r.body.resumen as Record<string, number>).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(3);
   });
 
+  it('pasado el plazo, una publicación pagada no es «pagada fantasma»: dice si nadie se postuló o si el cliente no eligió (spec 008)', async () => {
+    const sinNadie: any = await crearTrabajo(cliente.id, { status: 'open', publicationPaid: true, title: 'Vencida sin postulaciones' });
+    const sinElegir: any = await crearTrabajo(cliente.id, { status: 'open', publicationPaid: true, title: 'Vencida sin elegir' });
+    jobs.push(sinNadie.id, sinElegir.id);
+    await Proposal.create({ jobId: sinElegir.id, freelancerId: trabajador.id, clientId: cliente.id, coverLetter: 'Puedo hacerlo', proposedPrice: 1000, estimatedDuration: 1, status: 'pending' } as any);
+    // Publicadas hace 30 días corridos: más de 10 hábiles con cualquier feriado.
+    await conSistema(() => Job.sequelize!.query(`UPDATE jobs SET created_at = NOW() - INTERVAL '30 days' WHERE id IN (:ids)`, { replacements: { ids: [sinNadie.id, sinElegir.id] } }));
+
+    const r = await request(app).get('/api/admin/jobs/board').set(con(dueno));
+
+    expect(r.status).toBe(200);
+    const fila = (t: string) => r.body.data.find((f: any) => f.titulo === t);
+    expect(fila('Vencida sin postulaciones').estado).toBe('vencida_nadie_cotizo');
+    expect(fila('Vencida sin elegir').estado).toBe('vencida_sin_elegir');
+    expect(r.body.resumen.pagada_fantasma).toBeUndefined();
+    expect(r.body.umbralDiasHabiles).toBe(10);
+  });
+
   it('soporte también lo ve completo, con las cotizaciones contadas', async () => {
     const r = await request(app).get('/api/admin/jobs/board').set(con(soporte));
     expect([r.status, r.body.success]).toEqual([200, true]);

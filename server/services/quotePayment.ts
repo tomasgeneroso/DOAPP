@@ -942,7 +942,7 @@ export function diasHabilesDesde(desde: Date, hasta: Date = new Date()): number 
 }
 
 /**
- * A los cuantos dias habiles sin cotizacion aceptada se pausa una publicacion.
+ * A los cuantos dias habiles sin postulacion aceptada el tablero del panel marca una publicacion como trabada.
  * El numero vive en shared/constants/policies.ts.
  */
-export const DIAS_HABILES_ANTES_DE_PAUSAR = POLITICAS.COTIZAR_DIAS_HABILES_ANTES_DE_PAUSAR;
+export const DIAS_HABILES_PARA_MARCAR_TRABADA = POLITICAS.DIAS_HABILES_PARA_MARCAR_TRABADA;

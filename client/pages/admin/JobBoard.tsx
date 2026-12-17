@@ -37,9 +37,9 @@ interface Fila {
 /**
  * Cada estado dice qué hacer, no sólo qué pasa.
  *
- * El orden importa: es el orden en que conviene atacarlos. "Pagada fantasma"
- * va primero porque es el único donde hay plata inmovilizada de alguien que
- * confió lo suficiente como para pagar por adelantado.
+ * El orden importa: es el orden en que conviene atacarlos. Primero el pedido
+ * de cancelar (devuelve plata), después las vencidas: todas pagaron la
+ * publicación (spec 008), así que no se pausan y hay que llamar al cliente.
  */
 const ESTADOS: Record<string, { rotulo: string; ayuda: string; clase: string }> = {
   cancelacion_pendiente: {
@@ -48,33 +48,27 @@ const ESTADOS: Record<string, { rotulo: string; ayuda: string; clase: string }> 
       'El cliente pidió cancelar mientras la publicación esperaba aprobación. Salió de la cola de aprobar. Si aprobás la cancelación, precio y comisión vuelven a su saldo a favor para republicar sin costo; solo si retira ese saldo a su banco se le descuenta la mitad de la comisión (T&C 9.1). El costo de procesamiento no vuelve: ya se lo llevó la pasarela. Pasa por una persona porque devuelve comisión.',
     clase: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
   },
-  pagada_fantasma: {
-    rotulo: 'Pagada fantasma',
-    ayuda:
-      'El cliente pagó y la publicación superó el plazo sin aceptar ninguna cotización. No se pausa —pagar compra permanencia— pero nadie la está atendiendo, y el trabajador que cotiza sobre ella pierde el tiempo igual. Conviene llamar al cliente.',
-    clase: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200',
-  },
   pausada_inactividad: {
     rotulo: 'Pausada por inactividad',
-    ayuda: 'Se pausó sola por superar el plazo sin cotización aceptada. El cliente puede reanudarla.',
+    ayuda: 'Se pausó sola con la regla vieja de las publicaciones sin pagar, que ya no existe (spec 008). El cliente puede reanudarla.',
     clase: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
   },
   vencida_sin_elegir: {
     rotulo: 'Vencida: el cliente no eligió',
     ayuda:
-      'Superó el plazo y SÍ recibió cotizaciones, pero el cliente no aceptó ninguna. El cuello de botella es el cliente: hay que llamarlo a él. Se va a pausar en la próxima corrida.',
+      'Superó el plazo y SÍ recibió postulaciones, pero el cliente no aceptó ninguna. El cuello de botella es el cliente: hay que llamarlo a él. No se pausa (pagó la publicación), pero el que se postula pierde el tiempo.',
     clase: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
   },
   vencida_nadie_cotizo: {
-    rotulo: 'Vencida: nadie cotizó',
+    rotulo: 'Vencida: nadie se postuló',
     ayuda:
-      'Superó el plazo y nunca recibió una sola cotización. El problema está en la publicación, no en el cliente: precio fuera de mercado, descripción incompleta o una categoría sin trabajadores. Se va a pausar en la próxima corrida.',
+      'Superó el plazo y nunca recibió una sola postulación. El problema está en la publicación, no en el cliente: precio fuera de mercado, descripción incompleta o una categoría sin trabajadores. No se pausa (pagó la publicación): conviene avisarle al cliente.',
     clase: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200',
   },
   sin_cotizaciones: {
-    rotulo: 'Sin cotizaciones (a tiempo)',
+    rotulo: 'Sin postulaciones (a tiempo)',
     ayuda:
-      'Todavía está dentro del plazo, pero lleva varios días sin una sola cotización. Es el aviso temprano: se puede corregir el precio o el texto antes de que venza.',
+      'Todavía está dentro del plazo, pero lleva varios días sin una sola postulación. Es el aviso temprano: se puede corregir el precio o el texto antes de que venza.',
     clase: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200',
   },
   esperando_aprobacion: {
@@ -91,7 +85,6 @@ const ESTADOS: Record<string, { rotulo: string; ayuda: string; clase: string }> 
 
 const ORDEN = [
   'cancelacion_pendiente',
-  'pagada_fantasma',
   'vencida_sin_elegir',
   'vencida_nadie_cotizo',
   'sin_cotizaciones',
@@ -107,7 +100,7 @@ const COLUMNAS: Array<{ clave: string; rotulo: string; ordenable: boolean }> = [
   { clave: 'cliente', rotulo: 'Cliente', ordenable: false },
   { clave: 'precio', rotulo: 'Precio', ordenable: true },
   { clave: 'diasHabiles', rotulo: 'Días háb.', ordenable: true },
-  { clave: 'cotizaciones', rotulo: 'Cotiz.', ordenable: true },
+  { clave: 'cotizaciones', rotulo: 'Postul.', ordenable: true },
 ];
 
 export default function JobBoard() {
@@ -158,7 +151,7 @@ export default function JobBoard() {
    *
    * Cambiar de columna arranca siempre en descendente y no conserva la
    * dirección anterior: en este panel lo interesante es el extremo alto de
-   * cualquier columna -- lo más viejo, lo más caro, lo que más cotizaciones
+   * cualquier columna -- lo más viejo, lo más caro, lo que más postulaciones
    * tiene -- así que ése es el primer clic.
    */
   const ordenar = (clave: string) => {
@@ -213,7 +206,7 @@ export default function JobBoard() {
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
               Ordenadas por antigüedad: lo más viejo sin resolver, primero. El plazo de control es
-              de {umbral} días hábiles sin cotización aceptada.
+              de {umbral} días hábiles sin una postulación aceptada; pasado el plazo no se pausa: se marca para llamar al cliente.
             </p>
           </div>
           <button
