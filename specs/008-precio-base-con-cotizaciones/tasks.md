@@ -180,7 +180,7 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     que falló fue A14, la intermitente ya anotada (el servidor la dejó bien en revisión, la pantalla tardó), y sola 2/2. A7 exige ahora
     «publicada y sin revisar» solo con el aviso automático. No se corrió A7 contra el código viejo (la integración cubre ese antes).
 
-- [ ] **T12 — Lista «sin revisar» y comprobantes** · `server/routes/admin/jobs.ts` (ruta nueva «marcar revisada»), `client/pages/admin/JobManager.tsx`, `server/routes/payments.ts` (subir comprobante ~1773)
+- [x] **T12 — Lista «sin revisar» y comprobantes** · `server/routes/admin/jobs.ts` (ruta nueva «marcar revisada»), `client/pages/admin/JobManager.tsx`, `server/routes/payments.ts` (subir comprobante ~1773)
   - Lista y filtro «Sin revisar» en Publicaciones, con «Marcar revisada», pausar y rechazar, que ya existen. El registro de la operación de
     Mercado Pago (número, monto, fecha, controles) se ve como comprobante. Con tarjeta, el cliente puede subir un comprobante opcional y el
     administrador también puede subir uno. Hoy la subida rechaza los pagos ya procesados (409): se habilita para Mercado Pago como **agregado**,
@@ -189,6 +189,13 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     saca de la lista y queda en auditoría con quién y cuándo. Navegador: la lista, el comprobante de Mercado Pago a la vista y la subida opcional.
   - **Riesgo**: que la excepción a la regla «pago procesado no admite comprobante» abra la puerta a cambiar un pago por transferencia. Mitigación:
     la excepción es solo para Mercado Pago, solo agrega, y hay una prueba que lo comprueba con una transferencia.
+  - ✅ **Verificado 2026-12-17**: `publicacionesSinRevisar.test.ts`: antes 2/9 (7 fallaban), después 9/9. Cubre la lista y el contador «sin revisar»,
+    «Marcar revisada» con asiento `job.reviewed` (quién y cuándo; una segunda vez no pisa ni repite), soporte 403, en espera 409, el viejo
+    «Marcarme como revisor» ya no existe (404), el registro de Mercado Pago en el detalle (equipo y dueño) y en la fila, el comprobante opcional
+    (201, el pago sigue `completed` y la publicación `open`, guardado inactivo) y la transferencia procesada que sigue con 409. Integración
+    relacionada (17 archivos del panel, pagos y comprobantes) 185/185; unitarias 2792; tipos y lint limpios. Navegador:
+    `publicaciones-sin-revisar.spec.ts` (detalle con el registro de Mercado Pago, subida opcional, tarjeta «Sin revisar», registro en la fila y
+    «Marcar revisada») más A y B: 20/20. La subida del equipo ya existía para cualquier pago («Agregar comprobante»), sin cambios.
 
 ---
 

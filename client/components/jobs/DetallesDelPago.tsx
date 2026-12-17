@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, ShieldCheck, Receipt } from "lucide-react";
+import { ChevronDown, ShieldCheck, Receipt, CheckCircle2, Upload } from "lucide-react";
 import Transicion from "../ui/Transicion";
-import type { DetalleDelPagoDeLaPublicacion, ModoDeAprobacion } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
+import type { DetalleDelPagoDeLaPublicacion, ModoDeAprobacion, RegistroDeMercadoPago } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
 
 /**
  * «Detalles del pago» de una publicación, plegable. Lo ve el equipo (con más cosas adentro: comprobante y enlaces, por `children`) y la persona que publicó el
@@ -31,6 +31,70 @@ function Dato({ rotulo, valor, testid }: { rotulo: string; valor: ReactNode; tes
     <div data-testid={testid}>
       <p className="text-xs text-slate-500 dark:text-slate-400">{rotulo}</p>
       <p className="font-medium text-slate-900 dark:text-white">{valor}</p>
+    </div>
+  );
+}
+
+/** El registro de la operación de Mercado Pago: hace de comprobante (spec 008, D9). */
+function RegistroMp({ r }: { r: RegistroDeMercadoPago }) {
+  return (
+    <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-800 dark:bg-sky-900/20" data-testid="registro-mp">
+      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-sky-900 dark:text-sky-100">
+        <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Registro de Mercado Pago
+      </h3>
+      <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <Dato rotulo="Operación" valor={r.operacion} testid="registro-mp-operacion" />
+        <Dato rotulo="Monto" valor={`${pesos(r.monto)} ${r.moneda}`} />
+        <Dato rotulo="Fecha" valor={cuando(r.fecha)} />
+        {r.medio && <Dato rotulo="Medio" valor={r.medio} />}
+        {r.tarjeta && <Dato rotulo="Tarjeta" valor={r.tarjeta} testid="registro-mp-tarjeta" />}
+      </div>
+      {r.controles.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Controles que pasó el pago">
+          {r.controles.map((c) => (
+            <li key={c} className="rounded-full bg-white px-2 py-0.5 text-xs text-sky-800 ring-1 ring-sky-200 dark:bg-sky-950 dark:text-sky-200 dark:ring-sky-800">✓ {c}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Con Mercado Pago el comprobante es opcional: quien pagó puede sumar el suyo, y no cambia nada del pago (spec 008, D9). */
+function ComprobanteOpcional({ pagoId }: { pagoId: string }) {
+  const [estado, setEstado] = useState<"quieto" | "subiendo" | "listo" | "error">("quieto");
+  const [mensaje, setMensaje] = useState("");
+  const subir = async (archivo: File | undefined) => {
+    if (!archivo) return;
+    setEstado("subiendo");
+    try {
+      const datos = new FormData();
+      datos.append("proof", archivo);
+      const r = await fetch(`/api/payments/${pagoId}/upload-proof`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") ?? ""}` },
+        body: datos,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j?.success) { setEstado("listo"); setMensaje(j.message ?? "Comprobante agregado."); }
+      else { setEstado("error"); setMensaje(j?.message ?? "No se pudo subir el comprobante."); }
+    } catch {
+      setEstado("error"); setMensaje("No se pudo subir el comprobante.");
+    }
+  };
+  return (
+    <div className="text-sm" data-testid="comprobante-opcional">
+      <p className="text-slate-600 dark:text-slate-300">Tu pago ya está acreditado. Si querés, podés sumar tu comprobante (es opcional).</p>
+      {estado === "listo" ? (
+        <p className="mt-2 text-green-700 dark:text-green-400" role="status">{mensaje}</p>
+      ) : (
+        <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+          <Upload className="h-4 w-4" aria-hidden="true" />
+          {estado === "subiendo" ? "Subiendo…" : "Agregar comprobante (opcional)"}
+          <input type="file" accept="image/*,application/pdf" className="sr-only" disabled={estado === "subiendo"} onChange={(e) => subir(e.target.files?.[0])} data-testid="input-comprobante-opcional" />
+        </label>
+      )}
+      {estado === "error" && <p className="mt-2 text-red-600 dark:text-red-400" role="alert">{mensaje}</p>}
     </div>
   );
 }
@@ -105,6 +169,9 @@ export default function DetallesDelPago({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             La <strong>comisión</strong> es el importe en pesos que cobra DOAPP; la <strong>tasa</strong> es el porcentaje del precio con el que se calculó ese importe. Si la tasa es 0 %, no se cobró comisión.
           </p>
+
+          {detalle.registroMp && <RegistroMp r={detalle.registroMp} />}
+          {!paraEquipo && detalle.admiteComprobanteOpcional && detalle.pagoId && <ComprobanteOpcional pagoId={detalle.pagoId} />}
 
           {/* La historia, de lo más reciente a lo más viejo (lo que todavía falta, arriba de todo) */}
           <div>

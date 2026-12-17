@@ -1,4 +1,5 @@
 import express, { Router, Response } from "express";
+import { registroDeMercadoPago } from '../../shared/pagos/detalleDelPagoDeLaPublicacion.js';
 import { nombreSeguro } from "../utils/archivoSeguro.js";
 import { DONDE_ES_ADMIN } from '../utils/admins.js';
 import { protect, AuthRequest } from "../middleware/auth.js";
@@ -1727,6 +1728,24 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
     // Verify user is the payer
     if (payment.payerId !== userId) {
       res.status(403).json({ success: false, message: "No autorizado" });
+      return;
+    }
+
+    // Spec 008 (D9): con Mercado Pago ya cobrado, el comprobante del cliente es OPCIONAL. Se guarda aparte (inactivo, «del cliente») y no toca
+    // ni el pago ni la publicación: el registro de la operación ya hace de comprobante y nada vuelve a «por verificar».
+    if (registroDeMercadoPago((payment as any).toJSON())) {
+      const opcional = await PaymentProof.create({
+        paymentId, userId,
+        fileUrl: `/uploads/payment-proofs/${req.file.filename}`,
+        fileType: path.extname(req.file.originalname).slice(1).toLowerCase() as any,
+        fileName: req.file.originalname,
+        fileSize: req.file.size,
+        kind: 'client_receipt',
+        status: 'pending',
+        uploadedAt: new Date(),
+        isActive: false,
+      } as any);
+      res.status(201).json({ success: true, opcional: true, message: 'Comprobante agregado. Tu pago ya estaba acreditado: no cambia nada.', proof: opcional });
       return;
     }
 

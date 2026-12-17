@@ -48,7 +48,15 @@ export interface EntradaDelDetalle {
     mercadopagoPaymentId?: string | null;
     mercadopagoVerifiedAt?: Date | string | null;
     approvedAt?: Date | string | null;
+    /** Quién lo aprobó (id). Sin persona, un `approvedAt` de un pago de Mercado Pago es la fecha en que Mercado Pago lo aprobó. */
+    approvedBy?: string | null;
     approvedByName?: string | null;
+    currency?: string | null;
+    /** Medio dentro de Mercado Pago (`credit_card`, `debit_card`, `account_money`…) y tarjeta, si la hubo. */
+    paymentTypeId?: string | null;
+    paymentMethodId?: string | null;
+    cardBrand?: string | null;
+    cardLastFourDigits?: string | null;
     createdAt?: Date | string | null;
     /** Si se pagó con saldo: el saldo de antes y de después (`services/saldoDelPago.ts`). Sin asiento, null. */
     saldo?: SaldoDelPago | null;
@@ -94,6 +102,61 @@ export interface DetalleDelPagoDeLaPublicacion {
   cancelado: { cuando: string | null; motivo: string | null } | null;
   /** La historia completa, de lo más reciente a lo más viejo (lo que todavía falta, arriba de todo). */
   historia: EventoDeHistoria[];
+  /** Spec 008 (D9): el registro de la operación de Mercado Pago, que hace de comprobante. Null si no se cobró por Mercado Pago. */
+  registroMp: RegistroDeMercadoPago | null;
+  /** El pago de la publicación (para agregarle un comprobante). */
+  pagoId: string | null;
+  /** Con tarjeta (Mercado Pago ya cobrado) el cliente puede agregar un comprobante opcional: no cambia nada del pago (spec 008, T12). */
+  admiteComprobanteOpcional: boolean;
+}
+
+/** Lo que la app comprobó contra Mercado Pago antes de dar el pago por bueno (`server/services/pagoMercadoPago.ts`, `evaluarPagoMercadoPago`). */
+export const CONTROLES_DE_MERCADO_PAGO = ['Monto exacto', 'Moneda ARS', 'En un pago (sin cuotas)', 'Sin cupón de descuento'] as const;
+
+export interface RegistroDeMercadoPago {
+  /** El número de operación de Mercado Pago. */
+  operacion: string;
+  monto: number;
+  moneda: string;
+  /** Cuándo lo aprobó Mercado Pago (o, sin ese dato, cuándo lo confirmó la app). */
+  fecha: string | null;
+  /** El medio dentro de Mercado Pago, en palabras. */
+  medio: string | null;
+  /** «VISA terminada en 4242», si se pagó con tarjeta. */
+  tarjeta: string | null;
+  controles: string[];
+}
+
+const MEDIO_DE_MP: Record<string, string> = {
+  credit_card: 'Tarjeta de crédito',
+  debit_card: 'Tarjeta de débito',
+  prepaid_card: 'Tarjeta prepaga',
+  account_money: 'Dinero en cuenta de Mercado Pago',
+  ticket: 'Efectivo (cupón)',
+  bank_transfer: 'Transferencia desde Mercado Pago',
+};
+
+/** Estados de un pago en los que Mercado Pago ya cobró y la app lo dio por bueno. */
+const COBRADO = ['completed', 'held_escrow', 'awaiting_confirmation', 'released', 'confirmed_for_payout', 'verified', 'approved'];
+/** Medios que NO son Mercado Pago aunque el pago tenga algún dato de Mercado Pago. */
+const NO_ES_MP = ['bank_transfer', 'transferencia_bancaria', 'binance', 'balance', 'saldo'];
+
+/** El registro de la operación de Mercado Pago, si el pago se cobró por ahí y la app lo verificó. */
+export function registroDeMercadoPago(p: EntradaDelDetalle['pago']): RegistroDeMercadoPago | null {
+  if (!p || !p.mercadopagoPaymentId) return null;
+  if (NO_ES_MP.includes(String(p.paymentMethod ?? '').toLowerCase())) return null;
+  const verificado = COBRADO.includes(String(p.status)) || (String(p.status) === 'pending_verification' && !!p.mercadopagoVerifiedAt);
+  if (!verificado) return null;
+  const marca = p.cardBrand ? String(p.cardBrand).toUpperCase() : null;
+  return {
+    operacion: String(p.mercadopagoPaymentId),
+    monto: num(p.amount),
+    moneda: String(p.currency || 'ARS'),
+    fecha: iso(p.approvedAt ?? p.mercadopagoVerifiedAt),
+    medio: p.paymentTypeId ? MEDIO_DE_MP[String(p.paymentTypeId)] ?? String(p.paymentTypeId) : null,
+    tarjeta: marca && p.cardLastFourDigits ? `${marca} terminada en ${p.cardLastFourDigits}` : marca,
+    controles: [...CONTROLES_DE_MERCADO_PAGO],
+  };
 }
 
 const iso = (d: Date | string | null | undefined): string | null => {
@@ -127,12 +190,14 @@ const YA_PUBLICADO = ['open', 'in_progress', 'completed', 'paused', 'disputed'];
 function aprobacionDelPago(e: EntradaDelDetalle): AprobacionDelDetalle {
   const p = e.pago;
   if (!p) return { modo: 'pendiente', cuando: null, quien: null, texto: 'Todavía no hay un pago.' };
-  if (p.approvedAt) {
+  // La vuelta del pago guarda en `approvedAt` la fecha en que Mercado Pago aprobó, sin persona: eso no es «lo aprobó un administrador» (T12).
+  const aproboUnaPersona = !!p.approvedAt && (!!p.approvedBy || !!p.approvedByName || !p.mercadopagoPaymentId);
+  if (aproboUnaPersona) {
     const quien = e.verNombres ? p.approvedByName ?? null : null;
     return { modo: 'administrador', cuando: iso(p.approvedAt), quien, texto: `Lo aprobó un administrador${quien ? ` (${quien})` : ''}.` };
   }
-  if (p.mercadopagoVerifiedAt) {
-    return { modo: 'automatico', cuando: iso(p.mercadopagoVerifiedAt), quien: null, texto: 'Automático: Mercado Pago confirmó el pago.' };
+  if (p.mercadopagoVerifiedAt || (p.mercadopagoPaymentId && p.approvedAt)) {
+    return { modo: 'automatico', cuando: iso(p.approvedAt ?? p.mercadopagoVerifiedAt), quien: null, texto: 'Automático: Mercado Pago confirmó el pago.' };
   }
   const sinDinero = ['pending', 'processing', 'failed', 'cancelled', 'pending_verification', 'rejected'].includes(String(p.status));
   // Con saldo no hay pasarela ni comprobante: la plata ya estaba adentro de DOAPP y el descuento del saldo ES la confirmación.
@@ -190,7 +255,7 @@ const RANGO_DE_LA_CADENA: Record<EventoDeHistoria['clave'], number> = {
   saldo_descontado: 0,
 };
 
-function armarLaHistoria(e: EntradaDelDetalle, d: Omit<DetalleDelPagoDeLaPublicacion, 'historia'>): EventoDeHistoria[] {
+function armarLaHistoria(e: EntradaDelDetalle, d: Omit<DetalleDelPagoDeLaPublicacion, 'historia' | 'registroMp' | 'pagoId' | 'admiteComprobanteOpcional'>): EventoDeHistoria[] {
   const hechos: EventoDeHistoria[] = [];
   if (d.pagoCreado) hechos.push({ clave: 'pago_iniciado', titulo: 'Pago iniciado', texto: `Se generó el pago${d.metodo ? ` (${d.metodo})` : ''}.`, cuando: d.pagoCreado });
   // Pagado con saldo: cuánto había antes y cuánto quedó después (pedido del dueño, 2026-12-05). Sin el asiento, se dice que falta; no se inventa un número.
@@ -281,5 +346,6 @@ export function armarDetalleDelPagoDeLaPublicacion(e: EntradaDelDetalle): Detall
     trabajoAprobado: aprobacionDelTrabajo(e),
     cancelado: e.trabajo.status === 'cancelled' ? { cuando: iso(e.trabajo.cancelledAt), motivo: e.trabajo.cancellationReason ?? null } : null,
   };
-  return { ...base, historia: armarLaHistoria(e, base) };
+  const registroMp = registroDeMercadoPago(p);
+  return { ...base, historia: armarLaHistoria(e, base), registroMp, pagoId: p?.id ? String(p.id) : null, admiteComprobanteOpcional: !!registroMp };
 }

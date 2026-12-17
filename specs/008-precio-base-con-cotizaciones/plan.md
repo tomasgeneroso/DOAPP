@@ -190,3 +190,10 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   (2026-12-17, el dueño: «ocultarlo»)**: el botón no se muestra si el trabajo del chat no acepta, y el panel tampoco ofrece trabajos que no
   aceptan (la regla `aceptaCotizacion`). La app no tiene ese botón. Prueba de navegador en `cotizar-y-reportar`: con el código anterior el panel
   ofrecía el trabajo que no acepta (falla); ahora pasa.
+- **El detalle del pago decía «Lo aprobó un administrador» en pagos de Mercado Pago** (T12, 2026-12-17): la vuelta del pago guarda en
+  `approvedAt` la fecha en que Mercado Pago aprobó, y el detalle leía cualquier `approvedAt` como aprobación de una persona. Con D14 esto es lo
+  que el administrador mira para decidir si revisa: se corrige dentro de T12 (una persona aprobó solo si hay `approvedBy`; un pago de Mercado
+  Pago sin persona es «automático»). **Enfoque de T12**: el registro de la operación de Mercado Pago (número, monto, fecha, medio, controles)
+  va en el detalle del pago compartido (`shared/pagos/detalleDelPagoDeLaPublicacion.ts`), que ven el equipo y quien publicó; la subida
+  del administrador ya existía (`admin-proof`, no cambia el estado). «Marcar revisada» pasa a ser una ruta con auditoría y reemplaza
+  «Marcarme como revisor», que se podía desmarcar y no dejaba rastro.

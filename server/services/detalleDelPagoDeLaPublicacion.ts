@@ -55,7 +55,13 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
           mercadopagoPaymentId: (pago as any).mercadopagoPaymentId,
           mercadopagoVerifiedAt: (pago as any).mercadopagoVerifiedAt,
           approvedAt: (pago as any).approvedAt,
+          approvedBy: (pago as any).approvedBy ?? null,
           approvedByName: nombreDe((pago as any).approvedBy),
+          currency: (pago as any).currency,
+          paymentTypeId: (pago as any).paymentTypeId,
+          paymentMethodId: (pago as any).paymentMethodId,
+          cardBrand: (pago as any).cardBrand,
+          cardLastFourDigits: (pago as any).cardLastFourDigits,
           createdAt: pago.createdAt,
           saldo,
         }

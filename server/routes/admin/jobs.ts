@@ -10,6 +10,7 @@ import { User } from '../../models/sql/User.model.js';
 import { Payment } from '../../models/sql/Payment.model.js';
 import { PaymentProof } from '../../models/sql/PaymentProof.model.js';
 import { detalleDelPagoDeLaPublicacion } from '../../services/detalleDelPagoDeLaPublicacion.js';
+import { registroDeMercadoPago } from '../../../shared/pagos/detalleDelPagoDeLaPublicacion.js';
 import { Op, literal } from 'sequelize';
 import { isValidUUID } from '../../utils/sanitizer.js';
 import { logAudit } from '../../utils/auditLog.js';
@@ -21,6 +22,11 @@ import { socketService } from '../../index.js';
 import { cacheService } from '../../services/cacheService.js';
 
 const router = express.Router();
+
+/** Estados en los que una publicación ya salió y puede quedar «sin revisar» (spec 008, D14). */
+const ESTADOS_PUBLICADOS_PARA_REVISAR = ['open', 'in_progress'];
+/** «Sin revisar»: publicada, pagada y sin que un administrador la haya marcado revisada. */
+const DONDE_SIN_REVISAR: any = { status: { [Op.in]: ESTADOS_PUBLICADOS_PARA_REVISAR }, reviewedAt: null, publicationPaid: true, deletedAt: null };
 
 /**
  * GET /api/admin/jobs
@@ -39,6 +45,9 @@ router.get(
       // Filtro por estado. Los trabajos ELIMINADOS no se borran: el equipo los ve siempre (marcados «Eliminado») y los filtra con «deleted»; los demás filtros los dejan afuera.
       if (status === 'deleted') {
         where.deletedAt = { [Op.ne]: null };
+      } else if (status === 'sin_revisar') {
+        // Spec 008 (D14): publicadas al pagar por Mercado Pago que ningún administrador revisó todavía.
+        Object.assign(where, DONDE_SIN_REVISAR);
       } else if (status && status !== 'all') {
         where.status = status;
         where.deletedAt = null;
@@ -109,6 +118,11 @@ router.get(
         attributes: ['id', 'paymentId', 'fileUrl', 'fileType', 'fileName', 'status', 'uploadedAt'],
       }) : [];
 
+      // El registro de la operación de Mercado Pago de cada fila (spec 008, D9: hace de comprobante).
+      const pagosDeLasFilas = paymentIds.length > 0 ? await Payment.findAll({ where: { id: { [Op.in]: paymentIds } } }) : [];
+      const registroPorPago = new Map<string, ReturnType<typeof registroDeMercadoPago>>();
+      for (const pg of pagosDeLasFilas as any[]) registroPorPago.set(String(pg.id), registroDeMercadoPago(pg.toJSON()));
+
       // Crear mapa de paymentId -> paymentProof
       const proofsByPaymentId = new Map();
       for (const proof of paymentProofs) {
@@ -118,6 +132,7 @@ router.get(
       // Agregar paymentProof a cada job
       const jobsWithProofs = jobs.map(job => {
         const jobData = job.toJSON();
+        if (job.publicationPaymentId) jobData.registroMp = registroPorPago.get(String(job.publicationPaymentId)) ?? null;
         if (job.publicationPaymentId) {
           const proof = proofsByPaymentId.get(job.publicationPaymentId);
           if (proof) {
@@ -366,11 +381,12 @@ router.get(
   requireAdminRole,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const [total, pending, approved, rejected] = await Promise.all([
+      const [total, pending, approved, rejected, sinRevisar] = await Promise.all([
         Job.count(),
         Job.count({ where: { status: 'pending_approval' } }),
         Job.count({ where: { status: 'open' } }),
         Job.count({ where: { status: 'cancelled' } }),
+        Job.count({ where: DONDE_SIN_REVISAR }),
       ]);
 
       res.json({
@@ -380,6 +396,7 @@ router.get(
           pending,
           approved,
           rejected,
+          sinRevisar,
         },
       });
     } catch (error: any) {
@@ -925,40 +942,57 @@ router.put(
   }
 );
 
-// PUT /api/admin/jobs/:id/toggle-reviewer
-// Toggle current admin user as reviewer (click to set, click again to unset)
+/**
+ * PUT /api/admin/jobs/:id/mark-reviewed
+ * «Marcar revisada» (spec 008, D14): una publicación que salió sola al pagar por Mercado Pago deja la lista «sin revisar». Queda quién y cuándo
+ * en la publicación y un asiento en la auditoría. Reemplaza «Marcarme como revisor», que se podía desmarcar y no dejaba rastro.
+ * Si ya estaba revisada no se pisa a quien la revisó ni se repite el asiento. Si «no está bien», se pausa o se rechaza con lo que ya existe.
+ */
 router.put(
-  '/:id/toggle-reviewer',
+  '/:id/mark-reviewed',
   protect,
-  requireRole('admin', 'super_admin', 'owner'),
+  requireRole(...ROLES_QUE_MODERAN_PUBLICACIONES),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-      const job = await Job.findByPk(req.params.id, {
-        include: [{ model: User, as: 'reviewer', attributes: ['id', 'name', 'email'] }],
-      });
-
-      if (!job) {
-        res.status(404).json({ success: false, message: 'Trabajo no encontrado' });
+      const { id } = req.params;
+      if (!isValidUUID(id)) {
+        res.status(400).json({ success: false, message: 'ID inválido' });
         return;
       }
-
-      const userId = req.user.id;
-
-      if ((job as any).reviewedBy === userId) {
-        // Already reviewed by this user — unset
-        await (job as any).update({ reviewedBy: null, reviewedAt: null });
-        res.json({ success: true, reviewed: false, reviewedBy: null, reviewedAt: null, reviewer: null });
-      } else {
-        // Set reviewer
-        await (job as any).update({ reviewedBy: userId, reviewedAt: new Date() });
-        res.json({
-          success: true,
-          reviewed: true,
-          reviewedBy: userId,
-          reviewedAt: new Date(),
-          reviewer: { id: req.user.id, name: req.user.name },
-        });
+      const job: any = await Job.findByPk(id);
+      if (!job) {
+        res.status(404).json({ success: false, message: 'Publicación no encontrada' });
+        return;
       }
+      if (job.reviewedAt) {
+        res.json({ success: true, yaEstabaRevisada: true, reviewedAt: job.reviewedAt, reviewedBy: job.reviewedBy });
+        return;
+      }
+      if (!ESTADOS_PUBLICADOS_PARA_REVISAR.includes(String(job.status))) {
+        res.status(409).json({
+          success: false,
+          code: 'NO_ESTA_PUBLICADA',
+          message: 'Solo se marca revisada una publicación que ya salió. Una que espera aprobación se aprueba o se rechaza.',
+        });
+        return;
+      }
+      const ahora = new Date();
+      const [cambiados] = await Job.update(
+        { reviewedAt: ahora, reviewedBy: req.user.id } as any,
+        { where: { id, reviewedAt: null } as any },
+      );
+      if (cambiados === 0) {
+        await job.reload();
+        res.json({ success: true, yaEstabaRevisada: true, reviewedAt: job.reviewedAt, reviewedBy: job.reviewedBy });
+        return;
+      }
+      await logAudit({
+        req, action: 'job.reviewed', category: 'contract', severity: 'low',
+        description: `Marcó revisada la publicación "${job.title}"`,
+        targetModel: 'Job', targetId: String(job.id), targetIdentifier: job.title,
+        metadata: { status: job.status, publicationPaymentId: job.publicationPaymentId ?? null },
+      });
+      res.json({ success: true, yaEstabaRevisada: false, reviewedAt: ahora, reviewedBy: req.user.id, reviewer: { id: req.user.id, name: req.user.name } });
     } catch (error: any) {
       res.status(500).json({ success: false, message: error.message });
     }
