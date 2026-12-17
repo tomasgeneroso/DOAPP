@@ -14,6 +14,19 @@ jest.mock('../../server/index.js', () => {
 });
 jest.mock('node-cron', () => ({ __esModule: true, default: { schedule: () => undefined } }));
 jest.mock('../../server/services/fcm.js', () => ({ __esModule: true, default: new Proxy({}, { get: () => async () => undefined }) }));
+// Cotización fija: el precio de un aviso se convierte a pesos con la cotización real, que sale a internet. Una prueba no depende de la red
+// (si no responde, tarda o falla, y la conexión dejaba el proceso abierto al terminar).
+jest.mock('../../server/services/currencyExchange.js', () => ({
+  __esModule: true,
+  describirCotizacion: (q: unknown) => q,
+  default: {
+    getEURtoARSRate: async () => 1500,
+    getUSDtoARSRate: async () => 1400,
+    convertEURtoARS: async (n: number) => n * 1500,
+    convertUSDtoARS: async (n: number) => n * 1400,
+    getQuotedEURRate: async () => ({ rate: 1500 }),
+  },
+}));
 
 import { conSistema } from '../../server/db/contextoRls.js';
 import { User } from '../../server/models/sql/User.model.js';

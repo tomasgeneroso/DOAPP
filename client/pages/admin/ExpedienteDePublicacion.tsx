@@ -17,8 +17,6 @@ import { HistorialDeCambiosDelTrabajo } from "../../components/jobs/CambiosDelTr
 import type { CambioDelTrabajo } from "../../../shared/jobs/cambiosDelTrabajo";
 import { queHacerConElPagoAlTrabajador, enlaceAlPagoAlTrabajador } from "../../../shared/pagos/pagoAlTrabajadorDesdeLaPublicacion";
 
-/** H-09: una publicación a cotizar no tiene un pago pendiente: se cobra al aceptar una cotización. */
-
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 interface Persona { id: string; nombre: string; email: string | null; rol: string | null }

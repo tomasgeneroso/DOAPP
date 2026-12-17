@@ -35,7 +35,11 @@ function readStore(): RolePasswords {
     if (fs.existsSync(STORE_PATH)) {
       return JSON.parse(fs.readFileSync(STORE_PATH, 'utf-8'));
     }
-  } catch {}
+  } catch (e) {
+    // Un archivo dañado no frena el ingreso al panel (se usan las claves del entorno), pero tiene que verse: si no, se cambia una clave
+    // en el panel y el ingreso sigue pidiendo la vieja sin que nadie sepa por qué.
+    console.error(`[claves del panel] no se pudo leer ${STORE_PATH}: se usan las del entorno.`, (e as Error)?.message);
+  }
   return {};
 }
 

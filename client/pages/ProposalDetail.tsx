@@ -217,9 +217,9 @@ export default function ProposalDetail() {
 
       const data = await response.json();
 
-      // 402: la cotización supera lo pagado (o se publicó "a cotizar" y no se
-      // pagó nada). Se manda a pagar en vez de mostrar un error: no hay nada
-      // que corregir, sólo falta la plata.
+      // 402: la oferta supera lo pagado al publicar. Se manda a pagar la
+      // diferencia en vez de mostrar un error: no hay nada que corregir, sólo
+      // falta la plata.
       //
       // El trabajador queda seleccionado cuando el pago se acredita, no acá.
       // Es el webhook el que crea el contrato: si se creara al volver de la

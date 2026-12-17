@@ -41,6 +41,7 @@ const MES_VALIDO = /^(\d{4})-(0[1-9]|1[0-2])$/;
 /** Texto plano de una línea (o con saltos, si `lineas`): sin etiquetas, sin caracteres de control y con el largo máximo. */
 function textoPlano(valor: unknown, largo: number, lineas = false): string {
   let t = String(valor ?? '').replace(/<[^>]*>/g, '');
+  // eslint-disable-next-line no-control-regex -- a propósito: los caracteres de control se cambian por espacios.
   t = lineas ? t.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/\n{3,}/g, '\n\n') : t.replace(/[\u0000-\u001f\u007f]/g, ' ');
   return t.replace(/[ \t]{2,}/g, ' ').trim().slice(0, largo);
 }

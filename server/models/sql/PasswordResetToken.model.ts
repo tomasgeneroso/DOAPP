@@ -12,6 +12,9 @@ import {
   DefaultScope,
   Scopes,
 } from 'sequelize-typescript';
+// `Op` importado: el servidor corre como módulo ES y ahí `require` no existe (antes, `require('sequelize').Op` acá adentro tiraba
+// «require is not defined» si alguien llamaba a esta función; las pruebas de modelos corren como CommonJS y no lo veían).
+import { Op } from 'sequelize';
 import { User } from './User.model.js';
 import crypto from 'crypto';
 
@@ -272,7 +275,7 @@ export class PasswordResetToken extends Model {
     const result = await PasswordResetToken.destroy({
       where: {
         createdAt: {
-          [require('sequelize').Op.lt]: sevenDaysAgo,
+          [Op.lt]: sevenDaysAgo,
         },
       },
     });
@@ -289,7 +292,7 @@ export class PasswordResetToken extends Model {
         userId,
         used: false,
         expiresAt: {
-          [require('sequelize').Op.gt]: new Date(),
+          [Op.gt]: new Date(),
         },
       },
     });

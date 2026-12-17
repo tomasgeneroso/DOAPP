@@ -362,9 +362,18 @@ test('el horario disponible se ve en el perfil solo si es público', async ({ pa
   const aviso = bloque.getByTestId('aviso-otro-horario');
   await visita.page.mouse.move(0, 0);
   await expect.poll(() => aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
-  await bloque.getByTestId('tramos-del-horario').hover();
-  await expect.poll(() => aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  // Pasar el mouse y mirar van juntos y se reintentan juntos: si el perfil termina de cargar algo y corre el bloque, el mouse queda afuera
+  // (le pasa igual a una persona) y hay que volver a pasarlo. Mirar una sola vez después de un único hover dependía de que nada se moviera.
+  const tramos = bloque.getByTestId('tramos-del-horario');
+  await expect(async () => {
+    await tramos.hover();
+    expect(await aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  }).toPass({ timeout: 15_000 });
   await expect(aviso).toContainText('¿Necesitás otro horario?');
+  // Con el teclado también aparece: al enfocar el horario.
+  await visita.page.mouse.move(0, 0);
+  await tramos.focus();
+  await expect.poll(() => aviso.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   await expect(bloque.getByTestId('horario-sábado')).toContainText('09:00 a 11:00');
   await expect(bloque.getByTestId('horario-martes')).toHaveCount(0);
   await expect(bloque).not.toContainText('Motivo privado');

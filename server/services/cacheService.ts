@@ -405,11 +405,16 @@ class CacheService {
 
   /**
    * Start cleanup interval
+   *
+   * Arranca al importar el módulo (el singleton de abajo), así que no puede mantener vivo el proceso: sin `unref`, cualquier script o
+   * prueba que importe un modelo quedaba colgado al terminar (los modelos importan este servicio). El servidor sigue vivo por su
+   * puerto, no por esta limpieza.
    */
   private startCleanup(): void {
     if (this.cleanupInterval) return;
     // Cleanup every minute
     this.cleanupInterval = setInterval(() => this.cleanup(), 60000) as unknown as NodeJS.Timeout;
+    (this.cleanupInterval as unknown as { unref?: () => void }).unref?.();
   }
 
   /**

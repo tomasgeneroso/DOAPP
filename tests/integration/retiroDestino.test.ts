@@ -95,7 +95,7 @@ describe('retiro: el destino es la cuenta del perfil', () => {
       const r = await retirar(u, malo);
       expect([malo, r.status]).toEqual([malo, 400]);
     }
-    for (const raro of [null, undefined, 12345678901234567890, ['0170099220000067797370']]) {
+    for (const raro of [null, undefined, Number('12345678901234567890'), ['0170099220000067797370']]) {
       const r = await retirar(u, raro);
       expect([JSON.stringify(raro), r.status]).toEqual([JSON.stringify(raro), 400]);
     }

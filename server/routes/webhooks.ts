@@ -686,8 +686,16 @@ async function handlePaymentWebhook(data: any, ip: string) {
       if (!montoOk || !monedaOk || condicion) {
         // Condicional, como en la vuelta del pago: si la vuelta del cliente ya lo dejó en revisión (y avisó), este aviso no vuelve a avisar.
         // Desde que el webhook confirma publicaciones (spec 008, T11) llegan los dos casi juntos.
+        // El número de Mercado Pago va en la MISMA escritura que el estado: la vuelta reconoce «en revisión por no coincidir» por ese número,
+        // y si leía el pago entre una escritura y otra (en revisión y todavía sin número) le mostraba al cliente «error al capturar el pago,
+        // contactá a soporte» en vez de «quedó en revisión, no pagues de nuevo».
         const [enRevision] = await Payment.update(
-          { status: 'pending_verification' } as any,
+          {
+            status: 'pending_verification',
+            mercadopagoPaymentId: foundPayment.mercadopagoPaymentId,
+            mercadopagoStatus: foundPayment.mercadopagoStatus,
+            mercadopagoStatusDetail: foundPayment.mercadopagoStatusDetail,
+          } as any,
           { where: { id: foundPayment.id, status: { [Op.in]: [...ESTADOS_CAPTURABLES] } } },
         );
         if (enRevision === 0) {

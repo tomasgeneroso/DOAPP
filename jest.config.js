@@ -53,6 +53,8 @@ export default {
        * paralelo.
        */
       displayName: 'integration',
+      // Cierra la conexión a la base después de todos los afterAll de cada archivo (ver el archivo).
+      testEnvironment: '<rootDir>/tests/entornoDeIntegracion.cjs',
       transform: {
         '^.+\\.ts$': ['ts-jest', { useESM: false, isolatedModules: true }],
       },

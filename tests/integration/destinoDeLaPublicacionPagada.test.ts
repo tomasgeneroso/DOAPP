@@ -234,6 +234,33 @@ describe('adónde va una publicación pagada (T11)', () => {
       expect((await trabajoDe(trabajo.id)).status).toBe('pending_payment');
     });
 
+    it('la vuelta que lee el pago JUSTO cuando el aviso lo pasa a revisión también responde «en revisión», no un error', async () => {
+      // La carrera que vio el navegador con carga: el aviso pasaba el pago a revisión en una escritura y guardaba el número de Mercado
+      // Pago en otra; la vuelta que leía en el medio no reconocía el caso y el cliente veía «error al capturar el pago, contactá a
+      // soporte». El gancho hace la vuelta exactamente después de la escritura que pasa el pago a revisión.
+      const { trabajo, pago } = await armar();
+      const mp = String(++idMp);
+      mockObtenerPago.mockResolvedValue(aprobado(10000, { installments: 3, metadata: { payment_id: pago.id } }));
+      // El gancho ESPERA la vuelta: Sequelize espera a los ganchos, así que el aviso queda frenado justo después de esa escritura.
+      let r: any = null;
+      const gancho = async (opciones: any) => {
+        if (!r && opciones?.attributes?.status === 'pending_verification' && String(opciones?.where?.id) === String(pago.id)) {
+          r = await volverDePagar(pago, mp);
+        }
+      };
+      Payment.addHook('afterBulkUpdate', 'vueltaEnElMedio', gancho);
+      try {
+        await avisoDeMp(mp);
+        expect(await esperar(async () => r !== null, 10_000)).toBe(true);
+
+        expect([r.status, r.body.code]).toEqual([409, 'PAYMENT_UNDER_REVIEW']);
+        expect(r.body.message).toMatch(/no hace falta que pagues de nuevo/);
+        expect((await trabajoDe(trabajo.id)).status).toBe('pending_payment');
+      } finally {
+        Payment.removeHook('afterBulkUpdate', 'vueltaEnElMedio');
+      }
+    });
+
     it('al revés (primero la vuelta, después el aviso): también un solo aviso a administración', async () => {
       const { pago } = await armar();
       const mp = String(++idMp);

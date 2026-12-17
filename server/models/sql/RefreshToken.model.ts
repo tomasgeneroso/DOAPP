@@ -12,6 +12,9 @@ import {
   DefaultScope,
   Scopes,
 } from 'sequelize-typescript';
+// `Op` importado: el servidor corre como módulo ES y ahí `require` no existe (antes, `require('sequelize').Op` acá adentro tiraba
+// «require is not defined» si alguien llamaba a esta función; las pruebas de modelos corren como CommonJS y no lo veían).
+import { Op } from 'sequelize';
 import { User } from './User.model.js';
 
 /**
@@ -204,7 +207,7 @@ export class RefreshToken extends Model {
     const result = await RefreshToken.destroy({
       where: {
         expiresAt: {
-          [require('sequelize').Op.lt]: thirtyDaysAgo,
+          [Op.lt]: thirtyDaysAgo,
         },
         isRevoked: true,
       },

@@ -41,9 +41,9 @@ export function grupoDeMiTrabajo(job: TrabajoParaAgrupar): GrupoDeMiTrabajo {
       return 'published';
     case 'in_progress':
       return 'in_progress';
+    // Decisión del dueño (2026-12-13): la pausada por falta de fecha de fin (`suspended`) va en «Pausados» (antes caía en «Borradores» y,
+    // un rato, en «Cancelados»: H-10). Solo agrupa la pantalla: el estado guardado sigue siendo `suspended`.
     case 'paused':
-    // Decisión del dueño (2026-12-13): la pausada por falta de fecha de fin va en «Pausados» (antes caía en «Borradores» y, un rato, en
-    // «Cancelados»: H-10). Solo agrupa la pantalla: el estado guardado sigue siendo `suspended`.
     case 'suspended':
       return 'paused';
     case 'completed':

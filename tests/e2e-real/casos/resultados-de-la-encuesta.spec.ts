@@ -72,7 +72,7 @@ test('marketing lee los resultados, copia el enlace y la invitación, y el pie l
     // La planilla baja con el nombre de la versión y una fila por respuesta.
     const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Planilla/ }).click()]);
     expect(descarga.suggestedFilename()).toBe(`encuesta-${VERSION}.csv`);
-    const csv = readFileSync((await descarga.path())!, 'utf8').replace(/^﻿/, '').trim().split('\n');
+    const csv = readFileSync((await descarga.path())!, 'utf8').replace(/^\uFEFF/, '').trim().split('\n');
     expect(csv).toHaveLength(1 + 2);
     expect(csv[0]).toMatch(/^dia,version,edad/);
 

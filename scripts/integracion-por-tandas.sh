@@ -30,7 +30,7 @@ FALLO=0
 for ((i = 0; i < ${#ARCHIVOS[@]}; i += POR_TANDA)); do
   TANDA=("${ARCHIVOS[@]:i:POR_TANDA}")
   echo "::group::Tanda $((i / POR_TANDA + 1)) (${#TANDA[@]} archivos)"
-  npx jest --selectProjects integration --runInBand --forceExit "${TANDA[@]}" || FALLO=1
+  npx jest --selectProjects integration --runInBand "${TANDA[@]}" || FALLO=1
   echo "::endgroup::"
 done
 

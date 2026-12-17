@@ -32,7 +32,7 @@ router.get('/csv', async (req: AuthRequest, res: Response): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="encuesta-${version}.csv"`);
-    res.send(`﻿${await csvDeLaEncuesta(version)}`);
+    res.send(`\uFEFF${await csvDeLaEncuesta(version)}`);
   } catch (error: any) {
     console.error('CSV de la encuesta:', error?.message);
     res.status(500).json({ success: false, message: 'No pudimos armar la planilla de la encuesta. Probá de nuevo en un rato.' });

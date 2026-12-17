@@ -450,8 +450,9 @@ const wafStats: WafStats = {
   zeroDay: 0,
 };
 
-// Limpiar IPs antiguas cada 10 minutos
-setInterval(() => {
+// Limpiar IPs antiguas cada 10 minutos. Corre al importar el módulo: `unref` para que no mantenga vivo un proceso que ya terminó
+// (scripts y pruebas que importan el middleware); el servidor sigue vivo por su puerto.
+const limpiezaDeIps = setInterval(() => {
   const now = Date.now();
   for (const [ip, state] of ipStates.entries()) {
     if (state.blockedUntil && state.blockedUntil < now) {
@@ -475,6 +476,7 @@ setInterval(() => {
     }
   }
 }, 10 * 60 * 1000);
+(limpiezaDeIps as unknown as { unref?: () => void }).unref?.();
 
 // ============================================
 // FUNCIONES DE UTILIDAD

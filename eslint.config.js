@@ -33,4 +33,21 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "off",
     },
   },
+  {
+    // Servidor, reglas compartidas y pruebas corren en node.
+    files: ["server/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    // Las pruebas de jest corren como CommonJS y cargan las migraciones (`migrations/*.cjs`, CommonJS) con `require`. En el servidor,
+    // que corre como módulo ES, `require` no existe: ahí la regla sigue siendo error.
+    files: ["tests/**/*.test.ts"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
+    // Playwright: el `use` de una fixture no es un hook de React, y `async ({}, use)` es la forma que exige para una fixture sin
+    // dependencias.
+    files: ["tests/e2e-real/**/*.ts"],
+    rules: { "react-hooks/rules-of-hooks": "off", "no-empty-pattern": "off" },
+  },
 );

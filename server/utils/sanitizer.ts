@@ -30,7 +30,7 @@ export function sanitizeHTML(dirty: string): string {
     ],
     ALLOWED_ATTR: ["href", "target", "rel"],
     ALLOW_DATA_ATTR: false,
-    ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
   });
 }
 
@@ -52,7 +52,7 @@ export function sanitizeBlogHTML(dirty: string): string {
     ],
     ALLOWED_ATTR: ["href", "target", "rel", "src", "alt", "title", "width", "height", "class", "id", "colspan", "rowspan"],
     ALLOW_DATA_ATTR: false,
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|\/(?!\/)|#|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|\/(?!\/)|#|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
   });
 }
 
@@ -111,7 +111,7 @@ export function sanitizeFilename(filename: string): string {
 
   // Remove path traversal attempts
   let clean = filename.replace(/\.\./g, "");
-  clean = clean.replace(/[\/\\]/g, "");
+  clean = clean.replace(/[/\\]/g, "");
 
   // Remove dangerous characters
   clean = clean.replace(/[^a-zA-Z0-9._-]/g, "_");

@@ -280,7 +280,7 @@ async function avisar(usuarioId: string, titulo: string, mensaje: string, contra
 const boton = (url: string, texto: string, color = '#0ea5e9') =>
   `<p><a href="${url}" style="display:inline-block;padding:12px 24px;background-color:${color};color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;">${texto}</a></p>`;
 
-export type RespuestaDelServicio<T = {}> = ({ ok: true } & T) | { ok: false; status: number; mensaje: string };
+export type RespuestaDelServicio<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; status: number; mensaje: string };
 
 /** Crear la solicitud. */
 export async function crearSolicitud(args: {

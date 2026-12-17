@@ -16,16 +16,15 @@ import { presupuestoContratado, presupuestoDevuelto, presupuestoSinAsignar } fro
 /**
  * Cuanto falta pagar para aceptar una cotizacion.
  *
- * El precio publicado es indicativo: el cliente puede publicar "a cotizar" o
- * poner un monto, y el trabajador responde con el suyo. Recien cuando se acepta
- * una cotizacion se sabe el precio real, y ahi hay que emparejar lo pagado con
- * lo acordado.
+ * Toda publicacion se paga con su precio al publicar (spec 008). Si acepta
+ * contraofertas, el trabajador puede ofrecer otro monto o cotizar; recien
+ * cuando se acepta esa oferta se sabe el precio real, y ahi hay que emparejar
+ * lo pagado con lo acordado.
  *
- * Tres casos, y ninguno se puede resolver con la misma cuenta:
+ * Dos casos, y no se resuelven con la misma cuenta:
  *
- *   a cotizar          no se pago nada al publicar: se paga todo ahora.
- *   cotiza mas         se pago por menos: se paga la diferencia.
- *   cotiza menos       se pago de mas: la diferencia queda a favor del cliente.
+ *   ofrece mas         se pago por menos: se paga la diferencia (mas su comision).
+ *   ofrece menos       se pago de mas: la diferencia queda a favor del cliente.
  *
  * El ultimo caso no se devuelve a la tarjeta a proposito. Un reembolso parcial
  * cuesta una operacion en la pasarela y puede fallar segun el medio de pago;
@@ -708,7 +707,7 @@ export async function confirmarPagoDeCotizacion(
   // Se reusa el handler de la ruta en vez de repetir la creacion del contrato.
   // El res falso captura la respuesta: el webhook no tiene a quien contestarle,
   // pero si necesita saber si salio bien.
-  let captura: { status: number; body: any } = { status: 0, body: null };
+  const captura: { status: number; body: any } = { status: 0, body: null };
   const resFalso: any = {
     status(n: number) { captura.status = n; return this; },
     json(b: any) { captura.body = b; if (!captura.status) captura.status = 200; return this; },

@@ -1,4 +1,18 @@
-import { describe, it, expect, beforeAll } from '@jest/globals';
+import { describe, it, expect, beforeAll, jest } from '@jest/globals';
+
+// Cotizaciones fijas: las métricas no dependen del número exacto, y la cotización real sale a internet (dolarapi, Bluelytics,
+// exchangerate-api). Una prueba no puede depender de la red: si no responde tarda o falla, y sus conexiones dejaban el proceso abierto.
+jest.mock('../../server/services/currencyExchange.js', () => ({
+  __esModule: true,
+  describirCotizacion: (q: unknown) => q,
+  default: {
+    getEURtoARSRate: async () => 1500,
+    getUSDtoARSRate: async () => 1400,
+    convertEURtoARS: async (n: number) => n * 1500,
+    convertUSDtoARS: async (n: number) => n * 1400,
+    getQuotedEURRate: async () => ({ rate: 1500 }),
+  },
+}));
 
 /**
  * La regla de la economía unitaria: un número que no se puede calcular no se

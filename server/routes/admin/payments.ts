@@ -256,7 +256,7 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
 
     // El comprobante va PRIMERO (pedido del dueño, 2026-11-20): no se devuelve plata sin el archivo que la respalda (la captura del reembolso en Mercado Pago, el
     // comprobante del banco). Tiene que ser un archivo que se acaba de subir por /upload-proof: la dirección no puede apuntar a otro lado.
-    if (typeof comprobanteUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.\-]+$/.test(comprobanteUrl)) {
+    if (typeof comprobanteUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.-]+$/.test(comprobanteUrl)) {
       res.status(400).json({
         success: false,
         code: 'COMPROBANTE_REQUERIDO',
@@ -791,7 +791,7 @@ router.post("/:paymentId/admin-proof", protect, requireRole('admin', 'super_admi
     }
     const { fileUrl, fileName, fileSize, bankReference, notes } = req.body || {};
     // Solo un archivo que acaba de subirse por /upload-proof: la dirección no puede apuntar a otro lado.
-    if (typeof fileUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.\-]+$/.test(fileUrl)) {
+    if (typeof fileUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.-]+$/.test(fileUrl)) {
       res.status(400).json({ success: false, message: "Subí el archivo del comprobante primero." });
       return;
     }

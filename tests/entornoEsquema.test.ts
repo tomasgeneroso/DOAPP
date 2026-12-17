@@ -64,10 +64,8 @@ function leerEsquema(): Declarada[] {
       continue;
     }
     const m = linea.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
-    if (!m) {
-      if (linea.trim() === '') anotaciones = anotaciones; // línea en blanco: se conservan las anotaciones del bloque
-      continue;
-    }
+    // Una línea en blanco (o cualquier otra que no declara) no corta el bloque: las anotaciones siguen hasta la próxima variable.
+    if (!m) continue;
     declaradas.push({
       nombre: m[1],
       valor: m[2].trim(),

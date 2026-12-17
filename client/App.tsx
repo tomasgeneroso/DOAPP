@@ -779,8 +779,6 @@ export default function App() {
               <Route path="disputes/:id" element={<AdminDisputeDetail />} />
               <Route path="withdrawals" element={<AdminWithdrawalManager />} />
               <Route path="pending-payments" element={<PendingPayments />} />
-              {/* Cola del camino manual del pago al terminar: las de Mercado
-                  Pago las confirma el webhook y no pasan por acá. */}
               <Route path="financial-transactions" element={<FinancialTransactions />} />
               <Route path="audit-logs" element={<AuditLogs />} />
               {/* Legacy/hub links without a dedicated page → redirect to where that

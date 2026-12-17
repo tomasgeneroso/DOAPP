@@ -18,8 +18,16 @@ const TTL_MS = 30_000;
 
 const cache = new Map<string, { valor: boolean; vence: number }>();
 
+/**
+ * Cuántas veces se borró la caché. Una lectura que arrancó ANTES de un cambio no puede guardar lo que leyó DESPUÉS de que se borró: si
+ * no, quedaba el valor viejo medio minuto (el panel encendía el freno de publicaciones y el servidor seguía publicando, aunque el panel
+ * dijera «encendido»). Pasaba cuando una lectura estaba en camino justo al cambiarlo.
+ */
+let generacion = 0;
+
 /** Borra la caché. La llama el panel al cambiar un módulo. */
 export function olvidarModulos(moduleId?: string): void {
+  generacion++;
   if (moduleId) cache.delete(moduleId);
   else cache.clear();
 }
@@ -33,10 +41,12 @@ export async function moduloActivo(moduleId: string, porDefecto = false): Promis
   const guardado = cache.get(moduleId);
   if (guardado && Date.now() < guardado.vence) return guardado.valor;
 
+  const generacionAlLeer = generacion;
   try {
     const fila = await ModuleConfig.findByPk(moduleId);
     const valor = fila ? Boolean(fila.isActive) : porDefecto;
-    cache.set(moduleId, { valor, vence: Date.now() + TTL_MS });
+    // Si mientras se leía alguien cambió un módulo, lo leído puede ser de antes: se contesta, pero no se guarda.
+    if (generacion === generacionAlLeer) cache.set(moduleId, { valor, vence: Date.now() + TTL_MS });
     return valor;
   } catch (e: any) {
     /**

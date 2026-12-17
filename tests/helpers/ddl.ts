@@ -13,7 +13,14 @@ let dueno: Sequelize | null = null;
 export function duenoDelEsquema(): Sequelize {
   if (!dueno) {
     const c = sequelize.config as any;
-    dueno = new Sequelize(c.database, c.username, c.password, { host: c.host, port: c.port, dialect: 'postgres', logging: false, pool: { max: 2 } });
+    const conexion = new Sequelize(c.database, c.username, c.password, { host: c.host, port: c.port, dialect: 'postgres', logging: false, pool: { max: 2 } });
+    dueno = conexion;
+    // La cierra el entorno de integración al terminar el archivo (tests/entornoDeIntegracion.cjs): si no, el proceso queda esperando.
+    const alTerminar = ((globalThis as any).__alTerminar ??= []) as Array<() => Promise<void>>;
+    alTerminar.push(async () => {
+      await conexion.close();
+      if (dueno === conexion) dueno = null;
+    });
   }
   return dueno;
 }

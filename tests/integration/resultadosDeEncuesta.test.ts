@@ -152,7 +152,7 @@ describe('resultados de la encuesta en el panel', () => {
       expect(r.status).toBe(200);
       expect(r.headers['content-type']).toContain('text/csv');
       expect(r.headers['content-disposition']).toContain('attachment; filename="encuesta-9.9.csv"');
-      const lineas = r.text.replace(/^﻿/, '').split('\n');
+      const lineas = r.text.replace(/^\uFEFF/, '').split('\n');
       expect(lineas[0].startsWith('dia,version,edad')).toBe(true);
       expect(lineas).toHaveLength(1 + 3);
       // ninguna celda empieza con una fórmula: la que escribió «=HYPERLINK(…)» queda con una comilla delante

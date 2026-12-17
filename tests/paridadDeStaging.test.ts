@@ -57,11 +57,13 @@ describe('staging recorre el mismo camino que producción', () => {
     for (const flujo of [prod, staging]) {
       expect(flujo).toContain('run: node specs/tools/audit-model-security.mjs --ci');
       expect(flujo).toContain('run: npx eslint client\n');
+      expect(flujo).toContain('run: npx eslint server shared tests\n');
+      expect(flujo).not.toMatch(/eslint server[^\n]*\|\| true/);
     }
   });
 
   it('ningún deploy sale sin la integración contra Postgres, y los dos la corren igual (lista de salida 1.6)', () => {
-    expect(prod).toMatch(/\n  deploy:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
+    expect(prod).toMatch(/\n {2}deploy:\n(?:.*\n)*?\s+needs: \[build, migrations, integracion\]/);
     for (const flujo of [prod, staging]) {
       expect(flujo).toMatch(/integracion:\n(?:.*\n)*?\s+needs: lint/);
       expect(flujo).toContain('run: scripts/integracion-por-tandas.sh ${{ matrix.parte }} 4');

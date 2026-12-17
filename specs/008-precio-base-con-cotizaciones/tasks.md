@@ -322,17 +322,45 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     `ventanaRating`: unitarias 2804. Navegador `terminos-008.spec.ts` (6.6 reseñas, 6.7 fotos, 6.8 presupuesto, sin «Sin contenido» ni 6.9),
     escritorio y celular 2/2.
 
+- [x] **T18d — «Que quede todo bien hecho»: lo que la verificación tapaba** (pedido del dueño, 2026-12-17)
+  - **Pago que no coincide (error real)**: con la máquina cargada, el aviso de Mercado Pago pasaba el pago a revisión en una escritura y
+    guardaba el número de la operación en otra; la vuelta del cliente que leía en el medio no lo reconocía y mostraba «Error al capturar el
+    pago… contactá a soporte» en vez de «quedó en revisión, no pagues de nuevo». Era lo que hacía fallar A12 y A13 en la corrida completa.
+    Ahora va todo en una escritura (`server/routes/webhooks.ts`). Prueba nueva en `destinoDeLaPublicacionPagada` que hace la vuelta justo
+    entre las dos escrituras: con el código viejo da `PAYMENT_NOT_CAPTURABLE`, con el nuevo `PAYMENT_UNDER_REVIEW` (12/12).
+  - **`require` dentro de modelos del servidor (error real, latente)**: `Advertisement`, `MatchingCode`, `PasswordResetToken` y
+    `RefreshToken` usaban `require('sequelize').Op`; el servidor corre como módulo ES, donde `require` no existe. Nadie las llama hoy, por
+    eso no se veía. Ahora importan `Op`.
+  - **Lint en todo el repositorio**: `npm run lint` y el CI (producción y staging) revisan `client`, `server`, `shared` y `tests`, y frenan
+    con errores (el del servidor era informativo, `|| true`). Se corrigieron 47 errores: escapes de más en expresiones, `let` que eran
+    `const`, un `catch` vacío que ahora deja registro (claves del panel), una autoasignación, un número que perdía precisión, el BOM del CSV
+    escrito como `\uFEFF`. Excepciones con motivo: caracteres de control a propósito (se rechazan o se limpian), `require` de migraciones
+    en las pruebas de jest, y las fixtures de Playwright.
+  - **Las suites terminan solas, sin `--forceExit`**: `cacheService` y el WAF arrancaban un temporizador al importarse que mantenía vivo el
+    proceso (ahora `unref`); la integración no cerraba sus conexiones (ahora las cierra el entorno `tests/entornoDeIntegracion.cjs`
+    después de todos los `afterAll`, también la del dueño del esquema); dos pruebas salían a internet a buscar la cotización (ahora con
+    reemplazo). Las pruebas de integración ya no pueden salir a internet: un `fetch` a otro host falla al instante con el motivo.
+  - **Una sola configuración para las pruebas de modelos**: se borró `jest.config.sql.js` (copia vieja que truncaba tablas y cerraba la
+    conexión antes de la limpieza de cada archivo: por eso fallaba el cierre de `flujoDinero`). `test:models:watch` y
+    `test:models:coverage` reemplazan a `test:sql*`.
+  - **Prueba del horario del perfil**: pasar el mouse y mirar se reintentan juntos (si el perfil termina de cargar algo y corre el bloque,
+    el mouse queda afuera); suma que el aviso aparece también con el teclado.
+  - **Comentarios viejos** que hablaban de «a cotizar» y «pago al terminar» como vigentes: corregidos.
+  - **Caché de módulos (error real)**: si una lectura del estado de un módulo (por ejemplo el freno de emergencia) estaba en camino
+    cuando el panel lo cambiaba, guardaba el valor viejo por 30 segundos: el freno recién encendido no frenaba. Era lo que hacía fallar
+    A14 en la corrida completa. Ahora `olvidarModulos` sube una generación y una lectura vieja no se guarda
+    (`server/services/moduleFlags.ts`). Prueba nueva `cacheDeModulos`: con el código viejo 1/2, con el nuevo 2/2.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
-    tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción, promoción de staging a producción y prueba
+    tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba
     de humo.
-  - 🟡 **Verificación de cierre 2026-12-17 (falta tu confirmación y el paso a producción)**:
-    - Unitarias 2804 (1 saltada, como antes); integración completa 237 archivos, 2567/2567 (sin T18a; con T18a, los 7 archivos que tocan
-      la aprobación pasan); modelos 203/203; SQL 203/203 (el cierre de `flujoDinero` escribe con la conexión ya cerrada por la
-      configuración SQL: viene de antes de 008, las pruebas pasan); celular tipos limpios y 518/518; tipos del servidor y de la web limpios;
-      `eslint client` 0 errores; auditor 0; la web compila.
-    - Navegador completo (escritorio y celular): 131/134. Las 3 que fallaron (A12, A13 y el horario del perfil) pasan solas (3/3): son
-      tiempos con el navegador cargado, no código de 008.
+  - 🟡 **Verificación de cierre 2026-12-17, repetida después de T18a–T18d (falta tu confirmación y el paso a producción)**:
+    - Unitarias 2804 (1 saltada, como antes); integración completa 2574/2574 en 10 tandas, sin `--forceExit` y ninguna «did not exit»;
+      modelos 203/203 (sale solo); celular tipos limpios y 518/518; tipos del servidor y de la web limpios; lint de `client`, `server`,
+      `shared` y `tests` con 0 errores; auditor 0 altas (la media de las fotos del DNI ya estaba); la web compila.
+    - Navegador completo (escritorio y celular): 134/134. Las tres que antes fallaban en la corrida completa (A12, A13, A14) eran errores
+      reales de carrera y se corrigieron en T18d; el horario del perfil era la prueba.
     - Criterios 1–20: todos con su prueba verde. El 11 fallaba (segunda puerta de la transferencia) y se corrigió en T18a. El 14 tiene el
       conteo de staging en 0; falta el de producción.
     - Recorrido en staging: staging tiene hasta T8. De T9 en adelante espera el conteo T2 en producción (acordado), así que el recorrido

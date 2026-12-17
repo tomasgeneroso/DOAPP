@@ -38,8 +38,10 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Run ESLint (server)
-        run: npx eslint server/routes server/middleware server/services --ext .ts --max-warnings 50 || true
+      # GATE: servidor, reglas compartidas y pruebas sin errores de lint (antes era informativo, `|| true`, y nadie lo leía: había
+      # `require` dentro de modelos del servidor, que corre como módulo ES y ahí `require` no existe).
+      - name: Lint del servidor, compartido y pruebas sin errores
+        run: npx eslint server shared tests
 
       # GATE: server type errors now BLOCK the deploy (was informational).
       - name: TypeScript check (server) — blocks deploy on errors

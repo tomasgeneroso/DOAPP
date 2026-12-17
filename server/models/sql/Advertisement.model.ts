@@ -12,6 +12,9 @@ import {
   BeforeValidate,
   BeforeSave,
 } from 'sequelize-typescript';
+// `Op` importado: el servidor corre como módulo ES y ahí `require` no existe (antes, `require('sequelize').Op` acá adentro tiraba
+// «require is not defined» si alguien llamaba a esta función; las pruebas de modelos corren como CommonJS y no lo veían).
+import { Op } from 'sequelize';
 import { User } from './User.model.js';
 import { Payment } from './Payment.model.js';
 
@@ -529,16 +532,16 @@ export class Advertisement extends Model {
       paymentStatus: 'paid',
       isApproved: true,
       startDate: {
-        [require('sequelize').Op.lte]: now,
+        [Op.lte]: now,
       },
       endDate: {
-        [require('sequelize').Op.gte]: now,
+        [Op.gte]: now,
       },
     };
 
     if (placement && placement !== 'all') {
       where.placement = {
-        [require('sequelize').Op.in]: [placement, 'all'],
+        [Op.in]: [placement, 'all'],
       };
     }
 

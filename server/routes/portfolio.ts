@@ -172,7 +172,7 @@ router.post(
       } = req.body;
 
       // La puntuación que se dejó al terminar el trabajo: la arma el servidor desde las reseñas reales (quien publica solo elige cuáles mostrar y si lleva el comentario).
-      let contractRatings: Array<{ contractId: string; workerId: string; name: string; role: 'doer' | 'client'; rating: number; comment?: string }> = [];
+      const contractRatings: Array<{ contractId: string; workerId: string; name: string; role: 'doer' | 'client'; rating: number; comment?: string }> = [];
       if (linkedJob && Array.isArray(incluirPuntuaciones) && incluirPuntuaciones.length > 0) {
         const mias = await opinionesDeMiTrabajo(String(userId), String(linkedJob));
         for (const pedido of incluirPuntuaciones.slice(0, 10)) {

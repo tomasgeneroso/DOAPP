@@ -8,6 +8,9 @@
   CreatedAt,
   UpdatedAt,
 } from 'sequelize-typescript';
+// `Op` importado: el servidor corre como módulo ES y ahí `require` no existe (antes, `require('sequelize').Op` acá adentro tiraba
+// «require is not defined» si alguien llamaba a esta función; las pruebas de modelos corren como CommonJS y no lo veían).
+import { Op } from 'sequelize';
 import { User } from './User.model.js';
 import { Contract } from './Contract.model.js';
 import crypto from 'crypto';
@@ -213,7 +216,7 @@ export class MatchingCode extends Model {
     const now = new Date();
     const result = await MatchingCode.destroy({
       where: {
-        expiresAt: { [require('sequelize').Op.lt]: now },
+        expiresAt: { [Op.lt]: now },
       },
     });
     return result;

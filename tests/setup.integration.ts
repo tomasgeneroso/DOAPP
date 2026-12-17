@@ -34,6 +34,24 @@ if (typeof jest !== 'undefined') {
   jest.setTimeout(60000);
 }
 
+/**
+ * Sin internet. Una prueba de integración no puede depender de un servicio de afuera (la cotización del dólar, Mercado Pago, Didit):
+ * si no responde, la prueba tarda o falla según el día, y una conexión pendiente dejaba el proceso abierto al terminar. Lo que se
+ * necesita de afuera se reemplaza con `jest.mock`. Un `fetch` a otro host falla al instante con este mensaje; los servicios que tienen
+ * respaldo (la cotización) lo usan sin esperar. Una prueba que reemplaza `global.fetch` a propósito lo sigue pudiendo hacer.
+ */
+const fetchReal = globalThis.fetch;
+globalThis.fetch = (async (entrada: any, opciones?: any) => {
+  const url = new URL(typeof entrada === 'string' ? entrada : String(entrada?.url ?? entrada));
+  if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname)) {
+    throw new Error(`Prueba de integración sin internet: se pidió ${url.origin}. Reemplazá el servicio con jest.mock.`);
+  }
+  return fetchReal(entrada, opciones);
+}) as typeof fetch;
+
+/** Lo cierra el entorno (tests/entornoDeIntegracion.cjs) después de todos los afterAll del archivo. */
+(globalThis as any).__alTerminar = [() => sequelize.close()];
+
 beforeAll(async () => {
   /**
    * Comprobacion antes de destruir nada.
