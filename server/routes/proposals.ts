@@ -796,7 +796,6 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
     }
 
     // Extract optional allocated amount from request body
-    const { allocatedAmount } = req.body ?? {};
 
     const proposal = await Proposal.findByPk(req.params.id, {
       include: [
@@ -973,28 +972,9 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
     // ============================================
     const jobPrice = typeof job.price === 'string' ? parseFloat(job.price) : Number(job.price);
 
-    // Calculate worker's allocated amount
-    let workerAllocation: number;
-
-    if (allocatedAmount !== undefined && allocatedAmount !== null) {
-      // Client specified a custom amount for this worker
-      workerAllocation = parseFloat(allocatedAmount);
-
-      // Validate allocation doesn't exceed remaining budget
-      const currentAllocatedTotal = (job.workerAllocations || []).reduce((sum, a) => sum + (Number(a.allocatedAmount) || 0), 0);
-      const remainingBudget = jobPrice - currentAllocatedTotal;
-
-      if (workerAllocation > remainingBudget) {
-        res.status(400).json({
-          success: false,
-          message: `El monto asignado ($${workerAllocation.toLocaleString()}) excede el presupuesto restante ($${remainingBudget.toLocaleString()})`,
-        });
-        return;
-      }
-    } else {
-      // Default: use proposed price; fallback to job price if worker applied without specifying amount
-      workerAllocation = Number(proposal.proposedPrice) > 0 ? Number(proposal.proposedPrice) : jobPrice;
-    }
+    // Spec 008 (T14, D10): no hay montos a medida por trabajador. El contrato sale con su oferta (que en un equipo ya es por SU parte) o, sin
+    // oferta, con la parte: el total ÷ los lugares. Un `allocatedAmount` en el pedido se ignora (ninguna pantalla lo mandaba).
+    const workerAllocation: number = Number(proposal.proposedPrice) > 0 ? Number(proposal.proposedPrice) : precioDeUnLugar(job);
 
     // Validar monto mínimo ANTES de modificar el job
     const MINIMUM_CONTRACT_AMOUNT = 1;

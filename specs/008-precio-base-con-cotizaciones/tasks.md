@@ -212,11 +212,15 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     escritorio y celular, después 2/2; los demás recorridos con equipos (regresión 006 y otros 6 archivos) 28/28. Unitarias 2796; tipos limpios;
     lint sin advertencias nuevas. Se sacó «si al elegirte el cliente reparte distinto» (web y celular): con T14 no hay montos a medida.
 
-- [ ] **T14 — Sin montos a medida por trabajador** · `server/routes/proposals.ts` (aprobar)
+- [x] **T14 — Sin montos a medida por trabajador** · `server/routes/proposals.ts` (aprobar)
   - La API de aprobar deja de aceptar un monto a medida por trabajador: el monto es el de la parte o el de su oferta. Ninguna pantalla lo usa
     (comprobado). El dueño confirmó sacarlo (2026-12-16).
   - **Verificación**: integración: aprobar mandando un monto a medida → se ignora y el contrato sale con el monto de la parte o de la oferta.
   - **Riesgo**: que algún script o prueba lo use. Mitigación: `grep` antes de borrar.
+  - ✅ **Verificado 2026-12-17**: `grep` sin usos del pedido en pantallas, celular, scripts ni pruebas. `sinMontoAMedida.test.ts` antes 0/3, después
+    3/3 (un monto a medida se ignora: sale la parte o la oferta, y ya no frena con «excede el presupuesto restante»). Integración de postular,
+    aprobar, cotizar y equipos (17 archivos) 161/161; tipos y lint limpios. Sin oferta, el contrato sale con la parte (antes, con el total).
+    La columna `allocatedAmount` del contrato queda: la usan el reparto, los cobros y los cambios de presupuesto (no es el monto a medida).
 
 ---
 
