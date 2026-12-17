@@ -48,6 +48,7 @@ export const CAMBIOS_DE_POLITICAS: CambioDePoliticas[] = [
       'En los trabajos para varias personas el precio es el total y cada lugar cobra una parte igual; cada oferta es solo por esa parte.',
       'Lo que sobra cuando aceptás una oferta menor o bajás el presupuesto queda siempre como saldo a favor (7.9 y 7.12). Desde tu saldo decidís si lo usás o lo transferís a tu banco.',
       'Ya no existe la modalidad sin protección de pago: se quitó la sección 19.',
+      'Se quitó el punto 6.6 (la pausa de las publicaciones sin pagar) y se corrieron los siguientes: reseñas pasa a ser el 6.6, fotos de los trabajos el 6.7 y cambio de presupuesto el 6.8. La Política de privacidad ahora cita el 6.7.',
     ],
     enlace: '/legal/terminos-y-condiciones',
   },

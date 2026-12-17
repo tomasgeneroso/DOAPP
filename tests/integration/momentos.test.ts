@@ -188,7 +188,7 @@ describe('momentos importantes', () => {
   });
 
   describe('antes y después', () => {
-    // Por omisión, un contrato SIN la autorización de la contratación (anterior a T&C 6.8): ahí hace falta que acepte la otra parte.
+    // Por omisión, un contrato SIN la autorización de la contratación (anterior a T&C 6.7): ahí hace falta que acepte la otra parte.
     const armar = async (extra: Record<string, unknown> = { photoConsentAt: null }) => {
       const cliente: any = await crearUsuario();
       const doer: any = await crearUsuario({ role: 'doer' });

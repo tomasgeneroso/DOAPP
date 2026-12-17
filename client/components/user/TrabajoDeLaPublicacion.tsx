@@ -6,7 +6,7 @@ import useImageViewer from '../../hooks/useImageViewer';
 /**
  * El trabajo al que pertenece la publicación de un trabajo compartido (pedido del dueño, 2026-12-02): se puede abrir («Ver el trabajo») y las fotos del PEDIDO, lo que
  * había que arreglar, se ven aparte y con su propio título; las del TRABAJO TERMINADO son las de la galería de la publicación (título «Fotos del trabajo terminado»).
- * El servidor manda las fotos del pedido solo si las dos partes autorizaron publicarlas al contratar (cláusula 6.8).
+ * El servidor manda las fotos del pedido solo si las dos partes autorizaron publicarlas al contratar (cláusula 6.7).
  */
 export interface TrabajoRealizado {
   id: string;

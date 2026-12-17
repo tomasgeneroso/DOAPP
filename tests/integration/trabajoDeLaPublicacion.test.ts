@@ -64,7 +64,7 @@ describe('el trabajo dentro de la publicación', () => {
     expect(del.trabajoRealizado.fotosDelPedido).toHaveLength(2);
   });
 
-  it('las fotos del pedido SIEMPRE salen: aceptar el contrato es aceptar que se publiquen (también en un contrato anterior a la cláusula 6.8)', async () => {
+  it('las fotos del pedido SIEMPRE salen: aceptar el contrato es aceptar que se publiquen (también en un contrato anterior a la cláusula 6.7)', async () => {
     const { post, job } = await escenario({ photoConsentAt: null });
     const p = await detalle(post.id);
     expect(p.trabajoRealizado).toMatchObject({ id: job.id });

@@ -148,7 +148,7 @@ describe('lo que leen las dos partes antes de contratar', () => {
     }
   });
 
-  // Cada pantalla donde alguien elige, se postula o acepta lo muestra (donde ya va el aviso de las fotos, T&C 6.8).
+  // Cada pantalla donde alguien elige, se postula o acepta lo muestra (donde ya va el aviso de las fotos, T&C 6.7).
   const PANTALLAS: Array<[string, string]> = [
     ['client/components/jobDetail/SelectWorkerConfirmModal.tsx', 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA'],
     ['client/pages/ProposalDetail.tsx', 'AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA'],

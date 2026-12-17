@@ -283,7 +283,7 @@ export class Contract extends Model {
   deliveryPhotos!: Array<{ url: string; nombre: string; bytes: number; subidoPor: 'client' | 'worker'; subidoPorId: string; subidoEl: string }>;
 
   /**
-   * Cuándo las dos partes autorizaron que las fotos del trabajo se publiquen (T&C 6.8: se acepta al contratar). La pone el modelo al crear el contrato.
+   * Cuándo las dos partes autorizaron que las fotos del trabajo se publiquen (T&C 6.7: se acepta al contratar). La pone el modelo al crear el contrato.
    * NULL = contrato anterior a la cláusula o cargado a mano por un administrador: ahí se publica solo si las dos lo aceptan.
    */
   @Column({ type: DataType.DATE, field: 'photo_consent_at' })

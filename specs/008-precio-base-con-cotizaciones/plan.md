@@ -202,7 +202,7 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   panel en `server/routes/admin/jobs.ts`) sigue existiendo. Solo toca publicaciones abiertas **sin pagar**, que con la 008 ya no
   deberían existir, así que no hace nada; pero los términos ya no la nombran (el 6.6 se eliminó). Propuesta: borrarla en T17 junto con
   las columnas, o dejarla anotada para después. **Decisión del dueño (2026-12-17): se borra (T18b).**
-- **Decisión de redacción en T16**: el 6.6 queda «sin contenido» en vez de renumerar: el 6.8 y el 6.9 se citan en 18 lugares
+- **Decisión de redacción en T16** (reemplazada el 2026-12-17: el dueño pidió renumerar, T18c): el 6.6 queda «sin contenido» en vez de renumerar: el 6.8 y el 6.9 se citan en 18 lugares
   (privacidad, avisos, contratos y pruebas) y renumerar los rompía.
 - **Hallazgos en T18 (2026-12-17, art. VIII)**:
   - El criterio 11 (segunda puerta de la transferencia) no estaba en ninguna tarea y fallaba: se agregó T18a.

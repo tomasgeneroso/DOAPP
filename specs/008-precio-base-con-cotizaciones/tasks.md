@@ -312,6 +312,16 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
   - ✅ **Verificado 2026-12-17**: `panelDePublicaciones.test.ts` con un caso nuevo (dos vencidas pagadas): antes 2/3 (salía «pagada
     fantasma»), después 3/3; `estadisticasDeTrabajos` 3/3; unitarias 2804; tipos limpios.
 
+- [x] **T18c — Renumerar la sección 6 de los términos** · `shared/legal/terms.es.ts`, `terms.en.ts`, `terms.structure.ts`, `privacy.es.ts`,
+  `privacy.en.ts`, `cambiosDePoliticas.ts` y las citas en código y pruebas
+  - Decisión del dueño (2026-12-17): renumerar en vez de dejar el 6.6 «sin contenido». Sale el 6.6; reseñas pasa a 6.6, fotos de los trabajos
+    a 6.7 y cambio de presupuesto a 6.8 (claves `s6p6`–`s6p8`). La sección 19 era la última: no corre nada. Las citas a «6.8» (fotos) pasan
+    a «6.7»: privacidad (web y documento), la ficha del contrato, los momentos y comentarios del servidor. El aviso de la versión 3 (todavía
+    no salió) lo explica en un punto. El aviso de la versión 1 es historial y queda como se dijo.
+  - ✅ **Verificado 2026-12-17**: `terms.test.ts` (la sección 6 va del 6.1 al 6.8 sin huecos en los dos idiomas), `terminosSincronizados`,
+    `ventanaRating`: unitarias 2804. Navegador `terminos-008.spec.ts` (6.6 reseñas, 6.7 fotos, 6.8 presupuesto, sin «Sin contenido» ni 6.9),
+    escritorio y celular 2/2.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción, promoción de staging a producción y prueba

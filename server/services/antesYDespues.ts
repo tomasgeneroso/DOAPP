@@ -11,7 +11,7 @@ import { FOTOS_POR_LADO } from '../../shared/momentos/momentos.js';
 
 /**
  * «Antes y después» de un trabajo terminado (plan «Momentos DOAPP»). Las fotos de entrega son PRIVADAS hasta que se copian a la carpeta pública para el muro.
- * Cada publicación aparece en el perfil de quien la publicó. Al contratar, las dos partes autorizan esa publicación (T&C 6.8, `contracts.photo_consent_at`):
+ * Cada publicación aparece en el perfil de quien la publicó. Al contratar, las dos partes autorizan esa publicación (T&C 6.7, `contracts.photo_consent_at`):
  *  - la primera vez, cualquiera de las dos publica sin pedir permiso;
  *  - quien TRABAJÓ siempre puede mostrar en su perfil el trabajo que hizo, aunque quien contrató lo haya retirado o rechazado (regla del dueño, 2026-11-27);
  *  - quien contrató, después de un retiro o un rechazo, necesita que la otra parte acepte, y no retira lo que está en el perfil de quien trabajó.

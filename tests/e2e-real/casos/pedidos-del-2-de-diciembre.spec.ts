@@ -25,7 +25,7 @@ async function trabajoConContrato(a: {
   /** Las fotos del pedido (lo que había que arreglar) y su pie. */
   imagenes?: string[];
   pies?: Record<string, string>;
-  /** Las dos partes autorizaron publicar las fotos al contratar (cláusula 6.8). */
+  /** Las dos partes autorizaron publicar las fotos al contratar (cláusula 6.7). */
   conConsentimiento?: boolean;
 }) {
   const [{ id: jobId }] = await consulta<{ id: string }>(
@@ -305,7 +305,7 @@ test('el trabajo compartido se abre desde la publicación, y las fotos del pedid
   await enTrabajados.click();
   await expect(visita.page).toHaveURL(new RegExp(`/posts/${conFotos.postId}`));
 
-  // ── Contrato anterior a la cláusula 6.8 (sin la marca de consentimiento): las fotos del pedido salen igual, porque aceptar el contrato es aceptar que se publiquen ──
+  // ── Contrato anterior a la cláusula 6.7 (sin la marca de consentimiento): las fotos del pedido salen igual, porque aceptar el contrato es aceptar que se publiquen ──
   const anterior = await compartir(`[PRUEBA] Grifo ${sello}`, false);
   await visita.page.goto(`/posts/${anterior.postId}`);
   await expect(visita.page.getByTestId('ver-el-trabajo-realizado')).toBeVisible({ timeout: 20_000 });

@@ -47,10 +47,16 @@ describe('terminos y condiciones', () => {
       expect(textos(termsEn)).not.toMatch(/open to quotes|pay(ment)? on completion|payment order/i);
     });
 
-    it('el 6.6 queda sin contenido y conserva la numeracion (6.7 a 6.9 se citan en otros lados)', () => {
-      expect(termsEs.s6p6).toMatch(/^6\.6\. \(Sin contenido/);
-      expect(termsEn.s6p6).toMatch(/^6\.6\. \(No content/);
-      expect(termsEs.s6p8).toMatch(/^6\.8\./);
+    it('la seccion 6 va del 6.1 al 6.8 sin huecos: se borro el 6.6 viejo y se corrieron los siguientes, en los dos idiomas', () => {
+      for (const d of [termsEs, termsEn] as Array<Record<string, string>>) {
+        const claves = Object.keys(d).filter((k) => /^s6p\d+$/.test(k));
+        expect(claves).toEqual(['s6p1', 's6p2', 's6p3', 's6p4', 's6p5', 's6p6', 's6p7', 's6p8']);
+        for (const k of claves) expect(d[k]).toMatch(new RegExp(`^6\\.${k.slice(3)}\\. `));
+        expect(textos(d)).not.toMatch(/Sin contenido|No content/);
+      }
+      expect(termsEs.s6p6).toMatch(/Reseñas/);
+      expect(termsEs.s6p7).toMatch(/Fotos de los trabajos/);
+      expect(termsEs.s6p8).toMatch(/Cambio de presupuesto/);
     });
 
     it('6.4: toda publicacion tiene precio; contraofertas solo si se aceptan; en un equipo, partes iguales', () => {

@@ -558,7 +558,7 @@ router.delete("/:id", protect, async (req: AuthRequest, res: Response): Promise<
       await PostComment.destroy({ where: { post: post.id }, transaction });
       await post.destroy({ transaction });
     });
-    // Las copias públicas de un antes y después se borran con la publicación (T&C 6.8).
+    // Las copias públicas de un antes y después se borran con la publicación (T&C 6.7).
     await borrarCopiasDeFotos(post);
 
     if (delEquipo) {

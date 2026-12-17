@@ -53,8 +53,8 @@ describe('ventana de la puntuacion', () => {
   });
 
   it('los T&C explican la ventana con los numeros del codigo', () => {
-    expect(termsEs.s6p7).toContain(String(POLITICAS.RATING_VENTANA_DIAS));
-    expect(termsEs.s6p7).toContain(String(POLITICAS.RATING_CONTRATOS_MINIMOS));
-    expect(termsEs.s6p7).toMatch(/período utilizado se indica/i);
+    expect(termsEs.s6p6).toContain(String(POLITICAS.RATING_VENTANA_DIAS));
+    expect(termsEs.s6p6).toContain(String(POLITICAS.RATING_CONTRATOS_MINIMOS));
+    expect(termsEs.s6p6).toMatch(/período utilizado se indica/i);
   });
 });

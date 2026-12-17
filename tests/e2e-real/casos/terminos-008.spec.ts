@@ -1,7 +1,7 @@
 import { test, expect } from '../ayudas/base';
 
 /**
- * Spec 008, T16 (criterio 15): los Términos publicados ya no tienen «a cotizar» ni la sección 19; el 6.4, el 7.9 y el 7.12 dicen lo de hoy.
+ * Spec 008, T16 (criterio 15): los Términos publicados ya no tienen «a cotizar» ni la sección 19; el 6.4, el 7.9 y el 7.12 dicen lo de hoy, y la sección 6 va del 6.1 al 6.8 sin huecos.
  */
 test('T16 · los Términos sin «a cotizar» ni sección 19, con el 6.4, el 7.9 y el 7.12 nuevos @celular', async ({ page }) => {
   // En el entorno de pruebas /legal/… va por el proxy al servidor (por los PDF): se llega navegando dentro de la web, como desde el pie de página.
@@ -12,10 +12,13 @@ test('T16 · los Términos sin «a cotizar» ni sección 19, con el 6.4, el 7.9 
   });
   const cuerpo = page.locator('main');
   await expect(cuerpo.getByText(/Toda publicación indica un monto/)).toBeVisible();
-  await expect(cuerpo.getByText(/6\.6\. \(Sin contenido/)).toBeVisible();
+  // El 6.6 viejo se borró y los siguientes se corrieron: la sección 6 termina en el 6.8 (presupuesto).
+  await expect(cuerpo.getByText(/^6\.6\. Reseñas y puntuación/)).toBeVisible();
+  await expect(cuerpo.getByText(/^6\.7\. Fotos de los trabajos/)).toBeVisible();
+  await expect(cuerpo.getByText(/^6\.8\. Cambio de presupuesto/)).toBeVisible();
   await expect(cuerpo.getByText(/queda siempre como saldo a favor/).first()).toBeVisible();
   await expect(cuerpo.getByText(/los dos plazos del sobrante/).first()).toBeVisible();
   await expect(cuerpo.getByText(/17 de Diciembre de 2026/)).toBeVisible();
   const texto = await cuerpo.innerText();
-  expect(texto).not.toMatch(/a cotizar|pago al terminar|Trabajos sin protección de pago/i);
+  expect(texto).not.toMatch(/a cotizar|pago al terminar|Trabajos sin protección de pago|Sin contenido|^6\.9\./im);
 });

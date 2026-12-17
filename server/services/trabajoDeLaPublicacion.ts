@@ -7,7 +7,7 @@ import { esDireccionDeArchivoPropia } from '../utils/direccionDeArchivo.js';
  * El trabajo al que pertenece la publicación de un trabajo compartido (pedido del dueño, 2026-12-02): desde la publicación se puede abrir el trabajo, y las fotos del
  * PEDIDO (lo que había que arreglar, las que puso quien publicó el trabajo) se ven aparte de las del TRABAJO TERMINADO (las que sumó quien compartió: `gallery`).
  *
- * Las fotos del pedido SIEMPRE salen (decisión del dueño, 2026-12-03): aceptar el contrato es aceptar que las fotos del trabajo se publiquen (cláusula 6.8 de los Términos), y el
+ * Las fotos del pedido SIEMPRE salen (decisión del dueño, 2026-12-03): aceptar el contrato es aceptar que las fotos del trabajo se publiquen (cláusula 6.7 de los Términos), y el
  * detalle del trabajo ya es público con esas mismas fotos. Un trabajo en la papelera no se enlaza.
  */
 export interface FotoDelPedido {
