@@ -55,6 +55,8 @@ import ListaDeTareasDelTrabajo from '../../components/ListaDeTareasDelTrabajo';
 import { getJob, pauseJob, resumeJob, cancelJob } from '../../services/jobs';
 import { leerLista, contratosDelTrabajo } from '../../services/respuesta';
 import { createProposal, getProposalsByJob } from '../../services/proposals';
+import FiltrosDePostulaciones from '../../components/FiltrosDePostulaciones';
+import { filtrarPostulaciones, profesionesDe, type FiltrosDePostulaciones as FiltrosPost } from '../../../shared/jobs/filtrosDePostulaciones';
 import { getContractsByJob, confirmContract, getAllContractsByJob, type ContratoDelEquipo } from '../../services/contracts';
 import HuboProblemas, { AvisoDeProblemaAbierto, type ProblemaAbierto } from '../../components/HuboProblemas';
 import RecordatorioDeConfirmacion from '../../components/RecordatorioDeConfirmacion';
@@ -84,6 +86,8 @@ export default function JobDetailScreen() {
 
   const [job, setJob] = useState<Job | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  // Spec 008 (T15): filtros de la lista de postulantes, solo en la pantalla.
+  const [filtrosPost, setFiltrosPost] = useState<FiltrosPost>({});
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [problemaAbierto, setProblemaAbierto] = useState<ProblemaAbierto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -860,8 +864,21 @@ export default function JobDetailScreen() {
             <Text style={[styles.sectionTitle, { color: themeColors.text.primary }]}>
               Postulantes ({proposals.length})
             </Text>
-            {proposals.map((proposal) => {
-              const proposalDoer = proposal.doer as UserSummary;
+            {proposals.length > 1 && (
+              <FiltrosDePostulaciones
+                filtros={filtrosPost}
+                alCambiar={setFiltrosPost}
+                profesiones={profesionesDe(proposals as any[])}
+                mostrando={filtrarPostulaciones(proposals as any[], job, filtrosPost).length}
+                total={proposals.length}
+              />
+            )}
+            {proposals.length > 1 && filtrarPostulaciones(proposals as any[], job, filtrosPost).length === 0 && (
+              <Text style={[styles.proposalMessage, { color: themeColors.text.muted }]} testID="filtros-sin-resultados">Nadie cumple estos filtros.</Text>
+            )}
+            {(filtrarPostulaciones(proposals as any[], job, filtrosPost) as Proposal[]).map((proposal) => {
+              // El servidor manda a la persona como `freelancer`; `doer` quedaba vacío y la lista decía «Usuario».
+              const proposalDoer = ((proposal as any).freelancer ?? proposal.doer) as UserSummary;
               return (
                 <View key={proposal.id} style={[styles.proposalItem, { borderColor: themeColors.border }]}>
                   <View style={styles.proposalHeader}>

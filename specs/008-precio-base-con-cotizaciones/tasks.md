@@ -226,12 +226,19 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque G — Filtros del cliente (F6) · sin dependencias
 
-- [ ] **T15 — Filtrar postulados y ofertas** · `client/pages/JobDetail.tsx` (lista de postulaciones), `mobile/app/proposals/[id].tsx` o la pantalla móvil equivalente
+- [x] **T15 — Filtrar postulados y ofertas** · `client/pages/JobDetail.tsx` (lista de postulaciones), `mobile/app/proposals/[id].tsx` o la pantalla móvil equivalente
   - En la pantalla, sin cambiar el servidor:
     - Postulados: por puntaje mínimo y por profesión.
     - Ofertas (con otro monto o con cotización): por rango de precio, puntaje y profesión.
   - **Verificación**: navegador (criterio 18): 3 postulados de distinto puntaje, profesión y monto; cada filtro deja los que corresponde.
   - **Riesgo**: bajo.
+  - ✅ **Verificado 2026-12-17**: regla única en `shared/jobs/filtrosDePostulaciones.ts` (tipo, puntaje mínimo, profesión y rango sobre lo que
+    pide cada uno, la cotización si cotizó; en un equipo, pedir la parte no es oferta): unitarias antes 0/6, después 6/6. Web
+    (`FiltrosDePostulaciones`, con «Mostrando X de N», «Limpiar filtros» y «Nadie cumple estos filtros») y celular (mismo filtro en la ficha):
+    navegador `filtros-de-postulaciones.spec.ts` con el código viejo falla, con el nuevo pasa, más contraofertas, un solo chat, estados y
+    cotizar 12/12; celular 518/518 (prueba de pantalla nueva 2/2); unitarias 2802; tipos limpios. La pantalla del celular usa la regla
+    pero el navegador solo recorre la web. De paso en esa lista del celular: el nombre de quien se postula salía «Usuario» (el servidor
+    lo manda como `freelancer`, la app leía `doer`); se lee de los dos.
 
 ---
 

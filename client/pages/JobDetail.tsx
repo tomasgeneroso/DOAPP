@@ -88,6 +88,8 @@ import AdminJobDetailsPanel from "../components/jobDetail/AdminJobDetailsPanel";
 import { rutaAnterior } from "../utils/rutaAnterior";
 import Transicion from "../components/ui/Transicion";
 import DetallesDelPago from "../components/jobs/DetallesDelPago";
+import FiltrosDePostulaciones from "../components/jobs/FiltrosDePostulaciones";
+import { filtrarPostulaciones, profesionesDe, type FiltrosDePostulaciones as FiltrosPost } from "../../shared/jobs/filtrosDePostulaciones";
 import { precioParaMostrar } from "../../shared/jobs/modalidadDePrecio";
 import ComprobantesDelPagoEquipo from "../components/jobs/ComprobantesDelPagoEquipo";
 import EstadoDeConfirmaciones from "../components/contracts/EstadoDeConfirmaciones";
@@ -135,6 +137,8 @@ export default function JobDetail() {
   const [actionLoading, setActionLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [proposals, setProposals] = useState<any[]>([]);
+  // Spec 008 (T15): filtros de la lista de postulaciones, solo en la pantalla.
+  const [filtrosPost, setFiltrosPost] = useState<FiltrosPost>({});
   const [loadingProposals, setLoadingProposals] = useState(false);
   const [selectingWorker, setSelectingWorker] = useState<string | null>(null);
   const [messagingProposal, setMessagingProposal] = useState<string | null>(
@@ -4463,12 +4467,27 @@ export default function JobDetail() {
                           </ul>
                         </div>
 
-                        {proposals.map((proposal: any) => {
+                        {/* Spec 008 (T15): filtrar postulados y ofertas por puntaje, profesión y precio. */}
+                        {proposals.length > 1 && (
+                          <FiltrosDePostulaciones
+                            filtros={filtrosPost}
+                            alCambiar={setFiltrosPost}
+                            profesiones={profesionesDe(proposals)}
+                            mostrando={filtrarPostulaciones(proposals, job as any, filtrosPost).length}
+                            total={proposals.length}
+                          />
+                        )}
+                        {proposals.length > 1 && filtrarPostulaciones(proposals, job as any, filtrosPost).length === 0 && (
+                          <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400" data-testid="filtros-sin-resultados">Nadie cumple estos filtros.</p>
+                        )}
+
+                        {filtrarPostulaciones(proposals, job as any, filtrosPost).map((proposal: any) => {
                           // Contraoferta = precio distinto del publicado PARA ESE LUGAR (en un trabajo de 2 lugares, pedir la mitad no lo es). Se calcula acá y no solo con la marca guardada: las anteriores quedaron mal marcadas.
                           const isOffer = proposal.proposedPrice !== undefined && proposal.proposedPrice !== null ? esContraoferta(job, proposal.proposedPrice) : !!proposal.isCounterOffer;
                           return (
                           <div
                             key={proposal.id}
+                            data-testid="tarjeta-de-postulacion"
                             className={`rounded-xl border p-4 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors ${
                               isOffer
                                 ? "border-orange-300 dark:border-orange-600 bg-orange-50 dark:bg-orange-900/20"
