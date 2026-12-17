@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, tokenDeSesion } from '../ayudas/base';
-import { aprobarPublicacion, clienteQueLlegaAlPago, administradorEn, estadoDelTrabajo, filaDelTrabajo, leerResumenDelPago, pagosDelTrabajo, pagosEnMercadoPagoDe, publicarYLlegarAlPago, publicarYPagar } from '../ayudas/flujos';
+import { PUBLICADA_AL_PAGAR, clienteQueLlegaAlPago, administradorEn, estadoDelTrabajo, filaDelTrabajo, frenoDePublicaciones, leerResumenDelPago, pagosDelTrabajo, pagosEnMercadoPagoDe, publicarYLlegarAlPago, publicarYPagar } from '../ayudas/flujos';
 import { CODIGO_EQUIVOCADO, SIN_FONDOS, generarCuponDeEfectivo, TARJETA_REAL, VENCIMIENTO_EQUIVOCADO, pagarConTarjeta, totalEnMercadoPago, volverDesdeMercadoPago, type Tarjeta } from '../ayudas/mercado-pago';
 import { consulta } from '../ayudas/base-de-datos';
 import { Persona } from '../ayudas/personas';
@@ -12,6 +12,11 @@ async function mirarElMuro(pagina: Page): Promise<void> {
   const lista = pagina.waitForResponse((r) => /\/api\/jobs(\?|$)/.test(r.url()) && r.status() === 200);
   await pagina.goto('/');
   await lista;
+}
+
+/** Cuándo la revisó un administrador (`null` = «sin revisar»). */
+async function revisadaEl(jobId: string): Promise<string | null> {
+  return (await consulta<{ reviewed_at: string | null }>('SELECT reviewed_at FROM jobs WHERE id = $1', [jobId]))[0].reviewed_at;
 }
 
 /** Que el administrador tenga en sus avisos el título dado (lo que vería en la campanita). */
@@ -28,7 +33,10 @@ async function esperarAvisoAlAdministrador(correoDelAdmin: string, titulo: strin
  * Qué NO cubre (y sigue siendo manual): que Mercado Pago DE VERDAD cobre y descuente lo mismo que DOAPP calcula. El gemelo cobra lo que DOAPP le pide.
  */
 test.describe('A · publicar y pagar con Mercado Pago', () => {
-  test('A1 · publicar y pagar con tarjeta, y que el administrador apruebe', async ({ page, otraPersona }) => {
+  test('A1 · publicar y pagar con tarjeta: se publica al instante y le queda «sin revisar» al administrador', async ({ page, otraPersona }) => {
+    // Spec 008 (D14): con Mercado Pago verificado la publicación sale sola; el administrador la revisa después. Antes quedaba en revisión y la
+    // aprobaba él (ese camino sigue con el freno encendido: A15). El aviso le llega a los administradores que existen al pagar: hay uno antes.
+    const admin = await administradorEn(await otraPersona());
     // Cliente con la identidad verificada y sin publicaciones gratis (P3); trabajo de $15.000 con inicio dentro de una semana.
     const cliente = await clienteQueLlegaAlPago(page);
     const trabajo = await publicarYLlegarAlPago(page);
@@ -44,50 +52,28 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     expect(await totalEnMercadoPago(page)).toBe(resumen.total);
     await pagarConTarjeta(page, TARJETA_REAL);
 
-    // Pantalla de éxito: el monto y que la publicación está EN REVISIÓN (todavía no publicada).
+    // Pantalla de éxito: el monto y que el trabajo YA está publicado.
     await expect(page).toHaveURL(/\/payment\/success/);
     await expect(page.getByText(/Pago Confirmado/i)).toBeVisible();
-    await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
+    await expect(page.getByText(PUBLICADA_AL_PAGAR)).toBeVisible();
 
-    // Mis trabajos: figura Pendiente de aprobación, no Abierto.
-    await page.goto('/my-jobs');
-    await expect(page.getByText(trabajo.datos.titulo)).toBeVisible();
-    await expect(page.getByText(/Pendiente de aprobación\. Ya está pagado/)).toBeVisible();
-
-    // Sin sesión (otra persona que mira el muro) todavía no aparece.
+    // Sin sesión (otra persona que mira el muro) ya aparece.
     const visitante = await otraPersona();
     await mirarElMuro(visitante);
-    await expect(visitante.getByText(trabajo.datos.titulo)).toHaveCount(0);
+    await expect(visitante.getByText(trabajo.datos.titulo)).toBeVisible();
 
-    // El sistema guardó un solo pago, completado, por ese monto y asociado al trabajo; y el trabajo espera aprobación.
+    // El sistema guardó un solo pago, completado, por ese monto y asociado al trabajo; el trabajo está Abierto y «sin revisar».
     const pagos = await pagosDelTrabajo(trabajo.datos.titulo);
     expect(pagos).toHaveLength(1);
     expect(pagos[0].status).toBe('completed');
     expect(Number(pagos[0].amount)).toBe(resumen.total);
-    expect(await estadoDelTrabajo(trabajo.jobId)).toBe('pending_approval');
-
-    // El cliente recibió el correo «Recibimos tu pago: tu publicación está en revisión» (uno solo, no se duplica).
-    await correo.esperar(cliente.correo, /Recibimos tu pago: tu publicación está en revisión/);
-    expect(await correo.cuantos(cliente.correo, /Recibimos tu pago/)).toBe(1);
-
-    // El administrador ve la publicación esperando aprobación y la aprueba.
-    const paginaAdmin = await otraPersona();
-    await administradorEn(paginaAdmin);
-    await paginaAdmin.goto('/admin/jobs?vista=moderacion');
-    // Aprobar pregunta «¿Estás seguro?» y después avisa «aprobada exitosamente»: la persona toca Aceptar las dos veces.
-    const avisos: string[] = [];
-    paginaAdmin.on('dialog', (d) => { avisos.push(d.message()); void d.accept(); });
-    const fila = filaDelTrabajo(paginaAdmin, trabajo.datos.titulo);
-    await expect(fila).toContainText('Pendiente de aprobación'); // rótulo unificado: el dueño eligió «Pendiente de aprobación» (2026-12-16)
-    await fila.getByRole('button', { name: 'Aprobar' }).click();
-    await expect(fila).toContainText('Abierto');
-    // La tabla se actualiza en vivo y puede cambiar un instante antes de que llegue la respuesta que abre el segundo cartel: se lo espera.
-    await expect.poll(() => avisos).toEqual(['¿Estás seguro de aprobar esta publicación?', 'Publicación aprobada exitosamente']);
-
-    // Ahora el trabajo está Abierto, y cualquiera lo ve en el muro.
     expect(await estadoDelTrabajo(trabajo.jobId)).toBe('open');
-    await mirarElMuro(visitante);
-    await expect(visitante.getByText(trabajo.datos.titulo)).toBeVisible();
+    expect(await revisadaEl(trabajo.jobId)).toBeNull();
+
+    // El cliente recibió el correo «Recibimos tu pago: tu trabajo está publicado» (uno solo, no se duplica), y el administrador el aviso de revisarla.
+    await correo.esperar(cliente.correo, /Recibimos tu pago: tu trabajo está publicado/);
+    expect(await correo.cuantos(cliente.correo, /Recibimos tu pago/)).toBe(1);
+    await esperarAvisoAlAdministrador(admin.correo, 'Publicación nueva sin revisar');
   });
 
   test('A3 · pago rechazado (código equivocado a propósito) y reintento', async ({ page }) => {
@@ -110,7 +96,7 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await page.getByRole('button', { name: 'Completar pago' }).click();
     await pagarConTarjeta(page, TARJETA_REAL);
     await expect(page).toHaveURL(/\/payment\/success/);
-    await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
+    await expect(page.getByText(PUBLICADA_AL_PAGAR)).toBeVisible();
     const completados = (await pagosDelTrabajo(trabajo.datos.titulo)).filter((p) => p.status === 'completed');
     expect(completados).toHaveLength(1);
     // En Mercado Pago quedaron dos intentos de este trabajo: el rechazado y el aprobado (que cobró el total de DOAPP).
@@ -128,7 +114,7 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     for (let i = 0; i < 3; i++) {
       await page.reload();
       await expect(page).toHaveURL(/\/payment\/success/);
-      await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
+      await expect(page.getByText(PUBLICADA_AL_PAGAR)).toBeVisible();
     }
 
     // Un solo cobro en Mercado Pago, un solo pago en DOAPP, un solo trabajo y un solo aviso por correo.
@@ -200,10 +186,8 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
 
   test('A10 · un trabajo ya pagado y publicado no deja pagar otra vez', async ({ page, otraPersona }) => {
     await clienteQueLlegaAlPago(page);
+    // Con el freno apagado (lo normal desde la spec 008) queda publicado al pagar, sin pasar por el administrador.
     const trabajo = await publicarYPagar(page);
-    const paginaAdmin = await otraPersona();
-    await administradorEn(paginaAdmin);
-    await aprobarPublicacion(paginaAdmin, trabajo.datos.titulo);
     expect(await estadoDelTrabajo(trabajo.jobId)).toBe('open');
 
     await page.goto(`/jobs/${trabajo.jobId}/payment`);
@@ -271,7 +255,9 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     const cuerpo = page.locator('body');
     await expect(cuerpo).toContainText(/todavía no confirm/i);
     await expect(cuerpo).toContainText(/no pagues de nuevo/i);
-    await expect(cuerpo).toContainText(/recarg/i);
+    // Con el aviso automático encendido (como en producción) la publicación se confirma sola cuando Mercado Pago aprueba (spec 008, T11); sin él
+    // (staging) el mensaje pide recargar. Este entorno lo tiene encendido.
+    await expect(cuerpo).toContainText(/se va a acreditar solo/i);
     const pagos = await pagosDelTrabajo(trabajo.datos.titulo);
     expect(pagos).toHaveLength(1);
     expect(['completed', 'held_escrow']).not.toContain(pagos[0].status);
@@ -283,12 +269,12 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
       await mp.pagarCupon(numeroDePago);
       await page.reload();
       await expect(page).toHaveURL(/\/payment\/success/);
-      await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
+      await expect(page.getByText(PUBLICADA_AL_PAGAR)).toBeVisible();
     } finally {
       await mp.config({ modoWebhook: 'normal' });
     }
     expect((await pagosDelTrabajo(trabajo.datos.titulo)).filter((p) => p.status === 'completed')).toHaveLength(1);
-    expect(await estadoDelTrabajo(trabajo.jobId)).toBe('pending_approval');
+    expect(await estadoDelTrabajo(trabajo.jobId)).toBe('open');
   });
 
   test('A7 · pagar y cerrar la pestaña antes de volver: el cobro no queda invisible', async ({ page, otraPersona }) => {
@@ -313,12 +299,13 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await expect
       .poll(async () => (await pagosDelTrabajo(trabajo.datos.titulo)).map((p) => p.mercadopago_payment_id), { timeout: 20_000 })
       .toEqual([String(cobro.id)]);
+    // Spec 008 (T11): el aviso automático, solo, confirma el pago y PUBLICA la publicación, que queda «sin revisar». Antes solo guardaba el
+    // número y la prueba aceptaba «en revisión, publicada o pago pendiente a la vista»; la publicación quedaba en borrador hasta que el cliente volviera.
+    await expect.poll(() => estadoDelTrabajo(trabajo.jobId), { timeout: 20_000 }).toBe('open');
+    expect(await revisadaEl(trabajo.jobId)).toBeNull();
     const pagos = await pagosDelTrabajo(trabajo.datos.titulo);
-    // O el trabajo quedó en revisión, o se publicó, o el pago está a la vista de un administrador como pendiente: nunca invisible.
-    const estado = await estadoDelTrabajo(trabajo.jobId);
-    const visible = ['pending_approval', 'open'].includes(estado) || ['pending', 'processing', 'pending_verification', 'completed'].includes(pagos[0].status);
-    expect(visible).toBe(true);
     expect(pagos).toHaveLength(1);
+    expect(pagos[0].status).toBe('completed');
 
     // Y el cliente, al volver a entrar, ve su trabajo y puede terminar de confirmar el pago desde la pantalla del trabajo.
     const otra = await otraPersona();
@@ -351,11 +338,19 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
   });
 
   test('A14 · rechazar una publicación pagada: pide un motivo, el cliente lo lee y le vuelve el precio como saldo', async ({ page, otraPersona }) => {
-    const cliente = await clienteQueLlegaAlPago(page);
-    const trabajo = await publicarYPagar(page);
-
+    // El rechazo desde «esperando aprobación»: con el freno de publicaciones encendido (spec 008), que se apaga al terminar.
     const paginaAdmin = await otraPersona();
     await administradorEn(paginaAdmin);
+    await frenoDePublicaciones(paginaAdmin, true);
+    let cliente: Persona;
+    let trabajo: Awaited<ReturnType<typeof publicarYPagar>>;
+    try {
+      cliente = await clienteQueLlegaAlPago(page);
+      trabajo = await publicarYPagar(page, undefined, { enRevision: true });
+    } finally {
+      await frenoDePublicaciones(paginaAdmin, false);
+    }
+
     const avisos: string[] = [];
     paginaAdmin.on('dialog', (d) => {
       avisos.push(d.message());
@@ -396,49 +391,50 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     expect(movimientos.map((m) => Number(m.amount)).every((n) => n <= 15000)).toBe(true);
   });
 
-  test('A15 · apagar la aprobación de publicaciones pagadas: se publica apenas se confirma el pago, y al volver a encenderla queda en revisión', async ({ page, otraPersona }) => {
-    // Las pruebas corren de a una (workers: 1): apagar el módulo un rato no pisa a otras. Aun si algo falla, el módulo se vuelve a encender.
+  test('A15 · el freno de publicaciones: arranca apagado; encendido, también lo pagado por Mercado Pago espera la aprobación', async ({ page, otraPersona }) => {
+    // Spec 008 (T11): el módulo «Aprobación de publicaciones pagadas» pasó a ser un freno de emergencia que arranca APAGADO. Antes arrancaba
+    // encendido y esta prueba lo apagaba para ver que se publicara sola. Las pruebas corren de a una (workers: 1): encenderlo un rato no pisa a
+    // otras, y aunque algo falle se vuelve a apagar.
     const paginaDueno = await otraPersona();
     await administradorEn(paginaDueno, 'owner');
     await paginaDueno.goto('/admin/modules');
     const boton = paginaDueno.getByRole('heading', { name: 'Aprobación de publicaciones pagadas' }).locator('xpath=ancestor::div[contains(@class,"px-6")][1]').getByRole('button');
-    await expect(boton).toContainText('Active');
+    await expect(boton).toContainText('Inactive');
 
-    let apagado = false;
+    let encendido = false;
     try {
       await boton.click();
-      apagado = true;
-      await expect(boton).toContainText('Inactive');
+      encendido = true;
+      await expect(boton).toContainText('Active');
 
-      // Con el módulo apagado, apenas se confirma el pago el trabajo queda Abierto y aparece en el muro, sin pasar por el administrador.
-      const cliente = await clienteQueLlegaAlPago(page);
-      const trabajo = await publicarYLlegarAlPago(page);
-      await page.getByRole('button', { name: 'Completar pago' }).click();
-      await pagarConTarjeta(page, TARJETA_REAL);
-      await expect(page).toHaveURL(/\/payment\/success/);
-      await expect.poll(() => estadoDelTrabajo(trabajo.jobId)).toBe('open');
+      // Con el freno encendido, el pago confirmado por Mercado Pago deja la publicación en revisión: no está en el muro.
+      await clienteQueLlegaAlPago(page);
+      const trabajo = await publicarYPagar(page, undefined, { enRevision: true });
+      expect(await estadoDelTrabajo(trabajo.jobId)).toBe('pending_approval');
       const visitante = await otraPersona();
       await mirarElMuro(visitante);
-      await expect(visitante.getByText(trabajo.datos.titulo)).toBeVisible();
-      await page.goto('/notifications');
-      await expect(page.getByText('Trabajo publicado').first()).toBeVisible();
-      void cliente;
+      await expect(visitante.getByText(trabajo.datos.titulo)).toHaveCount(0);
 
-      // Se vuelve a encender.
+      // Se vuelve a apagar.
       await boton.click();
-      apagado = false;
-      await expect(boton).toContainText('Active');
+      encendido = false;
+      await expect(boton).toContainText('Inactive');
     } finally {
-      if (apagado) {
+      if (encendido) {
         await paginaDueno.goto('/admin/modules');
         const otra = paginaDueno.getByRole('heading', { name: 'Aprobación de publicaciones pagadas' }).locator('xpath=ancestor::div[contains(@class,"px-6")][1]').getByRole('button');
-        if ((await otra.innerText()).includes('Inactive')) await otra.click();
+        if (!(await otra.innerText()).includes('Inactive')) await otra.click();
       }
     }
 
-    // La próxima publicación pagada vuelve a quedar en revisión.
+    // Apagado, la próxima publicación pagada sale sola y aparece en el muro.
     // (Otra fecha: la web no deja publicar dos trabajos del mismo cliente en el mismo horario.)
     const siguiente = await publicarYPagar(page, trabajoDePrueba({ diasHastaElInicio: 15 }));
-    expect(await estadoDelTrabajo(siguiente.jobId)).toBe('pending_approval');
+    expect(await estadoDelTrabajo(siguiente.jobId)).toBe('open');
+    const visitante = await otraPersona();
+    await mirarElMuro(visitante);
+    await expect(visitante.getByText(siguiente.datos.titulo)).toBeVisible();
+    await page.goto('/notifications');
+    await expect(page.getByText('Trabajo publicado').first()).toBeVisible();
   });
 });

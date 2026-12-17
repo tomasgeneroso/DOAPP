@@ -168,3 +168,21 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   el botón que se borró (`BotonReclamo`, versión habilitada); T9 lo dejó igual. No mueve dinero: queda para que el dueño decida.
   **Resuelto (2026-12-17, decisión del dueño: «debe llevar a donde tiene que hacerlo»)**: el botón frena el clic del enlace de la tarjeta.
   Prueba de navegador: con el código anterior terminaba en el contrato (falla); ahora queda en «nuevo reclamo» de ese contrato.
+- **El aviso de Mercado Pago no confirma publicaciones** (T11, 2026-12-17): `job_publication` está en `TIPOS_QUE_CONFIRMA_EL_RETORNO`, así que
+  el webhook solo guarda el id de Mercado Pago y nunca llega a la rama de publicación (la que la dejaba «pendiente de aprobación» sin mirar el
+  módulo). Hoy la publicación la confirma únicamente el cliente al volver de pagar: si cierra la pestaña, el pago queda cobrado y la
+  publicación en borrador. Se había sacado del webhook porque, al llegar primero, dejaba el pago en revisión y el cliente veía un error.
+  **Enfoque** (agranda T11, mismo alcance de la regla D14): la decisión y lo que sigue (estado, avisos) pasan a un solo servicio,
+  `server/services/publicacionPagada.ts`, que usan la vuelta del pago y el webhook. El webhook vuelve a confirmar `job_publication`
+  reclamando el pago con el mismo UPDATE condicional que la vuelta (`pending`/`processing` → `completed`): el que llega segundo ve el pago ya
+  procesado y responde lo mismo sin repetir nada. Sigue dependiendo de `MP_WEBHOOK_PROCESA_PAGOS` (encendida en producción, apagada en
+  staging). El freno arranca apagado: la semilla del módulo y la lectura sin fila pasan a «apagado».
+- **Con el freno apagado, reactivar salteaba la revisión del administrador** (T11, 2026-12-17): la regla de reactivar una publicación pausada
+  (`shared/jobs/reactivarPublicacion.ts`) devolvía «sin revisión» siempre que el módulo estuviera apagado. Con el módulo apagado por defecto, el
+  dueño de una publicación **pausada por un administrador**, o que **esperaba la aprobación** (por ejemplo de una transferencia), la habría
+  vuelto a publicar sin que nadie la mire. Lo detectó la suite de integración (`cicloDeLaPublicacion`, 2 casos). Ahora esos dos casos van a
+  revisión siempre, con o sin freno; el freno solo decide el resto, como antes. En producción, con el módulo encendido, no cambia nada.
+- **Aviso duplicado al administrador por un pago en cuotas o con cupón** (T11): al confirmar publicaciones también por el aviso de Mercado Pago,
+  el aviso y la vuelta del cliente avisaban cada uno («Pago en cuotas o con cupón» dos veces; lo detectó la prueba de navegador A12). Los dos
+  pasan el pago a revisión con un UPDATE condicional y solo avisa el que lo cambió. Si el aviso llega primero, la vuelta responde «en revisión»
+  (`PAYMENT_UNDER_REVIEW`) en vez de «no se puede volver a confirmar».

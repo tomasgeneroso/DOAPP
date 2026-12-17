@@ -15,7 +15,12 @@ describe('reactivar una publicación pausada (D-M05)', () => {
     expect(reactivarRequiereRevision({ ...base, pausadaPorAdmin: true }, ahora)).toBe(true);
     expect(reactivarRequiereRevision({ ...base, inicio: '2026-12-12T11:59:59Z' }, ahora)).toBe(true);
   });
-  it('con el módulo de aprobación apagado no hay revisión', () => {
+  it('con el módulo de aprobación apagado no hay revisión por la fecha ni por no haber estado publicada', () => {
     expect(reactivarRequiereRevision({ ...base, moduloDeAprobacionActivo: false, yaPublicada: false }, ahora)).toBe(false);
+    expect(reactivarRequiereRevision({ ...base, moduloDeAprobacionActivo: false, inicio: '2026-12-12T11:59:59Z' }, ahora)).toBe(false);
+  });
+  it('spec 008: pausada por un administrador, o que esperaba aprobación / se editó en pausa, va a revisión AUNQUE el freno esté apagado', () => {
+    expect(reactivarRequiereRevision({ ...base, moduloDeAprobacionActivo: false, pausadaPorAdmin: true }, ahora)).toBe(true);
+    expect(reactivarRequiereRevision({ ...base, moduloDeAprobacionActivo: false, conCambiosSinRevisar: true }, ahora)).toBe(true);
   });
 });

@@ -302,11 +302,10 @@ export async function pagarPublicacionConSaldo(
   /** Si parte del saldo salió de lo pendiente de esta misma publicación: hasta cuándo la pasarela retiene ese dinero (el pago lo hereda). */
   opciones: { liberaDesde?: Date | null } = {},
 ): Promise<ResultadoPagoConSaldo> {
-  const [{ debitarSaldo }, { Payment }, { moduloActivo }, { MODULO_APROBACION_DE_PUBLICACIONES }, { DONDE_ES_ADMIN }] = await Promise.all([
+  const [{ debitarSaldo }, { Payment }, { destinoAhora }, { DONDE_ES_ADMIN }] = await Promise.all([
     import('./quotePayment.js'),
     import('../models/sql/Payment.model.js'),
-    import('./moduleFlags.js'),
-    import('../../shared/constants/modulos.js'),
+    import('./publicacionPagada.js'),
     import('../utils/admins.js'),
   ]);
 
@@ -341,8 +340,9 @@ export async function pagarPublicacionConSaldo(
     ...(opciones.liberaDesde ? { moneyReleaseDate: opciones.liberaDesde } : {}),
   } as any);
 
-  const requiereAprobacion = await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true);
-  const estado = requiereAprobacion ? 'pending_approval' : 'open';
+  // El saldo es «otro medio» (spec 008, D14): la aprueba un administrador antes de que se vea. Hoy siempre da 'pending_approval'.
+  const estado = await destinoAhora('otro');
+  const requiereAprobacion = estado === 'pending_approval';
   await Job.update(
     {
       status: estado,

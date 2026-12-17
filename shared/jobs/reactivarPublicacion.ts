@@ -10,11 +10,11 @@
  * iba a revisión aunque no se hubiera cambiado nada.
  */
 export interface DatosParaReactivar {
-  /** El módulo «Aprobación de publicaciones» está encendido. Apagado, nunca hay revisión. */
+  /** El módulo «Aprobación de publicaciones» (el freno de la spec 008, arranca apagado) está encendido. Apagado, solo hay revisión en los dos casos de abajo. */
   moduloDeAprobacionActivo: boolean;
-  /** La pausó un administrador: vuelve a revisión siempre. */
+  /** La pausó un administrador: vuelve a revisión siempre, con o sin freno. */
   pausadaPorAdmin: boolean;
-  /** Se editó mientras estaba pausada, o estaba en revisión cuando se pausó: ya no es «sin cambios». */
+  /** Se editó mientras estaba pausada, o estaba en revisión cuando se pausó: vuelve a revisión siempre, con o sin freno. */
   conCambiosSinRevisar: boolean;
   /** Estaba publicada (abierta) cuando se pausó: ya pasó por moderación al menos una vez. */
   yaPublicada: boolean;
@@ -23,8 +23,11 @@ export interface DatosParaReactivar {
 }
 
 export function reactivarRequiereRevision(d: DatosParaReactivar, ahora = new Date()): boolean {
-  if (!d.moduloDeAprobacionActivo) return false;
+  // Spec 008 (T11): estos dos van a revisión aunque el freno esté apagado. Antes «módulo apagado» salteaba todo, y con el módulo apagado por
+  // defecto el dueño de una publicación pausada por un administrador (o que esperaba la aprobación de una transferencia) la habría vuelto a
+  // publicar sin que nadie la mire.
   if (d.pausadaPorAdmin || d.conCambiosSinRevisar) return true;
+  if (!d.moduloDeAprobacionActivo) return false;
   const fechaVigente = !!d.inicio && new Date(d.inicio).getTime() > ahora.getTime();
   return !(d.yaPublicada && fechaVigente);
 }

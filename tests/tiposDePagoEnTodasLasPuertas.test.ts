@@ -10,7 +10,8 @@ const leer = (ruta: string) => readFileSync(join(process.cwd(), ruta), 'utf8').r
 
 const CAMINO: Record<string, 'al_volver' | 'webhook_propio' | 'webhook_de_contrato' | 'interno'> = {
   // Los confirma `capture-order` cuando la persona vuelve; el webhook solo guarda el vínculo (TIPOS_QUE_CONFIRMA_EL_RETORNO).
-  job_publication: 'al_volver', membership: 'al_volver', budget_increase: 'al_volver', profile_promotion: 'al_volver', advertisement: 'al_volver',
+  // La publicación la confirman los dos: la vuelta y su rama propia del webhook (spec 008, T11), con el mismo reclamo atómico.
+  job_publication: 'webhook_propio', membership: 'al_volver', budget_increase: 'al_volver', profile_promotion: 'al_volver', advertisement: 'al_volver',
   contract_payment: 'webhook_de_contrato', escrow_deposit: 'webhook_de_contrato', contract: 'webhook_de_contrato', quote_payment: 'webhook_de_contrato',
   // Movimientos que anota DOAPP: Mercado Pago no confirma nada.
   escrow_release: 'interno', refund: 'interno',

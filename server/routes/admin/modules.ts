@@ -62,9 +62,9 @@ export const DEFAULT_MODULES = [
     category: 'feature',
     name: 'Aprobación de publicaciones pagadas',
     description:
-      'Encendido: cuando el cliente paga la publicación, un administrador la tiene que aprobar antes de que se vea. ' +
-      'Apagado: se publica apenas se confirma el pago. Regla de la etapa de lanzamiento.',
-    isActive: true,
+      'Freno de emergencia. Apagado (normal): lo pagado por Mercado Pago se publica solo y queda «sin revisar»; ' +
+      'transferencia, Binance y saldo esperan la aprobación de un administrador. Encendido: todas esperan, también las de Mercado Pago.',
+    isActive: false,
   },
   {
     moduleId: 'dashboard:analytics',

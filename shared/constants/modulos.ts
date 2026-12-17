@@ -5,12 +5,12 @@
  */
 
 /**
- * Aprobación de las publicaciones pagadas.
+ * Aprobación de las publicaciones pagadas: el FRENO de emergencia (spec 008, D14).
  *
- * Encendido (por defecto): cuando el cliente paga la publicación, el trabajo queda «pendiente de aprobación» y un
- * administrador tiene que aprobarlo antes de que se vea. Apagado: se publica apenas se confirma el pago. Es una regla
- * de esta etapa (la beta): el owner la apaga desde el panel de Módulos cuando ya no haga falta. Si la fila no existe
- * (nadie abrió el panel todavía) se considera ENCENDIDO: ante la duda, un administrador mira antes de publicar.
+ * Apagado (por defecto, y si la fila no existe): lo pagado por Mercado Pago y verificado por la app se publica solo y queda «sin revisar»
+ * para el administrador; transferencia, Binance y saldo esperan su aprobación. Encendido: todas esperan la aprobación, también las de
+ * Mercado Pago, y también el aumento de precio. Sirve ante una ola de publicaciones falsas. La regla vive en
+ * `shared/jobs/destinoDeLaPublicacionPagada.ts`.
  */
 export const MODULO_APROBACION_DE_PUBLICACIONES = 'feature:aprobacion_de_publicaciones';
 

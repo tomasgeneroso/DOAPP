@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect } from './base';
+import { expect, tokenDeSesion } from './base';
 import { Persona } from './personas';
 import { agotarLasPublicacionesGratis, consulta } from './base-de-datos';
 import { mp, type PagoDelGemelo } from './gemelos-cliente';
@@ -95,14 +95,36 @@ export async function estadoDelTrabajo(jobId: string): Promise<string> {
   return fila?.status;
 }
 
-/** Publica un trabajo, paga con la tarjeta que aprueba y queda en la pantalla de éxito («tu publicación está en revisión»). */
-export async function publicarYPagar(page: Page, datos?: DatosDelTrabajo): Promise<TrabajoPorPagar> {
+/** Lo que dice la pantalla de éxito según adónde fue la publicación pagada (spec 008, D14). */
+export const PUBLICADA_AL_PAGAR = 'Tu trabajo está publicado';
+export const EN_REVISION_AL_PAGAR = 'Recibimos tu pago: tu publicación está en revisión';
+
+/**
+ * Publica un trabajo, paga con la tarjeta que aprueba y queda en la pantalla de éxito. Con el freno de publicaciones apagado (lo normal desde la
+ * spec 008) queda publicada; con `enRevision` la prueba espera que quede en revisión (freno encendido con `frenoDePublicaciones`).
+ */
+export async function publicarYPagar(page: Page, datos?: DatosDelTrabajo, { enRevision = false }: { enRevision?: boolean } = {}): Promise<TrabajoPorPagar> {
   const trabajo = await publicarYLlegarAlPago(page, datos);
   await page.getByRole('button', { name: 'Completar pago' }).click();
   await pagarConTarjeta(page, TARJETA_REAL);
   await expect(page).toHaveURL(/\/payment\/success/);
-  await expect(page.getByText('Recibimos tu pago: tu publicación está en revisión')).toBeVisible();
+  await expect(page.getByText(enRevision ? EN_REVISION_AL_PAGAR : PUBLICADA_AL_PAGAR)).toBeVisible();
   return trabajo;
+}
+
+const MODULO_FRENO = 'feature:aprobacion_de_publicaciones';
+
+/**
+ * Enciende o apaga el freno de publicaciones (módulo «Aprobación de publicaciones pagadas») por la API del panel, como lo haría un
+ * administrador desde Módulos: así el servidor se entera en el momento (cambiarlo en la base tarda hasta 30 segundos en verse).
+ * `pagina` tiene que tener la sesión de un administrador. Las pruebas corren de a una: quien lo enciende lo apaga en un `finally`.
+ */
+export async function frenoDePublicaciones(pagina: Page, encendido: boolean): Promise<void> {
+  const headers = { Authorization: `Bearer ${await tokenDeSesion(pagina)}` };
+  // La lista crea las filas que falten (el freno arranca apagado).
+  expect((await pagina.request.get('/api/admin/modules', { headers })).status()).toBe(200);
+  const r = await pagina.request.patch(`/api/admin/modules/${encodeURIComponent(MODULO_FRENO)}`, { headers, data: { isActive: encendido } });
+  expect(r.status()).toBe(200);
 }
 
 /**

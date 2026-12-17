@@ -8,8 +8,10 @@ import jwt from 'jsonwebtoken';
  *
  * Antes, capture-order abría el trabajo apenas se confirmaba el pago (status "open"). El ciclo documentado y todo el
  * panel de administración (aprobar, rechazar y devolver el pago) esperan "pendiente de aprobación" después de pagar.
- * Ahora queda en revisión, se avisa a administración y el cliente ve que su pago llegó; el módulo
- * «Aprobación de publicaciones pagadas» (encendido por defecto) lo apaga el owner cuando ya no haga falta.
+ * Ahora queda en revisión, se avisa a administración y el cliente ve que su pago llegó.
+ *
+ * Desde la spec 008 (T11) esto vale con el módulo «Aprobación de publicaciones pagadas» ENCENDIDO, que pasó a ser un freno de emergencia
+ * y arranca apagado: con el freno apagado, lo pagado por Mercado Pago se publica solo (ver destinoDeLaPublicacionPagada.test.ts).
  */
 
 const mockObtenerPago = jest.fn<(...a: unknown[]) => Promise<unknown>>();
@@ -53,7 +55,7 @@ import { olvidarModulos } from '../../server/services/moduleFlags.js';
 import { MODULO_APROBACION_DE_PUBLICACIONES } from '../../shared/constants/modulos.js';
 import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
 
-describe('publicación pagada: queda pendiente de aprobación', () => {
+describe('publicación pagada con el freno encendido: queda pendiente de aprobación', () => {
   let app: Express;
   let cliente: any, admin: any;
   const jobs: string[] = [];
@@ -91,8 +93,10 @@ describe('publicación pagada: queda pendiente de aprobación', () => {
     admin = await crearUsuario({ role: 'admin', adminRole: 'admin' });
   });
 
+  // Spec 008 (T11): el módulo pasó a ser un freno que arranca APAGADO (sin fila, apagado). Estas pruebas son del camino «espera la
+  // aprobación», que ahora existe con el freno encendido: se enciende antes de cada una. Lo de sin fila está en destinoDeLaPublicacionPagada.test.ts.
   beforeEach(async () => {
-    await ModuleConfig.destroy({ where: { moduleId: MODULO_APROBACION_DE_PUBLICACIONES } });
+    await ModuleConfig.upsert({ moduleId: MODULO_APROBACION_DE_PUBLICACIONES, category: 'feature', name: 'Aprobación', description: 'x', isActive: true } as any);
     olvidarModulos();
     mockObtenerPago.mockReset();
     mockObtenerPago.mockResolvedValue(aprobado());

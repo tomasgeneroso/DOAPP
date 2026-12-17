@@ -41,8 +41,7 @@ import { socketService } from "../index.js";
 import { calculateCommission } from "../services/commissionService.js";
 import { comisionDePublicacion, gastarCupoDeExencion, devolverCupoDeExencion } from "../services/exencionDeComision.js";
 import { getPhaseInfo, getEffectiveTier } from "../services/platformPhase.js";
-import { moduloActivo } from "../services/moduleFlags.js";
-import { MODULO_APROBACION_DE_PUBLICACIONES } from "../../shared/constants/modulos.js";
+import { aumentoPagadoSeAplicaSolo } from "../../shared/jobs/destinoDeLaPublicacionPagada.js";
 import { ErrorResponse } from '../middleware/errorHandler.js';
 import {
   evaluarPagoMercadoPago,
@@ -648,13 +647,17 @@ async function manejarCapturaNoAprobada(
       // El pago existe y está aprobado, pero no es lo que esperábamos (otro monto o moneda, o se pagó en cuotas o con
       // un cupón, que DOAPP no acepta): lo decide una persona.
       const porCondiciones = veredicto.motivo === 'cuotas' || veredicto.motivo === 'cupon';
-      await Payment.update(
+      const [enRevision] = await Payment.update(
         { status: 'pending_verification', mercadopagoPaymentId: mpPaymentId, mercadopagoStatus: String(mpData?.status ?? '') } as any,
         { where: { id: payment.id, status: { [Op.in]: [...ESTADOS_CAPTURABLES] } } },
-      ).catch((e: unknown) => logger.error('payments', 'No se pudo dejar en revisión un pago con monto o moneda inesperados: nadie lo va a ver en el panel', {
-        data: { paymentId: String(payment.id), mpPaymentId, motivo: veredicto.motivo, error: (e as Error)?.message },
-      }));
-      const admins = await User.findAll({ where: { ...DONDE_ES_ADMIN } });
+      ).catch((e: unknown) => {
+        logger.error('payments', 'No se pudo dejar en revisión un pago con monto o moneda inesperados: nadie lo va a ver en el panel', {
+          data: { paymentId: String(payment.id), mpPaymentId, motivo: veredicto.motivo, error: (e as Error)?.message },
+        });
+        return [1] as [number];
+      });
+      // Si otra confirmación (el aviso de Mercado Pago) ya lo dejó en revisión, ya avisó: no se repite el aviso a administración.
+      const admins = enRevision > 0 ? await User.findAll({ where: { ...DONDE_ES_ADMIN } }) : [];
       for (const admin of admins) {
         await Notification.create({
           recipientId: admin.id,
@@ -759,6 +762,17 @@ router.post("/capture-order", protect, async (req: AuthRequest, res: Response): 
     const confirmadoPorMpEnRevision = String(payment.status) === 'pending_verification' && Boolean(payment.mercadopagoVerifiedAt);
     if (confirmadoPorMpEnRevision || (ESTADOS_YA_PROCESADOS as readonly string[]).includes(String(payment.status))) {
       await responderPagoYaProcesado(res, payment);
+      return;
+    }
+    // El aviso de Mercado Pago llegó antes que la vuelta y dejó el pago en revisión por no coincidir (cuotas, cupón, otro monto): se responde
+    // «en revisión», como habría respondido esta ruta, y no «no se puede volver a confirmar». Pasa desde que el aviso confirma publicaciones
+    // (spec 008, T11). El que dejó en revisión una persona (transferencia) no tiene número de Mercado Pago.
+    if (String(payment.status) === 'pending_verification' && payment.mercadopagoPaymentId && !payment.mercadopagoVerifiedAt) {
+      res.status(409).json({
+        success: false,
+        code: 'PAYMENT_UNDER_REVIEW',
+        message: 'Tu pago quedó en revisión porque no coincide con lo que DOAPP cobra (se hizo en cuotas, con un cupón de MercadoPago o por otro monto). Un administrador lo va a resolver; no hace falta que pagues de nuevo.',
+      });
       return;
     }
     // Sólo se completa un pago pendiente o en proceso. Uno reembolsado, en disputa, fallido o ya
@@ -1035,101 +1049,12 @@ router.post("/capture-order", protect, async (req: AuthRequest, res: Response): 
           }
         ]
       });
-      // Sólo se publica un trabajo que estaba esperando este pago. Uno ya publicado, completado o
-      // cancelado no se "reabre" porque se repita una confirmación.
-      if (job && !["draft", "pending_payment"].includes(String(job.status))) {
-        logger.warn('payments', `Pago de publicación confirmado pero el trabajo está en "${job.status}": no se cambia`, {
-          data: { paymentId: payment.id, jobId: job.id },
-        });
-        res.json({
-          success: true,
-          data: {
-            paymentId: payment.id,
-            captureId: captureResult.captureId,
-            status: payment.status,
-            amount: payment.amount,
-            jobId: job.id,
-            jobPublished: job.status === "open",
-            jobPendingApproval: job.status === "pending_approval",
-          },
-        });
-        return;
-      }
+      // Adónde va (spec 008, D14): Mercado Pago verificado → publicada y «sin revisar»; con el freno encendido, a aprobación. Lo decide el
+      // mismo servicio que usa el aviso de Mercado Pago. Sólo se publica un trabajo que estaba esperando este pago: uno ya publicado,
+      // completado o cancelado no se "reabre" porque se repita una confirmación.
       if (job) {
-        const previousStatus = job.status;
-        // Etapa de lanzamiento: la publicación pagada la aprueba un administrador antes de que se vea (módulo
-        // «Aprobación de publicaciones pagadas», encendido por defecto). Antes se abría directo al confirmar el pago.
-        const requiereAprobacion = await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true);
-        job.status = requiereAprobacion ? "pending_approval" : "open";
-        job.publicationPaid = true;
-        job.publicationPaidAt = new Date();
-        await job.save();
-
-        if (requiereAprobacion) {
-          await Notification.create({
-            recipientId: payment.payerId,
-            type: "info",
-            category: "payment",
-            title: "Pago recibido: tu publicación está en revisión",
-            message: `Recibimos el pago de "${job.title}". Un administrador la revisa y, apenas la apruebe, queda visible para los profesionales. Te avisamos.`,
-            relatedModel: "Job",
-            relatedId: job.id,
-            sentVia: ["in_app"],
-          });
-
-          // Un administrador la tiene que aprobar: se le avisa a todos (si la lista saliera vacía, queda en el registro).
-          const admins = await User.findAll({ where: { ...DONDE_ES_ADMIN } });
-          if (admins.length === 0) {
-            logger.error('payments', 'Publicación pagada pendiente de aprobación y no hay ningún administrador a quien avisar', {
-              data: { jobId: String(job.id), paymentId: String(payment.id) },
-            });
-          }
-          for (const admin of admins) {
-            await Notification.create({
-              recipientId: admin.id,
-              type: "warning",
-              category: "admin",
-              title: "Publicación pagada para aprobar",
-              message: `El cliente pagó la publicación "${job.title}" ($${Number(payment.amount).toLocaleString('es-AR')} ARS). Aprobala o rechazala desde Publicaciones.`,
-              relatedModel: "Job",
-              relatedId: job.id,
-              sentVia: ["in_app"],
-            } as any).catch((e: unknown) => logger.error('payments', 'No se pudo avisar a un administrador de una publicación pagada', {
-              data: { jobId: String(job.id), adminId: String(admin.id), error: (e as Error)?.message },
-            }));
-          }
-
-          socketService.notifyJobStatusChanged(job.toJSON(), previousStatus);
-        } else {
-          // Notify user that job is published
-          await Notification.create({
-            recipientId: payment.payerId,
-            type: "success",
-            category: "payment",
-            title: "Trabajo publicado",
-            message: `Tu trabajo "${job.title}" ha sido publicado exitosamente. Los profesionales pueden ahora enviar propuestas.`,
-            relatedModel: "Job",
-            relatedId: job.id,
-            sentVia: ["in_app"],
-          });
-
-          // Real-time notification: new job published
-          socketService.notifyNewJob(job.toJSON());
-          socketService.notifyJobStatusChanged(job.toJSON(), previousStatus);
-        }
-
-        // La notificación dentro de la app ya se creó arriba; falta el email para quien pagó.
-        await avisarPagoRecibido({
-          userId: payment.payerId,
-          titulo: requiereAprobacion ? 'Recibimos tu pago: tu publicación está en revisión' : 'Recibimos tu pago: tu trabajo está publicado',
-          mensaje: requiereAprobacion
-            ? `Recibimos el pago de "${job.title}". Un administrador la revisa y, apenas la apruebe, queda visible para los profesionales. Te avisamos.`
-            : `Recibimos el pago de "${job.title}" y ya está publicado: los profesionales pueden enviar propuestas.`,
-          monto: Number(payment.amount),
-          ruta: `/jobs/${job.id}`,
-          notificarEnLaApp: false,
-        });
-
+        const { publicarLaPublicacionPagada } = await import('../services/publicacionPagada.js');
+        const r = await publicarLaPublicacionPagada(payment, 'mercadopago');
         res.json({
           success: true,
           data: {
@@ -1138,8 +1063,8 @@ router.post("/capture-order", protect, async (req: AuthRequest, res: Response): 
             status: payment.status,
             amount: payment.amount,
             jobId: job.id,
-            jobPublished: !requiereAprobacion,
-            jobPendingApproval: requiereAprobacion,
+            jobPublished: r.estado === "open",
+            jobPendingApproval: r.estado === "pending_approval",
           },
         });
         return;
@@ -1151,11 +1076,12 @@ router.post("/capture-order", protect, async (req: AuthRequest, res: Response): 
       console.log("🔍 [CAPTURE] Step 7 - Detected budget increase payment");
       const job = await Job.findOne({ where: { publicationPaymentId: payment.id } });
       if (job && job.pendingNewPrice) {
-        // Etapa de lanzamiento: todo pago confirmado por Mercado Pago lo confirma un administrador (módulo «Aprobación de
-        // publicaciones pagadas», encendido por defecto). El aumento queda esperando; si nadie lo revisa en el plazo, un
-        // proceso programado lo aprueba solo porque el pago está confirmado. Con el módulo apagado se aplica al volver.
-        const requiereAprobacion = await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true);
-        if (requiereAprobacion) {
+        // Misma regla que la publicación (spec 008, D14): pagado por Mercado Pago se aplica al volver y queda «sin revisar».
+        // Con el freno encendido espera a un administrador; si nadie lo revisa en el plazo, un proceso programado lo aprueba
+        // solo porque el pago está confirmado.
+        const { frenoDePublicaciones } = await import('../services/publicacionPagada.js');
+        const seAplicaSolo = aumentoPagadoSeAplicaSolo({ medio: 'mercadopago', frenoEncendido: await frenoDePublicaciones() });
+        if (!seAplicaSolo) {
           await dejarAumentoEnRevision(payment, job);
           res.json({
             success: true,

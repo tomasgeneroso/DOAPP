@@ -19,7 +19,8 @@ import logger from './logger.js';
  * todo pago confirmado por Mercado Pago lo confirma un administrador (módulo «Aprobación de publicaciones pagadas»,
  * encendido por defecto), y el aumento era la única excepción.
  *
- * Cómo es ahora, con el módulo encendido:
+ * Desde la spec 008 (D14) ese módulo es un freno de emergencia que arranca APAGADO: con el freno apagado, el aumento pagado por Mercado Pago
+ * se aplica al volver y queda «sin revisar» para el administrador, igual que una publicación. Lo que sigue es el camino con el freno encendido:
  *  1. El comprador vuelve de pagar: el pago queda «pendiente de verificación» (con la marca `mercadopagoVerifiedAt` que
  *     certifica que Mercado Pago lo confirmó bien: monto exacto, moneda, sin cuotas ni cupón) y el trabajo sigue
  *     pausado con su aumento pendiente.
@@ -187,6 +188,8 @@ export async function aplicarAumentoDePrecio(payment: Payment, origen: OrigenDel
         previousStatus: null,
         status: estadoAnterior,
         budgetChangeRequest: null,
+        // Aplicado al volver de pagar con Mercado Pago, sin que nadie lo mire (spec 008, D14): queda «sin revisar» para el administrador.
+        ...(origen === 'retorno' ? { reviewedAt: null, reviewedBy: null } : {}),
       } as any,
       { transaction: t },
     );
@@ -252,7 +255,7 @@ export async function aplicarAumentoDePrecio(payment: Payment, origen: OrigenDel
 
 /**
  * Deja el aumento pagado esperando a un administrador. Se llama cuando el comprador vuelve de pagar y el módulo de
- * aprobación está encendido. El pago pasa a «pendiente de verificación» CON la marca de que Mercado Pago lo confirmó
+ * aprobación (el freno) está encendido. El pago pasa a «pendiente de verificación» CON la marca de que Mercado Pago lo confirmó
  * bien (es lo que habilita la aprobación automática pasado el plazo); el trabajo sigue pausado con su aumento pendiente.
  */
 export async function dejarAumentoEnRevision(payment: Payment, job: Job): Promise<void> {
@@ -294,12 +297,13 @@ export async function dejarAumentoEnRevision(payment: Payment, job: Job): Promis
  * Qué entra: pagos de aumento de un trabajo (sin contrato) en «pendiente de verificación» que tienen la marca
  * `mercadopagoVerifiedAt`, es decir que Mercado Pago confirmó bien. Qué NO entra: un pago que quedó en revisión por no
  * coincidir (la marca no se pone), uno por transferencia sin verificar, ni uno que ya falló al aplicarse.
- * Con el módulo de aprobación apagado no hay nada que esperar: se aprueban todos los pendientes.
+ * Con el módulo de aprobación (el freno) apagado no hay nada que esperar: se aprueban todos los pendientes.
  *
  * @returns cuántos aumentos se aprobaron.
  */
 export async function aprobarAumentosVencidos(ahora: Date = new Date()): Promise<number> {
-  const exigeAprobacion = await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true);
+  // El freno de publicaciones (spec 008): arranca apagado; apagado no hay nada que esperar.
+  const exigeAprobacion = await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, false);
   const horas = exigeAprobacion ? POLITICAS.APROBACION_AUTOMATICA_DEL_AUMENTO_HORAS : 0;
   const limite = new Date(ahora.getTime() - horas * 60 * 60 * 1000);
 

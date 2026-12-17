@@ -300,9 +300,10 @@ describe('webhooks de MercadoPago', () => {
       expect(await vinculoDe(id)).toBeNull();
     });
 
-    it('encendido: las publicaciones, membresías y aumentos los sigue confirmando capture-order: el webhook sólo guarda el vínculo', async () => {
+    // La publicación la confirma también el webhook desde la spec 008 (T11): ver destinoDeLaPublicacionPagada.test.ts.
+    it('encendido: las membresías y aumentos los sigue confirmando capture-order: el webhook sólo guarda el vínculo', async () => {
       process.env.MP_WEBHOOK_PROCESA_PAGOS = 'true';
-      for (const tipo of ['job_publication', 'membership', 'budget_increase']) {
+      for (const tipo of ['membership', 'budget_increase']) {
         const { id, idMp } = await crearPago({ paymentType: tipo, mercadopagoPaymentId: null });
         mockObtenerPago.mockResolvedValue(aprobado({ metadata: { payment_id: id } }));
 

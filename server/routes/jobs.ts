@@ -2761,7 +2761,8 @@ router.patch("/:id/resume", protect, async (req: AuthRequest, res: Response): Pr
     const { MODULO_APROBACION_DE_PUBLICACIONES } = await import("../../shared/constants/modulos.js");
     // D-M05 (dueño, 2026-12-12): sin cambios, ya publicada (moderada una vez) y con la fecha vigente vuelve publicada; si no, a revisión. shared/jobs/reactivarPublicacion.ts
     const requiereRevision = reactivarRequiereRevision({
-      moduloDeAprobacionActivo: await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, true),
+      // El freno de publicaciones (spec 008): arranca apagado.
+      moduloDeAprobacionActivo: await moduloActivo(MODULO_APROBACION_DE_PUBLICACIONES, false),
       pausadaPorAdmin: !!(job as any).pausedByAdmin,
       conCambiosSinRevisar: job.previousStatus === "pending_approval",
       // Al pausar se guarda el estado de antes (abierta o en revisión); editarla en pausa lo pasa a 'pending_approval'.

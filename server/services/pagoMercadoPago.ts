@@ -158,8 +158,11 @@ export function esIdDePagoMp(valor: unknown): valor is string {
  * Tipos de pago que confirma `capture-order` cuando el comprador vuelve a DOAPP. El aviso automático de MercadoPago
  * (webhook) NO los procesa ni con la llave encendida: si llegara primero (llega a los segundos) los dejaría en
  * revisión y al volver el comprador vería un error aunque pagó. El webhook sólo guarda su vínculo (el id de MercadoPago).
+ *
+ * La publicación (`job_publication`) salió de la lista en la spec 008 (T11): el webhook la confirma con el mismo reclamo atómico que
+ * la vuelta y deja el pago «completado», así que la vuelta, si llega después, responde «publicada» y no un error.
  */
-export const TIPOS_QUE_CONFIRMA_EL_RETORNO: readonly string[] = ['job_publication', 'membership', 'budget_increase', 'profile_promotion', 'advertisement'];
+export const TIPOS_QUE_CONFIRMA_EL_RETORNO: readonly string[] = ['membership', 'budget_increase', 'profile_promotion', 'advertisement'];
 
 /** Estados desde los que `capture-order` puede completar un pago. Cualquier otro ya se procesó o terminó. */
 export const ESTADOS_CAPTURABLES = ['pending', 'processing'] as const;

@@ -1,7 +1,7 @@
 import { test, expect } from '../ayudas/base';
 import { Persona } from '../ayudas/personas';
 import { consulta } from '../ayudas/base-de-datos';
-import { administradorEn, aprobarPublicacion, clienteQueLlegaAlPago, publicarYPagar } from '../ayudas/flujos';
+import { administradorEn, aprobarPublicacion, clienteQueLlegaAlPago, frenoDePublicaciones, publicarYPagar } from '../ayudas/flujos';
 import type { Page } from '@playwright/test';
 
 /**
@@ -73,16 +73,23 @@ async function prepararTrabajoEnCurso(correoDelCliente: string, correoDelTrabaja
 
 test.describe('Tiempo real · todo se ve al instante', () => {
   test('M12 · el administrador aprueba la publicación: la campanita y la lista de notificaciones del cliente se actualizan SIN recargar', async ({ page, otraPersona }) => {
+    // Para que haya algo que aprobar, el freno de publicaciones (spec 008: arranca apagado) se enciende mientras se paga.
+    const paginaAdmin = await otraPersona();
+    await administradorEn(paginaAdmin);
     await clienteQueLlegaAlPago(page);
-    const trabajo = await publicarYPagar(page);
+    await frenoDePublicaciones(paginaAdmin, true);
+    let trabajo: Awaited<ReturnType<typeof publicarYPagar>>;
+    try {
+      trabajo = await publicarYPagar(page, undefined, { enRevision: true });
+    } finally {
+      await frenoDePublicaciones(paginaAdmin, false);
+    }
 
     // El cliente deja abierta SU lista de notificaciones: ahí escuchan a la vez la campanita del menú y la lista (antes una pisaba a la otra).
     await abrirYEsperarElTiempoReal(page, '/notifications');
     await expect(page.getByText('Publicación aprobada')).toHaveCount(0);
     const antes = await numeroDeLaCampanita(page);
 
-    const paginaAdmin = await otraPersona();
-    await administradorEn(paginaAdmin);
     await aprobarPublicacion(paginaAdmin, trabajo.datos.titulo);
 
     // Sin tocar nada: aparece la notificación en la lista y la campanita suma uno.

@@ -109,9 +109,15 @@ describe('aumento de precio pagado: espera al administrador y se aprueba solo a 
     admin = await crearUsuario({ role: 'admin', adminRole: 'admin' });
   });
 
-  beforeEach(async () => {
-    await ModuleConfig.destroy({ where: { moduleId: MODULO_APROBACION_DE_PUBLICACIONES } });
+  // Spec 008 (T11): el módulo pasó a ser un freno que arranca APAGADO. Estas pruebas son del camino «espera al administrador», que ahora
+  // solo existe con el freno encendido: se enciende antes de cada una (las de «apagado» lo apagan, y hay una sin fila).
+  const frenoEncendido = async () => {
+    await ModuleConfig.upsert({ moduleId: MODULO_APROBACION_DE_PUBLICACIONES, category: 'feature', name: 'Aprobación', description: 'x', isActive: true } as any);
     olvidarModulos();
+  };
+
+  beforeEach(async () => {
+    await frenoEncendido();
     mockObtenerPago.mockReset();
     mockObtenerPago.mockResolvedValue(aprobado());
     mockEnviarPagoRecibido.mockClear();
@@ -136,7 +142,7 @@ describe('aumento de precio pagado: espera al administrador y se aprueba solo a 
 
   /* ---------------- al volver de pagar ---------------- */
 
-  describe('al volver de pagar (módulo encendido, el valor por defecto)', () => {
+  describe('al volver de pagar (con el freno encendido)', () => {
     it('el aumento NO se aplica: el pago queda en revisión con la marca de Mercado Pago y el trabajo sigue pausado', async () => {
       const { trabajo, pago, pref } = await armar();
 
@@ -198,7 +204,21 @@ describe('aumento de precio pagado: espera al administrador y se aprueba solo a 
     });
   });
 
-  describe('con el módulo apagado (publicar solo)', () => {
+  describe('con el freno apagado (lo normal desde la spec 008)', () => {
+    it('sin fila del módulo (arranca apagado): el aumento se aplica al volver de pagar y queda «sin revisar»', async () => {
+      await ModuleConfig.destroy({ where: { moduleId: MODULO_APROBACION_DE_PUBLICACIONES } });
+      olvidarModulos();
+      const { trabajo, pago, pref } = await armar();
+      await Job.update({ reviewedAt: new Date(), reviewedBy: admin.id } as any, { where: { id: trabajo.id } });
+
+      const r = await capturar(pref);
+
+      expect([r.status, r.body.data.budgetUpdated]).toEqual([200, true]);
+      const t = await trabajoDe(trabajo.id);
+      expect([Number(t.price), t.status, t.reviewedAt, t.reviewedBy]).toEqual([12000, 'open', null, null]);
+      expect((await pagoDe(pago.id)).status).toBe('completed');
+    });
+
     it('el aumento se aplica al volver de pagar, como antes', async () => {
       await apagarModulo();
       const { trabajo, pago, pref } = await armar();

@@ -161,12 +161,24 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     abiertas sin revisar en la base; vuelta deshace solo lo suyo. tsc limpio; unitarias 187/187. En una base nueva queda anotada como
     aplicada (`crearBaseNueva`); el paso de CI «deshacer la última migración» corre su `down`/`up`.
 
-- [ ] **T11 — Regla única del destino** · `shared/jobs/destinoDeLaPublicacionPagada.ts` (nueva), `server/routes/webhooks.ts` (~934), `server/routes/payments.ts` (~1062, ~1157), `server/services/creditoDePublicacion.ts` (~344), `server/services/aumentoDePrecio.ts` (~302)
+- [x] **T11 — Regla única del destino** · `shared/jobs/destinoDeLaPublicacionPagada.ts` (nueva), `server/routes/webhooks.ts` (~934), `server/routes/payments.ts` (~1062, ~1157), `server/services/creditoDePublicacion.ts` (~344), `server/services/aumentoDePrecio.ts` (~302)
   - Mercado Pago verificado → publicada y sin revisar; otro medio → pendiente de aprobación; módulo de aprobación encendido → todas pendientes
     (freno). El aumento pagado por Mercado Pago sigue la misma regla. Arregla que el aviso de Mercado Pago ignore el módulo.
   - **Verificación**: integración (criterio 20) con el gemelo de Mercado Pago: pagar → en el muro, sin revisar; transferencia → no aparece
     hasta aprobar; con el módulo encendido → Mercado Pago también espera. La prueba de navegador A15 se actualiza al significado nuevo. La prueba de navegador A7 («pagar y cerrar la pestaña antes de volver») hoy acepta «en revisión o publicada»; se ajusta para exigir **publicada y sin revisar** solo con el aviso de Mercado Pago, sin que el cliente vuelva.
   - **Riesgo**: que una publicación pague y no aparezca, o aparezca sin pagar. Mitigación: la prueba cubre los 5 lugares, uno por uno.
+  - **Hecho (2026-12-17)**: regla `shared/jobs/destinoDeLaPublicacionPagada.ts` y servicio único `server/services/publicacionPagada.ts`
+    (estado con UPDATE condicional, «sin revisar», avisos). Lo usan la vuelta del pago y el aviso de Mercado Pago, que vuelve a confirmar
+    publicaciones (salió de `TIPOS_QUE_CONFIRMA_EL_RETORNO`) con el mismo reclamo atómico; saldo y transferencia, a aprobación. El freno arranca
+    apagado (semilla y lectura sin fila); el aumento pagado por Mercado Pago se aplica al volver y queda «sin revisar». Dos hallazgos
+    corregidos dentro de la tarea (plan, «Anotado durante la implementación»): reactivar salteaba la revisión con el freno apagado, y el aviso
+    al administrador por un pago en cuotas salía dos veces.
+  - **Verificación**: integración nueva `destinoDeLaPublicacionPagada` antes 3/9 (pasaban freno encendido, transferencia y saldo), después
+    11/11 (sumó los dos casos de cuotas). Unitarias 189/189 (2792, con la regla nueva y la de reactivar). Integración completa 232/232 archivos
+    salvo `cicloDeLaPublicacion` (2 casos del hallazgo de reactivar); corregido, ese archivo y los 8 que reactivan 104/104. Navegador:
+    `A-publicar-y-pagar` (A1, A2, A5, A7, A10, A14, A15 reescritas), `tiempo-real` M12 y `pago-con-saldo-en-el-panel` 17/18 en tanda; la
+    que falló fue A14, la intermitente ya anotada (el servidor la dejó bien en revisión, la pantalla tardó), y sola 2/2. A7 exige ahora
+    «publicada y sin revisar» solo con el aviso automático. No se corrió A7 contra el código viejo (la integración cubre ese antes).
 
 - [ ] **T12 — Lista «sin revisar» y comprobantes** · `server/routes/admin/jobs.ts` (ruta nueva «marcar revisada»), `client/pages/admin/JobManager.tsx`, `server/routes/payments.ts` (subir comprobante ~1773)
   - Lista y filtro «Sin revisar» en Publicaciones, con «Marcar revisada», pausar y rechazar, que ya existen. El registro de la operación de

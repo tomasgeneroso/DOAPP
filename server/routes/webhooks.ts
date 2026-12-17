@@ -15,7 +15,7 @@ import { MEMBERSHIP_PROMO_DAYS } from '../../shared/constants/membershipPricing.
 import { beneficiosPro } from '../../shared/constants/beneficiosPro.js';
 import { Op } from 'sequelize';
 import crypto from 'crypto';
-import { esIdDePagoMp, ESTADOS_YA_PROCESADOS, TIPOS_QUE_CONFIRMA_EL_RETORNO, condicionesNoPermitidas } from '../services/pagoMercadoPago.js';
+import { esIdDePagoMp, ESTADOS_CAPTURABLES, ESTADOS_YA_PROCESADOS, TIPOS_QUE_CONFIRMA_EL_RETORNO, condicionesNoPermitidas } from '../services/pagoMercadoPago.js';
 
 const router = express.Router();
 
@@ -684,6 +684,18 @@ async function handlePaymentWebhook(data: any, ip: string) {
       const montoOk = Number.isFinite(recibido) && recibido > 0 && recibido === esperado;
 
       if (!montoOk || !monedaOk || condicion) {
+        // Condicional, como en la vuelta del pago: si la vuelta del cliente ya lo dejó en revisión (y avisó), este aviso no vuelve a avisar.
+        // Desde que el webhook confirma publicaciones (spec 008, T11) llegan los dos casi juntos.
+        const [enRevision] = await Payment.update(
+          { status: 'pending_verification' } as any,
+          { where: { id: foundPayment.id, status: { [Op.in]: [...ESTADOS_CAPTURABLES] } } },
+        );
+        if (enRevision === 0) {
+          logger.payment('WEBHOOK_DUPLICATE', 'Pago que no coincide: ya estaba en revisión o procesado, no se avisa de nuevo', {
+            paymentId: foundPayment.id?.toString(),
+          });
+          return;
+        }
         foundPayment.status = 'pending_verification';
         await foundPayment.save();
 
@@ -866,56 +878,50 @@ async function handleApprovedPayment(payment: any, metadata: any) {
     return;
   }
 
-  // Check if it's a job publication payment
+  // Pago de una publicación (spec 008, T11). Antes este aviso no la confirmaba (solo guardaba el número de operación) y, cuando lo hacía, la
+  // dejaba siempre «pendiente de aprobación» sin mirar el módulo. Ahora hace lo mismo que la vuelta del pago: con el pago verificado arriba
+  // (monto exacto, moneda, sin cuotas ni cupón) la publica y queda «sin revisar», o la deja esperando si el freno está encendido. Así se
+  // publica aunque el cliente cierre la pestaña antes de volver.
   if (metadata?.type === 'job_publication' || payment.paymentType === 'job_publication') {
-    // *** CAMBIO CRÍTICO: No auto-aprobar, esperar verificación del admin ***
-    payment.status = 'pending_verification';
+    // Se "reclama" el pago con el mismo UPDATE condicional que la vuelta del pago: si los dos llegan juntos, uno solo publica y avisa;
+    // el otro ve el pago ya procesado (la vuelta responde lo mismo que la primera vez).
+    const [reclamados] = await Payment.update(
+      { status: 'completed', mercadopagoVerifiedAt: new Date() } as any,
+      { where: { id: payment.id, status: { [Op.in]: [...ESTADOS_CAPTURABLES] } } },
+    );
+    if (reclamados === 0) {
+      logger.payment('WEBHOOK_DUPLICATE', 'Publicación: el pago ya lo había confirmado la vuelta del cliente u otro aviso', {
+        paymentId: payment.id?.toString(),
+      });
+      return;
+    }
+    payment.status = 'completed';
     payment.mercadopagoVerifiedAt = new Date();
+    // Lo demás que trajo el aviso (número de operación, medio, tarjeta, costo real de Mercado Pago).
     await payment.save();
 
-    const job = await Job.findOne({ where: { publicationPaymentId: payment.id } });
-    if (job) {
-      // Job stays in pending_payment status until admin approves
-      job.status = 'pending_approval';
-      await job.save();
-
-      // Notificación al usuario: pago recibido, pendiente de verificación
-      await Notification.create({
-        recipientId: payment.payerId,
-        type: "info",
-        category: "payment",
-        title: "Pago recibido",
-        message: `Tu pago para publicar "${job.title}" fue recibido y está pendiente de verificación por un administrador.`,
-        relatedModel: "Job",
-        relatedId: job.id,
-        sentVia: ["in_app"],
-      });
-
-      // Notificación al admin
-      const adminUsers = await User.findAll({
-        where: {
-          ...DONDE_ES_ADMIN
-        }
-      });
-
-      for (const admin of adminUsers) {
+    const { publicarLaPublicacionPagada } = await import('../services/publicacionPagada.js');
+    const r = await publicarLaPublicacionPagada(payment, 'mercadopago');
+    logger.payment('SUCCESS', `Publicación pagada confirmada por el aviso de Mercado Pago: ${r.estado ?? 'sin trabajo'}`, {
+      paymentId: payment.id?.toString(),
+      data: { jobId: r.job?.id, estado: r.estado, cambiado: r.cambiado },
+      userId: payment.payerId?.toString(),
+    });
+    if (!r.job) {
+      // Cobrado y sin publicación que lo espere: lo tiene que ver una persona.
+      const admins = await User.findAll({ where: { ...DONDE_ES_ADMIN } });
+      for (const admin of admins) {
         await Notification.create({
           recipientId: admin.id,
-          type: "warning",
-          category: "admin",
-          title: "Nuevo pago pendiente de verificación",
-          message: `Pago de MercadoPago para publicar "${job.title}" - $${payment.amount} ARS`,
-          relatedModel: "Payment",
+          type: 'error',
+          category: 'admin',
+          title: 'Pago de publicación sin publicación',
+          message: `Mercado Pago confirmó un pago de publicación ($${payment.amount} ARS) que no está vinculado a ningún trabajo. Revisalo.`,
+          relatedModel: 'Payment',
           relatedId: payment.id,
-          sentVia: ["in_app"],
-        });
+          sentVia: ['in_app'],
+        } as any);
       }
-
-      logger.payment('PENDING_VERIFICATION', `Job publication payment pending admin verification: ${job.id}`, {
-        paymentId: payment.id?.toString(),
-        data: { jobId: job.id, jobTitle: job.title },
-        userId: payment.payerId?.toString()
-      });
     }
   } else {
     // Un aviso repetido del mismo pago no vuelve a avisar a nadie (ver la marca más abajo).
