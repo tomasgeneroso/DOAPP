@@ -153,6 +153,9 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   en `mobile/app/create-job.tsx` las expresiones del campo perdieron las barras invertidas (`/D/g` en vez de `/\D/g`, `(d{3})` en vez de
   `(\d{3})`). Quita la letra «D» en vez de lo que no es número y no pone los puntos de miles. Con el teclado numérico casi no se nota, pero
   un punto o una coma escritos llegan al servidor (`parseFloat("15.000")` = 15). No es de esta spec: queda para que el dueño decida.
+  **Resuelto (2026-12-17, el dueño: «corregir»)**: las dos reglas pasan a `mobile/utils/precioEscrito.ts` (`digitosDelPrecio`,
+  `precioConMiles`) con su prueba. Antes: «15.000» se mandaba como 15 y «2.500.000» como 2,5; ahora van 15000 y 2500000, y se ve el punto
+  de miles al escribir.
 - **El botón «Enviar cotización» se ve aunque la publicación no acepte contraofertas** (T7): en la ficha web, después de postularse, el
   botón aparece siempre. Desde T3 el servidor rechaza la cotización por otro total con «no», así que no hay riesgo de dinero, pero la pantalla
   ofrece algo que después se rechaza. Encaja en F1; se puede sumar a T15 (filtros y ofertas) o como arreglo aparte, lo que diga el dueño.

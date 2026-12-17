@@ -44,6 +44,7 @@ import { diaParaElServidor } from '../services/calendario';
 import { leerTareasDeCreacion } from '../../shared/jobs/tareasDeCreacion';
 import { sanearCalle, validarCalleYNumero } from '../../shared/geo/lugares';
 import { AVISO_FIN_FLEXIBLE, motivoDelFinFlexibleFueraDePlazo, textoDelPlazoDelFin } from '../../shared/jobs/fechaDeFinFlexible';
+import { digitosDelPrecio, precioConMiles } from '../utils/precioEscrito';
 
 export default function CreateJobScreen() {
   const router = useRouter();
@@ -432,8 +433,8 @@ export default function CreateJobScreen() {
                     ]}
                     placeholder="Ej: 15.000"
                     placeholderTextColor={themeColors.text.muted}
-                    value={price ? price.replace(/B(?=(d{3})+(?!d))/g, '.') : ''}
-                    onChangeText={(v) => setPrice(v.replace(/D/g, '').replace(/^0+(?=d)/, '').slice(0, 12))}
+                    value={price ? precioConMiles(price) : ''}
+                    onChangeText={(v) => setPrice(digitosDelPrecio(v))}
                     keyboardType="numeric"
                   />
                   <Text style={[styles.helperText, { color: themeColors.text.muted }]}>
