@@ -943,6 +943,6 @@ export function diasHabilesDesde(desde: Date, hasta: Date = new Date()): number 
 
 /**
  * A los cuantos dias habiles sin cotizacion aceptada se pausa una publicacion.
- * El numero vive en shared/constants/policies.ts, junto con los terminos (6.6).
+ * El numero vive en shared/constants/policies.ts.
  */
 export const DIAS_HABILES_ANTES_DE_PAUSAR = POLITICAS.COTIZAR_DIAS_HABILES_ANTES_DE_PAUSAR;

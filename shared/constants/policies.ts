@@ -215,8 +215,9 @@ export const POLITICAS = {
   CANCELACION_EN_REVISION_PARTE_COMISION: 0.5,
 
   /**
-   * Dias habiles sin cotizacion aceptada antes de pausar una publicacion
-   * "a cotizar". T&C 6.6.
+   * Dias habiles sin cotizacion aceptada antes de pausar una publicacion sin
+   * pagar (server/jobs/pauseStaleJobs.ts). Ya no figura en los terminos: el
+   * punto 6.6 se elimino con la spec 008 (T16).
    */
   COTIZAR_DIAS_HABILES_ANTES_DE_PAUSAR: 10,
 

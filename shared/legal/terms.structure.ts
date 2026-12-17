@@ -55,18 +55,7 @@ export const TERMS_BODY: TermsBlock[] = TERMS_BODY_KEYS.map((key) => ({
   kind: classifyTermsKey(key),
 }));
 
-/**
- * La seccion 19 (pago al terminar). Ya no entra en el cuerpo: la modalidad se
- * fue con la spec 008 (T9). Las claves y su texto salen en T16.
- */
-export const TERMS_PAGO_AL_TERMINAR_KEYS: string[] = [
-  's19Title', 's19p1', 's19p2', 's19p3', 's19p4', 's19p5', 's19p6', 's19p7', 's19note',
-];
-
-/**
- * El cuerpo del documento. La seccion 19 (pago al terminar) ya no entra: la
- * modalidad se fue con la spec 008 (T9) y su texto sale en T16.
- */
+/** El cuerpo del documento (la seccion 19 se elimino con la spec 008, T16). */
 export function termsBodyKeys(): string[] {
   return TERMS_BODY_KEYS;
 }

@@ -54,6 +54,7 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 4.4 | Deploy de staging | ✅ | Probado hoy: un corte de SSH al servidor dejó el commit anterior andando (rollback) y el reintento desplegó bien. |
 | 4.5 | `MP_WEBHOOK_PROCESA_PAGOS=true` en staging | ⏳ para más adelante (el dueño, 2026-12-17) | Producción la tiene; staging no. Sin ella, en staging el aviso automático de Mercado Pago no confirma nada: la publicación (spec 008, T11) se confirma solo cuando el cliente vuelve de pagar, y el pago en efectivo pide «recargá la página». Ponerla deja staging igual a producción y permite probar ahí que se publique aunque el cliente cierre la pestaña (prueba A7). |
 | 4.6 | Freno de publicaciones en producción | ⏳ al desplegar 008 | La fila del módulo «Aprobación de publicaciones pagadas» en producción seguramente quedó encendida (antes arrancaba encendido). Con el freno encendido todo sigue yendo a aprobación: para que lo pagado por Mercado Pago se publique solo (D14), apagarlo desde Módulos después de desplegar. |
+| 4.7 | Correo por los Términos nuevos (008) | ⏳ al desplegar 008 | El cartel de la versión 3 aparece solo a las cuentas que ya existían. El correo se manda aparte desde `/admin/correos`, categoría «servicio», con los puntos de `shared/legal/cambiosDePoliticas.ts`. |
 
 ## 5. Decisiones abiertas
 

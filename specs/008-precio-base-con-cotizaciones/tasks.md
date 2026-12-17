@@ -244,12 +244,22 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque H — Textos y términos (F7) · necesita C, D y E
 
-- [ ] **T16 — Términos y ayuda** · `shared/legal/terms.es.ts`, `shared/legal/terms.en.ts`, `shared/legal/terms.structure.ts`, `client/content/ayudas.ts`, `client/pages/admin/manualContenido.ts`, plantillas de correo que lo nombren
+- [x] **T16 — Términos y ayuda** · `shared/legal/terms.es.ts`, `shared/legal/terms.en.ts`, `shared/legal/terms.structure.ts`, `client/content/ayudas.ts`, `client/pages/admin/manualContenido.ts`, plantillas de correo que lo nombren
   - 6.4 reescrito sin modalidades; 6.6 y sección 19 fuera; 7.9 y 7.12 con los dos plazos de hoy (D11) y «siempre saldo a favor, retiro desde
     la vista de saldo»; sube la versión y se avisa a los usuarios.
   - **Verificación**: criterio 15, búsqueda de «a cotizar», «pago al terminar», «quote», «pay on completion» en contenido público y móvil = 0
     fuera del historial; prueba de términos actualizada.
   - **Riesgo**: dejar una referencia cruzada rota (otro punto que cite el 6.6 o el 19). Mitigación: buscar los números de punto citados.
+  - ✅ **Verificado 2026-12-17**: 6.4 reescrito (toda publicación tiene precio, contraofertas solo si se aceptan, en un equipo partes iguales);
+    6.6 «sin contenido» para no renumerar (6.8 y 6.9 se citan en 18 lugares); sección 19 fuera, con `TERMS_PAGO_AL_TERMINAR_KEYS` y
+    `DIAS_ORDEN`; 7.9 (el sobrante de una oferta menor o de una baja va siempre a saldo y se retira desde la vista de saldo; la cancelación
+    sigue con sus dos vías, como hace el código) y 7.12 con los dos plazos de hoy (D11), en español e inglés; fecha 17/12/2026 y aviso
+    versión 3 en `cambiosDePoliticas.ts` (cartel a las cuentas existentes; el correo se manda aparte desde `/admin/correos`, ver lista de
+    salida). Búsqueda de «a cotizar», «pago al terminar», «open to quotes», «pay on completion» en contenido público, ayuda, manual, correos
+    y celular: 0 fuera de comentarios y de los scripts de conteo del administrador; se corrigió un texto suelto en
+    `situacionParaLaPersona.ts`. Pruebas de términos: antes 6 fallaban, después 16/16; términos sincronizados y momentos 113/113;
+    integración de avisos 37/37; navegador `terminos-008.spec.ts` 2/2 (escritorio y celular; es nueva, no se corrió con el texto viejo);
+    unitarias 2804; celular 518/518; tipos limpios. Hallazgo anotado en el plan: `pauseStaleJobs` sigue y no hace nada.
 
 ---
 

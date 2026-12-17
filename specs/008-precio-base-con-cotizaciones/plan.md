@@ -197,3 +197,10 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   va en el detalle del pago compartido (`shared/pagos/detalleDelPagoDeLaPublicacion.ts`), que ven el equipo y quien publicó; la subida
   del administrador ya existía (`admin-proof`, no cambia el estado). «Marcar revisada» pasa a ser una ruta con auditoría y reemplaza
   «Marcarme como revisor», que se podía desmarcar y no dejaba rastro.
+- **Hallazgo en T16 (2026-12-17, art. VIII, no se arregla en T16)**: la tarea programada `server/jobs/pauseStaleJobs.ts` («pausa las
+  publicaciones sin cotización aceptada a los 10 días hábiles», con su constante `COTIZAR_DIAS_HABILES_ANTES_DE_PAUSAR` y el conteo del
+  panel en `server/routes/admin/jobs.ts`) sigue existiendo. Solo toca publicaciones abiertas **sin pagar**, que con la 008 ya no
+  deberían existir, así que no hace nada; pero los términos ya no la nombran (el 6.6 se eliminó). Propuesta: borrarla en T17 junto con
+  las columnas, o dejarla anotada para después. **Decisión del dueño pendiente.**
+- **Decisión de redacción en T16**: el 6.6 queda «sin contenido» en vez de renumerar: el 6.8 y el 6.9 se citan en 18 lugares
+  (privacidad, avisos, contratos y pruebas) y renumerar los rompía.

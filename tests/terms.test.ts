@@ -1,8 +1,8 @@
 import {
   TERMS_BODY_KEYS,
-  TERMS_PAGO_AL_TERMINAR_KEYS,
   termsBodyKeys,
 } from '../shared/legal/terms.structure.js';
+import { cambioVigente } from '../shared/legal/cambiosDePoliticas.js';
 import { termsEs } from '../shared/legal/terms.es.js';
 import { termsEn } from '../shared/legal/terms.en.js';
 
@@ -33,11 +33,50 @@ describe('terminos y condiciones', () => {
     expect(new Set(TERMS_BODY_KEYS).size).toBe(TERMS_BODY_KEYS.length);
   });
 
-  describe('spec 008 T9: el pago al terminar ya no existe', () => {
-    it('la seccion 19 no entra en el documento (su texto sale en T16)', () => {
+  describe('spec 008 T16: sin «a cotizar» ni «pago al terminar»', () => {
+    const textos = (d: Record<string, unknown>) => Object.values(d).map(String).join('\n');
+
+    it('la seccion 19 ya no existe: ni en el documento ni en los textos', () => {
       expect(termsBodyKeys()).toEqual(TERMS_BODY_KEYS);
-      for (const k of TERMS_PAGO_AL_TERMINAR_KEYS) expect(termsBodyKeys()).not.toContain(k);
       expect(TERMS_BODY_KEYS[TERMS_BODY_KEYS.length - 1]).toBe('importantNote');
+      for (const d of [termsEs, termsEn]) expect(Object.keys(d).filter((k) => /^s19/.test(k))).toEqual([]);
+    });
+
+    it('ningun texto habla de publicar «a cotizar» ni de «pago al terminar», en los dos idiomas', () => {
+      expect(textos(termsEs)).not.toMatch(/a cotizar|pago al terminar|orden de pago/i);
+      expect(textos(termsEn)).not.toMatch(/open to quotes|pay(ment)? on completion|payment order/i);
+    });
+
+    it('el 6.6 queda sin contenido y conserva la numeracion (6.7 a 6.9 se citan en otros lados)', () => {
+      expect(termsEs.s6p6).toMatch(/^6\.6\. \(Sin contenido/);
+      expect(termsEn.s6p6).toMatch(/^6\.6\. \(No content/);
+      expect(termsEs.s6p8).toMatch(/^6\.8\./);
+    });
+
+    it('6.4: toda publicacion tiene precio; contraofertas solo si se aceptan; en un equipo, partes iguales', () => {
+      expect(termsEs.s6p4).toMatch(/Toda publicación indica un monto/);
+      expect(termsEs.s6p4).toMatch(/acepta contraofertas/);
+      expect(termsEs.s6p4).toMatch(/partes iguales/);
+      expect(termsEn.s6p4).toMatch(/accepts counter-offers/);
+    });
+
+    it('7.9 y 7.12 (D11): el sobrante va siempre a saldo, con los dos plazos de hoy', () => {
+      expect(termsEs.s7p9).toMatch(/queda siempre como saldo a favor/);
+      expect(termsEs.s7p9).toMatch(/no se devuelve al medio de pago/);
+      expect(termsEs.s7p9).toMatch(/vista de saldo/);
+      expect(termsEn.s7p9).toMatch(/always becomes Platform credit/);
+      expect(termsEs.s7p12).toMatch(/los dos plazos del sobrante/);
+      expect(termsEs.s7p12).toMatch(/recién cuando el trabajo termina/);
+      expect(termsEn.s7p12).toMatch(/two periods for the leftover/);
+    });
+
+    it('la version sube y se avisa: el cambio vigente nombra los puntos que cambiaron', () => {
+      const c = cambioVigente();
+      expect(c.version).toBeGreaterThanOrEqual(3);
+      expect(c.enlace).toBe('/legal/terminos-y-condiciones');
+      expect(c.puntos.join(' ')).toMatch(/6\.4/);
+      expect(c.puntos.join(' ')).toMatch(/7\.9/);
+      expect(termsEs.lastUpdated).toMatch(/17 de Diciembre de 2026/);
     });
   });
 
@@ -48,10 +87,6 @@ describe('terminos y condiciones', () => {
 
     it('dice que hay que pagar antes de que el trabajador quede seleccionado', () => {
       expect(termsEs.s6p5).toMatch(/despu[ée]s de que el pago se acredite/i);
-    });
-
-    it('dice que un trabajo pagado no se pausa', () => {
-      expect(termsEs.s6p6).toMatch(/no se pausan/i);
     });
 
     it('no promete un monto minimo de trabajo: solo existe el de ampliacion, sin numero', () => {

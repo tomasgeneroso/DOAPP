@@ -40,6 +40,17 @@ export const CAMBIOS_DE_POLITICAS: CambioDePoliticas[] = [
     ],
     enlace: '/legal/privacidad',
   },
+  {
+    version: 3,
+    titulo: 'Actualizamos los Términos: precio, contraofertas y saldo a favor',
+    puntos: [
+      'Toda publicación tiene precio y se paga al publicar (Términos 6.4): ya no hay publicaciones «sin precio». Si la publicación acepta contraofertas, quien trabaja puede ofrecer otro monto o cotizar; si no, se postula al precio publicado.',
+      'En los trabajos para varias personas el precio es el total y cada lugar cobra una parte igual; cada oferta es solo por esa parte.',
+      'Lo que sobra cuando aceptás una oferta menor o bajás el presupuesto queda siempre como saldo a favor (7.9 y 7.12). Desde tu saldo decidís si lo usás o lo transferís a tu banco.',
+      'Ya no existe la modalidad sin protección de pago: se quitó la sección 19.',
+    ],
+    enlace: '/legal/terminos-y-condiciones',
+  },
 ];
 
 export const cambioVigente = (): CambioDePoliticas => CAMBIOS_DE_POLITICAS[CAMBIOS_DE_POLITICAS.length - 1];
