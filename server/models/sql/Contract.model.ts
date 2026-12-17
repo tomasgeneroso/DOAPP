@@ -632,11 +632,6 @@ export class Contract extends Model {
   @Column(DataType.DECIMAL(5, 2))
   percentageOfBudget?: number;
 
-  /** Spec 008 (T9): columna VIEJA. Todo contrato es con protección de pago; nadie la lee. Sale con la columna en T17. */
-  @Default('escrow')
-  @AllowNull(false)
-  @Column(DataType.STRING(20))
-  paymentMode!: 'escrow';
 
   // ============================================
   // TASK CLAIM SYSTEM

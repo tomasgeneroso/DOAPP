@@ -22,6 +22,12 @@ import { Contract } from '../../server/models/sql/Contract.model.js';
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 import { baseHabilitada, borrarACotizarDeStaging } from '../../server/scripts/borrarACotizarDeStaging.js';
 import { contarModalidadesViejas } from '../../server/scripts/contarModalidadesViejas.js';
+import { duenoDelEsquema } from '../helpers/ddl.js';
+
+// El script corre ANTES de la migración de T17 (que borra la columna): la prueba la vuelve a poner para sembrar «a cotizar», sin depender
+// del orden en que corran los archivos.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const migracionT17 = require('../../migrations/20261217100000-borrar-modalidades-viejas.cjs');
 
 describe('008 T8 · borrar «a cotizar» de staging', () => {
   let cliente: any, trabajador: any;
@@ -46,6 +52,7 @@ describe('008 T8 · borrar «a cotizar» de staging', () => {
   let chatFijo = '';
 
   beforeAll(async () => {
+    await migracionT17.down({ sequelize: duenoDelEsquema() });
     // Que no quede ninguna a cotizar de otros archivos: este archivo cuenta todas.
     await sequelize.query(`UPDATE jobs SET pricing_mode = 'fixed' WHERE pricing_mode = 'quote'`);
     cliente = await crearUsuario({ role: 'client' });

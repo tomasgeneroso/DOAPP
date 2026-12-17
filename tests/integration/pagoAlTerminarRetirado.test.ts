@@ -66,7 +66,8 @@ describe('008 T9 · el pago al terminar ya no existe', () => {
     expect(r.status).toBe(201);
     trabajos.push(r.body.job.id);
     const guardado = await Job.findByPk(r.body.job.id);
-    expect(guardado!.paymentMode).toBe('escrow');
+    // Spec 008 (T17): la columna ya no existe; lo que pidió el cliente no deja rastro.
+    expect((guardado as any).dataValues).not.toHaveProperty('paymentMode');
     expect(guardado!.status).toBe('draft');
     expect(guardado!.publicationPaid).toBe(false);
   });

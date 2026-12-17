@@ -2,7 +2,7 @@
  * El precio de una publicación (spec 008, D7): ya no existe «a cotizar». Toda publicación tiene precio base y se paga antes de publicar; quien trabaja
  * puede ofrecer otro precio (con el monto o con una cotización) solo si la publicación «acepta contraofertas» (shared/jobs/precioDelLugar.ts).
  *
- * La columna `pricing_mode` queda en la base hasta T17 (se borra en un despliegue aparte); el código ya no la lee.
+ * La columna `pricing_mode` se borró en T17 (migrations/20261217100000-borrar-modalidades-viejas.cjs).
  */
 export interface TrabajoConPrecio {
   price?: number | string | null;

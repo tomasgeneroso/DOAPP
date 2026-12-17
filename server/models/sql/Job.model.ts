@@ -508,15 +508,6 @@ export class Job extends Model {
   // ============================================
 
   /**
-   * VIEJA (spec 008): «a cotizar» ya no existe y el código no lee ni escribe esta columna; toda publicación tiene precio base. Queda mapeada
-   * solo hasta que T17 la borre en un despliegue aparte (borrarla del modelo antes rompería las consultas mientras la columna exista).
-   */
-  @Default('fixed')
-  @AllowNull(false)
-  @Column(DataType.STRING(10))
-  pricingMode!: 'fixed' | 'quote';
-
-  /**
    * Cuando se pauso por no conseguir cotizacion aceptada.
    *
    * Se guarda la fecha y no un booleano porque el cliente puede renovarlo: sin
@@ -623,11 +614,6 @@ export class Job extends Model {
   @Column(DataType.STRING(20))
   cancellationRefundPreference?: 'saldo' | 'devolucion' | null;
 
-  /** Spec 008 (T9): columna VIEJA. Todo trabajo es con protección de pago; nadie la lee. Sale con la columna en T17. */
-  @Default('escrow')
-  @AllowNull(false)
-  @Column(DataType.STRING(20))
-  paymentMode!: 'escrow';
 
   // Estado anterior del job (para restaurar si se cancela el pago)
   @Column(DataType.STRING(50))

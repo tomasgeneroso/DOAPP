@@ -265,13 +265,23 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Bloque I — Borrar las columnas viejas (F8) · en un despliegue aparte, después de A–H en staging
 
-- [ ] **T17 — Migración y esquema al arrancar** · migración nueva, `server/config/ensureSchema.ts` (~181–220 y ~382), `server/models/sql/Job.model.ts`, `server/models/sql/Contract.model.ts`
+- [x] **T17 — Migración y esquema al arrancar** · migración nueva, `server/config/ensureSchema.ts` (~181–220 y ~382), `server/models/sql/Job.model.ts`, `server/models/sql/Contract.model.ts`
   - Borra `jobs.pricing_mode`, `jobs.payment_mode` y `contracts.payment_mode`. Se niega si queda alguna fila a cotizar o con «pago al
     terminar». `down` las recrea con su valor de siempre. El esquema al arrancar deja de crearlas, con una prueba que falla si vuelven. El
     valor del tipo de pago queda (Postgres no lo saca) y se anota.
   - **Verificación**: ida y vuelta en una base con el esquema actual; con una fila a cotizar sembrada, la ida falla con un mensaje claro;
     reiniciar el servidor no las vuelve a crear; suites completas.
   - **Riesgo**: que corra con código viejo todavía desplegado. Mitigación: va en un despliegue posterior a A–H.
+  - ✅ **Verificado 2026-12-17**: `migrations/20261217100000-borrar-modalidades-viejas.cjs` (las tres juntas en una transacción; se niega con
+    «quedan N publicaciones a cotizar / contratos con pago al terminar… No se cambió nada»; se puede repetir; `down` las recrea con 'fixed' y
+    'escrow'). Campos fuera de `Job` y `Contract`; `ensureSchema` ya no crea las columnas ni agrega 'on_completion' al tipo de pago (el valor
+    que ya existe queda: Postgres no lo saca). `migracionBorrarModalidadesViejas.test.ts`: antes 3/6, después 6/6 (ida y vuelta, se niega con
+    una a cotizar y con un contrato de pago al terminar, el código crea y lee trabajos y contratos sin las columnas, el esquema al arrancar no
+    las vuelve a crear). Integración completa: todo pasa salvo `borrarACotizarDeStaging` (sembraba «a cotizar» sin la columna: ahora la
+    recrea con el `down`); los archivos que fallaron por correr dos pruebas a la vez sobre la misma base pasan solos (82/82). Unitarias 2804;
+    navegador A, B y regresión 006 25/25; tipos y lint limpios.
+  - **Despliegue**: la migración corre con el `db:migrate` del despliegue. Para respetar «I en un despliegue aparte», primero se mezcla a
+    staging hasta el commit de T16 y, cuando eso anda, el de T17 (lista de salida 4.8).
 
 ---
 

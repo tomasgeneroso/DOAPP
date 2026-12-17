@@ -177,48 +177,13 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'jobs.cancellation_refund_preference', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS cancellation_refund_preference VARCHAR(20)` },
   // El cliente pidio cancelar mientras esperaba aprobacion: sale de una cola y entra a otra.
   { label: 'jobs.cancellation_requested_at', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS cancellation_requested_at TIMESTAMPTZ` },
-  /**
-   * Modo de pago: 'escrow' (con proteccion, el normal) u 'on_completion' (sin
-   * retencion, se paga al terminar). Va en las dos tablas a proposito: el
-   * contrato copia el modo del trabajo al crearse y no lo mira mas, para que
-   * cambiar el modo de una publicacion no le cambie las reglas a mitad de
-   * camino a un contrato vivo.
-   */
-  { label: 'jobs.payment_mode', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS payment_mode VARCHAR(20) NOT NULL DEFAULT 'escrow'` },
+  // jobs.payment_mode y contracts.payment_mode («pago al terminar») ya no se crean: la spec 008 (T17) las borra
+  // (migrations/20261217100000-borrar-modalidades-viejas.cjs). Una prueba falla si vuelven a aparecer aca.
   { label: 'contracts.payout_requested_at', sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS payout_requested_at TIMESTAMPTZ` },
   { label: 'contracts.delivery_photos', sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS delivery_photos JSONB NOT NULL DEFAULT '[]'::jsonb` },
   { label: 'contracts.photo_consent_at', sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS photo_consent_at TIMESTAMPTZ` },
-  { label: 'contracts.payment_mode', sql: `ALTER TABLE contracts ADD COLUMN IF NOT EXISTS payment_mode VARCHAR(20) NOT NULL DEFAULT 'escrow'` },
-  // Vencimiento de la orden de pago al terminar. Una orden abierta para siempre
-  // es plata que nadie reclama y un contrato que nunca cierra.
+  // Vencimiento de un pago (lo usaba la orden de pago al terminar; queda en el modelo de pagos).
   { label: 'payments.expires_at', sql: `ALTER TABLE payments ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ` },
-  /**
-   * 'on_completion' como tipo de pago: la orden que se crea cuando el trabajo
-   * termina, en el modo sin retencion.
-   *
-   * Se busca el nombre del tipo en vez de escribirlo: segun como haya quedado
-   * la tabla en cada entorno, payment_type puede ser un ENUM de Postgres o un
-   * VARCHAR, y un ALTER TYPE sobre un VARCHAR revienta. Si no es un enum, no
-   * hay nada que agregar y el bloque no hace nada.
-   */
-  {
-    label: "payments.payment_type += 'on_completion'",
-    sql: `
-      DO $$
-      DECLARE nombre_tipo text;
-      BEGIN
-        SELECT t.typname INTO nombre_tipo
-        FROM pg_type t
-        JOIN pg_attribute a ON a.atttypid = t.oid
-        JOIN pg_class c ON c.oid = a.attrelid
-        WHERE c.relname = 'payments' AND a.attname = 'payment_type' AND t.typtype = 'e';
-
-        IF nombre_tipo IS NOT NULL THEN
-          EXECUTE format('ALTER TYPE %I ADD VALUE IF NOT EXISTS %L', nombre_tipo, 'on_completion');
-        END IF;
-      END $$;
-    `,
-  },
   // Los pagos de publicidad como tipo de pago (solo hace algo donde payment_type sea un ENUM; en un VARCHAR no hay nada que agregar).
   {
     label: "payments.payment_type += 'profile_promotion' y 'advertisement'",
@@ -378,8 +343,7 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   // --- jobs.allow_counter_offers ---
   { label: 'jobs.allow_counter_offers', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS allow_counter_offers BOOLEAN NOT NULL DEFAULT true` },
 
-  // --- publicacion a cotizar y pausa por inactividad ---
-  { label: 'jobs.pricing_mode', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS pricing_mode VARCHAR(10) NOT NULL DEFAULT 'fixed'` },
+  // --- pausa por inactividad (jobs.pricing_mode, «a cotizar», ya no se crea: la borra la spec 008, T17) ---
   { label: 'jobs.paused_for_inactivity_at', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS paused_for_inactivity_at TIMESTAMPTZ` },
   { label: 'jobs.resumed_at', sql: `ALTER TABLE jobs ADD COLUMN IF NOT EXISTS resumed_at TIMESTAMPTZ` },
 
