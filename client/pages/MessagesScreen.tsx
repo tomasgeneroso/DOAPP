@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { aceptaCotizacion } from "../../shared/jobs/precioDelLugar";
 import { getImageUrl } from '@/utils/imageUrl';
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -882,7 +883,8 @@ export default function MessagesScreen() {
 
                 <div className="flex items-center gap-1 sm:gap-2">
                   {!chatCerrado && (<>
-                  {/* Cotizar / Facturar — mismo estilo que el resto de la cabecera */}
+                  {/* Cotizar / Facturar — mismo estilo que el resto de la cabecera. No, si el trabajo del chat no acepta contraofertas. */}
+                  {aceptaCotizacion((activeConversation as any)?.job) && (
                   <button
                     onClick={() => {
                       const recipientId = getId(otherParticipant);
@@ -899,6 +901,7 @@ export default function MessagesScreen() {
                     <ClipboardList className="h-5 w-5" />
                     <span className="hidden sm:inline">Cotizar / Facturar</span>
                   </button>
+                  )}
 
                   {/* Proponer precio: abre el panel acá mismo */}
                   <button

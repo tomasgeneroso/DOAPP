@@ -359,7 +359,12 @@ export default function ContractsScreen() {
                       {['in_progress', 'completed', 'awaiting_confirmation'].includes(contract.status) && (
                         <button
                           type="button"
-                          onClick={() => navigate(`/disputes/new?contractId=${contract.id}`)}
+                          onClick={(e) => {
+                            // Está dentro del enlace de la tarjeta: sin esto, el enlace llevaba al contrato en vez de al reclamo.
+                            e.preventDefault();
+                            e.stopPropagation();
+                            navigate(`/disputes/new?contractId=${contract.id}`);
+                          }}
                           className="flex items-center gap-1.5 rounded-lg bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-600 transition-colors hover:bg-orange-100 hover:text-orange-700 dark:bg-orange-900/20 dark:text-orange-400 dark:hover:bg-orange-900/30"
                           title="Reportar un problema con este contrato"
                         >

@@ -24,7 +24,7 @@ import {
 import type { Job } from "@/types";
 import { getClientInfo } from "@/lib/utils";
 import Transicion from "../components/ui/Transicion";
-import { lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { aceptaCotizacion, lugaresDelTrabajo, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
 import { textoParaQuienSePostula } from "../../shared/jobs/plazasSinCubrir";
 import { AVISO_DE_FOTOS_AL_CONTRATAR } from "../../shared/momentos/momentos";
 import { AVISO_DEL_INICIO_PARA_QUIEN_TRABAJA } from "../../shared/contratos/inicioYFinDelContrato";
@@ -463,7 +463,8 @@ export default function JobApplicationSummary() {
                 <span className="text-xs text-sky-100 font-normal">{variosLugares ? "Con el precio publicado, sin cotización" : t('jobApply.noQuote')}</span>
               </button>
 
-              {/* Apply with quote */}
+              {/* Apply with quote: solo si el trabajo acepta contraofertas */}
+              {aceptaCotizacion(job as any) && (
               <button
                 onClick={() => {
                   const clientId = typeof job?.client === 'object'
@@ -478,6 +479,7 @@ export default function JobApplicationSummary() {
                 <span className="text-base">{t('jobApply.applyWithQuote')}</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-normal">{t('jobApply.proposePrice')}</span>
               </button>
+              )}
 
               {/* Negotiate / Chat */}
               <button

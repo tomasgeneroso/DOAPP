@@ -107,7 +107,7 @@ router.get("/conversations", protect, async (req: AuthRequest, res: Response): P
         {
           model: Job,
           as: 'job',
-          attributes: ['title'],
+          attributes: ['title', 'allowCounterOffers'],
         },
       ],
       order: [['lastMessageAt', 'DESC']],
@@ -201,7 +201,7 @@ router.get("/conversations/:id", protect, async (req: AuthRequest, res: Response
         {
           model: Job,
           as: 'job',
-          attributes: ['title'],
+          attributes: ['title', 'allowCounterOffers'],
         },
       ],
     });

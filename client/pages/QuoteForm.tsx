@@ -11,6 +11,7 @@ import type { Quote, QuoteItem } from '../types/index';
 import Transicion from "../components/ui/Transicion";
 import { diaArgentino } from '../../shared/fechas/zonaArgentina';
 import { sinEnviarConEnter } from "../utils/senalarCampo";
+import { aceptaCotizacion, MENSAJE_NO_ACEPTA_COTIZACION } from '../../shared/jobs/precioDelLugar';
 
 // ─── Quote templates by trade ────────────────────────────────────────────────
 interface QuoteTemplate {
@@ -79,6 +80,8 @@ export default function QuoteForm() {
   const [recipientId, setRecipientId] = useState(recipientIdParam);
   const [recipientName, setRecipientName] = useState('');
   const [jobId, setJobId] = useState(jobIdParam);
+  // El trabajo vinculado no acepta contraofertas: no se cotiza (se llega solo con un enlace viejo; los botones ya no aparecen).
+  const [sinCotizacion, setSinCotizacion] = useState(false);
   const [conversationId, setConversationId] = useState(conversationIdParam);
   const [senderInfo, setSenderInfo] = useState({ name: user?.name || '', address: '', city: '', cuit: '', email: user?.email || '' });
   const [recipientInfo, setRecipientInfo] = useState({ name: '', address: '', city: '', cuit: '' });
@@ -119,6 +122,7 @@ export default function QuoteForm() {
         .then(d => {
           if (d.success && d.job) {
             setJobTitle(d.job.title);
+            if (!isEdit) setSinCotizacion(!aceptaCotizacion(d.job));
             if (applyMode && !isEdit) setTitle(`Cotización para: ${d.job.title}`);
           }
         })
@@ -133,7 +137,7 @@ export default function QuoteForm() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
-      if (data.success) setJobResults(data.jobs || []);
+      if (data.success) setJobResults((data.jobs || []).filter((j: any) => aceptaCotizacion(j)));
     } catch {
       /* sin respuesta: la búsqueda queda sin resultados y se puede repetir */
     }
@@ -305,6 +309,17 @@ export default function QuoteForm() {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-sky-600" />
+      </div>
+    );
+  }
+
+  if (sinCotizacion) {
+    return (
+      <div className="container mx-auto max-w-xl px-4 py-12 text-center" data-testid="cotizacion-no-permitida">
+        <p className="mb-4 text-slate-700 dark:text-slate-300">{MENSAJE_NO_ACEPTA_COTIZACION}</p>
+        <button onClick={() => navigate(-1)} className="rounded-lg bg-sky-600 px-4 py-2 font-semibold text-white hover:bg-sky-700">
+          {t('quote.back')}
+        </button>
       </div>
     );
   }

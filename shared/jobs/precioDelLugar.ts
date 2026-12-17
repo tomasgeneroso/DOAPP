@@ -37,6 +37,17 @@ export function motivoDeOfertaNoPermitida(
   return esContraoferta(trabajo, precioOfrecido) ? MENSAJE_SIN_CONTRAOFERTAS : null;
 }
 
+/**
+ * Si se le puede mandar una cotización formal a este trabajo (decisión del dueño, 2026-12-17: «Enviar cotización no se debe mostrar si no
+ * acepta»). Con «no», el botón no aparece en ningún lado (ficha, postulación, chat; web y app) y el formulario no se abre para ese trabajo.
+ * Sin trabajo (una cotización suelta entre dos personas) siempre se puede.
+ */
+export function aceptaCotizacion(trabajo: { allowCounterOffers?: unknown } | null | undefined): boolean {
+  return trabajo?.allowCounterOffers !== false;
+}
+
+export const MENSAJE_NO_ACEPTA_COTIZACION = 'Este trabajo no acepta contraofertas ni cotizaciones: solo se puede postular al precio publicado.';
+
 /** El texto de la opción, igual en la web y en la app (spec 008, T4). */
 export const ROTULO_ACEPTA_CONTRAOFERTAS = 'Acepta contraofertas';
 export const AYUDA_ACEPTA_CONTRAOFERTAS =

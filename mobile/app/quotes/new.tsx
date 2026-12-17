@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getJob } from '../../services/jobs';
+import { aceptaCotizacion, MENSAJE_NO_ACEPTA_COTIZACION } from '../../../shared/jobs/precioDelLugar';
 import { Plus, Trash2 } from 'lucide-react-native';
 import Pantalla from '../../components/Pantalla';
 import { useTheme } from '../../context/ThemeContext';
@@ -40,6 +42,18 @@ export default function NuevaCotizacionScreen() {
   const [cargando, setCargando] = useState(!!edicion);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+  // El trabajo vinculado no acepta contraofertas: no se cotiza (se llega solo con un enlace viejo; el botón del chat ya no aparece).
+  const [sinCotizacion, setSinCotizacion] = useState(false);
+
+  useEffect(() => {
+    if (edicion || !params.jobId) return;
+    getJob(String(params.jobId))
+      .then((r: any) => {
+        const job = r?.data?.job ?? r?.job;
+        if (job && !aceptaCotizacion(job)) setSinCotizacion(true);
+      })
+      .catch(() => undefined);
+  }, [edicion, params.jobId]);
 
   useEffect(() => {
     if (!edicion) return;
@@ -110,6 +124,10 @@ export default function NuevaCotizacionScreen() {
       style={[styles.input, { color: themeColors.text.primary, borderColor: themeColors.border }, !!opciones.lineas && { height: 22 * opciones.lineas + 24, textAlignVertical: 'top' }]}
     />
   );
+
+  if (sinCotizacion) {
+    return <Pantalla titulo="Nueva cotización" error={MENSAJE_NO_ACEPTA_COTIZACION} volverA="/quotes">{null}</Pantalla>;
+  }
 
   return (
     <Pantalla titulo={edicion ? 'Corregir cotización' : 'Nueva cotización'} cargando={cargando} error={error} volverA="/quotes">

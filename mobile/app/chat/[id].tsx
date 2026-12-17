@@ -26,6 +26,7 @@ import { Message, User as UserType, Conversation } from '../../types';
 import { colors, spacing, borderRadius, fontSize, fontWeight } from '../../constants/theme';
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 import { presentacionDelRemitente } from '../../../shared/chat/remitente';
+import { aceptaCotizacion } from '../../../shared/jobs/precioDelLugar';
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -544,8 +545,8 @@ export default function ChatScreen() {
             </TouchableOpacity>
           )}
         </View>
-        {/* Cotizar: arma una cotización con ítems para la otra persona de este chat */}
-        {otroParticipante(conversation, user?.id) ? (
+        {/* Cotizar: arma una cotización con ítems para la otra persona de este chat (no, si el trabajo del chat no acepta contraofertas) */}
+        {otroParticipante(conversation, user?.id) && aceptaCotizacion((conversation as any)?.job) ? (
           <TouchableOpacity
             onPress={() =>
               router.push({

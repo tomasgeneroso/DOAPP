@@ -156,6 +156,12 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
 - **El botón «Enviar cotización» se ve aunque la publicación no acepte contraofertas** (T7): en la ficha web, después de postularse, el
   botón aparece siempre. Desde T3 el servidor rechaza la cotización por otro total con «no», así que no hay riesgo de dinero, pero la pantalla
   ofrece algo que después se rechaza. Encaja en F1; se puede sumar a T15 (filtros y ofertas) o como arreglo aparte, lo que diga el dueño.
+  **Resuelto (2026-12-17, decisión del dueño: «no se debe mostrar si no acepta cotización»)**: regla `aceptaCotizacion` en
+  `shared/jobs/precioDelLugar.ts`. Sin el botón en la ficha después de postularse, en «Postularme con cotización», en «Cotizar / Facturar» del
+  chat (web y app; el chat ahora trae `allowCounterOffers` del trabajo) y sin esos trabajos en la búsqueda del formulario; el formulario
+  abierto con un enlace viejo dice por qué y no deja cotizar (web y app). Una cotización suelta, sin trabajo, sigue igual.
 - **«Reportar» en la lista de contratos de la web puede llevar al contrato en vez de al reclamo** (T9): el botón está dentro del enlace de
   la tarjeta y no frena el clic, así que después de ir a «nuevo reclamo» el enlace de la tarjeta navega al contrato. Ya pasaba antes con
   el botón que se borró (`BotonReclamo`, versión habilitada); T9 lo dejó igual. No mueve dinero: queda para que el dueño decida.
+  **Resuelto (2026-12-17, decisión del dueño: «debe llevar a donde tiene que hacerlo»)**: el botón frena el clic del enlace de la tarjeta.
+  Prueba de navegador: con el código anterior terminaba en el contrato (falla); ahora queda en «nuevo reclamo» de ese contrato.

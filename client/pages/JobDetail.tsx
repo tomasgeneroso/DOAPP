@@ -52,7 +52,7 @@ import { getCategoryById } from "../../shared/constants/categories";
 import { POLITICAS } from "../../shared/constants/policies";
 import LiquidacionDelPago from "../components/LiquidacionDelPago";
 import type { LiquidacionDelContrato } from "../../shared/pagos/liquidacion";
-import { esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
+import { aceptaCotizacion, esContraoferta, precioDeUnLugar } from "../../shared/jobs/precioDelLugar";
 import { contratoAceptadoPorLasDosPartes } from "../../shared/contratos/aceptacion";
 import { textoDeLaPublicacionSiEmpiezaConMenos, textoParaQuienSePostula, equipoEnFormacion, textoDelRepartoAplicado } from "../../shared/jobs/plazasSinCubrir";
 import { avisoDeCancelacion } from "../../shared/jobs/avisoDeCancelacion";
@@ -3527,8 +3527,8 @@ export default function JobDetail() {
                           )}
                         </p>
                       </div>
-                      {/* Cotizar después de postularse: para cualquier cuenta (una sola cuenta para todo) */}
-                      {(
+                      {/* Cotizar después de postularse: para cualquier cuenta (una sola cuenta para todo), solo si el trabajo acepta contraofertas. */}
+                      {aceptaCotizacion(job as any) && (
                         <button
                           onClick={() => {
                             const clientId = typeof job.client === 'object' ? (job.client?.id || job.client?.id) : job.postedBy;
