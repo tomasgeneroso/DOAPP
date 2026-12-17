@@ -903,7 +903,8 @@ export default function MessagesScreen() {
                   </button>
                   )}
 
-                  {/* Proponer precio: abre el panel acá mismo */}
+                  {/* Proponer precio: abre el panel acá mismo. No, si el trabajo del chat no acepta contraofertas (decisión del dueño, 2026-12-17). */}
+                  {aceptaCotizacion((activeConversation as any)?.job) && (
                   <button
                     type="button"
                     onClick={() => { setMostrarPrecio((v) => !v); setMostrarTrabajos(false); }}
@@ -919,6 +920,7 @@ export default function MessagesScreen() {
                     <DollarSign className="h-5 w-5" />
                     <span className="hidden sm:inline">Proponer precio</span>
                   </button>
+                  )}
 
                   </>)}
 

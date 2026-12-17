@@ -186,3 +186,7 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   el aviso y la vuelta del cliente avisaban cada uno («Pago en cuotas o con cupón» dos veces; lo detectó la prueba de navegador A12). Los dos
   pasan el pago a revisión con un UPDATE condicional y solo avisa el que lo cambió. Si el aviso llega primero, la vuelta responde «en revisión»
   (`PAYMENT_UNDER_REVIEW`) en vez de «no se puede volver a confirmar».
+- **«Proponer precio» del chat se veía aunque el trabajo no aceptara contraofertas** (T11): el servidor ya rechazaba otro monto. **Resuelto
+  (2026-12-17, el dueño: «ocultarlo»)**: el botón no se muestra si el trabajo del chat no acepta, y el panel tampoco ofrece trabajos que no
+  aceptan (la regla `aceptaCotizacion`). La app no tiene ese botón. Prueba de navegador en `cotizar-y-reportar`: con el código anterior el panel
+  ofrecía el trabajo que no acepta (falla); ahora pasa.
