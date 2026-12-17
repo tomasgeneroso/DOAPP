@@ -204,3 +204,8 @@ cotizar. Se corrigen dentro de la misma tarea. Cada prueba que cae marca un luga
   las columnas, o dejarla anotada para después. **Decisión del dueño pendiente.**
 - **Decisión de redacción en T16**: el 6.6 queda «sin contenido» en vez de renumerar: el 6.8 y el 6.9 se citan en 18 lugares
   (privacidad, avisos, contratos y pruebas) y renumerar los rompía.
+- **Hallazgos en T18 (2026-12-17, art. VIII)**:
+  - El criterio 11 (segunda puerta de la transferencia) no estaba en ninguna tarea y fallaba: se agregó T18a.
+  - Quedan comentarios de código que nombran «a cotizar» o «pago al terminar» como si siguieran: `client/App.tsx` (~782),
+    `client/pages/admin/ExpedienteDePublicacion.tsx` (~20), `client/pages/ProposalDetail.tsx` (~220), `server/services/quotePayment.ts`
+    (~19–26). No los ve nadie (no es contenido público, el criterio 15 da 0), no se tocan en el cierre.

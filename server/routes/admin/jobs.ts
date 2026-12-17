@@ -584,6 +584,19 @@ router.put(
         });
         return;
       }
+      /**
+       * Spec 008, criterio 11: sin el pago confirmado no se publica. Con una transferencia, la publicación espera aprobación desde que el
+       * cliente sube el comprobante, pero el dinero no está visto hasta que un administrador aprueba ese comprobante (y aprobarlo ya la
+       * publica). Mercado Pago con el freno encendido y el saldo llegan acá ya pagados.
+       */
+      if (status === 'approved' && !(job as any).publicationPaid) {
+        res.status(409).json({
+          success: false,
+          code: 'PAGO_SIN_APROBAR',
+          message: 'El pago de esta publicación todavía no está aprobado. Revisá y aprobá el comprobante en Pagos pendientes: al aprobarlo, la publicación se publica.',
+        });
+        return;
+      }
       if (status === 'rejected' && ['completed', 'cancelled'].includes(String(job.status))) {
         res.status(409).json({
           success: false,

@@ -287,10 +287,33 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 ## Cierre (F9)
 
+- [x] **T18a — Segunda puerta de la transferencia (criterio 11)** · `server/routes/admin/jobs.ts` (aprobar publicación)
+  - Hallado en la verificación de cierre: el criterio 11 no estaba en ninguna tarea. La primera puerta (sin comprobante no pasa a revisión)
+    ya estaba. La segunda no: con el comprobante subido pero sin aprobar, la publicación queda «pendiente de aprobación» con el pago sin
+    confirmar, y `PUT /admin/jobs/:id/status` la aprobaba igual (200, al muro, `publicationPaid` en falso). Ahora responde 409
+    `PAGO_SIN_APROBAR` con el motivo; aprobar el comprobante sigue siendo lo que la publica. Mercado Pago con el freno encendido y el saldo
+    llegan a «pendiente de aprobación» ya pagados y no cambian.
+  - ✅ **Verificado 2026-12-17**: `puertasDeLaTransferencia.test.ts` (nueva): antes 1/3, después 3/3. Dos pruebas armaban justo el caso del
+    hueco (una publicación «pendiente de aprobación» sin pagar) y se corrigieron al caso real, pagada: `aprobarConPlazoVencido` y
+    `adminTrabajos` (24/24). Relacionadas (aprobación, destino, sin revisar, pago propio, papelera, expediente) 52/52 y 49/49; tipos limpios.
+    Las pantallas que aprueban (Publicaciones y Pagos pendientes) ya muestran el `message` del servidor.
+
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción, promoción de staging a producción y prueba
     de humo.
+  - 🟡 **Verificación de cierre 2026-12-17 (falta tu confirmación y el paso a producción)**:
+    - Unitarias 2804 (1 saltada, como antes); integración completa 237 archivos, 2567/2567 (sin T18a; con T18a, los 7 archivos que tocan
+      la aprobación pasan); modelos 203/203; SQL 203/203 (el cierre de `flujoDinero` escribe con la conexión ya cerrada por la
+      configuración SQL: viene de antes de 008, las pruebas pasan); celular tipos limpios y 518/518; tipos del servidor y de la web limpios;
+      `eslint client` 0 errores; auditor 0; la web compila.
+    - Navegador completo (escritorio y celular): 131/134. Las 3 que fallaron (A12, A13 y el horario del perfil) pasan solas (3/3): son
+      tiempos con el navegador cargado, no código de 008.
+    - Criterios 1–20: todos con su prueba verde. El 11 fallaba (segunda puerta de la transferencia) y se corrigió en T18a. El 14 tiene el
+      conteo de staging en 0; falta el de producción.
+    - Recorrido en staging: staging tiene hasta T8. De T9 en adelante espera el conteo T2 en producción (acordado), así que el recorrido
+      va después de tu confirmación, antes de producción.
 
 ## Orden de ejecución
 
@@ -306,4 +329,5 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
 
 | Tarea | Estado | Verificada |
 |---|---|---|
-| T1–T18 | pendiente | — |
+| T1–T17, T18a | hechas | 2026-12-17 |
+| T18 | verificación hecha; falta la confirmación del dueño y el paso a producción | — |

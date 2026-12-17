@@ -66,7 +66,7 @@ describe('admin/jobs: quién puede mover una publicación y desde qué estado', 
   });
 
   it.each(['owner', 'super_admin', 'admin'])('un %s aprueba una publicación pendiente de aprobación', async (rol) => {
-    const t = await trabajo('pending_approval');
+    const t = await trabajo('pending_approval', { publicationPaid: true });
     const r = await cambiar(roles[rol], t.id, { status: 'approved' });
     expect([rol, r.status]).toEqual([rol, 200]);
     expect(await estado(t.id)).toBe('open');

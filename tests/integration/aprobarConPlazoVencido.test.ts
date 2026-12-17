@@ -42,7 +42,7 @@ describe('aprobar una publicación con el plazo de la fecha de fin vencido (H-08
 
   const enRevision = async (horasAlInicio: number) => {
     const t = await crearTrabajo(cliente.id, {
-      status: 'pending_approval', price: 15000, publicationPaid: false,
+      status: 'pending_approval', price: 15000, publicationPaid: true,
       endDate: null, endDateFlexible: true, startDate: new Date(Date.now() + horasAlInicio * 3_600_000),
     });
     trabajos.push(t.id);
