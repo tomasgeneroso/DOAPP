@@ -106,6 +106,9 @@ export function variablesDelServidor(raiz: string): Record<string, string> {
     BANK_CBU: '0170099220000067797370',
     BANK_ALIAS: 'doapp.pruebas',
     BANK_CUIT: '30-00000000-7',
+    // Binance de DOAPP para pagar una publicación con Binance (de mentira, spec 008 T18f)
+    BINANCE_ID: '555000111',
+    BINANCE_NICKNAME: 'doapp_pruebas',
     // Los terceros de internet se redirigen a los gemelos (ver `precarga-terceros.cjs`)
     E2E_URL_MP: URL_MP,
     E2E_URL_TERCEROS: URL_TERCEROS,

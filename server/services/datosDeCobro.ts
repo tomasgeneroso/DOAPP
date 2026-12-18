@@ -70,6 +70,13 @@ export function binanceVigente(env: Record<string, string | undefined> = process
 
 export class DatoDeCobroInvalido extends Error {}
 
+/** Lo que se le responde a un pedido de pago con Binance cuando no hay ID de Binance cargado (como la transferencia sin cuenta). */
+export const BINANCE_NO_DISPONIBLE = {
+  success: false,
+  code: 'BINANCE_NO_DISPONIBLE',
+  message: 'El pago con Binance no está disponible en este momento. Elegí otro medio de pago o intentá más tarde.',
+} as const;
+
 /** Lo que se guarda y lo que rige hoy (para el panel). */
 export function datosDeCobroParaElPanel() {
   return {

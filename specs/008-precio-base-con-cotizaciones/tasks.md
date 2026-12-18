@@ -384,7 +384,34 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     máquina cargada.
   - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: pagar una **publicación** con **Binance** no tiene camino propio en el servidor
     (`/api/payments/create-order` solo separa la transferencia): cae en el de Mercado Pago y el pago queda registrado como Mercado Pago, con
-    el comprobante de Binance subido encima. La pantalla de pago sí ofrece Binance. El aumento de presupuesto sí lo separa bien.
+    el comprobante de Binance subido encima. La pantalla de pago sí ofrece Binance. El aumento de presupuesto sí lo separa bien. → **resuelto en T18f**.
+
+- [x] **T18f — Publicar pagando con Binance** (pedido del dueño, 2026-12-18: «pago por Binance debe visualizar los datos de pago, luego
+  subir comprobante, ahí el admin aprueba»)
+  - **Antes**: elegir Binance para una publicación caía en el camino de Mercado Pago (se creaba una orden de Mercado Pago y el pago quedaba
+    registrado como Mercado Pago, con el comprobante de Binance subido encima). El servidor no pedía el ID de la operación de Binance ni
+    miraba si se repetía (el ID se guarda cifrado y no se podía comparar). Sin ID de Binance cargado, la pantalla no mostraba a dónde pagar y
+    dejaba seguir igual.
+  - **Ahora**: elegir Binance crea un pago **de Binance** esperando el comprobante (como la transferencia) y devuelve los datos; la pantalla
+    muestra el ID de Binance de DOAPP, el QR, el alias y el monto en USDT. Quien paga carga su ID de Binance, el ID de la operación y la
+    captura; la publicación queda «pendiente de aprobación» y el administrador la aprueba con el comprobante (T18e). Sin ID de Binance
+    cargado: 503 `BINANCE_NO_DISPONIBLE` (también en el aumento de presupuesto) y la pantalla lo dice antes de pagar.
+  - **Operación repetida**: el comprobante exige el ID de la operación (400 `DATOS_DE_BINANCE_INVALIDOS`) y no puede figurar en otro pago
+    (409 `NUMERO_DE_OPERACION_REPETIDO`). Como el ID va cifrado, se compara su **huella** (HMAC con la clave del servidor, igual que el DNI
+    en la spec 001): columna nueva `payment_proofs.binance_transaction_hash` (migración `20261218100000`), la llenan los ganchos del modelo;
+    los comprobantes de antes los completa `server/scripts/rellenarHuellasDeBinance.ts`, que el despliegue corre después de las migraciones
+    (producción y staging, iguales; solo completa las que faltan; imprime números).
+  - Accesibilidad: los rótulos de los campos de Binance quedaron unidos a sus campos.
+  - ✅ **Verificado 2026-12-18**: `publicarConBinance.test.ts` **antes 0/3** → **después 4/4** (más el caso de las huellas viejas: el script
+    las completa, mayúsculas y espacios no cuentan, una segunda corrida no toca nada). Navegador nuevo `publicar-con-binance-008`: se ven el
+    ID, el alias y el USDT, se sube el comprobante, el pago queda de Binance y sin orden de Mercado Pago, y el administrador lo aprueba desde
+    Publicaciones (1/1). Suites completas: integración 2583/2583 (ninguna «did not exit»), navegador 136/136, unitarias 2804, modelos,
+    tipos y lint 0 errores, auditor 0 altas.
+  - 🔎 **Hallazgos aparte (artículo VIII, sin tocar)**:
+    - El servidor no mira si un medio de pago está apagado en Módulos (`payment:binance`, `payment:bank_transfer`): solo la pantalla lo
+      oculta. Vale para todos los medios, viene de antes.
+    - Subir un comprobante a un pago de publicación pasa la publicación a «pendiente de aprobación» sin mirar en qué estado estaba. La
+      aprobación (T18e) ya no la publica si no espera el pago, pero el estado intermedio puede quedar raro si el cliente la había cancelado.
 
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con

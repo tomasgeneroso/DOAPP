@@ -76,6 +76,8 @@ export default function PaymentMethodSelector({
   const [usdtAmount, setUsdtAmount] = useState<number | null>(null);
   const [usdtRate, setUsdtRate] = useState<number | null>(null);
   const [binanceInfo, setBinanceInfo] = useState<{ binanceId: string | null; binanceNickname: string | null }>({ binanceId: null, binanceNickname: null });
+  // Si el servidor ya contestó cuáles son los datos de Binance: sin respuesta no se sabe todavía si faltan.
+  const [binanceConsultado, setBinanceConsultado] = useState(false);
   // La cotización lleva la clave de lo que se cotizó; «cargando» es que todavía no llegó la de lo que hay ahora.
   const [cotizado, setCotizado] = useState<string | null>(null);
   const claveCotizacion = `${amount}|${currency}`;
@@ -100,7 +102,8 @@ export default function PaymentMethodSelector({
           setUsdtAmount(data.conversion.amountUSDT);
           setUsdtRate(data.conversion.rate);
           setQuotedAt(data.conversion.quotedAt || null);
-          setBinanceInfo(data.binanceInfo);
+          setBinanceInfo(data.binanceInfo ?? { binanceId: null, binanceNickname: null });
+          setBinanceConsultado(true);
         }
       })
       .catch(console.error)
@@ -259,6 +262,13 @@ export default function PaymentMethodSelector({
                 )}
               </div>
 
+              {/* Sin ID de Binance cargado en el servidor no hay a dónde pagar: se dice antes de que la persona pague (spec 008, T18f). */}
+              {binanceConsultado && !binanceInfo.binanceId && (
+                <p role="alert" data-testid="binance-no-disponible" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+                  El pago con Binance no está disponible en este momento. Elegí otro medio de pago o intentá más tarde.
+                </p>
+              )}
+
               {/* Binance ID & Nickname */}
               {(binanceInfo.binanceId || binanceInfo.binanceNickname) && (
                 <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 space-y-3">
@@ -300,10 +310,11 @@ export default function PaymentMethodSelector({
               {/* Binance fields */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  <label htmlFor="binance-quien-paga" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
                     {t('payments.yourBinanceId', 'Tu Binance ID / Nickname')} <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="binance-quien-paga"
                     type="text"
                     value={binanceSenderUserId}
                     onChange={(e) => setBinanceSenderUserId(e.target.value)}
@@ -312,10 +323,11 @@ export default function PaymentMethodSelector({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  <label htmlFor="binance-operacion" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
                     Transaction ID / Hash <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="binance-operacion"
                     type="text"
                     value={binanceTransactionId}
                     onChange={(e) => setBinanceTransactionId(e.target.value)}

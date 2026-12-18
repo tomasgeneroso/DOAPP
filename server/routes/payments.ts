@@ -17,7 +17,8 @@ import mercadopagoService from "../services/mercadopago.js";
 import { datosDeLiberacionDeMp } from "../services/liberacionDeSaldo.js";
 import { registrarCostoRealDeMp } from "../services/costoRealDeMp.js";
 import { TRANSFERENCIA_NO_DISPONIBLE } from "../services/datosBancarios.js";
-import { datosBancariosVigentes as datosBancarios, binanceVigente } from "../services/datosDeCobro.js";
+import { datosBancariosVigentes as datosBancarios, binanceVigente, BINANCE_NO_DISPONIBLE } from "../services/datosDeCobro.js";
+import { huellaDeOperacionDeBinance } from "../utils/operacionDeBinance.js";
 import { validarDatosDeTransferencia, documentoNormalizado, pagoAdmiteComprobante } from "../../shared/pagos/transferencia.js";
 import { avisoDelComprobanteRecibido } from "../../shared/pagos/comprobanteRecibido.js";
 import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCubierto.js";
@@ -277,6 +278,49 @@ router.post("/create-order", protect, async (req: AuthRequest, res: Response): P
         return;
       }
 
+      /**
+       * Binance (spec 008, T18f): como la transferencia. Se muestran los datos (ID de Binance), quien paga sube el comprobante y un
+       * administrador lo aprueba. Antes no tenía camino propio: caía en el de Mercado Pago y el pago quedaba registrado como Mercado Pago.
+       */
+      if (selectedPaymentMethod === 'binance') {
+        const binance = binanceVigente();
+        if (!binance.id) {
+          res.status(503).json(BINANCE_NO_DISPONIBLE);
+          return;
+        }
+        const payment = await Payment.create({
+          contractId: null,
+          payerId: userId,
+          recipientId: null,
+          amount: totalAmountARS,
+          currency: "ARS",
+          status: "pending_verification",
+          paymentType: "job_publication",
+          paymentMethod: "binance",
+          description: `Publicación: ${job.title}`,
+          metadata: { jobId: String(job.id), precioDelTrabajo: Number(job.price) },
+          platformFee: publicationCost,
+          platformFeePercentage: commissionResult.rate,
+          processingCharge: split.processingCharge,
+          isEscrow: false,
+        });
+
+        job.publicationAmount = totalAmountARS;
+        job.publicationPaymentId = payment.id;
+        job.status = 'pending_payment'; // No se publica hasta que un administrador apruebe el comprobante
+        await job.save();
+
+        res.json({
+          success: true,
+          message: "Pago con Binance iniciado. Subí el comprobante para verificación.",
+          requiresPayment: true,
+          paymentId: payment.id,
+          amount: totalAmountARS,
+          binanceDetails: { binanceId: binance.id, binanceNickname: binance.nickname },
+        });
+        return;
+      }
+
       // Default: MercadoPago direct integration
       const mpPayment = await mercadopagoService.createPayment({
         amount: totalAmountARS,
@@ -404,6 +448,10 @@ router.post("/create-order", protect, async (req: AuthRequest, res: Response): P
         const cuenta = selectedPaymentMethod === 'bank_transfer' ? datosBancarios() : null;
         if (selectedPaymentMethod === 'bank_transfer' && !cuenta) {
           res.status(503).json(TRANSFERENCIA_NO_DISPONIBLE);
+          return;
+        }
+        if (selectedPaymentMethod === 'binance' && !binanceVigente().id) {
+          res.status(503).json(BINANCE_NO_DISPONIBLE);
           return;
         }
         // Bank Transfer or Binance - requires manual verification
@@ -1814,6 +1862,34 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
       }
     }
 
+    // Binance (spec 008, T18f): el comprobante de una publicación o de un aumento lleva el ID de la operación de Binance (la pantalla ya
+    // lo pide; acá se valida) y ese ID no puede figurar en otro pago, igual que el número de una transferencia.
+    const operacionDeBinance = String(binanceTransactionId ?? '').trim();
+    if (payment.paymentMethod === 'binance' && ['job_publication', 'budget_increase'].includes(String(payment.paymentType))) {
+      if (!operacionDeBinance || operacionDeBinance.length > 100) {
+        fs.promises.unlink(req.file.path).catch(() => {});
+        res.status(400).json({
+          success: false,
+          code: 'DATOS_DE_BINANCE_INVALIDOS',
+          message: 'Escribí el ID de la operación de Binance (lo ves en el detalle del pago en Binance).',
+        });
+        return;
+      }
+      // El ID se guarda cifrado: se compara su huella (`binance_transaction_hash`).
+      const repetida = await PaymentProof.findOne({
+        where: { binanceTransactionHash: huellaDeOperacionDeBinance(operacionDeBinance), paymentId: { [Op.ne]: paymentId }, status: { [Op.ne]: 'rejected' } } as any,
+      });
+      if (repetida) {
+        fs.promises.unlink(req.file.path).catch(() => {});
+        res.status(409).json({
+          success: false,
+          code: 'NUMERO_DE_OPERACION_REPETIDO',
+          message: 'Ese ID de operación de Binance ya se usó en otro pago. Revisá el número o escribinos a soporte si creés que es un error.',
+        });
+        return;
+      }
+    }
+
     // Deactivate previous proofs for this payment
     await PaymentProof.update(
       { isActive: false },
@@ -1829,7 +1905,7 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
       fileName: req.file.originalname,
       fileSize: req.file.size,
       binanceNickname: binanceNickname || null,
-      binanceTransactionId: binanceTransactionId || null,
+      binanceTransactionId: operacionDeBinance || null,
       binanceSenderUserId: binanceSenderUserId || null,
       transferAmount: transferAmount || previo?.transferAmount || null,
       transferCurrency: transferCurrency || previo?.transferCurrency || null,

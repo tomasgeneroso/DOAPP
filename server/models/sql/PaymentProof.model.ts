@@ -14,6 +14,7 @@ import {
 import { User } from './User.model.js';
 import { Payment } from './Payment.model.js';
 import { encryptBinanceId, decryptBinanceId, isEncrypted, maskBinanceId } from '../../utils/encryption.js';
+import { huellaDeOperacionDeBinance } from '../../utils/operacionDeBinance.js';
 
 /**
  * PaymentProof Model - PostgreSQL/Sequelize
@@ -35,6 +36,7 @@ export type PaymentProofStatus = 'pending' | 'approved' | 'rejected';
     { fields: ['status'] },
     { fields: ['is_active'] },
     { fields: ['payment_id', 'is_active'], name: 'payment_active_proof_index' },
+    { fields: ['binance_transaction_hash'], name: 'payment_proofs_binance_transaction_hash' },
   ],
 })
 export class PaymentProof extends Model {
@@ -133,6 +135,10 @@ export class PaymentProof extends Model {
     comment: 'Transaction ID or hash from Binance/blockchain',
   })
   binanceTransactionId?: string;
+
+  /** Huella del ID de la operación de Binance (spec 008, T18f): con ella se frena un comprobante que repite una operación. La llenan los ganchos. */
+  @Column({ type: DataType.STRING(64), allowNull: true, field: 'binance_transaction_hash' })
+  binanceTransactionHash?: string | null;
 
   @Column({
     type: DataType.STRING(255),
@@ -348,6 +354,7 @@ export class PaymentProof extends Model {
       if (instance.binanceNickname && !isEncrypted(instance.binanceNickname)) {
         instance.binanceNickname = encryptBinanceId(instance.binanceNickname);
       }
+      instance.binanceTransactionHash = huellaDeOperacionDeBinance(instance.binanceTransactionId);
       if (instance.binanceTransactionId && !isEncrypted(instance.binanceTransactionId)) {
         instance.binanceTransactionId = encryptBinanceId(instance.binanceTransactionId);
       }
@@ -368,6 +375,9 @@ export class PaymentProof extends Model {
     try {
       if (instance.changed('binanceNickname') && instance.binanceNickname && !isEncrypted(instance.binanceNickname)) {
         instance.binanceNickname = encryptBinanceId(instance.binanceNickname);
+      }
+      if (instance.changed('binanceTransactionId')) {
+        instance.binanceTransactionHash = huellaDeOperacionDeBinance(instance.binanceTransactionId);
       }
       if (instance.changed('binanceTransactionId') && instance.binanceTransactionId && !isEncrypted(instance.binanceTransactionId)) {
         instance.binanceTransactionId = encryptBinanceId(instance.binanceTransactionId);

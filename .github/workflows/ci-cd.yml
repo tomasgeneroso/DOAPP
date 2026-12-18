@@ -339,6 +339,8 @@ jobs:
             echo "🗄️  Running database migrations..."
             NODE_ENV=production npx sequelize-cli db:migrate
             echo "✅ Migrations completed"
+            echo "🔑 Huellas de las operaciones de Binance de comprobantes viejos (spec 008, T18f, solo completa las que faltan)..."
+            npx tsx server/scripts/rellenarHuellasDeBinance.ts || echo "⚠️  No se pudieron completar las huellas de Binance (spec 008, T18f)."
 
             echo "🔄 Restarting application..."
             pm2 stop doapp 2>/dev/null || true
