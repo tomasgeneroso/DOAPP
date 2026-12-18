@@ -430,7 +430,7 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
 
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
-    tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba
+    tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba
     de humo.
   - 🟡 **Verificación de cierre 2026-12-17, repetida después de T18a–T18d (falta tu confirmación y el paso a producción)**:
     - Unitarias 2804 (1 saltada, como antes); integración completa 2574/2574 en 10 tandas, sin `--forceExit` y ninguna «did not exit»;
