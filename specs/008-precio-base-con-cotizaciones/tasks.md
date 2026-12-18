@@ -411,7 +411,22 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     - El servidor no mira si un medio de pago está apagado en Módulos (`payment:binance`, `payment:bank_transfer`): solo la pantalla lo
       oculta. Vale para todos los medios, viene de antes.
     - Subir un comprobante a un pago de publicación pasa la publicación a «pendiente de aprobación» sin mirar en qué estado estaba. La
-      aprobación (T18e) ya no la publica si no espera el pago, pero el estado intermedio puede quedar raro si el cliente la había cancelado.
+      aprobación (T18e) ya no la publica si no espera el pago, pero el estado intermedio puede quedar raro si el cliente la había cancelado. → **los dos resueltos en T18g**.
+
+- [x] **T18g — Los dos hallazgos de T18f** (pedido del dueño, 2026-12-18: «corregir»)
+  - `create-order` rechaza un medio apagado en Módulos (`payment:mercadopago`, `payment:binance`, `payment:bank_transfer`) con 400
+    `MEDIO_DE_PAGO_APAGADO` («no está disponible en este momento, elegí otro») antes de crear nada. Sin fila en la base cuenta como
+    encendido, igual que los valores por defecto del panel. El saldo no es un módulo y no cambia.
+  - Subir un comprobante a un pago de publicación solo la pasa a «pendiente de aprobación» si todavía espera el pago (borrador o pago
+    pendiente) y nadie pidió cancelarla; la escritura es condicional, así una cancelación al mismo tiempo no se pisa. El comprobante se
+    guarda igual: es la prueba de la plata, para devolverla o resolverla a mano.
+  - El respaldo de `/api/config/modules` (si la base no contesta) ahora incluye la transferencia, que también viene encendida por defecto.
+  - ✅ **Verificado 2026-12-18**: `mediosApagadosYComprobanteTardio.test.ts` **antes 1/7** (solo pasaba «si todavía espera el pago…», que
+    es lo de antes) → **después 7/7**; `publicarConBinance` 4/4. Suites completas: integración 2590/2590 (las 7 nuevas;
+    ninguna «did not exit»), navegador 136/136, unitarias 2804, modelos 203/203, tipos limpios, lint 0 errores, auditor 0 altas.
+  - 🔧 De paso, en el navegador: `botones-que-faltaban` no se podía correr dos veces seguidas sobre la misma base (guardaba el mismo tope
+    que la corrida anterior, así «Guardar topes» quedaba apagado, y el campo «Empresa» chocaba con los promotores de corridas viejas).
+    Es la prueba, no la app: ahora usa un monto distinto en cada corrida y busca el campo por su nombre exacto. 4/4 dos veces seguidas.
 
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con

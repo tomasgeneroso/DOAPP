@@ -61,11 +61,14 @@ test('el panel: mensajes de contacto, topes diarios, lista negra, publicidad y p
   // ── Topes diarios ──
   await page.goto('/admin/platform');
   const topes = page.getByTestId('topes-diarios');
-  await topes.getByLabel('Tope diario de Administración').fill('2000000');
+  // Un monto distinto en cada corrida: la base del navegador guarda el de la corrida anterior, y con el mismo monto no hay cambios y
+  // «Guardar topes» queda apagado (la prueba fallaba al correrla dos veces seguidas).
+  const tope = 2_000_000 + (Date.now() % 1000) * 1000;
+  await topes.getByLabel('Tope diario de Administración').fill(String(tope));
   await topes.getByRole('button', { name: 'Guardar topes' }).click();
   await expect(page.getByRole('dialog')).toContainText('Administración: de $');
   await confirmar(page, 'Guardar');
-  await expect.poll(async () => (await consulta<{ value: { admin: number } }>(`SELECT value FROM app_settings WHERE key = 'payment.daily_caps'`))[0]?.value?.admin).toBe(2000000);
+  await expect.poll(async () => (await consulta<{ value: { admin: number } }>(`SELECT value FROM app_settings WHERE key = 'payment.daily_caps'`))[0]?.value?.admin).toBe(tope);
   await topes.scrollIntoViewIfNeeded();
   await capturar(page, info.outputPath('2-topes-diarios.png'));
 
@@ -104,7 +107,7 @@ test('el panel: mensajes de contacto, topes diarios, lista negra, publicidad y p
   await page.getByRole('tab', { name: 'Promotores' }).click();
   await page.getByRole('button', { name: 'Dar de alta un promotor' }).click();
   await page.getByLabel('Aviso', { exact: true }).selectOption({ label: tituloDelAviso });
-  await page.getByLabel('Empresa').fill(`Empresa ${sello}`);
+  await page.getByLabel('Empresa', { exact: true }).fill(`Empresa ${sello}`);
   await page.getByLabel('Nombre del contacto').fill('Ana Prueba');
   await page.getByLabel('Correo del contacto').fill('ana@example.com');
   await page.getByLabel('Desde').fill('2027-01-01');

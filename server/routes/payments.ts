@@ -25,6 +25,7 @@ import { contratoCubiertoPorLaPublicacion } from "../../shared/pagos/contratoCub
 import currencyExchange from "../services/currencyExchange.js";
 import { config } from "../config/env.js";
 import { Op } from 'sequelize';
+import { moduloActivo } from '../services/moduleFlags.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -103,6 +104,12 @@ router.post("/create-order", protect, async (req: AuthRequest, res: Response): P
     // Solo estos medios existen (AstroPay y PayPal se sacaron, regla del dueño 2026-11-24). Antes un medio desconocido caía en Mercado Pago sin avisar.
     if (!['mercadopago', 'bank_transfer', 'binance', 'balance'].includes(String(selectedPaymentMethod))) {
       res.status(400).json({ success: false, code: 'PAYMENT_METHOD_UNAVAILABLE', message: 'Ese medio de pago no está disponible. Elegí Mercado Pago, transferencia bancaria o tu saldo.' });
+      return;
+    }
+    // Un medio apagado en el panel (Módulos) se rechaza acá, no solo en la pantalla (T18g: antes el servidor lo aceptaba igual).
+    // Sin fila en la base cuenta como encendido, igual que los valores por defecto del panel.
+    if (selectedPaymentMethod !== 'balance' && !(await moduloActivo(`payment:${selectedPaymentMethod}`, true))) {
+      res.status(400).json({ success: false, code: 'MEDIO_DE_PAGO_APAGADO', message: 'Ese medio de pago no está disponible en este momento. Elegí otro.' });
       return;
     }
 
@@ -1934,9 +1941,14 @@ router.post("/:paymentId/upload-proof", protect, upload.single('proof'), async (
         where: { publicationPaymentId: paymentId }
       });
 
+      // Solo si todavía espera el pago y nadie pidió cancelarla (T18g): antes una publicación cancelada volvía a la cola de aprobación.
+      // El comprobante ya quedó guardado igual: es la prueba de la plata, para devolverla o resolverla a mano.
+      // Escritura condicional: si justo la cancelan mientras sube el comprobante, no la pisa.
       if (job) {
-        job.status = 'pending_approval'; // Waiting for admin to verify payment proof
-        await job.save();
+        await Job.update(
+          { status: 'pending_approval' } as any, // Waiting for admin to verify payment proof
+          { where: { id: job.id, status: { [Op.in]: ['draft', 'pending_payment'] }, cancellationRequestedAt: null } as any },
+        );
       }
     }
 

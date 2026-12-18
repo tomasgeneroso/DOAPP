@@ -91,6 +91,8 @@ router.get('/modules', async (_req: Request, res: Response) => {
       modules: [
         { moduleId: 'payment:mercadopago', category: 'payment', name: 'MercadoPago' },
         { moduleId: 'payment:binance', category: 'payment', name: 'Binance Pay' },
+        // Los tres medios vienen encendidos por defecto (Módulos); sin la base, la transferencia tampoco se esconde (T18g).
+        { moduleId: 'payment:bank_transfer', category: 'payment', name: 'Transferencia bancaria' },
         { moduleId: 'dashboard:analytics', category: 'dashboard', name: 'Analytics' },
         { moduleId: 'dashboard:performance', category: 'dashboard', name: 'Performance' },
       ],
