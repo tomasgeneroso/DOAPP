@@ -351,6 +351,37 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     A14 en la corrida completa. Ahora `olvidarModulos` sube una generación y una lectura vieja no se guarda
     (`server/services/moduleFlags.ts`). Prueba nueva `cacheDeModulos`: con el código viejo 1/2, con el nuevo 2/2.
 
+- [x] **T18e — Aprobar con comprobante, también subido por el administrador** (pedido del dueño, 2026-12-18: «se debe poder aprobar una
+  publicación justamente subiendo el comprobante… que el admin pueda subirlo él también, siempre dejando rastro en la historia»)
+  - **Antes**: en Publicaciones, «Aprobar» una transferencia sin el pago aprobado daba error (`PAGO_SIN_APROBAR`, T18a) y mandaba a Pagos;
+    si el cliente nunca subió el comprobante, la publicación ni siquiera tenía el botón. En el servidor, aprobar un pago de transferencia o
+    Binance **sin ningún comprobante** pasaba (D4 dice obligatorio), y aprobar el pago volvía la publicación a «publicada» desde cualquier
+    estado (también cancelada o con la cancelación pedida), sin marcarla revisada ni refrescar el muro.
+  - **Ahora**: «Aprobar» en Publicaciones abre «Aprobar con comprobante»: muestra el del cliente (con «Ver comprobante») o avisa que no hay,
+    y deja subir uno y el número de operación. «Aprobar y publicar» usa la misma aprobación de Pagos (mismos controles, factura y auditoría):
+    publica, deja la publicación revisada por quien aprobó y refresca el muro. Sin comprobante del cliente ni archivo no se puede aprobar
+    (409 `FALTA_COMPROBANTE`); si el cliente pidió cancelar (409 `CANCELACION_PEDIDA`) o ya no espera el pago (409
+    `PUBLICACION_NO_ESPERA_EL_PAGO`) no se toca nada; un `proofUrl` que no salió de la subida del panel se rechaza (400).
+  - **Historia**: el comprobante que sube el administrador deja `payment.proof_upload` en la auditoría y el expediente lo muestra en la
+    cronología como «Comprobante subido por un administrador», con quién; «Pago aprobado» y «Revisada por un administrador» dicen quién aprobó.
+  - Regla compartida: `shared/pagos/aprobacionConComprobante.ts` (la usan el servidor y el botón).
+  - ✅ **Verificado 2026-12-18**: `aprobarConComprobante.test.ts` **antes 1/5** (solo pasaba el caso del comprobante del cliente) →
+    **después 5/5**. Cuatro pruebas de antes aprobaban transferencias sin comprobante: ahora lo suben como el cliente
+    (`subirComprobanteDelCliente`), sin cambiar lo que prueban. Las 70 pruebas de integración de pagos, publicaciones y expediente: 733/733.
+    Navegador nuevo `aprobar-con-comprobante-008`: el cliente no sube el comprobante, el administrador lo sube desde Publicaciones, queda
+    publicada, revisada y aprobada por él, y la cronología lo cuenta (1/1).
+    Suites completas después del cambio: integración 2579/2579 (10 tandas, ninguna «did not exit»), navegador 135/135, unitarias 2804,
+    tipos limpios y lint 0 errores. En una corrida intermedia A15 falló una vez por tiempo (la pantalla de pago exitoso se va sola a los
+    15 s y la prueba estaba cerrando el cartel de avisos); el trabajo quedó bien «En revisión», sola pasa 3/3 y la corrida final la pasó.
+  - **Error que destapó la prueba del navegador (corregido, es parte de que la ventana funcione)**: la pantalla de Publicaciones del panel
+    se recargaba con cada publicación que cambiaba en cualquier lado (aviso en vivo) y, mientras, reemplazaba toda la pantalla por la ruedita:
+    la ventana abierta perdía el archivo elegido (también se perdía un rechazo a medio escribir). Con la corrida completa la prueba nueva
+    quedaba con «Aprobar y publicar» apagado. Ahora la ruedita es solo al entrar o al cambiar el filtro; lo demás recarga por detrás, y si
+    dos respuestas llegan desordenadas gana la última.
+  - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: pagar una **publicación** con **Binance** no tiene camino propio en el servidor
+    (`/api/payments/create-order` solo separa la transferencia): cae en el de Mercado Pago y el pago queda registrado como Mercado Pago, con
+    el comprobante de Binance subido encima. La pantalla de pago sí ofrece Binance. El aumento de presupuesto sí lo separa bien.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción, `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba

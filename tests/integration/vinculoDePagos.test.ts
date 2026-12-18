@@ -34,7 +34,7 @@ import { Proposal } from '../../server/models/sql/Proposal.model.js';
 import { PaymentProof } from '../../server/models/sql/PaymentProof.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
-import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, crearContrato, subirComprobanteDelCliente } from '../helpers/fixtures.js';
 import { contratosDeUnPago, idsDeContratosPorPago, pareceUnIdParcial } from '../../server/services/vinculoDePagos.js';
 
 describe('pareceUnIdParcial', () => {
@@ -365,6 +365,7 @@ describe('contratos y pagos: buscar y vincular', () => {
     it('un pago sin propuesta (o de otro tipo) se aprueba como siempre, sin vincular nada', async () => {
       const sinPropuesta = await pago();
       const publicacion = await pago({ paymentType: 'job_publication', isEscrow: false });
+      await subirComprobanteDelCliente(publicacion);
       expect((await aprobar(admin, sinPropuesta.id)).status).toBe(200);
       expect((await aprobar(admin, publicacion.id)).status).toBe(200);
       expect(((await Payment.findByPk(sinPropuesta.id)) as any).contractId).toBeNull();

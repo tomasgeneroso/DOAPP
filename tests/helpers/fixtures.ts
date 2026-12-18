@@ -175,3 +175,16 @@ export async function pagarLaPublicacion(trabajo: any, over: Partial<any> = {}):
   await Job.update({ publicationPaymentId: pago.id } as any, { where: { id: trabajo.id } as any });
   return pago;
 }
+
+/**
+ * El comprobante que sube quien pagó, pendiente de aprobar. Con transferencia y Binance el pago de una publicación no se aprueba sin
+ * comprobante (spec 008, D4 y T18e): las pruebas que aprueban uno de esos pagos lo suben antes, como haría el cliente.
+ */
+export async function subirComprobanteDelCliente(pago: any): Promise<any> {
+  const { PaymentProof } = await import('../../server/models/sql/PaymentProof.model.js');
+  return PaymentProof.create({
+    paymentId: pago.id, userId: pago.payerId, kind: 'client_receipt', uploadedByRole: 'client', sequence: 1,
+    fileUrl: `/uploads/payment-proofs/comprobante-${unico()}.jpg`, fileType: 'jpg', fileName: 'comprobante.jpg', fileSize: 1,
+    status: 'pending', isActive: true, uploadedAt: new Date(),
+  } as any);
+}

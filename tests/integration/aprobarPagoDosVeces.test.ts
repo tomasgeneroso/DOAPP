@@ -29,7 +29,7 @@ import { Payment } from '../../server/models/sql/Payment.model.js';
 import { PaymentProof } from '../../server/models/sql/PaymentProof.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
-import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, subirComprobanteDelCliente } from '../helpers/fixtures.js';
 
 describe('aprobar un pago: una sola vez', () => {
   let app: Express;
@@ -47,13 +47,14 @@ describe('aprobar un pago: una sola vez', () => {
     return false;
   };
 
-  /** Un pago de publicación por transferencia, con su trabajo esperando que se confirme. */
+  /** Un pago de publicación por transferencia, con el comprobante del cliente y su trabajo esperando que se confirme. */
   const publicacion = async (status = 'pending_verification') => {
     const pago: any = await Payment.create({
       payerId: cliente.id, recipientId: null, amount: 5000, amountArs: 5000, currency: 'ARS', status, paymentType: 'job_publication',
       paymentMethod: 'bank_transfer', platformFee: 0, platformFeePercentage: 0,
     } as any);
     creados.pagos.push(pago.id);
+    await subirComprobanteDelCliente(pago);
     const trabajo: any = await crearTrabajo(cliente.id, { status: 'pending_payment', publicationPaymentId: pago.id });
     creados.jobs.push(trabajo.id);
     return { pago, trabajo };

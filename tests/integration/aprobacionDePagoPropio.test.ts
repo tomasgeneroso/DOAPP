@@ -35,7 +35,7 @@ import { PaymentProof } from '../../server/models/sql/PaymentProof.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { bloqueoPorAprobacionPropia, esAprobacionPropiaDelDueno, esPagoPropio } from '../../server/services/aprobacionDePagos.js';
-import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, crearContrato, subirComprobanteDelCliente } from '../helpers/fixtures.js';
 
 const CODIGO = 'APROBACION-DE-PAGO-PROPIO';
 
@@ -173,6 +173,7 @@ describe('nadie aprueba un pago propio (salvo el dueño)', () => {
 
     it('otra persona del equipo sí lo aprueba, y queda anotado sin marca de aprobación propia', async () => {
       const p = await pagoDe(adminPagador.id, null);
+      await subirComprobanteDelCliente(p);
 
       const r = await aprobar(otroAdmin, p.id);
 
@@ -187,6 +188,7 @@ describe('nadie aprueba un pago propio (salvo el dueño)', () => {
 
     it('un pago de un cliente cualquiera lo aprueba cualquier administrador (la regla no frena el trabajo normal)', async () => {
       const p = await pagoDe(cliente.id, null);
+      await subirComprobanteDelCliente(p);
 
       const r = await aprobar(adminPagador, p.id);
 
@@ -196,6 +198,7 @@ describe('nadie aprueba un pago propio (salvo el dueño)', () => {
 
     it('el dueño sí puede aprobar su propio pago, y queda anotado como aprobación propia', async () => {
       const p = await pagoDe(dueno.id, null);
+      await subirComprobanteDelCliente(p);
 
       const r = await aprobar(dueno, p.id);
 

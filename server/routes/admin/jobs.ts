@@ -122,6 +122,9 @@ router.get(
       const pagosDeLasFilas = paymentIds.length > 0 ? await Payment.findAll({ where: { id: { [Op.in]: paymentIds } } }) : [];
       const registroPorPago = new Map<string, ReturnType<typeof registroDeMercadoPago>>();
       for (const pg of pagosDeLasFilas as any[]) registroPorPago.set(String(pg.id), registroDeMercadoPago(pg.toJSON()));
+      // Medio y estado del pago de cada fila: con transferencia o Binance esperando aprobación, «Aprobar» pide el comprobante (spec 008, T18e).
+      const pagoPorId = new Map<string, { medio: string; estado: string }>();
+      for (const pg of pagosDeLasFilas as any[]) pagoPorId.set(String(pg.id), { medio: String(pg.paymentMethod), estado: String(pg.status) });
 
       // Crear mapa de paymentId -> paymentProof
       const proofsByPaymentId = new Map();
@@ -133,6 +136,7 @@ router.get(
       const jobsWithProofs = jobs.map(job => {
         const jobData = job.toJSON();
         if (job.publicationPaymentId) jobData.registroMp = registroPorPago.get(String(job.publicationPaymentId)) ?? null;
+        if (job.publicationPaymentId) jobData.pagoDeLaPublicacion = pagoPorId.get(String(job.publicationPaymentId)) ?? null;
         if (job.publicationPaymentId) {
           const proof = proofsByPaymentId.get(job.publicationPaymentId);
           if (proof) {

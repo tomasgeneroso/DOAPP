@@ -1,7 +1,8 @@
 import { rotuloDeEstadoDePublicacion, sePuedeReanudarDesdeModeracion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
 import type { RegistroDeMercadoPago } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
-import { useState, useEffect, useCallback } from "react";
+import { seApruebaConComprobante } from "../../../shared/pagos/aprobacionConComprobante";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Helmet } from "react-helmet-async";
 import EliminarTrabajoDefinitivamente from "../../components/admin/EliminarTrabajoDefinitivamente";
 import { useTranslation } from "react-i18next";
@@ -78,6 +79,8 @@ interface Job {
   };
   /** Registro de la operación de Mercado Pago: hace de comprobante cuando el cliente no subió uno (spec 008, D9). */
   registroMp?: RegistroDeMercadoPago | null;
+  /** Medio y estado del pago de la publicación: con transferencia o Binance sin aprobar, «Aprobar» pide el comprobante (spec 008, T18e). */
+  pagoDeLaPublicacion?: { medio: string; estado: string } | null;
   // Budget increase fields
   pendingNewPrice?: number;
   pendingPaymentAmount?: number;
@@ -110,6 +113,11 @@ export default function AdminJobManager() {
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>(null);
   const [selectedProof, setSelectedProof] = useState<(PaymentProof & { paymentId?: string; paid?: boolean }) | null>(null);
+  // «Aprobar con comprobante» (spec 008, T18e): el del cliente, o uno que sube el administrador en el mismo paso.
+  const [aprobarConComprobante, setAprobarConComprobante] = useState<Job | null>(null);
+  const [archivoDelAdmin, setArchivoDelAdmin] = useState<File | null>(null);
+  const [referenciaDelComprobante, setReferenciaDelComprobante] = useState("");
+  const [aprobandoConComprobante, setAprobandoConComprobante] = useState(false);
   const [rejectModal, setRejectModal] = useState<{ jobId: string; jobTitle: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [newJobAlert, setNewJobAlert] = useState<string | null>(null);
@@ -170,7 +178,7 @@ export default function AdminJobManager() {
   }, [registerAdminJobCreatedHandler, registerAdminJobUpdatedHandler, handleNewJob, handleJobUpdated]);
 
   useEffect(() => {
-    fetchJobs();
+    fetchJobs({ conEspera: true });
     fetchStats();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
@@ -181,9 +189,17 @@ export default function AdminJobManager() {
     fetchStats();
   });
 
-  const fetchJobs = async () => {
+  /**
+   * Trae la lista. La espera (la pantalla entera reemplazada por la ruedita) es solo al entrar o al cambiar el filtro: las recargas por un cambio
+   * en vivo o después de una acción van por detrás. Antes cada publicación que cambiaba en cualquier lado borraba la pantalla un instante y se
+   * llevaba lo que el administrador tenía abierto (la ventana de aprobar con el archivo elegido, el motivo de un rechazo a medio escribir).
+   * Si llegan dos respuestas fuera de orden, gana la del último pedido.
+   */
+  const ultimoPedidoDeLista = useRef(0);
+  const fetchJobs = async ({ conEspera = false }: { conEspera?: boolean } = {}) => {
+    const pedido = ++ultimoPedidoDeLista.current;
     try {
-      setLoading(true);
+      if (conEspera) setLoading(true);
       const token = localStorage.getItem("token");
       const params = new URLSearchParams();
 
@@ -196,13 +212,13 @@ export default function AdminJobManager() {
       });
 
       const data = await response.json();
-      if (data.success) {
+      if (data.success && pedido === ultimoPedidoDeLista.current) {
         setJobs(data.data || data.jobs || []);
       }
     } catch (error) {
       console.error("Error fetching jobs:", error);
     } finally {
-      setLoading(false);
+      if (pedido === ultimoPedidoDeLista.current) setLoading(false);
     }
   };
 
@@ -281,8 +297,64 @@ export default function AdminJobManager() {
   };
 
   const handleApprove = (jobId: string) => {
+    const job = jobs.find((j) => j.id === jobId);
+    // Sin el pago aprobado, aprobar la publicación es aprobar su comprobante: eso la publica (spec 008, T18e).
+    if (job && seApruebaConComprobante(job.publicationPaid, job.pagoDeLaPublicacion)) {
+      setArchivoDelAdmin(null);
+      setReferenciaDelComprobante("");
+      setAprobarConComprobante(job);
+      return;
+    }
     if (confirm("¿Estás seguro de aprobar esta publicación?")) {
       updateJobStatus(jobId, 'approved');
+    }
+  };
+
+  /** Comprobante pendiente del cliente, si hay: es el que se aprueba cuando el administrador no sube uno propio. */
+  const comprobantePendienteDelCliente = (job: Job) => (job.paymentProof?.status === 'pending' ? job.paymentProof : null);
+
+  const confirmarAprobacionConComprobante = async () => {
+    const job = aprobarConComprobante;
+    if (!job?.publicationPaymentId) return;
+    const delCliente = comprobantePendienteDelCliente(job);
+    if (!archivoDelAdmin && !delCliente) {
+      alert("Subí el comprobante: el cliente todavía no subió uno.");
+      return;
+    }
+    setAprobandoConComprobante(true);
+    try {
+      const token = localStorage.getItem("token");
+      let proofUrl: string | undefined;
+      if (archivoDelAdmin) {
+        const formData = new FormData();
+        formData.append("file", archivoDelAdmin);
+        const subida = await fetch("/api/admin/payments/upload-proof", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: formData });
+        const datosDeLaSubida = await subida.json();
+        if (!datosDeLaSubida.success) throw new Error(datosDeLaSubida.message || "No se pudo subir el comprobante");
+        proofUrl = datosDeLaSubida.url;
+      }
+      const respuesta = await fetch(`/api/admin/payments/${job.publicationPaymentId}/approve`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(proofUrl ? { proofUrl } : { proofId: delCliente?.id }),
+          bankReference: referenciaDelComprobante.trim() || undefined,
+          notes: proofUrl ? "Comprobante subido por el equipo al aprobar la publicación" : "Comprobante del cliente aprobado desde Publicaciones",
+        }),
+      });
+      const datos = await respuesta.json();
+      if (!datos.success) throw new Error(datos.message || "No se pudo aprobar");
+      setAprobarConComprobante(null);
+      fetchJobs();
+      fetchStats();
+      const duplicado = datos.comprobanteDuplicado
+        ? `\n\n⚠️ Comprobante duplicado: el número de operación «${datos.comprobanteDuplicado.referencia}» ya figuraba en otro pago. Se aprobó igual, pero quedó marcado.`
+        : "";
+      alert(`Comprobante aprobado: la publicación quedó publicada.${duplicado}${datos.avisoAlAdmin ? `\n\n⚠️ ${datos.avisoAlAdmin}` : ""}`);
+    } catch (error: any) {
+      alert(error?.message || "No se pudo aprobar");
+    } finally {
+      setAprobandoConComprobante(false);
     }
   };
 
@@ -935,13 +1007,14 @@ export default function AdminJobManager() {
                           Expediente
                         </Link>
 
-                        {/* Aprobar/Rechazar para pendientes */}
-                        {puedeModerar && (job.status === 'pending' || job.status === 'pending_approval') && (
+                        {/* Aprobar/Rechazar para pendientes. Una transferencia o Binance esperando el comprobante también se aprueba: el equipo lo sube. */}
+                        {puedeModerar && (job.status === 'pending' || job.status === 'pending_approval' || (job.status === 'pending_payment' && seApruebaConComprobante(job.publicationPaid, job.pagoDeLaPublicacion))) && (
                           <>
                             <button
                               onClick={() => handleApprove(job.id)}
                               className="text-green-600 hover:text-green-800 dark:text-green-400 dark:hover:text-green-300 transform hover:scale-110 transition-all duration-150"
-                              title="Aprobar"
+                              title={seApruebaConComprobante(job.publicationPaid, job.pagoDeLaPublicacion) ? "Aprobar con comprobante" : "Aprobar"}
+                              data-testid="aprobar-publicacion"
                               disabled={actionLoading}
                             >
                               <CheckCircle className="w-5 h-5" />
@@ -1004,7 +1077,8 @@ export default function AdminJobManager() {
 
       {/* Payment Proof Modal */}
       {selectedProof && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => setSelectedProof(null)}>
+        // z-[60]: también se abre desde «Aprobar con comprobante», y tiene que quedar encima de esa ventana.
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]" onClick={() => setSelectedProof(null)}>
           <div className="bg-white dark:bg-gray-800 rounded-lg p-4 max-w-4xl max-h-[90vh] overflow-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
               <div>
@@ -1066,6 +1140,84 @@ export default function AdminJobManager() {
                 className="w-full h-auto rounded shadow-md"
               />
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Aprobar con comprobante (spec 008, T18e) */}
+      {aprobarConComprobante && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => !aprobandoConComprobante && setAprobarConComprobante(null)}>
+          <div
+            role="dialog"
+            aria-labelledby="titulo-aprobar-con-comprobante"
+            data-testid="aprobar-con-comprobante"
+            className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="titulo-aprobar-con-comprobante" className="text-lg font-semibold text-gray-900 dark:text-white">Aprobar con comprobante</h3>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+              «{aprobarConComprobante.title}» se pagó por {aprobarConComprobante.pagoDeLaPublicacion?.medio === 'binance' ? 'Binance' : 'transferencia'}.
+              Aprobar el comprobante la publica. En la historia de la publicación queda quién lo aprobó y, si lo subís vos, quién lo subió.
+            </p>
+
+            {comprobantePendienteDelCliente(aprobarConComprobante) ? (
+              <div className="mt-4 flex items-center justify-between rounded border border-gray-200 dark:border-gray-700 p-3 text-sm">
+                <span className="text-gray-700 dark:text-gray-200">El cliente subió un comprobante.</span>
+                <button
+                  type="button"
+                  className="text-blue-600 hover:text-blue-800 dark:text-blue-400"
+                  onClick={() => setSelectedProof({ ...comprobantePendienteDelCliente(aprobarConComprobante)!, paymentId: aprobarConComprobante.publicationPaymentId, paid: false })}
+                >
+                  Ver comprobante
+                </button>
+              </div>
+            ) : (
+              <p className="mt-4 rounded bg-amber-50 dark:bg-amber-900/20 p-3 text-sm text-amber-800 dark:text-amber-200">
+                El cliente todavía no subió un comprobante. Si te lo mandó por otro lado, subilo acá.
+              </p>
+            )}
+
+            <label className="mt-4 block text-sm font-medium text-gray-700 dark:text-gray-200" htmlFor="archivo-del-comprobante">
+              {comprobantePendienteDelCliente(aprobarConComprobante) ? 'Subir otro comprobante (opcional)' : 'Comprobante'}
+            </label>
+            <input
+              id="archivo-del-comprobante"
+              data-testid="archivo-del-comprobante"
+              type="file"
+              accept="image/jpeg,image/png,application/pdf"
+              className="mt-1 block w-full text-sm text-gray-700 dark:text-gray-200"
+              onChange={(e) => setArchivoDelAdmin(e.target.files?.[0] ?? null)}
+            />
+
+            <label className="mt-4 block text-sm font-medium text-gray-700 dark:text-gray-200" htmlFor="referencia-del-comprobante">
+              Número de operación (opcional)
+            </label>
+            <input
+              id="referencia-del-comprobante"
+              type="text"
+              value={referenciaDelComprobante}
+              onChange={(e) => setReferenciaDelComprobante(e.target.value)}
+              className="mt-1 w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-white"
+            />
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAprobarConComprobante(null)}
+                disabled={aprobandoConComprobante}
+                className="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-lg"
+              >
+                Volver
+              </button>
+              <button
+                type="button"
+                onClick={confirmarAprobacionConComprobante}
+                disabled={aprobandoConComprobante || (!archivoDelAdmin && !comprobantePendienteDelCliente(aprobarConComprobante))}
+                className="px-4 py-2 text-sm text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg"
+              >
+                {aprobandoConComprobante ? 'Aprobando…' : 'Aprobar y publicar'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -35,7 +35,7 @@ import { PaymentProof } from '../../server/models/sql/PaymentProof.model.js';
 import { Notification } from '../../server/models/sql/Notification.model.js';
 import { AuditLog } from '../../server/models/sql/AuditLog.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
-import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, subirComprobanteDelCliente } from '../helpers/fixtures.js';
 
 describe('rechazar y aprobar un pago: DOAPP y Mercado Pago tienen que coincidir', () => {
   let app: Express;
@@ -55,6 +55,8 @@ describe('rechazar y aprobar un pago: DOAPP y Mercado Pago tienen que coincidir'
       ...(over.enMp ? { mercadopagoPaymentId: `mp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` } : {}),
     } as any);
     creados.pagos.push(pago.id);
+    // Con transferencia, el comprobante del cliente (sin él no se aprueba: spec 008, D4).
+    if (!over.enMp) await subirComprobanteDelCliente(pago);
     const trabajo: any = await crearTrabajo(cliente.id, { status: over.jobStatus ?? 'pending_payment', publicationPaymentId: pago.id });
     creados.jobs.push(trabajo.id);
     return { pago, trabajo };

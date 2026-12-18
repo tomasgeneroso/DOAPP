@@ -18,6 +18,8 @@ import { Notification } from "../../models/sql/Notification.model.js";
 import { Op, literal } from 'sequelize';
 import { isValidUUID } from "../../utils/sanitizer.js";
 import { logAudit } from "../../utils/auditLog.js";
+import cacheService from "../../services/cacheService.js";
+import { ESTADOS_DEL_PAGO_QUE_SE_APRUEBAN, MEDIOS_CON_COMPROBANTE_OBLIGATORIO } from "../../../shared/pagos/aprobacionConComprobante.js";
 import { bloqueoPorAprobacionPropia, esAprobacionPropiaDelDueno } from "../../services/aprobacionDePagos.js";
 import { generateClientPaymentInvoice } from "../../services/invoiceService.js";
 import { referenciasRepetidas, describirReferenciaRepetida, type ReferenciaRepetida } from "../../services/comprobanteDuplicado.js";
@@ -1552,7 +1554,11 @@ router.get("/:paymentId", protect, requireRole('admin', 'super_admin', 'owner'),
 });
 
 /** Estados de un pago desde los que un administrador lo aprueba: todavía no se aprobó, ni se rechazó, ni se devolvió. */
-const ESTADOS_QUE_SE_APRUEBAN = ['pending', 'processing', 'pending_verification'];
+const ESTADOS_QUE_SE_APRUEBAN = ESTADOS_DEL_PAGO_QUE_SE_APRUEBAN as string[];
+/** Dónde queda un archivo subido por `/upload-proof`: un comprobante que el panel manda a aprobar no puede apuntar a otro lado. */
+const RUTA_DE_COMPROBANTE_SUBIDO = /^\/uploads\/payment-proofs\/[\w.-]+$/;
+/** Estados de una publicación que todavía espera su pago: aprobarlo la publica. De cualquier otro estado no se la mueve. */
+const PUBLICACION_ESPERANDO_EL_PAGO = ['draft', 'pending_payment', 'pending_approval'];
 
 /**
  * Lo que dice Mercado Pago de este pago AHORA. Un pago de Mercado Pago existe en DOS lugares (DOAPP y Mercado Pago) y los dos tienen que decir lo
@@ -1609,6 +1615,53 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
     if (bloqueoPropio) {
       res.status(bloqueoPropio.status).json(bloqueoPropio.body);
       return;
+    }
+
+    // El comprobante que sube el administrador tiene que ser un archivo recién subido por el panel (`/upload-proof`), no cualquier dirección.
+    if (proofUrl !== undefined && proofUrl !== null && proofUrl !== '' && (typeof proofUrl !== 'string' || !RUTA_DE_COMPROBANTE_SUBIDO.test(proofUrl))) {
+      res.status(400).json({ success: false, message: 'Subí el archivo del comprobante primero.' });
+      return;
+    }
+    const comprobanteDelAdmin = typeof proofUrl === 'string' && proofUrl !== '' ? proofUrl : null;
+
+    /**
+     * Spec 008, T18e. El pago de una publicación se aprueba con comprobante y aprobarlo la publica, así que antes de tocar nada:
+     * - si el cliente pidió cancelarla, no se publica (se aprueba la cancelación desde Publicaciones);
+     * - si ya no espera el pago (cancelada, publicada, terminada), aprobar no la mueve: antes la volvía a «publicada» desde cualquier estado;
+     * - con transferencia o Binance hace falta un comprobante: el del cliente, uno que subió el administrador antes o el que manda ahora (D4).
+     */
+    // Un pago ya resuelto sigue de largo: más abajo responde que ya no espera aprobación.
+    if (payment.paymentType === 'job_publication' && ESTADOS_QUE_SE_APRUEBAN.includes(String(payment.status))) {
+      const publicacion: any = await Job.findOne({ where: { publicationPaymentId: paymentId } });
+      if (publicacion?.cancellationRequestedAt) {
+        res.status(409).json({
+          success: false,
+          code: 'CANCELACION_PEDIDA',
+          message: 'El cliente pidió cancelar esta publicación: no se publica. Resolvé la cancelación desde Publicaciones.',
+        });
+        return;
+      }
+      if (publicacion && !PUBLICACION_ESPERANDO_EL_PAGO.includes(String(publicacion.status))) {
+        res.status(409).json({
+          success: false,
+          code: 'PUBLICACION_NO_ESPERA_EL_PAGO',
+          message: `La publicación de este pago está "${publicacion.status}": aprobar el pago no la cambia. Revisala antes en Publicaciones.`,
+        });
+        return;
+      }
+      if (MEDIOS_CON_COMPROBANTE_OBLIGATORIO.includes(String(payment.paymentMethod)) && !comprobanteDelAdmin) {
+        const comprobantes = await PaymentProof.count({
+          where: { paymentId, [Op.or]: [{ isActive: true, status: 'pending' }, { kind: 'admin_verification' }] } as any,
+        });
+        if (comprobantes === 0) {
+          res.status(409).json({
+            success: false,
+            code: 'FALTA_COMPROBANTE',
+            message: 'Con transferencia o Binance se aprueba con un comprobante: el cliente todavía no subió uno. Si te lo mandó por otro lado, subilo vos al aprobar.',
+          });
+          return;
+        }
+      }
     }
 
     // Si el pago pasó por Mercado Pago, Mercado Pago tiene que confirmarlo ahora: aprobado, por el monto y sin devolución. Se mira ANTES de tocar nada.
@@ -1708,20 +1761,20 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
     // If admin uploaded a proof directly, store it as the ADMIN VERIFICATION proof
     // (kind='admin_verification', isActive=false) so it never replaces the client's
     // receipt in active-proof queries — both are kept and shown separately.
-    if (proofUrl && !proofId) {
-      const ext = (proofUrl.split('.').pop() || 'jpg').toLowerCase() as any;
+    if (comprobanteDelAdmin && !proofId) {
+      const ext = (comprobanteDelAdmin.split('.').pop() || 'jpg').toLowerCase() as any;
       const allowedExts = ['pdf', 'png', 'jpeg', 'jpg'];
       const fileType = allowedExts.includes(ext) ? ext : 'jpg';
       const existingCount = await PaymentProof.count({ where: { paymentId } });
-      await PaymentProof.create({
+      const comprobanteNuevo: any = await PaymentProof.create({
         paymentId,
         userId: adminId,
         kind: 'admin_verification',
         uploadedByRole: 'admin',
         sequence: existingCount + 1,
-        fileUrl: proofUrl,
+        fileUrl: comprobanteDelAdmin,
         fileType,
-        fileName: proofUrl.split('/').pop() || 'comprobante-verificacion',
+        fileName: comprobanteDelAdmin.split('/').pop() || 'comprobante-verificacion',
         fileSize: 0,
         senderBankName: senderBankName || null,
         bankReference: bankReference || null,
@@ -1738,6 +1791,12 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
         isActive: false,
         uploadedAt: new Date(),
       } as any);
+      // Queda en la historia (el expediente de la publicación lee el registro de su pago): quién subió el comprobante y con qué referencia.
+      void logAudit({
+        req, action: 'payment.proof_upload', category: 'payment', severity: 'low',
+        description: `Subió un comprobante al pago ${paymentId} al aprobarlo${bankReference ? ` (referencia ${bankReference})` : ''}`,
+        targetModel: 'Payment', targetId: paymentId, metadata: { proofId: comprobanteNuevo.id, fileUrl: comprobanteDelAdmin, alAprobar: true, comprobanteDuplicado: repetida ? true : undefined },
+      });
     }
 
     // Check if there's a proof to verify (only for bank transfers with uploaded proofs)
@@ -1798,10 +1857,22 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
         where: { publicationPaymentId: paymentId }
       });
 
-      if (job) {
-        job.status = 'open';
-        job.publicationPaid = true;
-        await job.save();
+      // Aprobar el pago la publica y la deja revisada por quien aprobó (vio el comprobante). Es un UPDATE condicional: solo si todavía espera
+      // el pago (se miró arriba, pero el cliente pudo cancelarla mientras tanto).
+      const ahora = new Date();
+      const [publicadas] = job
+        ? await Job.update(
+            { status: 'open', publicationPaid: true, publicationPaidAt: (job as any).publicationPaidAt ?? ahora, reviewedBy: adminId, reviewedAt: ahora } as any,
+            { where: { id: job.id, status: { [Op.in]: PUBLICACION_ESPERANDO_EL_PAGO }, cancellationRequestedAt: null } as any },
+          )
+        : [0];
+      if (job && publicadas === 0) {
+        console.warn(`[ADMIN APPROVE] Pago ${paymentId} aprobado; su publicación ${job.id} ya no esperaba el pago y no se movió.`);
+      }
+      if (job && publicadas > 0) {
+        await job.reload();
+        // El muro público se guarda en memoria un minuto: sin esto, la publicación recién aprobada no aparece hasta que pasa.
+        cacheService.delPattern('jobs:*');
         // D-QA-02: con «No lo sé aún», la regla del plazo corre ahora para este trabajo.
         {
           const { revisarElFinAlPublicar } = await import('../../jobs/suspendFlexibleEndDateJobs.js');
