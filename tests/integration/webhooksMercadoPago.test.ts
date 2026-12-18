@@ -67,7 +67,12 @@ describe('webhooks de MercadoPago', () => {
     return { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId };
   };
 
-  const esperar = async (condicion: () => Promise<boolean>, ms = 3000) => {
+  /**
+   * El aviso de Mercado Pago se contesta enseguida y se procesa después (estado, avisos y correo, en ese orden): cada prueba espera lo que
+   * va a mirar, no un paso anterior. Con la máquina de CI cargada, mirar los avisos apenas cambia el estado fallaba (llegan un instante
+   * después) y el aviso tardío caía en la prueba siguiente.
+   */
+  const esperar = async (condicion: () => Promise<boolean>, ms = 10_000) => {
     const limite = Date.now() + ms;
     while (Date.now() < limite) {
       if (await condicion()) return true;
@@ -379,7 +384,10 @@ describe('webhooks de MercadoPago', () => {
       mockObtenerPago.mockResolvedValue(aprobado());
 
       expect((await avisar(idMp)).status).toBe(200);
-      await esperar(async () => (await estadoDe(id)) !== 'pending');
+      await esperar(async () =>
+        (await Notification.count({ where: { recipientId: usuario.id, title: 'Pago recibido' } })) > 0 &&
+        (await Notification.count({ where: { recipientId: doer.id, title: 'Pago pendiente de verificación' } })) > 0 &&
+        mockEnviarPagoRecibido.mock.calls.length > 0);
 
       expect(await estadoDe(id)).toBe('pending_verification');
       expect(await Notification.count({ where: { recipientId: usuario.id, title: 'Pago recibido' } })).toBe(1);
@@ -412,7 +420,10 @@ describe('webhooks de MercadoPago', () => {
       mockObtenerPago.mockResolvedValue(aprobado());
 
       expect((await avisar(idMp)).status).toBe(200);
-      await esperar(async () => mockEnviarPagoRecibido.mock.calls.length > 0);
+      await esperar(async () =>
+        mockEnviarPagoRecibido.mock.calls.length > 0 &&
+        (await Notification.count({ where: { recipientId: usuario.id, title: 'Recibimos tu pago' } })) > 0 &&
+        (await Notification.count({ where: { recipientId: doer.id, title: 'Te contrataron: el pago ya está acreditado' } })) > 0);
 
       expect(mockEnviarPagoRecibido).toHaveBeenCalledTimes(1);
       expect(mockEnviarPagoRecibido).toHaveBeenCalledWith(String(usuario.id), expect.objectContaining({ titulo: 'Recibimos tu pago' }));

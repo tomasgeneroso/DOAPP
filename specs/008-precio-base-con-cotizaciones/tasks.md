@@ -378,6 +378,10 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     la ventana abierta perdía el archivo elegido (también se perdía un rechazo a medio escribir). Con la corrida completa la prueba nueva
     quedaba con «Aprobar y publicar» apagado. Ahora la ruedita es solo al entrar o al cambiar el filtro; lo demás recarga por detrás, y si
     dos respuestas llegan desordenadas gana la última.
+  - **CI de staging**: la primera vez falló `webhooksMercadoPago` (3 casos, ninguno tocado acá). Era la prueba: el aviso de Mercado Pago se
+    contesta y se procesa después, y la prueba miraba las notificaciones apenas cambiaba el estado del pago (llegan un instante después);
+    el aviso tardío caía en la prueba siguiente. Ahora cada una espera lo que mira (estado, avisos y correo). Local 23/23 tres veces con la
+    máquina cargada.
   - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: pagar una **publicación** con **Binance** no tiene camino propio en el servidor
     (`/api/payments/create-order` solo separa la transferencia): cae en el de Mercado Pago y el pago queda registrado como Mercado Pago, con
     el comprobante de Binance subido encima. La pantalla de pago sí ofrece Binance. El aumento de presupuesto sí lo separa bien.
