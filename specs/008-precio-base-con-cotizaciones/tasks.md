@@ -363,8 +363,12 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
       reales de carrera y se corrigieron en T18d; el horario del perfil era la prueba.
     - Criterios 1–20: todos con su prueba verde. El 11 fallaba (segunda puerta de la transferencia) y se corrigió en T18a. El 14 tiene el
       conteo de staging en 0; falta el de producción.
-    - Recorrido en staging: staging tiene hasta T8. De T9 en adelante espera el conteo T2 en producción (acordado), así que el recorrido
-      va después de tu confirmación, antes de producción.
+    - **Staging, 2026-12-18 (pedido del dueño: «pasá todo a staging»)**: en dos despliegues, como pide el plan. Primero hasta T16 (sin tocar
+      la base): CI y prueba de humo en verde, conteo T2 en 0. Después T17 y T18a–d: la migración `borrar-modalidades-viejas` corrió, el
+      conteo dice «la columna ya no existe» y 0 pagos de pago al terminar, módulo apagado. CI, despliegue y prueba de humo en verde;
+      `/api/health` responde.
+    - Falta: el conteo T2 en producción (sale en el registro del despliegue a producción, o lo corre el dueño en el servidor) y tu
+      recorrido de los pagos en staging.
 
 ## Orden de ejecución
 
