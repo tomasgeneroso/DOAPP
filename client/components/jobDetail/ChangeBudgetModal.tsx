@@ -56,6 +56,20 @@ export default function ChangeBudgetModal({
     setErrorDeRevision(null);
   }, [open, clave]);
 
+  // El presupuesto desde el que se calcula el cambio (lo publicado menos lo que ya volvió). Con un contrato por una oferta menor el precio
+  // publicado no es el actual: la ventana decía $10.000 con un contrato de $8.000 (QA de staging, 2026-12-21).
+  const [vigente, setVigente] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let vivo = true;
+    setVigente(null);
+    fetch(`/api/jobs/${jobId}/budget/vigente`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => { if (vivo && d?.success) setVigente(Number(d.precioActual)); })
+      .catch(() => undefined);
+    return () => { vivo = false; };
+  }, [open, jobId]);
+
   if (!open) return null;
 
   const revisar = async () => {
@@ -103,7 +117,7 @@ export default function ChangeBudgetModal({
           <div className="rounded-xl border border-blue-600/50 bg-blue-900/20 p-3">
             <p className="text-sm text-blue-300">
               {t("jobs.currentBudget", "Current budget")}:{" "}
-              <span className="font-bold">${Number(currentPrice || 0).toLocaleString("es-AR")} ARS</span>
+              <span className="font-bold" data-testid="presupuesto-actual">${Number(vigente ?? currentPrice ?? 0).toLocaleString("es-AR")} ARS</span>
             </p>
           </div>
 

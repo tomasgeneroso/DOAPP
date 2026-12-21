@@ -126,14 +126,20 @@ router.get('/', async (_req: AuthRequest, res: Response): Promise<void> => {
 
     res.json({
       success: true,
-      modules: modules.map((m) => ({
-        moduleId: m.moduleId,
-        category: m.category,
-        name: m.name,
-        description: m.description,
-        isActive: m.isActive,
-        config: m.config,
-      })),
+      modules: modules.map((m) => {
+        // El nombre y la explicación de un módulo conocido salen del código, no de la fila: la fila guardaba el texto del día en que se sembró y
+        // el panel de staging explicaba el freno con una regla vieja («Apagado: se publica apenas se confirma el pago», sin la excepción de la
+        // transferencia, Binance y el saldo; QA de staging, 2026-12-21). La fila solo decide si está encendido.
+        const delCodigo = DEFAULT_MODULES.find((d) => d.moduleId === m.moduleId);
+        return {
+          moduleId: m.moduleId,
+          category: m.category,
+          name: delCodigo?.name ?? m.name,
+          description: delCodigo?.description ?? m.description,
+          isActive: m.isActive,
+          config: m.config,
+        };
+      }),
     });
   } catch (error: any) {
     console.error('Error fetching modules:', error);

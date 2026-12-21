@@ -1481,6 +1481,15 @@ export default function JobDetail() {
         return;
       }
 
+      // La oferta supera lo pagado: no es un error, falta pagar la diferencia. Antes se mostraba como error y la ventana de
+      // «Confirmar selección» quedaba abierta sin avanzar (QA de staging, 2026-12-21). Se lleva a la cotización con la ventana de pago abierta.
+      if (response.status === 402 && data.requierePago) {
+        setShowSelectConfirmModal(false);
+        setSelectedProposal(null);
+        navigate(`/proposals/${proposal.id}`, { state: { liquidacion: data.liquidacion } });
+        return;
+      }
+
       // Si falla, es un error (regla del dueño, 2026-12-09: «si falla no debería responder éxito»). Se muestra como aviso, sin
       // reemplazar la ficha por una pantalla de error, y la ficha se recarga para que muestre lo que de verdad quedó guardado.
       await recargarYVerSiQuedoElegido();

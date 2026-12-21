@@ -399,13 +399,13 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
     await administradorEn(paginaDueno, 'owner');
     await paginaDueno.goto('/admin/modules');
     const boton = paginaDueno.getByRole('heading', { name: 'Aprobación de publicaciones pagadas' }).locator('xpath=ancestor::div[contains(@class,"px-6")][1]').getByRole('button');
-    await expect(boton).toContainText('Inactive');
+    await expect(boton).toContainText('Apagado');
 
     let encendido = false;
     try {
       await boton.click();
       encendido = true;
-      await expect(boton).toContainText('Active');
+      await expect(boton).toContainText('Encendido');
 
       // Con el freno encendido, el pago confirmado por Mercado Pago deja la publicación en revisión: no está en el muro.
       await clienteQueLlegaAlPago(page);
@@ -418,12 +418,12 @@ test.describe('A · publicar y pagar con Mercado Pago', () => {
       // Se vuelve a apagar.
       await boton.click();
       encendido = false;
-      await expect(boton).toContainText('Inactive');
+      await expect(boton).toContainText('Apagado');
     } finally {
       if (encendido) {
         await paginaDueno.goto('/admin/modules');
         const otra = paginaDueno.getByRole('heading', { name: 'Aprobación de publicaciones pagadas' }).locator('xpath=ancestor::div[contains(@class,"px-6")][1]').getByRole('button');
-        if (!(await otra.innerText()).includes('Inactive')) await otra.click();
+        if (!(await otra.innerText()).includes('Apagado')) await otra.click();
       }
     }
 

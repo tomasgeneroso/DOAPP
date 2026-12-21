@@ -133,7 +133,7 @@ export async function bloqueoParaCambiarElPrecio(job: any, como: { status?: stri
 }
 
 /** El presupuesto que respalda lo que está en marcha: lo publicado menos lo que ya volvió por no haberse usado. */
-async function presupuestoVigente(job: any): Promise<number> {
+export async function presupuestoVigente(job: any): Promise<number> {
   const devuelto = job.publicationPaid ? await presupuestoDevuelto(String(job.id)) : 0;
   return r2(Math.max(0, Number(job.price) - devuelto));
 }
@@ -669,12 +669,14 @@ export async function responderElCambio(jobId: string, trabajadorId: string, ace
       await avisar(
         String(job.clientId),
         resultado.tipo === 'falta_pagar' ? 'Aceptaron el cambio: falta pagar la diferencia' : 'Aceptaron el cambio de presupuesto',
-        resultado.tipo === 'falta_pagar' ? `Aceptaron el cambio en "${job.title}". ${resultado.mensaje}` : `El presupuesto de "${job.title}" quedó en ${pesos(nuevo)}.`,
+        // Al cliente, con lo que se descontó de SU saldo (antes esa frase le llegaba a la persona que aceptó: QA de staging, 2026-12-21).
+        resultado.tipo === 'falta_pagar' ? `Aceptaron el cambio en "${job.title}". ${resultado.mensaje}` : `El presupuesto de "${job.title}" quedó en ${pesos(nuevo)}. ${resultado.mensaje.replace(/^Presupuesto aumentado\.\s*/, '')}`.trim(),
         resultado.tipo === 'falta_pagar' ? `/jobs/${job.id}/payment?reason=budget_increase` : `/jobs/${job.id}`,
         String(job.id),
         resultado.tipo === 'falta_pagar' ? 'warning' : 'success',
       );
       if (resultado.tipo === 'falta_pagar') resultado = { ...resultado, mensaje: 'Aceptaste. El presupuesto cambia cuando se pague la diferencia.' };
+      else if (resultado.tipo === 'aplicado') resultado = { ...resultado, mensaje: 'Aceptaste: el presupuesto ya quedó con el monto nuevo.' };
     }
     const falta = resultado.tipo === 'falta_pagar';
     await anotarCambioDePresupuesto(job, falta ? 'falta_pagar' : 'aplicado', `Aceptaron todas las personas elegidas: de ${pesos(base)} a ${pesos(nuevo)}${falta ? '; falta pagar la diferencia' : ', ya aplicado'}`, registroDelPedido(nuevoPedido));

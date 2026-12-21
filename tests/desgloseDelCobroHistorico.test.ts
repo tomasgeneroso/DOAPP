@@ -30,4 +30,15 @@ describe('desglose del cobro y la historia de un pago histórico (QA-006-09)', (
     expect(aprobado.cuando).toBe('2026-12-07T15:00:00.000Z');
     expect(d.historia.some((h) => h.pendiente)).toBe(false);
   });
+
+  it('QA de staging (2026-12-21): el precio del desglose es el que se cobró, no el de hoy después de un cambio de presupuesto', () => {
+    // Se pagó por $10.000; después se bajó el presupuesto y el trabajo quedó en $9.000. El detalle decía «Precio $9.000» y «Diferencia sin identificar $1.000».
+    const d = armarDetalleDelPagoDeLaPublicacion({
+      verNombres: false,
+      trabajo: { status: 'in_progress', price: 9000, publicationPaid: true, publicationPaidAt: '2026-12-18T21:00:00.000Z' },
+      pago: { status: 'completed', amount: 10560.99, platformFee: 0, platformFeePercentage: 0, processingCharge: 463.63, paymentMethod: 'bank_transfer', precioCobrado: 10000, createdAt: '2026-12-18T20:00:00.000Z' },
+    });
+    expect(d.partes.find((x) => x.clave === 'precio')?.monto).toBe(10000);
+    expect(d.partes.some((x) => x.clave === 'sin_identificar')).toBe(false);
+  });
 });

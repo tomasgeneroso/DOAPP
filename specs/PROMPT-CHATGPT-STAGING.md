@@ -20,7 +20,7 @@ Para cada caso: **número, resultado (✅ bien / ❌ falla / ⚠️ raro o confu
 ## A. Publicar y precio (sin «a cotizar» ni «pago al terminar»)
 
 1. Como CLIENTE, crear una publicación. Verificar que no exista ninguna opción «a cotizar» ni «pago al terminar», que el precio sea obligatorio y que 0 o vacío no deje avanzar.
-2. Verificar que la fecha de fin quede al menos 24 h después del inicio (probar una que no cumpla: debe avisar).
+2. La fecha de fin es obligatoria y tiene que quedar fijada al menos 24 h antes de que empiece el trabajo (no hay duración mínima: un trabajo de 9 h en el mismo día es válido). Probar publicar sin fecha de fin y con un inicio dentro de las próximas 24 h: debe avisar.
 3. Al crear aparece «Acepta contraofertas: sí / no». Elegir «no», guardar, entrar a editar y ver que quedó «no». Cambiarlo a «sí», guardar y volver a mirar.
 4. Antes de pagar, la publicación NO aparece en el listado público de trabajos (mirarlo con la cuenta del TRABAJADOR o sin sesión). Abrir su link con otra cuenta: debe decir «no encontrado».
 

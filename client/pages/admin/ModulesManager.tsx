@@ -13,6 +13,16 @@ interface ModuleInfo {
   config?: Record<string, any>;
 }
 
+/** Los grupos de módulos, en castellano (la pantalla mostraba «payment», «feature»…). */
+const NOMBRE_DE_CATEGORIA: Record<string, string> = {
+  payment: 'Medios de pago',
+  feature: 'Funciones',
+  identity: 'Identidad',
+  dashboard: 'Panel',
+  admin: 'Administración',
+  system: 'Sistema',
+};
+
 export default function ModulesManager() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const { t } = useTranslation();
@@ -35,7 +45,7 @@ export default function ModulesManager() {
       if (data.success) {
         setModules(data.modules);
       } else {
-        setError(data.message || 'Error loading modules');
+        setError(data.message || 'No se pudieron cargar los módulos');
       }
     } catch (err: any) {
       setError(err.message);
@@ -64,7 +74,7 @@ export default function ModulesManager() {
         setSuccess(`${data.module.name} ${!currentState ? 'activated' : 'deactivated'}`);
         setTimeout(() => setSuccess(null), 3000);
       } else {
-        setError(data.message || 'Error updating module');
+        setError(data.message || 'No se pudo cambiar el módulo');
       }
     } catch (err: any) {
       setError(err.message);
@@ -74,7 +84,7 @@ export default function ModulesManager() {
   };
 
   const resetModules = async () => {
-    if (!confirm('Are you sure? This will reset all modules to default state.')) return;
+    if (!confirm('¿Seguro? Todos los módulos vuelven a su estado inicial.')) return;
     try {
       setUpdating('reset');
       const res = await fetch('/api/admin/modules/reset', {
@@ -84,10 +94,10 @@ export default function ModulesManager() {
       const data = await res.json();
       if (data.success) {
         setModules(data.modules);
-        setSuccess('All modules reset to defaults');
+        setSuccess('Los módulos volvieron a su estado inicial');
         setTimeout(() => setSuccess(null), 3000);
       } else {
-        setError(data.message || 'Error resetting modules');
+        setError(data.message || 'No se pudieron restablecer los módulos');
       }
     } catch (err: any) {
       setError(err.message);
@@ -111,10 +121,10 @@ export default function ModulesManager() {
       <div className="max-w-4xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">
-            Modules Manager
+            Módulos
           </h1>
           <p className="text-slate-600 dark:text-slate-300">
-            Enable or disable features and payment methods for the platform
+            Encendé o apagá funciones y medios de pago de la plataforma
           </p>
         </div>
 
@@ -155,7 +165,7 @@ export default function ModulesManager() {
               >
                 <div className="px-6 py-4 bg-slate-50 dark:bg-slate-700 border-b border-slate-200 dark:border-slate-600">
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-white capitalize">
-                    {category}
+                    {NOMBRE_DE_CATEGORIA[category] ?? category}
                   </h2>
                 </div>
 
@@ -192,11 +202,11 @@ export default function ModulesManager() {
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : module.isActive ? (
                           <>
-                            <Check className="w-4 h-4" /> Active
+                            <Check className="w-4 h-4" /> Encendido
                           </>
                         ) : (
                           <>
-                            <X className="w-4 h-4" /> Inactive
+                            <X className="w-4 h-4" /> Apagado
                           </>
                         )}
                       </button>
@@ -212,14 +222,14 @@ export default function ModulesManager() {
                 disabled={loading}
                 variant="secondary"
               >
-                Refresh
+                Actualizar
               </Button>
               <Button
                 onClick={resetModules}
                 disabled={updating === 'reset'}
                 variant="secondary"
               >
-                {updating === 'reset' ? 'Resetting...' : 'Reset to Defaults'}
+                {updating === 'reset' ? 'Restableciendo…' : 'Volver al estado inicial'}
               </Button>
             </div>
           </>

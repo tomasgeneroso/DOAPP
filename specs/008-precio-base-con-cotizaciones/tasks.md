@@ -428,6 +428,44 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     que la corrida anterior, así «Guardar topes» quedaba apagado, y el campo «Empresa» chocaba con los promotores de corridas viejas).
     Es la prueba, no la app: ahora usa un monto distinto en cada corrida y busca el campo por su nombre exacto. 4/4 dos veces seguidas.
 
+- [x] **T18h — Hallazgos del QA manual de staging (cbac530)** (informe de QA pasado por el dueño, 2026-12-21)
+  - **Corregidos** (cada uno con su prueba, antes → después):
+    - Caso 31: los comprobantes y documentos privados quedaban en la caché del navegador un día (`private, max-age=86400`). Ahora
+      `private, no-store`. `archivosPrivadosSinCache.test.ts` **1/3 → 3/3**.
+    - Panel, analítica de usuarios y contratos: las rutas devolvían listas vacías (eran un TODO). Ahora cuentan por rol, verificación,
+      altas por día (día argentino), contratos por estado y por día, valor promedio e ingresos (comisión, sin cancelados ni rechazados).
+      `analyticsUsuariosYContratos.test.ts` **0/2 → 2/2**.
+    - El detector de teléfonos en el texto público tomaba fechas («15/03/2027») por teléfonos. Ahora se tapan las fechas válidas antes
+      de buscar. `textoPublicoFechas.test.ts` **3 fallas → 10/10**.
+    - Caso 22: el filtro de profesión desaparecía si ningún postulado la cargó. Ahora está siempre, deshabilitado y con «Nadie indicó su
+      profesión» (web y celular).
+    - Caso 18: aceptar desde la ficha una oferta mayor al presupuesto pagado no hacía nada visible (el 402 se perdía). Ahora lleva a la
+      cotización con la ventana de pago abierta, y el desglose muestra el costo de procesamiento con IVA. Navegador «QA 22 y 18»: con el
+      código viejo falla en el filtro y en el paso a la cotización → con el nuevo **2/2**.
+    - Desglose del cobro de una publicación: tomaba el precio actual del trabajo en vez del cobrado, y aparecía «diferencia sin
+      identificar». Ahora usa el precio guardado en el pago. `desgloseDelCobroHistorico.test.ts` **falla → 5/5**.
+    - Caso 25: al cambiar el presupuesto, la ventana mostraba el precio publicado y no el vigente (`GET /jobs/:id/budget/vigente`,
+      `presupuestoVigente.test.ts` 2/2, la ruta no existía); el trabajador que acepta una suba ve «ya quedó con el monto nuevo» y el
+      cliente recibe el aviso del débito del saldo. `cambioDePresupuesto.test.ts` **falla → 40/40**.
+    - Resumen de postulación sin contraofertas: ya no aconseja contraofertar. Módulos del panel en castellano, con el nombre y la
+      descripción del código (la base tenía el texto viejo del freno).
+  - ✅ **Verificado 2026-12-21**: integración 2597/2597 (la tanda 2 falló en masa porque corrí modelos contra la misma base al mismo
+    tiempo; sola dio 341/341), navegador 137/137, unitarias 2815 (1 saltada), modelos 203/203, tipos de web, servidor y celular limpios,
+    lint 0 errores, auditor 0 altas.
+  - **No eran errores**: caso 2 (el prompt decía duración mínima de 24 h; la regla es que el fin quede fijado 24 h antes del inicio; se
+    corrigió el prompt); caso 19 (con transferencia o saldo la oferta menor se acredita al instante, por diseño); B5 (los 29 minutos son
+    porque en staging el webhook de Mercado Pago no procesa pagos, `MP_WEBHOOK_PROCESA_PAGOS` apagada; se confirma solo cuando el
+    cliente vuelve).
+  - **Para que decida el dueño** (art. VIII, sin tocar):
+    - Caso 7: con «Pagar y publicar después» sin tocar «Ya pagué», no hay pago creado y el panel no tiene qué aprobar. Propuesta:
+      «Registrar transferencia con comprobante» desde el panel, que calcule el costo. Toca dinero.
+    - La cotización aceptada sigue «Pendiente» después del contrato (regla del 2026-12-09: las abiertas no se cierran solas). ¿Debería
+      cerrarse la aceptada?
+    - Estados distintos entre la vista general del panel y Moderación; el encabezado de la publicación muestra `job.price` (publicado
+      menos lo devuelto) y no el del contrato.
+    - Auditoría nocturna de staging: inv9 es una devolución doble vieja (`server/scripts/corregirDobleDevolucion.ts`, sin `--aplicar`
+      solo muestra); inv1 (dos saldos que no coinciden con el libro) hay que mirarlo en la base de staging.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba

@@ -19,6 +19,32 @@ import { SECRETOS_DE_USUARIO } from "../../utils/secretosDeUsuario.js";
 
 const router = express.Router();
 
+/** Cuántas filas hay por cada valor de una columna: [{ clave, count }], de mayor a menor. */
+async function contarAgrupado(modelo: any, campo: string, where: Record<string, unknown> = {}): Promise<Array<{ clave: string; count: number }>> {
+  // La columna real (los modelos usan nombres con guion bajo: dniVerified → dni_verified).
+  const columna = modelo.rawAttributes?.[campo]?.field ?? campo;
+  const filas = (await modelo.findAll({
+    attributes: [[col(columna), 'clave'], [fn('COUNT', col('id')), 'count']],
+    where,
+    group: [col(columna)],
+    raw: true,
+  })) as Array<{ clave: unknown; count: string | number }>;
+  return filas.map((f) => ({ clave: String(f.clave ?? 'sin dato'), count: Number(f.count) || 0 })).sort((a, b) => b.count - a.count);
+}
+
+/** Cuántas filas se crearon cada día (día argentino, AAAA-MM-DD) desde `desde`; con `sumar`, también la suma de esa columna como `revenue`. */
+async function contarPorDia(modelo: any, desde: Date, sumar?: string): Promise<Array<{ clave: string; count: number; revenue?: number }>> {
+  const dia = literal(`to_char(("created_at" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD')`);
+  const filas = (await modelo.findAll({
+    attributes: [[dia, 'clave'], [fn('COUNT', col('id')), 'count'], ...(sumar ? [[fn('COALESCE', fn('SUM', col(modelo.rawAttributes?.[sumar]?.field ?? sumar)), 0), 'revenue']] : [])],
+    where: { createdAt: { [Op.gte]: desde } },
+    group: [dia as any],
+    order: [[dia as any, 'ASC']],
+    raw: true,
+  })) as Array<{ clave: string; count: string | number; revenue?: string | number }>;
+  return filas.map((f) => ({ clave: String(f.clave), count: Number(f.count) || 0, ...(sumar ? { revenue: Number(f.revenue) || 0 } : {}) }));
+}
+
 router.use(protect);
 router.use(requirePermission("admin:analytics"));
 
@@ -108,14 +134,11 @@ router.get("/users", async (req: AuthRequest, res: Response): Promise<void> => {
     const days = period === "7d" ? 7 : period === "30d" ? 30 : 90;
     const dateLimit = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-    // TODO: implement newUsers aggregation with Sequelize raw query
-    const newUsers: any[] = [];
-
-    // TODO: implement usersByRole aggregation with Sequelize raw query
-    const usersByRole: any[] = [];
-
-    // TODO: implement usersByVerification aggregation with Sequelize raw query
-    const usersByVerification: any[] = [];
+    // QA de staging (2026-12-21): estas tres listas eran fijas y vacías (`TODO`), y la pantalla decía «Total Usuarios 0».
+    // El total y los grupos cuentan a todas las cuentas; las altas, solo las del período, por día argentino.
+    const usersByRole = await contarAgrupado(User, 'role');
+    const usersByVerification = (await contarAgrupado(User, 'dniVerified')).map((g) => ({ clave: g.clave === 'true' ? 'verified' : 'unverified', count: g.count }));
+    const newUsers = await contarPorDia(User, dateLimit);
 
     const topRatedUsers = await User.findAll({
       attributes: ["name", "email", "avatar", "rating", "reviewsCount", "completedJobs"],
@@ -150,17 +173,14 @@ router.get("/contracts", async (req: AuthRequest, res: Response): Promise<void> 
     const days = period === "7d" ? 7 : period === "30d" ? 30 : 90;
     const dateLimit = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-    // TODO: implement contractsByStatus aggregation with Sequelize raw query
-    const contractsByStatus: any[] = [];
-
-    // TODO: implement contractsByDay aggregation with Sequelize raw query
-    const contractsByDay: any[] = [];
-
-    // TODO: implement avgContractValue aggregation with Sequelize raw query
-    const avgContractValue = 0;
-
-    // TODO: implement totalRevenue aggregation with Sequelize raw query
-    const totalRevenue = 0;
+    // QA de staging (2026-12-21): todo esto era fijo en 0 (`TODO`). Son los contratos creados en el período.
+    const delPeriodo = { createdAt: { [Op.gte]: dateLimit } };
+    const contractsByStatus = await contarAgrupado(Contract, 'status', delPeriodo);
+    const contractsByDay = await contarPorDia(Contract, dateLimit, 'commission');
+    // El valor promedio y la comisión no cuentan los cancelados: ese dinero no quedó.
+    const vigentes = { ...delPeriodo, status: { [Op.notIn]: ['cancelled', 'rejected'] } };
+    const avgContractValue = Math.round((Number(await Contract.aggregate('price', 'avg', { where: vigentes as any })) || 0) * 100) / 100;
+    const totalRevenue = Math.round((Number(await Contract.sum('commission', { where: vigentes as any })) || 0) * 100) / 100;
 
     res.json({
       success: true,

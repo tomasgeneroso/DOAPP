@@ -43,17 +43,24 @@ export default function FiltrosDePostulaciones({
             <option value="4.5">4,5 o más</option>
           </select>
         </label>
-        {profesiones.length > 0 && (
-          <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-300">
-            Profesión
-            <select className={campo} value={filtros.profesion ?? ""} onChange={(e) => poner({ profesion: e.target.value || null })} data-testid="filtro-profesion">
-              <option value="">Todas</option>
-              {profesiones.map((p) => (
-                <option key={p} value={p}>{nombreDeProfesion(p)}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        {/* Siempre a la vista (QA de staging, 2026-12-21: «no existe filtro de profesión»): se escondía cuando nadie había cargado su
+            profesión en el perfil, y parecía que faltaba. Sin profesiones cargadas queda apagado y lo dice. */}
+        <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-300">
+          Profesión
+          <select
+            className={campo}
+            value={filtros.profesion ?? ""}
+            onChange={(e) => poner({ profesion: e.target.value || null })}
+            disabled={profesiones.length === 0}
+            title={profesiones.length === 0 ? "Nadie indicó su profesión en el perfil" : undefined}
+            data-testid="filtro-profesion"
+          >
+            <option value="">{profesiones.length === 0 ? "Nadie indicó su profesión" : "Todas"}</option>
+            {profesiones.map((p) => (
+              <option key={p} value={p}>{nombreDeProfesion(p)}</option>
+            ))}
+          </select>
+        </label>
         {filtros.tipo !== "postulados" && (
           <>
             <label className="flex flex-col gap-1 text-xs text-slate-600 dark:text-slate-300">

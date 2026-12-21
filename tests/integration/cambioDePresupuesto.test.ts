@@ -299,7 +299,11 @@ describe('cambiar el presupuesto', () => {
       const { persona, contrato } = await elegir(cliente, trabajo, 100000);
       await conSistema(() => acreditarSaldo(cliente.id, 500000, 'Saldo de la prueba', { tipo: 'bonus' }));
       await cambiar(cliente, trabajo, 120000);
-      await responder(persona, trabajo, true);
+      const respuesta = await responder(persona, trabajo, true);
+      // QA de staging (2026-12-21): a la persona que aceptó le decía «Se descontaron $X de tu saldo», y el saldo es de quien publicó.
+      expect(respuesta.body.message ?? respuesta.body.mensaje).not.toMatch(/tu saldo/);
+      const avisoAlCliente: any = await conSistema(() => Notification.findOne({ where: { recipientId: cliente.id, title: 'Aceptaron el cambio de presupuesto' } as any, order: [['createdAt', 'DESC']] }));
+      expect(avisoAlCliente?.message).toMatch(/Se descontaron .* de tu saldo/);
       expect(Number((await contratoAhora(contrato)).price)).toBe(120000);
       expect(await precio(trabajo)).toBe(120000);
       expect((await plata(cliente)).saldo).toBeLessThanOrEqual(480000);

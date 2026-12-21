@@ -410,7 +410,10 @@ export default function JobApplicationSummary() {
                 <li className="flex items-start gap-1.5"><span className="text-sky-500 mt-0.5">🔑</span> <span><Trans i18nKey="jobApply.tipCode" components={{ b: <strong /> }} /></span></li>
                 <li className="flex items-start gap-1.5"><span className="text-sky-500 mt-0.5">💬</span> <span><Trans i18nKey="jobApply.tipCommunicate" components={{ b: <strong /> }} /></span></li>
                 <li className="flex items-start gap-1.5"><span className="text-sky-500 mt-0.5">📸</span> {t('jobApply.tipPhotos')}</li>
-                <li className="flex items-start gap-1.5"><span className="text-sky-500 mt-0.5">🤝</span> <span><Trans i18nKey="jobApply.tipCounterOffer" components={{ b: <strong /> }} /></span></li>
+                {/* Sin contraofertas no se aconseja contraofertar (QA de staging, 2026-12-21: los consejos contradecían «este trabajo no acepta contraofertas»). */}
+                {aceptaCotizacion(job as any) && (
+                  <li className="flex items-start gap-1.5"><span className="text-sky-500 mt-0.5">🤝</span> <span><Trans i18nKey="jobApply.tipCounterOffer" components={{ b: <strong /> }} /></span></li>
+                )}
               </ul>
             </div>
 
@@ -496,7 +499,7 @@ export default function JobApplicationSummary() {
                   <MessageCircle className="h-6 w-6" />
                 )}
                 <span className="text-base">{t('jobApply.chatFirst')}</span>
-                <span className="text-xs text-slate-400 font-normal">{t('jobApply.negotiateFirst')}</span>
+                <span className="text-xs text-slate-400 font-normal">{aceptaCotizacion(job as any) ? t('jobApply.negotiateFirst') : "Consultá tus dudas antes de postularte"}</span>
               </button>
             </div>
 
@@ -511,6 +514,7 @@ export default function JobApplicationSummary() {
                     <p className="text-xs text-slate-500 dark:text-slate-400">{t('jobApply.applyDirectlyDesc')}</p>
                   </div>
                 </div>
+                {aceptaCotizacion(job as any) && (
                 <div className="flex gap-3">
                   <span className="text-emerald-500 font-bold text-sm shrink-0">2.</span>
                   <div>
@@ -518,11 +522,12 @@ export default function JobApplicationSummary() {
                     <p className="text-xs text-slate-500 dark:text-slate-400"><Trans i18nKey="jobApply.applyQuoteDesc" components={{ b: <strong className="text-emerald-600 dark:text-emerald-400" /> }} /></p>
                   </div>
                 </div>
+                )}
                 <div className="flex gap-3">
-                  <span className="text-slate-400 font-bold text-sm shrink-0">3.</span>
+                  <span className="text-slate-400 font-bold text-sm shrink-0">{aceptaCotizacion(job as any) ? "3." : "2."}</span>
                   <div>
                     <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{t('jobApply.chatFirstTitle')}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{t('jobApply.chatFirstDesc')}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{aceptaCotizacion(job as any) ? t('jobApply.chatFirstDesc') : "Hablás con el cliente antes de postularte. Este trabajo no acepta contraofertas: el precio es el publicado."}</p>
                   </div>
                 </div>
               </div>

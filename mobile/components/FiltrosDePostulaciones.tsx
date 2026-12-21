@@ -60,16 +60,17 @@ export default function FiltrosDePostulaciones({
           <Chip key={String(p.valor)} activo={(filtros.puntajeMinimo ?? null) === p.valor} rotulo={p.rotulo} alTocar={() => poner({ puntajeMinimo: p.valor })} />
         ))}
       </View>
-      {profesiones.length > 0 && (
-        <>
-          <Text style={[estilos.titulo, { color: c.text.secondary }]}>Profesión</Text>
-          <View style={estilos.fila}>
-            <Chip activo={!filtros.profesion} rotulo="Todas" alTocar={() => poner({ profesion: null })} />
-            {profesiones.map((p) => (
-              <Chip key={p} activo={filtros.profesion === p} rotulo={nombreDeProfesion(p)} alTocar={() => poner({ profesion: p })} />
-            ))}
-          </View>
-        </>
+      {/* Siempre a la vista, como en la web: escondido parecía que faltaba (QA de staging, 2026-12-21). */}
+      <Text style={[estilos.titulo, { color: c.text.secondary }]}>Profesión</Text>
+      {profesiones.length === 0 ? (
+        <Text style={{ color: c.text.muted }} testID="filtro-profesion-vacio">Nadie indicó su profesión en el perfil</Text>
+      ) : (
+        <View style={estilos.fila}>
+          <Chip activo={!filtros.profesion} rotulo="Todas" alTocar={() => poner({ profesion: null })} />
+          {profesiones.map((p) => (
+            <Chip key={p} activo={filtros.profesion === p} rotulo={nombreDeProfesion(p)} alTocar={() => poner({ profesion: p })} />
+          ))}
+        </View>
       )}
       {filtros.tipo !== 'postulados' && (
         <View style={estilos.fila}>

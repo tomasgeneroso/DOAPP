@@ -44,6 +44,8 @@ export interface EntradaDelDetalle {
     platformFeePercentage?: number | string | null;
     /** Lo cobrado por procesamiento, SIN IVA (Payment.processingCharge). Null en pagos anteriores a ese cargo. */
     processingCharge?: number | string | null;
+    /** El precio del trabajo por el que se cobró este pago (metadata.precioDelTrabajo). Un cambio de presupuesto posterior mueve el precio del trabajo, no lo cobrado. */
+    precioCobrado?: number | string | null;
     paymentMethod?: string | null;
     mercadopagoPaymentId?: string | null;
     mercadopagoVerifiedAt?: Date | string | null;
@@ -335,7 +337,7 @@ export function armarDetalleDelPagoDeLaPublicacion(e: EntradaDelDetalle): Detall
     comision,
     tasaDeComision: tasa,
     partes: p
-      ? partesDelCobro({ total: monto, precio: num(e.trabajo.price), comision, procesamientoSinIva: p.processingCharge == null ? null : num(p.processingCharge) })
+      ? partesDelCobro({ total: monto, precio: num(p.precioCobrado) > 0 ? num(p.precioCobrado) : num(e.trabajo.price), comision, procesamientoSinIva: p.processingCharge == null ? null : num(p.processingCharge) })
       : [],
     metodo: rotuloDelMetodo(p?.paymentMethod),
     pagadoConSaldo: pagadoConSaldo(p?.paymentMethod),

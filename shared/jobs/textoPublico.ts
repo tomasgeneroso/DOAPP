@@ -63,6 +63,25 @@ const ALTURA_SUELTA = /\b(?:altura|nro\.?|n[°º])\s*\d{2,5}\b/gi;
  */
 const PISO_DEPTO = /\b(?:piso\s*\d{1,3}|(?:depto|dpto|departamento)\s*\.?\s*[0-9a-z]{1,4})\b/gi;
 
+/**
+ * Fechas: 18-12-2026, 18/12/2026, 05.01.2027, 2026-12-18. Tienen 8 dígitos y caían en la regla de los teléfonos (QA de staging,
+ * 2026-12-21: «Parece que hay un teléfono en el título ("18-12-2026")»). Solo cuentan si el día y el mes existen: «12-45-6789» sigue
+ * siendo un número.
+ */
+const FECHA_DMA = /\b(\d{1,2})([-/.])(\d{1,2})\2(\d{4})\b/g;
+const FECHA_AMD = /\b(\d{4})([-/.])(\d{1,2})\2(\d{1,2})\b/g;
+const esFecha = (dia: string, mes: string, anio: string) => {
+  const d = Number(dia), m = Number(mes), a = Number(anio);
+  return d >= 1 && d <= 31 && m >= 1 && m <= 12 && a >= 1900 && a <= 2100;
+};
+/** El texto con cada fecha tapada (misma longitud, sin dígitos), para que la búsqueda de teléfonos no la lea. */
+function sinFechas(t: string): string {
+  const tapar = (m: string) => 'f'.repeat(m.length);
+  return t
+    .replace(FECHA_DMA, (m, d, _s, mes, a) => (esFecha(d, mes, a) ? tapar(m) : m))
+    .replace(FECHA_AMD, (m, a, _s, mes, d) => (esFecha(d, mes, a) ? tapar(m) : m));
+}
+
 function digitos(s: string): number {
   return (s.match(/\d/g) || []).length;
 }
@@ -97,7 +116,8 @@ export function revisarCampo(texto: unknown, campo: string): HallazgoPublico[] {
   // tiene su propio campo y no hay por qué escribirlo en la descripción.
   TIRA.lastIndex = 0;
   let m: RegExpExecArray | null;
-  while ((m = TIRA.exec(t)) !== null) {
+  const sinLasFechas = sinFechas(t);
+  while ((m = TIRA.exec(sinLasFechas)) !== null) {
     const frag = m[0].trim();
     const n = digitos(frag);
     if (n < 8 || n > 13) continue;

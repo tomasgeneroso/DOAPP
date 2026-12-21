@@ -188,6 +188,9 @@ export async function protegerArchivosPrivados(req: Request, res: Response, next
       next();
       return;
     }
+    // Ni el archivo ni la respuesta que lo niega se guardan en el navegador: con la caché de un día, después de cerrar sesión otra
+    // persona en la misma computadora abría el enlace y veía el comprobante (QA de staging, 2026-12-21, caso 31).
+    res.setHeader('Cache-Control', 'private, no-store');
 
     // Un enlace firmado (lo da GET /api/archivo/enlace a quien puede ver el archivo) se abre sin sesión mientras no venza.
     const firma = res.locals?.firmaDeArchivo?.firma ?? (req.query as Record<string, unknown>)?.firma;

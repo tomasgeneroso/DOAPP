@@ -71,6 +71,7 @@ import {
   bloqueoParaCambiarElPrecio,
   contratosVigentesDelTrabajo,
   analizarCambio,
+  presupuestoVigente,
   cambiarElPresupuesto,
   responderElCambio,
   cancelarElPedido,
@@ -2315,6 +2316,20 @@ async function trabajoPropio(req: AuthRequest, res: Response): Promise<any | nul
   }
   return job;
 }
+
+// @route   GET /api/jobs/:id/budget/vigente
+// @desc    El presupuesto desde el que se calcula un cambio: lo publicado menos lo que ya volvió (por ejemplo, la diferencia de una oferta menor).
+//          La ventana de «Cambiar presupuesto» mostraba el precio publicado ($10.000) con un contrato de $8.000 (QA de staging, 2026-12-21).
+// @access  Private (quien publicó)
+router.get("/:id/budget/vigente", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const job = await trabajoPropio(req, res);
+    if (!job) return;
+    res.json({ success: true, precioActual: await presupuestoVigente(job) });
+  } catch (error: any) {
+    responderCambioFrenado(res, error);
+  }
+});
 
 // @route   POST /api/jobs/:id/budget/analisis
 // @desc    Qué va a pasar si el presupuesto cambia (no cambia nada). La pantalla se lo muestra a quien publicó antes de que acepte.

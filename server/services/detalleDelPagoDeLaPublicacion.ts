@@ -51,6 +51,7 @@ export async function detalleDelPagoDeLaPublicacion(job: Job, opciones: { verNom
           platformFee: (pago as any).platformFee,
           platformFeePercentage: (pago as any).platformFeePercentage,
           processingCharge: (pago as any).processingCharge,
+          precioCobrado: (pago as any).metadata?.precioDelTrabajo ?? null,
           paymentMethod: (pago as any).paymentMethod,
           mercadopagoPaymentId: (pago as any).mercadopagoPaymentId,
           mercadopagoVerifiedAt: (pago as any).mercadopagoVerifiedAt,

@@ -5,7 +5,7 @@ import { AVISO_DEL_INICIO_PARA_QUIEN_CONTRATA } from "../../shared/contratos/ini
 import { useEffect, useState } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useTranslation } from 'react-i18next';
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { useAuth } from "../hooks/useAuth";
 import { useSocket, useEventoEnVivo } from "../hooks/useSocket";
@@ -138,6 +138,17 @@ export default function ProposalDetail() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  /**
+   * Viene de «Confirmar selección» en la ficha del trabajo con una oferta mayor a lo pagado (QA de staging, 2026-12-21): allá la ventana
+   * no avanzaba. Ahora la ficha trae acá la liquidación que respondió el servidor y se abre directamente la ventana para pagar la diferencia.
+   */
+  const location = useLocation();
+  useEffect(() => {
+    const traida = (location.state as { liquidacion?: unknown } | null)?.liquidacion;
+    if (traida) setLiquidacion(traida as any);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
 
   const loadProposal = async () => {
     try {
@@ -657,6 +668,13 @@ export default function ProposalDetail() {
                 <span className="text-slate-600 dark:text-slate-400">IVA</span>
                 <span className="font-medium">{pesos(liquidacion?.iva)}</span>
               </div>
+              {/* El total incluía el costo de procesamiento de la pasarela sin mostrarlo: «$112,20 que no figuran» (QA de staging, 2026-12-21). */}
+              {Number(liquidacion?.procesamiento) + Number(liquidacion?.procesamientoIva) > 0 && (
+                <div className="flex justify-between px-3 py-2">
+                  <span className="text-slate-600 dark:text-slate-400">Costo de procesamiento del pago (con IVA)</span>
+                  <span className="font-medium">{pesos(Number(liquidacion?.procesamiento) + Number(liquidacion?.procesamientoIva))}</span>
+                </div>
+              )}
               <div className="flex justify-between px-3 py-2 bg-slate-50 dark:bg-slate-800">
                 <span className="font-semibold">Total a pagar</span>
                 <span className="font-semibold">{pesos(liquidacion?.totalACobrar)}</span>
