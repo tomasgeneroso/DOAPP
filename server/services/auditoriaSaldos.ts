@@ -320,7 +320,7 @@ export async function auditarSaldos(): Promise<ResultadoAuditoria> {
           titulo: 'Se devolvió más de lo que costó el pago',
           detalle:
             `El pago ${f.pago_id}${pago.description ? ` («${String(pago.description).slice(0, 60)}»)` : ''} costó $${costo.toLocaleString('es-AR')} y ya volvieron $${devuelto.toLocaleString('es-AR')}: $${exceso.toLocaleString('es-AR')} de más.` +
-            (dosCancelaciones ? ` Hay ${f.cancelaciones} devoluciones por cancelación del mismo pago: corré corregirDobleDevolucion (muestra qué haría antes de tocar nada).` : ' Mirá los asientos de ese pago y descontá el exceso con scripts/ajustarSaldo.'),
+            (dosCancelaciones ? ` Hay ${f.cancelaciones} devoluciones por cancelación del mismo pago: corregila desde Auditoría de saldos, «Devoluciones duplicadas» (o con el script corregirDobleDevolucion).` : ' Mirá los asientos de ese pago y descontá el exceso con scripts/ajustarSaldo.'),
           monto: exceso,
           userId: String(pago.payerId || f.user_id),
         });

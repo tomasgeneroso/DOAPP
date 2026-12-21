@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2, RefreshCw, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
+import DevolucionesDuplicadas from "../../components/admin/DevolucionesDuplicadas";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 interface Hallazgo {
-  invariante: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  invariante: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   gravedad: "alta" | "media";
   titulo: string;
   detalle: string;
@@ -26,6 +27,7 @@ const INVARIANTES: Record<number, string> = {
   6: "Ninguna plata se acredita sin un cobro detrás",
   7: "Ningún pago por transferencia lo aprobó quien lo hizo",
   8: "No se devolvió más presupuesto del que sobraba",
+  9: "Ningún pago devolvió más de lo que costó",
 };
 
 /**
@@ -34,7 +36,8 @@ const INVARIANTES: Record<number, string> = {
  * último antes de un deploy que toque dinero.
  */
 export default function AuditoriaSaldos() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const puedeCorregir = ["owner", "admin"].includes(String((user as { adminRole?: string } | null)?.adminRole));
   const [r, setR] = useState<Resultado | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +65,7 @@ export default function AuditoriaSaldos() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Auditoría de saldos</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
-            Ocho cosas que tienen que ser verdad siempre. Si alguna no lo es, acá aparece con el número y quién. No arregla nada solo.
+            Nueve cosas que tienen que ser verdad siempre. Si alguna no lo es, acá aparece con el número y quién. No arregla nada solo; las devoluciones duplicadas se corrigen abajo, con confirmación.
           </p>
         </div>
         <button onClick={correr} disabled={cargando} className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60">
@@ -71,7 +74,7 @@ export default function AuditoriaSaldos() {
       </header>
 
       <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => {
+        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => {
           const cant = r?.resumen?.[`inv${n}`] || 0;
           return (
             <li key={n} className={`rounded-lg border p-3 text-xs ${cant ? "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-900/20" : "border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-900/20"}`}>
@@ -85,6 +88,8 @@ export default function AuditoriaSaldos() {
           );
         })}
       </ol>
+
+      {puedeCorregir && <DevolucionesDuplicadas token={token} alCorregir={correr} />}
 
       {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
 

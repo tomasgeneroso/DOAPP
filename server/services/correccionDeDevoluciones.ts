@@ -30,11 +30,33 @@ const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigi
 
 export interface ResultadoCorreccion {
   jobId: string;
+  /** El pago del que salieron las devoluciones (null si no quedó anotado). */
+  pagoId: string | null;
   excedente: number;
   estado: 'corregida' | 'ya_corregida' | 'vista_previa' | 'no_se_pudo';
+  /** Cuántas devoluciones por cancelación hubo de ese pago (se conserva la primera). */
+  devoluciones: number;
+  titulo: string | null;
+  userId: string;
+  email: string | null;
+  saldo: number;
+  /** Si no se pudo, por qué (p. ej. el saldo ya no alcanza). */
+  motivo?: string;
 }
 
-export async function corregirDobleDevolucion(aplicar: boolean, escribir: (t: string) => void = console.log): Promise<ResultadoCorreccion[]> {
+export interface OpcionesCorreccion {
+  /** Solo esta publicación (y este pago): lo usa el panel, que corrige de a una. */
+  jobId?: string;
+  pagoId?: string | null;
+  /** Quién la corrige desde el panel: queda en el asiento. */
+  actorId?: string;
+}
+
+export async function corregirDobleDevolucion(
+  aplicar: boolean,
+  escribir: (t: string) => void = console.log,
+  opciones: OpcionesCorreccion = {},
+): Promise<ResultadoCorreccion[]> {
   const resultados: ResultadoCorreccion[] = [];
   const filas = (await sequelize.query(
     `SELECT id, user_id, amount, created_at, metadata->>'jobId' AS job_id, metadata->>'pagoId' AS pago_id
@@ -52,7 +74,8 @@ export async function corregirDobleDevolucion(aplicar: boolean, escribir: (t: st
     const k = `${f.job_id}|${f.pago_id ?? ''}`;
     grupos.set(k, [...(grupos.get(k) ?? []), f]);
   }
-  const duplicadas = [...grupos.values()].filter((g) => g.length > 1);
+  const soloEsta = opciones.jobId ? `${opciones.jobId}|${opciones.pagoId ?? ''}` : null;
+  const duplicadas = [...grupos.entries()].filter(([k, g]) => g.length > 1 && (!soloEsta || k === soloEsta)).map(([, g]) => g);
 
   if (duplicadas.length === 0) {
     escribir('No hay devoluciones duplicadas por cancelación. Nada que corregir.');
@@ -74,22 +97,34 @@ export async function corregirDobleDevolucion(aplicar: boolean, escribir: (t: st
       { replacements: { jobId: primera.job_id, pagoId: primera.pago_id }, type: QueryTypes.SELECT },
     )) as Array<{ id: string }>;
 
+    const base = {
+      jobId: primera.job_id,
+      pagoId: primera.pago_id,
+      excedente,
+      devoluciones: g.length,
+      titulo: info?.title ?? null,
+      userId: String(primera.user_id),
+      email: info?.email ?? null,
+      saldo: Number(info?.balance_ars) || 0,
+    };
     escribir(`- "${info?.title}" de ${info?.email}`);
     escribir(`  devoluciones: ${g.map((r) => `${pesos(Number(r.amount))} (${new Date(r.created_at).toLocaleString('es-AR')})`).join(' + ')}`);
     escribir(`  se conserva la primera; excedente a descontar: ${pesos(excedente)}; saldo actual: ${pesos(Number(info?.balance_ars) || 0)}`);
 
     if (yaCorregida) {
       escribir('  YA CORREGIDA antes: se omite.\n');
-      resultados.push({ jobId: primera.job_id, excedente, estado: 'ya_corregida' });
+      resultados.push({ ...base, estado: 'ya_corregida' });
       continue;
     }
     if (!aplicar) {
       escribir('  (solo vista previa: falta --aplicar)\n');
-      resultados.push({ jobId: primera.job_id, excedente, estado: 'vista_previa' });
+      resultados.push({ ...base, estado: 'vista_previa' });
       continue;
     }
     try {
-      await debitarSaldo(primera.user_id, excedente, `Corrección: devolución duplicada de la publicación "${info?.title}"`, {
+      // La clave hace que dos correcciones a la vez (dos clics, o el panel y el script) descuenten una sola vez: se mira con el usuario bloqueado.
+      const claveCorreccion = `${primera.job_id}|${primera.pago_id ?? ''}`;
+      const debitado = await debitarSaldo(primera.user_id, excedente, `Corrección: devolución duplicada de la publicación "${info?.title}"`, {
         relatedModel: 'Job',
         relatedId: primera.job_id,
         tipo: 'adjustment',
@@ -99,13 +134,21 @@ export async function corregirDobleDevolucion(aplicar: boolean, escribir: (t: st
           pagoId: primera.pago_id,
           devolucionesDuplicadas: resto.map((r) => r.id),
           conservada: primera.id,
+          claveCorreccion,
+          ...(opciones.actorId ? { corregidaPor: opciones.actorId } : {}),
         },
+        unicoPorMetadata: { campo: 'claveCorreccion', valor: claveCorreccion },
       });
+      if (!debitado) {
+        escribir('  YA CORREGIDA (al mismo tiempo): se omite.\n');
+        resultados.push({ ...base, estado: 'ya_corregida' });
+        continue;
+      }
       escribir(`  CORREGIDA: se descontaron ${pesos(excedente)}.\n`);
-      resultados.push({ jobId: primera.job_id, excedente, estado: 'corregida' });
+      resultados.push({ ...base, saldo: Math.round((base.saldo - excedente) * 100) / 100, estado: 'corregida' });
     } catch (e: any) {
       escribir(`  NO SE PUDO descontar (${e?.message}). Resolverlo a mano.\n`);
-      resultados.push({ jobId: primera.job_id, excedente, estado: 'no_se_pudo' });
+      resultados.push({ ...base, estado: 'no_se_pudo', motivo: e?.message || 'error' });
     }
   }
   return resultados;

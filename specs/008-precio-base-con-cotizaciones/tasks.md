@@ -466,6 +466,23 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     - Auditoría nocturna de staging: inv9 es una devolución doble vieja (`server/scripts/corregirDobleDevolucion.ts`, sin `--aplicar`
       solo muestra); inv1 (dos saldos que no coinciden con el libro) hay que mirarlo en la base de staging.
 
+- [x] **T18i — Corregir la devolución duplicada desde el panel** (pedido del dueño, 2026-12-21: «permitir corregir la doble devolución
+  desde el admin, rol owner y admin»)
+  - **Antes**: solo con `server/scripts/corregirDobleDevolucion.ts --aplicar` en el servidor. La pantalla Auditoría de saldos ni siquiera
+    mostraba el invariante 9 (listaba del 1 al 8) y el menú la ofrecía solo a owner y super_admin.
+  - **Ahora**: Auditoría de saldos tiene la sección «Devoluciones duplicadas» (solo owner y admin): cada publicación con su excedente, el
+    saldo actual y «Corregir» → «¿Descontar $X del saldo de …?» → «Sí, descontar». Deja la primera devolución y descuenta el resto con un
+    asiento de ajuste (`origen: correccion_doble_devolucion`, `corregidaPor`), una sola vez aunque se toque dos veces a la vez (la clave
+    se mira con el usuario bloqueado, también contra el script), y queda en la auditoría (`balance.correccion_doble_devolucion`, con
+    quién). Si el saldo no alcanza, el botón queda apagado y lo dice. Soporte ve la auditoría pero no la sección (403 en el servidor).
+    La pantalla muestra el invariante 9 y el menú incluye al admin. El aviso del invariante 9 apunta a la sección.
+  - ✅ **Verificado 2026-12-21**: `corregirDobleDevolucionDesdeElPanel.test.ts` **antes 0/4** (la ruta no existía) → **después 4/4**;
+    `corregirDobleDevolucion.test.ts` (el script) sigue 3/3. Navegador nuevo `corregir-doble-devolucion`: el admin corrige con
+    confirmación, el saldo baja el excedente y queda el rastro; soporte no ve la sección (2/2).
+  - Staging: el dueño ya corrigió la devolución duplicada que marcó la auditoría nocturna (2026-12-21).
+  - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: las rutas de `/api/admin/hubs` (entre ellas la auditoría) admiten owner, admin y
+    support, pero no super_admin, aunque el menú le muestra la pantalla a super_admin: entra y le da error.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba

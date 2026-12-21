@@ -363,6 +363,51 @@ router.get('/auditoria-saldos', async (_req: AuthRequest, res: Response): Promis
   }
 });
 
+/**
+ * Devoluciones duplicadas (invariante 9): una publicación que devolvió su plata al saldo más de una vez por el mismo pago. Antes se corregían
+ * solo con `server/scripts/corregirDobleDevolucion.ts`; el dueño pidió poder hacerlo desde el panel (2026-12-21), solo owner y admin.
+ *
+ * GET: la lista, como vista previa (no toca nada).
+ * POST /corregir { jobId, pagoId }: corrige ESA publicación: deja la primera devolución y descuenta el excedente con un asiento de ajuste,
+ * una sola vez aunque se pida dos veces a la vez; queda en la auditoría con quién lo hizo.
+ */
+const soloOwnerYAdmin = authorize('owner', 'admin');
+
+router.get('/devoluciones-duplicadas', soloOwnerYAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { corregirDobleDevolucion } = await import('../../services/correccionDeDevoluciones.js');
+    res.json({ success: true, data: await corregirDobleDevolucion(false, () => {}) });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+router.post('/devoluciones-duplicadas/corregir', soloOwnerYAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const jobId = String(req.body?.jobId || '');
+    const pagoId = req.body?.pagoId ? String(req.body.pagoId) : null;
+    if (!jobId) { res.status(400).json({ success: false, message: 'Falta la publicación' }); return; }
+    const { corregirDobleDevolucion } = await import('../../services/correccionDeDevoluciones.js');
+    const [r] = await corregirDobleDevolucion(true, () => {}, { jobId, pagoId, actorId: String(req.user!.id) });
+    if (!r) { res.status(404).json({ success: false, message: 'Esa publicación no tiene una devolución duplicada de ese pago' }); return; }
+    if (r.estado === 'ya_corregida') { res.status(409).json({ success: false, estado: r.estado, message: 'Ya estaba corregida: no se descontó otra vez', data: r }); return; }
+    if (r.estado === 'no_se_pudo') {
+      res.status(409).json({ success: false, estado: r.estado, message: `No se pudo descontar: ${r.motivo}. Hay que resolverlo a mano.`, data: r });
+      return;
+    }
+    const { logAudit } = await import('../../utils/auditLog.js');
+    await logAudit({
+      req, action: 'balance.correccion_doble_devolucion', category: 'payment', severity: 'high',
+      description: `Corrigió la devolución duplicada de "${r.titulo}": descontó $${r.excedente.toLocaleString('es-AR')} del saldo de ${r.email}`,
+      targetModel: 'Job', targetId: r.jobId, targetIdentifier: r.titulo || undefined,
+      metadata: { pagoId: r.pagoId, excedente: r.excedente, userId: r.userId, devoluciones: r.devoluciones },
+    });
+    res.json({ success: true, estado: r.estado, data: r });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 router.get('/chargebacks', async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { Payment } = await import('../../models/sql/Payment.model.js');
