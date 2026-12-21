@@ -283,6 +283,14 @@ describe('momentos importantes', () => {
       expect(await Notification.count({ where: { recipientId: laOtra.id, relatedId: x.c.id, title: 'Se publicó el antes y después' } as any })).toBe(1);
     });
 
+    it('mientras otro pedido lo está publicando (ya figura publicado pero todavía sin la publicación), uno nuevo no lo publica otra vez', async () => {
+      // La carrera que apareció con la máquina cargada: el primero marca «publicado» y copia las fotos; el segundo veía «publicado sin publicación» y lo reutilizaba.
+      const x = await armar({});
+      await BeforeAfterShare.create({ contractId: x.c.id, proposedBy: x.doer.id, status: 'published', photos: { antes: [], despues: [] }, caption: '', answeredAt: new Date(), postId: null } as any);
+      expect((await x.proponer(x.cliente)).status).toBe(409);
+      expect(await Post.count({ where: { linkedContract: x.c.id } as any })).toBe(0);
+    });
+
     const registrarCopias = async (contractId: string) => {
       for (const p of (await Post.findAll({ where: { linkedContract: contractId } as any })) as any[]) for (const g of p.gallery) creados.push(path.join(process.cwd(), g.url));
     };

@@ -127,7 +127,10 @@ export async function proponer(contractId: string, userId: string, entrada: { an
   if (previo) {
     // Solo se reutiliza si no está esperando respuesta ni publicado (o si la publicación ya no existe). El cambio es condicional: dos toques no proponen dos veces.
     const sigueEnElMuro = previo.status === 'published' && !!(previo.postId && (await Post.findByPk(previo.postId, { attributes: ['id'] })));
-    if (previo.status === 'pending' || sigueEnElMuro) return falla(409, 'Ya hay un antes y después de este trabajo.');
+    // «Publicado» sin publicación todavía: otro pedido está copiando las fotos ahora mismo. Reutilizarla lo publicaba dos veces (carrera vista con la
+    // máquina cargada). Si quedó así hace rato, la publicación se cortó a mitad de camino y se puede volver a intentar.
+    const publicandoseAhora = previo.status === 'published' && !previo.postId && Date.now() - new Date(previo.answeredAt ?? 0).getTime() < PUBLICACION_EN_CURSO_MS;
+    if (previo.status === 'pending' || sigueEnElMuro || publicandoseAhora) return falla(409, 'Ya hay un antes y después de este trabajo.');
     const [cambiados] = await BeforeAfterShare.update(datos as any, { where: { id: previo.id, status: previo.status } });
     if (cambiados === 0) return falla(409, 'Ya hay un antes y después de este trabajo.');
     id = previo.id;
@@ -157,6 +160,9 @@ export async function proponer(contractId: string, userId: string, entrada: { an
   await avisar(c.otra, 'Te piden permiso para publicar un antes y después', `Quieren mostrar cómo quedó «${c.trabajo?.title || 'el trabajo'}». Se publica solo si lo aceptás.`, contractId);
   return { ok: true, dato: { id, publicacionId: null } };
 }
+
+/** Cuánto se espera a que termine una publicación en curso antes de darla por cortada. */
+const PUBLICACION_EN_CURSO_MS = 10 * 60_000;
 
 const NO_SE_PUDO_PUBLICAR = 'No pudimos publicar las fotos. Probá de nuevo en un rato.';
 

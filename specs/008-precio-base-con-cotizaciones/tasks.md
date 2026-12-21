@@ -503,6 +503,19 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     después» (ningún pago), el administrador ve el mismo total que vio el cliente, no puede registrar sin comprobante, registra y queda
     publicada, con el pago aprobado y la línea en la cronología (1/1). `aprobar-con-comprobante-008` sigue 1/1.
 
+- [x] **T18k — El antes y después se publicaba dos veces con la máquina cargada** (lo destapó la corrida completa de T18i–T18j)
+  - **Qué pasaba**: con la autorización de fotos, el primer pedido marca la fila «publicado» y recién después copia las fotos y crea la
+    publicación. Un segundo pedido en ese intervalo veía «publicado sin publicación», la tomaba como reutilizable y publicaba otra vez
+    (dos publicaciones del mismo trabajo). Con la máquina tranquila el intervalo es corto; con el navegador corriendo al lado, no.
+    `momentos.test.ts` falló así una vez en la corrida completa (los dos pedidos dieron 200).
+  - **Ahora**: «publicado» sin publicación y marcado hace menos de 10 minutos cuenta como «se está publicando» → 409. Si quedó así hace
+    más, la publicación se cortó a mitad de camino y se puede volver a intentar, como antes.
+  - ✅ **Verificado 2026-12-21**: caso nuevo en `momentos.test.ts` que arma el intervalo a mano: **antes 26/27** (el nuevo publicaba)
+    → **después 27/27**.
+  - **Suites completas después de T18i–T18k**: integración 2608/2608 (la tanda 10 falló en masa con «relation "users" does not exist»
+    porque corrí `momentos` contra la misma base al mismo tiempo; sola dio 267/267), navegador 140/140, unitarias 2815 (1 saltada),
+    modelos 203/203, tipos de web, servidor y celular limpios, lint 0 errores (118 avisos, como antes), auditor 0 altas.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba
