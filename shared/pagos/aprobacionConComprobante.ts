@@ -17,3 +17,18 @@ export function seApruebaConComprobante(publicationPaid: boolean | null | undefi
   if (publicationPaid || !pago) return false;
   return MEDIOS_CON_COMPROBANTE_OBLIGATORIO.includes(pago.medio) && ESTADOS_DEL_PAGO_QUE_SE_APRUEBAN.includes(pago.estado);
 }
+
+/**
+ * QA de staging, caso 7: una publicación que espera el pago pero no tiene ninguno por aprobar (el cliente eligió «Pagar y publicar después»
+ * y transfirió sin avisar). El administrador registra la transferencia y después la aprueba con el comprobante.
+ */
+export function sePuedeRegistrarLaTransferencia(
+  publicacion: { status: string; publicationPaid?: boolean | null; cancellationRequestedAt?: string | Date | null; deletedAt?: string | Date | null },
+  pago: { medio: string; estado: string } | null | undefined,
+): boolean {
+  return ['draft', 'pending_payment'].includes(publicacion.status)
+    && !publicacion.publicationPaid
+    && !publicacion.cancellationRequestedAt
+    && !publicacion.deletedAt
+    && !seApruebaConComprobante(publicacion.publicationPaid, pago);
+}

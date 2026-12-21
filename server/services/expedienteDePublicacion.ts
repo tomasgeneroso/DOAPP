@@ -684,6 +684,8 @@ export async function expedienteDePublicacion(jobId: string): Promise<Expediente
     'budget.change_accepted': 'Aceptaron el cambio de presupuesto', 'budget.change_rejected': 'Rechazaron el cambio de presupuesto', 'budget.change_awaiting_payment': 'Cambio aceptado: falta pagar la diferencia',
     // El pago de la publicación (T18e): el comprobante que sube un administrador se nombra; la aprobación ya la cuenta la línea «Pago aprobado».
     'payment.proof_upload': 'Comprobante subido por un administrador', 'payment.approve': null,
+    // Caso 7 del QA: la publicación no tenía pago y un administrador registró la transferencia.
+    'payment.transfer_registered': 'Transferencia registrada por un administrador',
   };
   for (const a of auditoria) {
     const rotulo = PASOS_DEL_PRESUPUESTO[a.accion];

@@ -457,8 +457,8 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     porque en staging el webhook de Mercado Pago no procesa pagos, `MP_WEBHOOK_PROCESA_PAGOS` apagada; se confirma solo cuando el
     cliente vuelve).
   - **Para que decida el dueño** (art. VIII, sin tocar):
-    - Caso 7: con «Pagar y publicar después» sin tocar «Ya pagué», no hay pago creado y el panel no tiene qué aprobar. Propuesta:
-      «Registrar transferencia con comprobante» desde el panel, que calcule el costo. Toca dinero.
+    - Caso 7: con «Pagar y publicar después» sin tocar «Ya pagué», no hay pago creado y el panel no tiene qué aprobar. → **el dueño
+      pidió agregarlo: resuelto en T18j**.
     - La cotización aceptada sigue «Pendiente» después del contrato (regla del 2026-12-09: las abiertas no se cierran solas). ¿Debería
       cerrarse la aceptada?
     - Estados distintos entre la vista general del panel y Moderación; el encabezado de la publicación muestra `job.price` (publicado
@@ -482,6 +482,26 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
   - Staging: el dueño ya corrigió la devolución duplicada que marcó la auditoría nocturna (2026-12-21).
   - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: las rutas de `/api/admin/hubs` (entre ellas la auditoría) admiten owner, admin y
     support, pero no super_admin, aunque el menú le muestra la pantalla a super_admin: entra y le da error.
+
+- [x] **T18j — Registrar desde el panel la transferencia de una publicación sin pago** (QA de staging, caso 7; pedido del dueño,
+  2026-12-21: «agregalo al panel»)
+  - **Antes**: si el cliente tocaba «Pagar y publicar después» y transfería sin tocar «Ya pagué», la publicación no tenía ningún pago y
+    el administrador no tenía qué aprobar (T18e necesita un pago esperando).
+  - **Ahora**: en Publicaciones (vista Moderación), una publicación que espera el pago sin ninguno por aprobar tiene «Registrar
+    transferencia con comprobante». La ventana muestra el costo que calcula el servidor (trabajo, comisión, procesamiento, IVA y total; la
+    misma cuenta que la pantalla de pago del cliente, contrato libre de comisión incluido) y pide el comprobante (obligatorio).
+    «Registrar y publicar» crea el pago por transferencia a nombre del cliente (`registradoPor` en el pago) y lo aprueba con el
+    comprobante por el mismo camino de T18e (mismos controles, factura y auditoría). Si la aprobación falla, el pago queda registrado y la
+    fila pasa a «Aprobar con comprobante».
+  - Controles en el servidor (`POST /api/admin/jobs/:id/transferencia`, roles que aprueban pagos): no registra si ya hay una
+    transferencia o Binance esperando (`YA_HAY_UN_PAGO_POR_APROBAR`), si está pagada, si el cliente pidió cancelar (`CANCELACION_PEDIDA`)
+    o si ya no espera el pago (`PUBLICACION_NO_ESPERA_EL_PAGO`); dos registros a la vez crean un solo pago (candado por publicación).
+    La historia de la publicación dice «Transferencia registrada por un administrador», con quién. Regla compartida:
+    `sePuedeRegistrarLaTransferencia` en `shared/pagos/aprobacionConComprobante.ts`.
+  - ✅ **Verificado 2026-12-21**: `registrarTransferenciaDesdeElPanel.test.ts` **antes 0/6** (la ruta no existía) → **después 6/6**;
+    `aprobarConComprobante.test.ts` sigue 5/5. Navegador nuevo `registrar-transferencia-caso-7`: el cliente toca «Pagar y publicar
+    después» (ningún pago), el administrador ve el mismo total que vio el cliente, no puede registrar sin comprobante, registra y queda
+    publicada, con el pago aprobado y la línea en la cronología (1/1). `aprobar-con-comprobante-008` sigue 1/1.
 
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con

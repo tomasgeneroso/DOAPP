@@ -1156,4 +1156,37 @@ router.delete(
   },
 );
 
+/**
+ * Registrar la transferencia de una publicación que no tiene ningún pago (QA de staging, caso 7; pedido del dueño, 2026-12-21).
+ * GET: el costo que se registraría (el mismo que le cobra la pantalla de pago al cliente), sin crear nada.
+ * POST: crea el pago por transferencia esperando el comprobante; después se aprueba con «Aprobar con comprobante» (T18e).
+ * Los mismos roles que aprueban pagos. Queda en la historia de la publicación quién lo registró.
+ */
+router.get('/:id/transferencia', protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!isValidUUID(req.params.id)) { res.status(400).json({ success: false, message: 'ID de publicación inválido' }); return; }
+    const { verCostoParaRegistrar } = await import('../../services/transferenciaRegistradaPorElPanel.js');
+    res.json({ success: true, data: await verCostoParaRegistrar(String(req.params.id)) });
+  } catch (e: any) {
+    res.status(e?.estado || 500).json({ success: false, ...(e?.code ? { code: e.code } : {}), message: e?.message || 'No se pudo calcular el costo' });
+  }
+});
+
+router.post('/:id/transferencia', protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    if (!isValidUUID(req.params.id)) { res.status(400).json({ success: false, message: 'ID de publicación inválido' }); return; }
+    const { registrarTransferencia } = await import('../../services/transferenciaRegistradaPorElPanel.js');
+    const r = await registrarTransferencia(String(req.params.id), String(req.user!.id));
+    await logAudit({
+      req, action: 'payment.transfer_registered', category: 'payment', severity: 'medium',
+      description: `Registró la transferencia de "${r.titulo}" por $${r.costo.total.toLocaleString('es-AR')} (pago ${r.paymentId})`,
+      targetModel: 'Job', targetId: String(req.params.id), targetIdentifier: r.titulo,
+      metadata: { paymentId: r.paymentId, ...r.costo },
+    });
+    res.status(201).json({ success: true, data: { paymentId: r.paymentId, ...r.costo } });
+  } catch (e: any) {
+    res.status(e?.estado || 500).json({ success: false, ...(e?.code ? { code: e.code } : {}), message: e?.message || 'No se pudo registrar la transferencia' });
+  }
+});
+
 export default router;

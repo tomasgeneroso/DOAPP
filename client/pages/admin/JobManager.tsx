@@ -1,12 +1,12 @@
 import { rotuloDeEstadoDePublicacion, sePuedeReanudarDesdeModeracion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { precioParaMostrar } from "../../../shared/jobs/modalidadDePrecio";
 import type { RegistroDeMercadoPago } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
-import { seApruebaConComprobante } from "../../../shared/pagos/aprobacionConComprobante";
+import { seApruebaConComprobante, sePuedeRegistrarLaTransferencia } from "../../../shared/pagos/aprobacionConComprobante";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Helmet } from "react-helmet-async";
 import EliminarTrabajoDefinitivamente from "../../components/admin/EliminarTrabajoDefinitivamente";
 import { useTranslation } from "react-i18next";
-import { Briefcase, CheckCircle, XCircle, Clock, Eye, Search, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, FileText, Download, Bell, Pause, Play, Ban, Plus, UserCheck, UserX, ExternalLink } from "lucide-react";
+import { Briefcase, CheckCircle, XCircle, Clock, Eye, Search, ArrowUpDown, ArrowUp, ArrowDown, Image as ImageIcon, FileText, Download, Bell, Pause, Play, Ban, Plus, UserCheck, UserX, ExternalLink, Banknote } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { puedeModerarPublicaciones, SIN_PERMISO_PARA_MODERAR } from "../../../shared/admin/rolesDeModeracion";
@@ -60,6 +60,8 @@ interface Job {
   paymentProof?: PaymentProof;
   publicationPaid?: boolean;
   publicationPaymentId?: string;
+  /** El cliente pidió cancelarla: no se registra ni se aprueba un pago. */
+  cancellationRequestedAt?: string | null;
   createdAt: string;
   startDate?: string;
   endDate?: string;
@@ -118,6 +120,13 @@ export default function AdminJobManager() {
   const [archivoDelAdmin, setArchivoDelAdmin] = useState<File | null>(null);
   const [referenciaDelComprobante, setReferenciaDelComprobante] = useState("");
   const [aprobandoConComprobante, setAprobandoConComprobante] = useState(false);
+  /**
+   * Caso 7 del QA: la publicación no tiene ningún pago (el cliente transfirió sin avisar). La misma ventana registra la transferencia con el
+   * costo que calcula el servidor y la aprueba con el comprobante, que es obligatorio.
+   */
+  const [registrarTransferencia, setRegistrarTransferencia] = useState(false);
+  const [costoARegistrar, setCostoARegistrar] = useState<{ precio: number; comision: number; procesamiento: number; iva: number; total: number } | null>(null);
+  const [errorDelCosto, setErrorDelCosto] = useState<string | null>(null);
   const [rejectModal, setRejectModal] = useState<{ jobId: string; jobTitle: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [newJobAlert, setNewJobAlert] = useState<string | null>(null);
@@ -310,13 +319,39 @@ export default function AdminJobManager() {
     }
   };
 
+  const abrirRegistrarTransferencia = async (job: Job) => {
+    setArchivoDelAdmin(null);
+    setReferenciaDelComprobante("");
+    setCostoARegistrar(null);
+    setErrorDelCosto(null);
+    setRegistrarTransferencia(true);
+    setAprobarConComprobante(job);
+    try {
+      const token = localStorage.getItem("token");
+      const r = await fetch(`/api/admin/jobs/${job.id}/transferencia`, { headers: { Authorization: `Bearer ${token}` } });
+      const d = await r.json();
+      if (!d.success) throw new Error(d.message || "No se pudo calcular el costo");
+      setCostoARegistrar(d.data);
+    } catch (e: any) {
+      setErrorDelCosto(e?.message || "No se pudo calcular el costo");
+    }
+  };
+
+  const cerrarVentanaDelComprobante = () => {
+    setAprobarConComprobante(null);
+    setRegistrarTransferencia(false);
+  };
+
+  const pesosConCentavos = (n: number) => `$${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   /** Comprobante pendiente del cliente, si hay: es el que se aprueba cuando el administrador no sube uno propio. */
   const comprobantePendienteDelCliente = (job: Job) => (job.paymentProof?.status === 'pending' ? job.paymentProof : null);
 
   const confirmarAprobacionConComprobante = async () => {
     const job = aprobarConComprobante;
-    if (!job?.publicationPaymentId) return;
-    const delCliente = comprobantePendienteDelCliente(job);
+    if (!job) return;
+    if (!registrarTransferencia && !job.publicationPaymentId) return;
+    const delCliente = registrarTransferencia ? null : comprobantePendienteDelCliente(job);
     if (!archivoDelAdmin && !delCliente) {
       alert("Subí el comprobante: el cliente todavía no subió uno.");
       return;
@@ -324,6 +359,17 @@ export default function AdminJobManager() {
     setAprobandoConComprobante(true);
     try {
       const token = localStorage.getItem("token");
+      let idDelPago = job.publicationPaymentId;
+      // Sin pago: primero se registra la transferencia (el servidor calcula el monto) y después se aprueba con el comprobante.
+      if (registrarTransferencia) {
+        const registro = await fetch(`/api/admin/jobs/${job.id}/transferencia`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" });
+        const datosDelRegistro = await registro.json();
+        if (!datosDelRegistro.success) throw new Error(datosDelRegistro.message || "No se pudo registrar la transferencia");
+        idDelPago = datosDelRegistro.data.paymentId;
+        // Si algo falla de acá en adelante, el pago ya quedó registrado: la fila pasa a «Aprobar con comprobante».
+        setRegistrarTransferencia(false);
+        setAprobarConComprobante({ ...job, publicationPaymentId: idDelPago, pagoDeLaPublicacion: { medio: "bank_transfer", estado: "pending_verification" } });
+      }
       let proofUrl: string | undefined;
       if (archivoDelAdmin) {
         const formData = new FormData();
@@ -333,7 +379,7 @@ export default function AdminJobManager() {
         if (!datosDeLaSubida.success) throw new Error(datosDeLaSubida.message || "No se pudo subir el comprobante");
         proofUrl = datosDeLaSubida.url;
       }
-      const respuesta = await fetch(`/api/admin/payments/${job.publicationPaymentId}/approve`, {
+      const respuesta = await fetch(`/api/admin/payments/${idDelPago}/approve`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -344,7 +390,7 @@ export default function AdminJobManager() {
       });
       const datos = await respuesta.json();
       if (!datos.success) throw new Error(datos.message || "No se pudo aprobar");
-      setAprobarConComprobante(null);
+      cerrarVentanaDelComprobante();
       fetchJobs();
       fetchStats();
       const duplicado = datos.comprobanteDuplicado
@@ -352,6 +398,7 @@ export default function AdminJobManager() {
         : "";
       alert(`Comprobante aprobado: la publicación quedó publicada.${duplicado}${datos.avisoAlAdmin ? `\n\n⚠️ ${datos.avisoAlAdmin}` : ""}`);
     } catch (error: any) {
+      fetchJobs();
       alert(error?.message || "No se pudo aprobar");
     } finally {
       setAprobandoConComprobante(false);
@@ -1030,6 +1077,20 @@ export default function AdminJobManager() {
                           </>
                         )}
 
+                        {/* Caso 7 del QA: espera el pago y no tiene ninguno por aprobar (transfirió sin avisar). */}
+                        {puedeModerar && sePuedeRegistrarLaTransferencia(job, job.pagoDeLaPublicacion) && (
+                          <button
+                            onClick={() => abrirRegistrarTransferencia(job)}
+                            className="text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100 transform hover:scale-110 transition-all duration-150"
+                            title="Registrar transferencia con comprobante"
+                            aria-label="Registrar transferencia con comprobante"
+                            data-testid="registrar-transferencia"
+                            disabled={actionLoading}
+                          >
+                            <Banknote className="w-5 h-5" />
+                          </button>
+                        )}
+
                         {/* Pausar: cualquier publicación activa/pendiente (no terminal ni ya pausada) */}
                         {puedeModerar && !['cancelled', 'completed', 'paused', 'suspended', 'rejected', 'draft'].includes(job.status) && (
                           <button
@@ -1146,7 +1207,7 @@ export default function AdminJobManager() {
 
       {/* Aprobar con comprobante (spec 008, T18e) */}
       {aprobarConComprobante && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => !aprobandoConComprobante && setAprobarConComprobante(null)}>
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => !aprobandoConComprobante && cerrarVentanaDelComprobante()}>
           <div
             role="dialog"
             aria-labelledby="titulo-aprobar-con-comprobante"
@@ -1154,13 +1215,40 @@ export default function AdminJobManager() {
             className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-lg"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 id="titulo-aprobar-con-comprobante" className="text-lg font-semibold text-gray-900 dark:text-white">Aprobar con comprobante</h3>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-              «{aprobarConComprobante.title}» se pagó por {aprobarConComprobante.pagoDeLaPublicacion?.medio === 'binance' ? 'Binance' : 'transferencia'}.
-              Aprobar el comprobante la publica. En la historia de la publicación queda quién lo aprobó y, si lo subís vos, quién lo subió.
-            </p>
+            <h3 id="titulo-aprobar-con-comprobante" className="text-lg font-semibold text-gray-900 dark:text-white">
+              {registrarTransferencia ? 'Registrar transferencia' : 'Aprobar con comprobante'}
+            </h3>
+            {registrarTransferencia ? (
+              <>
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                  «{aprobarConComprobante.title}» no tiene ningún pago: el cliente no avisó que transfirió. Registrá la transferencia con el
+                  comprobante y queda publicada. En la historia de la publicación queda que la registraste vos.
+                </p>
+                <div className="mt-4 rounded border border-gray-200 dark:border-gray-700 p-3 text-sm" data-testid="costo-a-registrar">
+                  {errorDelCosto ? (
+                    <p className="text-red-600 dark:text-red-400">{errorDelCosto}</p>
+                  ) : !costoARegistrar ? (
+                    <p className="text-gray-500 dark:text-gray-400">Calculando el costo…</p>
+                  ) : (
+                    <dl className="space-y-1">
+                      <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-300">Trabajo</dt><dd className="tabular-nums text-gray-900 dark:text-white">{pesosConCentavos(costoARegistrar.precio)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-300">Comisión de DOAPP</dt><dd className="tabular-nums text-gray-900 dark:text-white">{pesosConCentavos(costoARegistrar.comision)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-300">Costo de procesamiento del pago</dt><dd className="tabular-nums text-gray-900 dark:text-white">{pesosConCentavos(costoARegistrar.procesamiento)}</dd></div>
+                      <div className="flex justify-between"><dt className="text-gray-600 dark:text-gray-300">IVA</dt><dd className="tabular-nums text-gray-900 dark:text-white">{pesosConCentavos(costoARegistrar.iva)}</dd></div>
+                      <div className="flex justify-between border-t border-gray-200 dark:border-gray-700 pt-1 font-semibold"><dt className="text-gray-900 dark:text-white">Total que tuvo que transferir</dt><dd className="tabular-nums text-gray-900 dark:text-white" data-testid="total-a-registrar">{pesosConCentavos(costoARegistrar.total)}</dd></div>
+                    </dl>
+                  )}
+                </div>
+                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Fijate que el comprobante diga este total antes de registrarla.</p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                «{aprobarConComprobante.title}» se pagó por {aprobarConComprobante.pagoDeLaPublicacion?.medio === 'binance' ? 'Binance' : 'transferencia'}.
+                Aprobar el comprobante la publica. En la historia de la publicación queda quién lo aprobó y, si lo subís vos, quién lo subió.
+              </p>
+            )}
 
-            {comprobantePendienteDelCliente(aprobarConComprobante) ? (
+            {registrarTransferencia ? null : comprobantePendienteDelCliente(aprobarConComprobante) ? (
               <div className="mt-4 flex items-center justify-between rounded border border-gray-200 dark:border-gray-700 p-3 text-sm">
                 <span className="text-gray-700 dark:text-gray-200">El cliente subió un comprobante.</span>
                 <button
@@ -1203,7 +1291,7 @@ export default function AdminJobManager() {
             <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setAprobarConComprobante(null)}
+                onClick={cerrarVentanaDelComprobante}
                 disabled={aprobandoConComprobante}
                 className="px-4 py-2 text-sm text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-lg"
               >
@@ -1212,10 +1300,12 @@ export default function AdminJobManager() {
               <button
                 type="button"
                 onClick={confirmarAprobacionConComprobante}
-                disabled={aprobandoConComprobante || (!archivoDelAdmin && !comprobantePendienteDelCliente(aprobarConComprobante))}
+                disabled={aprobandoConComprobante || (registrarTransferencia
+                  ? !archivoDelAdmin || !costoARegistrar
+                  : !archivoDelAdmin && !comprobantePendienteDelCliente(aprobarConComprobante))}
                 className="px-4 py-2 text-sm text-white bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded-lg"
               >
-                {aprobandoConComprobante ? 'Aprobando…' : 'Aprobar y publicar'}
+                {aprobandoConComprobante ? 'Aprobando…' : registrarTransferencia ? 'Registrar y publicar' : 'Aprobar y publicar'}
               </button>
             </div>
           </div>

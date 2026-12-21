@@ -49,7 +49,6 @@ describe('corregir la devolución duplicada desde el panel', () => {
 
   afterAll(async () => {
     try {
-      await AuditLog.destroy({ where: { targetId: [String(trabajo.id), String(otro.id)] } as any });
       await BalanceTransaction.destroy({ where: { userId: cliente.id }, force: true } as any);
       await Job.destroy({ where: { id: [trabajo.id, otro.id] }, force: true });
       await User.destroy({ where: { id: [owner.id, admin.id, soporte.id, cliente.id] }, force: true });

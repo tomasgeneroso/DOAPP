@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 
@@ -30,13 +30,13 @@ export default function DevolucionesDuplicadas({ token, alCorregir }: { token: s
 
   const clave = (d: Duplicada) => `${d.jobId}|${d.pagoId ?? ""}`;
 
-  const cargar = async () => {
+  const cargar = useCallback(async () => {
     const res = await fetch(`${API_URL}/admin/hubs/devoluciones-duplicadas`, { headers: { Authorization: `Bearer ${token}` } });
     const d = await res.json().catch(() => ({}));
     setLista(d.success ? d.data : []);
-  };
+  }, [token]);
 
-  useEffect(() => { void cargar(); }, [token]);
+  useEffect(() => { void cargar(); }, [cargar]);
 
   const corregir = async (d: Duplicada) => {
     setTrabajando(clave(d));
