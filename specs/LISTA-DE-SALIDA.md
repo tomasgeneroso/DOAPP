@@ -61,10 +61,10 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 
 | # | Qué | Estado |
 |---|---|---|
-| 5.1 | R1 de `REVISAR-ANTES-DE-PRODUCCION.md` («a cotizar» o precio base) | 🔒 |
-| 5.2 | Spec 007 (equipo a cotizar por partes): faltan C2–C5 | 🔒 |
-| 5.3 | Spec 003 (antecedentes penales): en clarificación | 🔒 |
-| 5.4 | Observaciones A–D de la regresión 006 (`specs/006-informe-ux-2026-12-05/regresion-2026-12-15.md`) | 🔒 |
+| 5.1 | R1 de `REVISAR-ANTES-DE-PRODUCCION.md` («a cotizar» o precio base) | ✅ decidido: precio base con cotizaciones (spec 008, implementada y en staging; falta tu cierre) |
+| 5.2 | Spec 007 (equipo a cotizar por partes): faltan C2–C5 | ✅ decididas por el dueño (2026-12-16, `specs/007-equipo-a-cotizar-por-partes/clarify.md`); falta planificarla e implementarla, no bloquea la salida de 008 |
+| 5.3 | Spec 003 (antecedentes penales): en clarificación | 🔒 — C1 decidida (2026-10-25: solo el resultado); no bloquea la salida de 008 |
+| 5.4 | Observaciones A–D de la regresión 006 (`specs/006-informe-ux-2026-12-05/regresion-2026-12-15.md`) | ✅ decididas por el dueño (2026-12-16) y arregladas |
 
 ## 6. Fuera del código
 
