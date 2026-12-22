@@ -480,8 +480,11 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     `corregirDobleDevolucion.test.ts` (el script) sigue 3/3. Navegador nuevo `corregir-doble-devolucion`: el admin corrige con
     confirmación, el saldo baja el excedente y queda el rastro; soporte no ve la sección (2/2).
   - Staging: el dueño ya corrigió la devolución duplicada que marcó la auditoría nocturna (2026-12-21).
-  - 🔎 **Hallazgo aparte (artículo VIII, sin tocar)**: las rutas de `/api/admin/hubs` (entre ellas la auditoría) admiten owner, admin y
-    support, pero no super_admin, aunque el menú le muestra la pantalla a super_admin: entra y le da error.
+  - 🔎 **Hallazgo aparte**: las rutas de `/api/admin/hubs` (entre ellas la auditoría) admitían owner, admin y support, pero no
+    super_admin, aunque el menú le muestra esas pantallas: entraba y le daba 403. → **corregido el 2026-12-22 (pedido del dueño:
+    «corregir lo del superadmin»)**: super_admin entra a todas las rutas de `/api/admin/hubs`; corregir devoluciones duplicadas sigue
+    siendo solo de owner y admin, como pidió el dueño. Caso nuevo en `corregirDobleDevolucionDesdeElPanel.test.ts`: **antes 403 → después
+    200** (y 403 al corregir); las 6 suites que usan esas rutas, 48/48.
 
 - [x] **T18j — Registrar desde el panel la transferencia de una publicación sin pago** (QA de staging, caso 7; pedido del dueño,
   2026-12-21: «agregalo al panel»)

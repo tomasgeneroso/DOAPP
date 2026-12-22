@@ -49,8 +49,8 @@ router.post('/identidad-a-revisar/unir', protect, authorize('owner', 'super_admi
   }
 });
 
-// Protección: solo admin/owner
-router.use(protect, authorize('admin', 'owner', 'support'));
+// super_admin también: el menú le muestra estas pantallas (Auditoría de saldos, Contracargos, Pendientes…) y antes entraba y le daba 403.
+router.use(protect, authorize('admin', 'super_admin', 'owner', 'support'));
 
 /**
  * HUB STRUCTURE (sin perder funciones, agrupando por contexto):

@@ -65,6 +65,17 @@ describe('corregir la devolución duplicada desde el panel', () => {
     expect(await saldo()).toBe(11000);
   });
 
+  it('super_admin entra a la auditoría (el menú se la muestra), pero corregir sigue siendo de owner y admin', async () => {
+    const superAdmin = await crearUsuario({ role: 'admin', adminRole: 'super_admin' });
+    try {
+      expect((await request(app).get('/api/admin/hubs/auditoria-saldos').set(con(superAdmin))).status).toBe(200);
+      expect((await request(app).post(`${URL}/corregir`).set(con(superAdmin)).send({ jobId: trabajo.id, pagoId: PAGO })).status).toBe(403);
+      expect(await saldo()).toBe(11000);
+    } finally {
+      await User.destroy({ where: { id: superAdmin.id }, force: true });
+    }
+  });
+
   it('soporte ni nadie sin rol puede corregir', async () => {
     const s = await request(app).post(`${URL}/corregir`).set(con(soporte)).send({ jobId: trabajo.id, pagoId: PAGO });
     expect(s.status).toBe(403);
