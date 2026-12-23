@@ -552,6 +552,17 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     `MP_WEBHOOK_PROCESA_PAGOS=true`, que en staging estaba apagada cuando se pagó. Al encenderla (reinicio del 23/12 12:11) Mercado Pago
     reintentó el aviso y se acreditó; quedó «Pendiente de aprobación» porque el freno está encendido en staging.
 
+- [x] **T18m — El mínimo de comisión se cobra solo la primera vez** (decisión del dueño, 2026-12-23, por el caso 18 del QA)
+  - **Qué pasaba**: una oferta de $12.000 sobre una publicación de $10.000 ya pagada cobraba otra vez el mínimo de $3.600 por $2.000 de
+    diferencia. Igual en los aumentos de presupuesto y en la ampliación de un contrato.
+  - **Ahora**: el primer pago lleva el mínimo, como antes. Lo que se paga después sobre una diferencia (cotización u oferta por encima de
+    lo ya pagado, aumento de presupuesto, ampliación del contrato) lleva solo el porcentaje sobre esa diferencia. Si no se había pagado nada
+    (la cotización es el primer pago), el mínimo sigue. `calculateCommission(..., { sinMinimo })`.
+  - ✅ **Verificado**: `minimoDeComisionSoloLaPrimeraVez.test.ts`: **antes 1/3** (sobre $2.000 cobraba $3.600) → **después 3/3** ($200
+    con la tasa del 10 %).
+  - **Integración completa después de T18m**: 2608/2609. La que falló (`webhooksMercadoPago`, «aviso aprobado sin monto o sin moneda»: cuenta
+    2 notificaciones a los admins y vio 1) no toca la comisión y sola pasa 23/23 dos veces: intermitente, anotada (art. VIII).
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba

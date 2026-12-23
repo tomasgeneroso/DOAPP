@@ -87,7 +87,8 @@ export async function settleQuote(job: Job, precioCotizado: number): Promise<Quo
   // La comisión se calcula sobre la diferencia, no sobre el total: la parte ya
   // pagada ya pagó su comisión al publicarse. El procesamiento tambien: es
   // sobre lo que pasa por la pasarela ahora.
-  const c = await calculateCommission((job as any).clientId, diferencia);
+  // El mínimo se cobra solo la primera vez (dueño, 2026-12-23): si ya se pagó algo, la diferencia lleva el porcentaje y nada más.
+  const c = await calculateCommission((job as any).clientId, diferencia, { sinMinimo: yaPagado > 0 });
   const s = splitFees(diferencia, c.commission, c.vat);
 
   return {
@@ -227,7 +228,8 @@ export async function liquidarAumento(
   const diferencia = r2(Math.max(0, nuevo - precioActual));
   const saldo = Math.max(0, Number(saldoDisponible) || 0);
 
-  const c = diferencia > 0 ? await calculateCommission(String(job.clientId), diferencia) : { commission: 0, rate: 0, vat: 0 };
+  // Un aumento sobre una publicación ya pagada: el mínimo ya se cobró la primera vez (dueño, 2026-12-23).
+  const c = diferencia > 0 ? await calculateCommission(String(job.clientId), diferencia, { sinMinimo: true }) : { commission: 0, rate: 0, vat: 0 };
   const totalRequerido = r2(diferencia + c.commission + c.vat);
   const saldoAUsar = r2(Math.min(saldo, totalRequerido));
   const restante = r2(totalRequerido - saldoAUsar);

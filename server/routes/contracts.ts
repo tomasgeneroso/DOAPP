@@ -2442,7 +2442,8 @@ router.post("/:id/approve-extension", protect, async (req: AuthRequest, res: Res
 
     if (contract.extensionAmount && contract.extensionAmount > 0) {
       const extra = Number(contract.extensionAmount);
-      const c = await calculateCommission(contract.clientId, extra);
+      // La ampliación es sobre un contrato ya pagado: el mínimo ya se cobró la primera vez (dueño, 2026-12-23).
+      const c = await calculateCommission(contract.clientId, extra, { sinMinimo: true });
       const split = splitFees(extra, c.commission, c.vat);
 
       const pago = await Payment.create({

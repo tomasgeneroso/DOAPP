@@ -171,6 +171,8 @@ export async function calculateCommission(
     isFreeContract?: boolean;
     skipVolumeCheck?: boolean;
     currentVolume?: number;
+    /** Lo que se cobra sobre una diferencia (cotización u oferta por encima de lo pagado, aumento, ampliación): sin el mínimo. */
+    sinMinimo?: boolean;
   } = {},
 ): Promise<CommissionResult> {
   const base = await computeCommissionBase(userId, contractPrice, options);
@@ -191,8 +193,12 @@ async function computeCommissionBase(
     isFreeContract?: boolean;
     skipVolumeCheck?: boolean;
     currentVolume?: number;
+    /** Lo que se cobra sobre una diferencia (cotización u oferta por encima de lo pagado, aumento, ampliación): sin el mínimo. */
+    sinMinimo?: boolean;
   } = {}
 ): Promise<CommissionBase> {
+  // El mínimo de comisión se cobra solo la primera vez (dueño, 2026-12-23): lo que se paga después sobre una diferencia lleva el porcentaje.
+  const piso = options.sinMinimo ? 0 : MINIMUM_COMMISSION;
   // 0. Beta phase = no commission for anybody.
   //
   // Checked before anything else, including the user lookup: during the beta
@@ -218,7 +224,7 @@ async function computeCommissionBase(
     // Sin usuario, la tasa del plan FREE. No es un numero suelto: sale de
     // COMMISSION_RATES, asi que no puede quedar atras si la comision cambia.
     const calculatedCommission = contractPrice * (FREE_COMMISSION_RATE / 100);
-    const commission = Math.max(calculatedCommission, MINIMUM_COMMISSION);
+    const commission = Math.max(calculatedCommission, piso);
     return {
       rate: FREE_COMMISSION_RATE,
       commission,
@@ -226,7 +232,7 @@ async function computeCommissionBase(
       tierDescription: describirTasa(FREE_COMMISSION_RATE),
       isFamilyPlan: false,
       isFreeContract: false,
-      minimumApplied: commission === MINIMUM_COMMISSION && calculatedCommission < MINIMUM_COMMISSION,
+      minimumApplied: piso > 0 && commission === piso && calculatedCommission < piso,
     };
   }
 
@@ -293,7 +299,7 @@ async function computeCommissionBase(
   if (hastaPremio && hastaPremio.getTime() > Date.now()) {
     const tasa = Math.min(POLITICAS.COMISION_PREMIO_DE_REFERIDOS, FREE_COMMISSION_RATE);
     const calculatedCommission = contractPrice * (tasa / 100);
-    const commission = Math.max(calculatedCommission, MINIMUM_COMMISSION);
+    const commission = Math.max(calculatedCommission, piso);
     return {
       rate: tasa,
       commission,
@@ -301,14 +307,14 @@ async function computeCommissionBase(
       tierDescription: `Premio de referidos (${tasa}% hasta el ${hastaPremio.toLocaleDateString('es-AR')})`,
       isFamilyPlan: false,
       isFreeContract: false,
-      minimumApplied: commission === MINIMUM_COMMISSION && calculatedCommission < MINIMUM_COMMISSION,
+      minimumApplied: piso > 0 && commission === piso && calculatedCommission < piso,
     };
   }
 
   // 4. Membresía PRO: su tasa reducida (`COMMISSION_RATES.pro`)
   if (membershipType === 'pro') {
     const calculatedCommission = contractPrice * (PRO_COMMISSION_RATE / 100);
-    const commission = Math.max(calculatedCommission, MINIMUM_COMMISSION);
+    const commission = Math.max(calculatedCommission, piso);
     return {
       rate: PRO_COMMISSION_RATE,
       commission,
@@ -316,14 +322,14 @@ async function computeCommissionBase(
       tierDescription: describirTasa(PRO_COMMISSION_RATE),
       isFamilyPlan: false,
       isFreeContract: false,
-      minimumApplied: commission === MINIMUM_COMMISSION && calculatedCommission < MINIMUM_COMMISSION,
+      minimumApplied: piso > 0 && commission === piso && calculatedCommission < piso,
     };
   }
 
   // 5. SUPER PRO (cuentas heredadas; ya no se vende): la misma tasa que PRO
   if (membershipType === 'super_pro') {
     const calculatedCommission = contractPrice * (SUPER_PRO_COMMISSION_RATE / 100);
-    const commission = Math.max(calculatedCommission, MINIMUM_COMMISSION);
+    const commission = Math.max(calculatedCommission, piso);
     return {
       rate: SUPER_PRO_COMMISSION_RATE,
       commission,
@@ -331,15 +337,15 @@ async function computeCommissionBase(
       tierDescription: describirTasa(SUPER_PRO_COMMISSION_RATE),
       isFamilyPlan: false,
       isFreeContract: false,
-      minimumApplied: commission === MINIMUM_COMMISSION && calculatedCommission < MINIMUM_COMMISSION,
+      minimumApplied: piso > 0 && commission === piso && calculatedCommission < piso,
     };
   }
 
   // 6. Sin contratos libres: la tasa fija
   const monthlyVolume = options.currentVolume ?? await getUserMonthlyVolume(userId);
   const calculatedCommission = contractPrice * (FREE_COMMISSION_RATE / 100);
-  const commission = Math.max(calculatedCommission, MINIMUM_COMMISSION);
-  const minimumApplied = commission === MINIMUM_COMMISSION && calculatedCommission < MINIMUM_COMMISSION;
+  const commission = Math.max(calculatedCommission, piso);
+  const minimumApplied = piso > 0 && commission === piso && calculatedCommission < piso;
 
   return {
     rate: FREE_COMMISSION_RATE,
