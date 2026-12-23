@@ -238,8 +238,9 @@ export default function MyJobsScreen() {
   const availabilityLocallyModified = useRef(false);
 
   const fetchMyJobs = useCallback(async () => {
+    // La ruedita de pantalla entera es solo para la primera carga (el estado arranca en «cargando»). Las recargas (la reconexión del aviso en vivo,
+    // un trabajo o un pago que cambia) se hacen por detrás: antes cada una tapaba la pantalla y al entrar «se actualizaba 3 veces» (dueño, 2026-12-23).
     try {
-      setLoading(true);
       const response = await fetch("/api/jobs/my-jobs", {
         credentials: "include",
       });
@@ -258,7 +259,6 @@ export default function MyJobsScreen() {
   const fetchMyProposals = useCallback(async () => {
     if (!token) return;
     try {
-      setLoadingProposals(true);
       const response = await fetch("/api/proposals?type=sent", {
         headers: {
           Authorization: `Bearer ${token}`,

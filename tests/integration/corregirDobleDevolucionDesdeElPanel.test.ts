@@ -110,4 +110,32 @@ describe('corregir la devolución duplicada desde el panel', () => {
     const nada = await request(app).post(`${URL}/corregir`).set(con(owner)).send({ jobId: otro.id, pagoId: PAGO });
     expect(nada.status).toBe(404);
   });
+
+  it('si la publicación ya no está en la base, igual muestra a quién se le devolvió y su saldo de verdad (antes: «» y $0)', async () => {
+    // Hallazgo del dueño en staging (2026-12-23): la fila salía sin título ni correo, con «saldo actual: $0,00 · el saldo no alcanza».
+    const otroCliente = await crearUsuario({ role: 'client' });
+    const borrada = await crearTrabajo(otroCliente.id, { status: 'cancelled', title: 'publicación borrada' });
+    const PAGO_BORRADA = '44444444-5555-6666-7777-888888888888';
+    try {
+      const { acreditarSaldo } = await import('../../server/services/quotePayment.js');
+      const meta = { origen: 'cancelacion', reason: 'job_cancelled_sin_trabajador', jobId: String(borrada.id), pagoId: PAGO_BORRADA };
+      for (let i = 0; i < 2; i++) {
+        await acreditarSaldo(String(otroCliente.id), 2500, 'Saldo a favor por cancelación', { relatedModel: 'Job', relatedId: borrada.id, tipo: 'refund', metadata: meta });
+      }
+      await Job.destroy({ where: { id: borrada.id }, force: true });
+
+      const r = await request(app).get(URL).set(con(admin));
+      const fila = r.body.data.find((x: any) => x.jobId === String(borrada.id));
+      expect(fila).toMatchObject({ excedente: 2500, devoluciones: 2, userId: String(otroCliente.id), email: otroCliente.email, saldo: 5000 });
+      expect(fila.titulo).toBeTruthy();
+
+      // Y se puede corregir: el saldo alcanza.
+      const c = await request(app).post(`${URL}/corregir`).set(con(owner)).send({ jobId: borrada.id, pagoId: PAGO_BORRADA });
+      expect(c.status).toBe(200);
+      expect(Number(((await User.findByPk(otroCliente.id, { attributes: ['balanceArs'] })) as any).balanceArs)).toBe(2500);
+    } finally {
+      await BalanceTransaction.destroy({ where: { userId: otroCliente.id }, force: true } as any);
+      await User.destroy({ where: { id: otroCliente.id }, force: true });
+    }
+  });
 });

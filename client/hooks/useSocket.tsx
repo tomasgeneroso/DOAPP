@@ -365,6 +365,7 @@ export function useSocket() {
   }, [getReconnectDelay]);
 
   // Main connection effect - only depends on user
+  const hayUsuario = !!user;
   useEffect(() => {
     if (!user) {
       // Disconnect socket if user logs out
@@ -394,17 +395,13 @@ export function useSocket() {
       return;
     }
 
-    // If already connected, just update state
-    if (globalSocket?.connected) {
+    // Una sola conexión para toda la app, aunque todavía se esté conectando. Antes solo se reusaba si ya estaba conectada: cada pantalla y el
+    // encabezado que se montaban mientras tanto abrían otra (al entrar se abrían 6), y cada una que se sumaba contaba como «reconexión» y hacía
+    // recargar todo: «Mis trabajos se actualiza 3 veces» (dueño, 2026-12-23). Si se cae, socket.io la reconecta sola, y si se rindió, la
+    // reintenta el efecto de abajo (al volver a la pestaña o a la red).
+    if (globalSocket) {
       setSocket(globalSocket);
-      setIsConnected(true);
-      return;
-    }
-
-    // If we gave up, don't auto-reconnect (wait for manual retry)
-    if (connectionGaveUp && globalSocket) {
-      setSocket(globalSocket);
-      setIsConnected(false);
+      setIsConnected(globalSocket.connected);
       return;
     }
 
@@ -437,7 +434,9 @@ export function useSocket() {
     return () => {
       // Don't disconnect on re-render, only when user is null
     };
-  }, [user, setupSocketListeners]);
+    // Solo importa quién es: refrescar los datos de la persona (otro objeto, la misma persona) no tiene que tocar la conexión.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hayUsuario, setupSocketListeners]);
 
   // Al volver a la pestaña o recuperar la red, si el tiempo real quedó caído se reconecta solo.
   useEffect(() => {

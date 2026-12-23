@@ -255,6 +255,18 @@ export default function JobPayment() {
   // estado del trabajo y la segunda volvía con «no está esperando el pago».
   const pagoEnCurso = useRef(false);
 
+  // Volver con «Atrás» (por ejemplo, desde Mercado Pago sin pagar) puede devolver la página tal como quedó, con el candado y el «Procesando»
+  // puestos: se liberan para poder elegir otro medio (hallazgo del dueño en staging, 2026-12-23).
+  useEffect(() => {
+    const alVolver = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      pagoEnCurso.current = false;
+      setProcessing(false);
+    };
+    window.addEventListener('pageshow', alVolver);
+    return () => window.removeEventListener('pageshow', alVolver);
+  }, []);
+
   /** Paga la publicación con el saldo a favor: no pasa por la pasarela. */
   const pagarConSaldo = async (confirmaRetiroPendiente: boolean) => {
     try {
@@ -277,6 +289,9 @@ export default function JobPayment() {
   const handlePayment = async () => {
     if (pagoEnCurso.current) return;
     pagoEnCurso.current = true;
+    // El candado se suelta al terminar, salvo cuando la página se va (a Mercado Pago o a otra pantalla). Antes solo se soltaba ante un error:
+    // un dato que faltaba, o el primer toque que abre «Ya pagué», lo dejaban puesto y ningún clic volvía a hacer nada.
+    let seVa = false;
     try {
       setProcessing(true);
       setError(null);
@@ -343,6 +358,7 @@ export default function JobPayment() {
         // en qué está en vez de mostrarle un cartel rojo.
         if (response.status === 409 && data.code === 'JOB_NOT_AWAITING_PAYMENT') {
           toast.info('Esta publicación ya está paga', 'Mirá en qué está en «Mis trabajos».');
+          seVa = true;
           navigate('/my-jobs', { replace: true });
           return;
         }
@@ -353,6 +369,7 @@ export default function JobPayment() {
       if (data.requiresPayment === false) {
         await refreshUser();
         toast.success('Trabajo publicado', 'Tu trabajo se ha publicado exitosamente con tu contrato gratuito');
+        seVa = true;
         navigate("/my-jobs");
         return;
       }
@@ -408,12 +425,14 @@ export default function JobPayment() {
         } else {
           toast.success('Comprobante recibido', `Un administrador va a verificar tu pago (${verificationTime}). Esperá su confirmación: te avisamos en tus notificaciones.`);
         }
+        seVa = true;
         navigate("/my-jobs");
         return;
       }
 
       // Redirect to MercadoPago for paid contracts
       if (data.approvalUrl) {
+        seVa = true;
         window.location.href = data.approvalUrl;
       } else {
         throw new Error(t('payments.noPaymentUrl', 'No payment URL received'));
@@ -422,8 +441,11 @@ export default function JobPayment() {
       console.error("Payment error:", err);
       toast.error(t('payments.paymentError', 'Payment error'), err.message || t('payments.errorProcessing', 'Error processing payment'));
       setError(err.message || t('payments.errorProcessing', 'Error processing payment'));
-      setProcessing(false);
-      pagoEnCurso.current = false;
+    } finally {
+      if (!seVa) {
+        setProcessing(false);
+        pagoEnCurso.current = false;
+      }
     }
   };
 

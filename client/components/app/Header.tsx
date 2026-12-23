@@ -92,10 +92,13 @@ export default function Header() {
       /* sin red: el globo queda como estaba */
     }
   }, [token]);
+  // Dependen de que haya sesión, no del objeto `user`: refrescar los datos de la persona (lo hace «Mis trabajos» al entrar) no tiene que volver
+  // a contar los chats y los reclamos (dueño, 2026-12-23: «se actualiza 3 veces la pantalla»).
+  const haySesion = !!user;
   useEffect(() => {
-    if (user) contarDisputas(); // eslint-disable-line react-hooks/set-state-in-effect -- async fetch, not direct setState
+    if (haySesion) contarDisputas(); // eslint-disable-line react-hooks/set-state-in-effect -- async fetch, not direct setState
     else setDisputasAbiertas(0);
-  }, [user, contarDisputas]);
+  }, [haySesion, contarDisputas]);
   const recontarDisputas = useRecargaJuntada(() => {
     if (user) contarDisputas();
   });
@@ -103,10 +106,10 @@ export default function Header() {
 
   // Fetch initial unread count
   useEffect(() => {
-    if (user) {
+    if (haySesion) {
       fetchUnreadCount(); // eslint-disable-line react-hooks/set-state-in-effect -- async fetch, not direct setState
     }
-  }, [user, fetchUnreadCount]);
+  }, [haySesion, fetchUnreadCount]);
 
   // Register real-time unread count updates
   useEffect(

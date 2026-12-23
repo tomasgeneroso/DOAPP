@@ -87,10 +87,12 @@ export async function corregirDobleDevolucion(
     const [primera, ...resto] = g;
     const excedente = Math.round(resto.reduce((s, r) => s + Number(r.amount), 0) * 100) / 100;
 
+    // La persona y su saldo salen del asiento (a quién se le acreditó), no de la publicación: si la publicación ya no está en la base, antes
+    // salían el título y el correo vacíos y el saldo en $0, y el panel decía «el saldo no alcanza» sin que fuera cierto.
     const [info] = (await sequelize.query(
-      `SELECT j.title, u.email, u.balance_ars FROM jobs j JOIN users u ON u.id = j.client_id WHERE j.id = :jobId`,
-      { replacements: { jobId: primera.job_id }, type: QueryTypes.SELECT },
-    )) as Array<{ title: string; email: string; balance_ars: string }>;
+      `SELECT (SELECT j.title FROM jobs j WHERE j.id::text = :jobId) AS title, u.email, u.balance_ars FROM users u WHERE u.id = :userId`,
+      { replacements: { jobId: primera.job_id, userId: primera.user_id }, type: QueryTypes.SELECT },
+    )) as Array<{ title: string | null; email: string; balance_ars: string }>;
 
     const [yaCorregida] = (await sequelize.query(
       `SELECT id FROM balance_transactions WHERE metadata->>'origen' = 'correccion_doble_devolucion' AND metadata->>'jobId' = :jobId AND metadata->>'pagoId' IS NOT DISTINCT FROM :pagoId LIMIT 1`,
@@ -102,7 +104,7 @@ export async function corregirDobleDevolucion(
       pagoId: primera.pago_id,
       excedente,
       devoluciones: g.length,
-      titulo: info?.title ?? null,
+      titulo: info?.title ?? 'publicación que ya no está en la base',
       userId: String(primera.user_id),
       email: info?.email ?? null,
       saldo: Number(info?.balance_ars) || 0,

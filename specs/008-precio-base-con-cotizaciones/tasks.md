@@ -519,6 +519,39 @@ ajustes). Integración siempre con `DB_NAME=doapp_test` y `scripts/integracion-p
     porque corrí `momentos` contra la misma base al mismo tiempo; sola dio 267/267), navegador 140/140, unitarias 2815 (1 saltada),
     modelos 203/203, tipos de web, servidor y celular limpios, lint 0 errores (118 avisos, como antes), auditor 0 altas.
 
+- [x] **T18l — Hallazgos del dueño en staging (2026-12-23)**
+  - **«Clickeo en pagar y no hace nada» (transferencia y Binance), «si pongo algún dato erróneo tengo que recargar la página»** — el
+    candado contra el doble clic de `JobPayment.tsx` solo se soltaba ante un error. El primer toque (que abre «Ya pagué»), un dato que
+    faltaba o estaba mal (p. ej. un DNI de 5 dígitos) o un 409 lo dejaban puesto, y ningún clic volvía a hacer nada. **Ahora** se suelta
+    siempre, salvo cuando la página se va (a Mercado Pago o a otra pantalla).
+  - **«Si voy a pagar con MP, no lo hago, vuelvo y quiero pagar por transferencia, se bloquea en Procesando»** — el navegador devuelve la
+    página guardada al volver con «Atrás», con el candado y el «Procesando» puestos. **Ahora** al volver así (`pageshow` con `persisted`)
+    se sueltan.
+  - ✅ **Verificado**: `completar-pago-no-se-traba.spec.ts` (transferencia y Binance: pagar sin el dato, aparece el aviso, completarlo y
+    pagar) y `volver-de-mercado-pago.spec.ts` (ir al gemelo de Mercado Pago, volver con «Atrás» con la caché del navegador encendida como en
+    un navegador de verdad, y pagar por transferencia): **antes 0/3 → después 3/3**.
+  - **«Cada vez que entro a my-jobs se actualiza 3 veces la pantalla»** — al entrar se abrían **6 conexiones** del aviso en vivo, no una: el
+    encabezado y cada pantalla que se montaba mientras la primera se conectaba abrían otra (solo se reusaba la que ya estaba conectada), y
+    cada una que se sumaba contaba como «reconexión» y hacía recargar todo. Encima, «Mis trabajos» tapaba la pantalla con la ruedita en cada
+    recarga, y el encabezado volvía a contar chats y reclamos cada vez que se refrescaban los datos de la persona. Pasaba en todas las
+    pantallas, no solo ahí. **Ahora**: una sola conexión, aunque todavía se esté conectando; «Mis trabajos» recarga por detrás (la ruedita
+    solo la primera vez); los contadores del encabezado dependen de que haya sesión, no del objeto de la persona.
+  - ✅ **Verificado**: `mis-trabajos-sin-parpadeo.spec.ts`: al entrar, **antes** «Mis trabajos» 2 pedidos y chats y reclamos 3 cada uno →
+    **después** 1, 1 y 1; y una reconexión del aviso en vivo no vuelve a tapar la pantalla con «Cargando…».
+  - **Auditoría de saldos: «"" · 2 devoluciones del mismo pago · saldo actual: $0,00 · el saldo no alcanza»** — la persona y su saldo se
+    leían a través de la publicación; si la publicación ya no está en la base, salían vacíos y el saldo en $0 aunque la persona tuviera
+    saldo. **Ahora** se leen del asiento (a quién se le acreditó).
+  - ✅ **Verificado**: caso nuevo en `corregirDobleDevolucionDesdeElPanel.test.ts`: **antes 5/6 → después 6/6**.
+  - **Filtro de profesión (caso 22)**: el código manda la profesión de cada postulado y el filtro está siempre visible desde T18h; queda
+    gris («Nadie indicó su profesión») si ningún postulado la cargó en su perfil. Pendiente de lo que ve el dueño (art. VIII).
+  - **Suites después de T18l**: navegador completo 143/145. Las 2 que fallaron (A «Pago espera la aprobación» y Tiempo real M12) fallan en el
+    mismo paso de `publicarYPagar` (el cartel de la pantalla de éxito, que se va sola a los 15 s) y solas pasan 17/17; esa ayuda ya había
+    fallado así una vez antes del cambio del aviso en vivo: es de tiempos con la máquina cargada (anotado, art. VIII). Unitarias 2815 (1
+    saltada), devoluciones y auditoría 44/44, tipos de web y servidor limpios, lint 0 errores (118 avisos, como antes), auditor 0 altas.
+  - **Caso 5 de la adenda (Mercado Pago sin volver)**: el aviso de Mercado Pago ya acredita y publica (T11), pero solo con
+    `MP_WEBHOOK_PROCESA_PAGOS=true`, que en staging estaba apagada cuando se pagó. Al encenderla (reinicio del 23/12 12:11) Mercado Pago
+    reintentó el aviso y se acreditó; quedó «Pendiente de aprobación» porque el freno está encendido en staging.
+
 - [ ] **T18 — Verificación de cierre y paso a producción**
   - Suites completas (unitarias, integración, modelos, navegador, app móvil), auditor, criterios 1–20 uno por uno, recorrido en staging. Con
     tu confirmación del cierre: conteo T2 en producción (✅ corrido por el dueño, 2026-12-18: 0 publicaciones a cotizar, 0 trabajos, 0 contratos y 0 pagos con pago al terminar, módulo apagado), `ENCRYPTION_KEY` confirmada en producción (✅ confirmada por el dueño, 2026-12-17), promoción de staging a producción y prueba
