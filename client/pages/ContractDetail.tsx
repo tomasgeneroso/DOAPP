@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { getImageUrl } from '@/utils/imageUrl';
 import { useParams, useNavigate, Link } from "react-router-dom";
+import Insignia from "../components/ui/Insignia";
+import { fechaYHoraCorta } from "../components/payments/detalle/fecha";
+import { rotuloDelEstadoDeUnPago } from "../../shared/admin/resumenDePublicacion";
 import { Helmet } from "react-helmet-async";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/hooks/useAuth";
@@ -1827,17 +1830,15 @@ export default function ContractDetail({ embebido = false, contratoId, alConfirm
                           {payment.description || payment.paymentType}
                         </p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                          {new Date(payment.createdAt).toLocaleString()}
+                          {fechaYHoraCorta(payment.createdAt as any)}
                         </p>
+                        {/* El detalle del pago: fecha y hora, acreditación, medio, operación de Mercado Pago (pedido del dueño, 2026-12-23). */}
+                        <Link to={`/payments/${payment.id}`} className="mt-2 inline-flex text-sm font-medium text-sky-700 hover:underline dark:text-sky-300" data-testid="ver-detalle-del-pago">
+                          Ver el detalle del pago
+                        </Link>
                       </div>
                       <div className="text-right">
-                        <span
-                          className={`text-xs px-2 py-1 rounded-full font-medium ${getPaymentStatusColor(
-                            payment.status
-                          )}`}
-                        >
-                          {payment.status}
-                        </span>
+                        <Insignia tono={rotuloDelEstadoDeUnPago(payment.status).tono}>{rotuloDelEstadoDeUnPago(payment.status).rotulo}</Insignia>
                         {payment.isEscrow &&
                           payment.status === "held_escrow" &&
                           isClient && (

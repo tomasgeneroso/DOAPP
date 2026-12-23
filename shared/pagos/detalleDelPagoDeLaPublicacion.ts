@@ -175,6 +175,7 @@ export const ROTULO_DEL_METODO: Record<string, string> = {
   mercadopago: 'Mercado Pago',
   bank_transfer: 'Transferencia bancaria',
   balance: 'Saldo de DOAPP',
+  binance: 'Binance',
 };
 
 /** El nombre legible de un método de pago (también sirve para el «Transferencia Bancaria»/«MercadoPago» que arma la lista de Pagos). */

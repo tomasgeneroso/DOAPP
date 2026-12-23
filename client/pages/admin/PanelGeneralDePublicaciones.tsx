@@ -31,13 +31,9 @@ interface Fila {
   coincide: string[];
 }
 
-export const TONOS: Record<TonoDeEstado, string> = {
-  atender: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200',
-  espera: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
-  marcha: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
-  fin: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
-  cancelada: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
-};
+// Los tonos viven en el componente común (`components/ui/Insignia`): se reexportan para las pantallas del panel que ya los usan.
+import { TONOS } from '../../components/ui/Insignia';
+export { TONOS };
 export const tonoDe = (clave: string): TonoDeEstado => ESTADOS_FINALES.find((e) => e.clave === clave)?.tono ?? 'espera';
 
 /** El contrato y el pago se pintan por su propia clave: lo bueno en verde, lo que falta en ámbar, lo que está mal en rojo. */

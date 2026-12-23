@@ -2749,6 +2749,30 @@ router.get("/:paymentId/invoice", protect, async (req: AuthRequest, res: Respons
 });
 
 /**
+ * GET /api/payments/:paymentId/detalle
+ * «Ver el detalle del pago» desde «Mis pagos»: lo que se muestra y nada más. Quien pagó, quien recibió o el equipo; a los demás, 404.
+ */
+router.get("/:paymentId/detalle", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { paymentId } = req.params;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paymentId)) {
+      res.status(404).json({ success: false, message: "Pago no encontrado" });
+      return;
+    }
+    const { detalleDelPago } = await import("../services/detalleDelPago.js");
+    const detalle = await detalleDelPago(paymentId, { id: String(req.user.id), role: req.user.role, adminRole: (req.user as any).adminRole });
+    if (!detalle) {
+      res.status(404).json({ success: false, message: "Pago no encontrado" });
+      return;
+    }
+    res.json({ success: true, data: detalle });
+  } catch (error: any) {
+    console.error("Detalle del pago:", error);
+    res.status(500).json({ success: false, message: "No pudimos cargar el detalle del pago." });
+  }
+});
+
+/**
  * Get payment details (MUST be last - catch-all :paymentId param)
  * GET /api/payments/:paymentId
  */

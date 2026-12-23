@@ -6,6 +6,8 @@ import { ArrowDownCircle, ArrowUpCircle, Clock, CheckCircle, XCircle, ChevronRig
 import { useEventoEnVivo, useRecargaJuntada } from "../../hooks/useSocket";
 import Transicion from "../ui/Transicion";
 import PedirReembolso from "./PedirReembolso";
+import Insignia from "../ui/Insignia";
+import { rotuloDelEstadoDeUnPago } from "../../../shared/admin/resumenDePublicacion";
 
 interface PaymentHistoryProps {
   type?: "all" | "sent" | "received";
@@ -22,15 +24,8 @@ export function PaymentHistory({ type = "all" }: PaymentHistoryProps) {
   const [retirando, setRetirando] = useState<string | null>(null);
   const [errorDeReembolso, setErrorDeReembolso] = useState<string | null>(null);
 
-  const getPaymentLink = (payment: Payment): string | null => {
-    const contractId = payment.contract?.id || (typeof payment.contractId === 'string' ? payment.contractId : payment.contractId?.id);
-    if (contractId) return `/contracts/${contractId}`;
-    if (payment.relatedJob?.id) return `/jobs/${payment.relatedJob.id}`;
-    if (payment.contract?.job?.id) return `/jobs/${(payment.contract.job as any).id}`;
-    if (payment.jobId) return `/jobs/${payment.jobId}`;
-    if (payment.paymentType === 'membership') return `/membership`;
-    return null;
-  };
+  // Tocar un pago abre su detalle (pedido del dueño, 2026-12-23); desde ahí se va al trabajo, al contrato o a la membresía.
+  const getPaymentLink = (payment: Payment): string | null => (payment.id ? `/payments/${payment.id}` : null);
 
   // `silencioso`: recarga por un aviso en vivo, sin tapar la lista con el indicador de carga.
   const loadPayments = useCallback(async (silencioso = false) => {
@@ -84,36 +79,6 @@ export function PaymentHistory({ type = "all" }: PaymentHistoryProps) {
     }
   };
 
-  const getStatusText = (status: string) => {
-    const statusMap: Record<string, string> = {
-      pending: t('payments.status.pending'),
-      pending_verification: t('payments.status.pending_verification'),
-      processing: t('payments.status.processing'),
-      completed: t('payments.status.completed'),
-      failed: t('payments.status.failed'),
-      refunded: t('payments.status.refunded'),
-      held_escrow: t('payments.status.held_escrow'),
-    };
-    return statusMap[status] || status;
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "completed":
-        return "bg-green-100 text-green-800";
-      case "held_escrow":
-        return "bg-yellow-100 text-yellow-800";
-      case "pending":
-      case "processing":
-        return "bg-blue-100 text-blue-800";
-      case "failed":
-      case "refunded":
-        return "bg-red-100 text-red-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
-
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -139,6 +104,7 @@ export function PaymentHistory({ type = "all" }: PaymentHistoryProps) {
             <div
               key={payment.id || payment.id}
               onClick={() => link && navigate(link)}
+              data-testid="fila-de-pago"
               className={`bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg p-4 hover:shadow-md transition ${link ? 'cursor-pointer hover:border-sky-300 dark:hover:border-sky-600' : ''}`}
             >
               <div className="flex items-start justify-between">
@@ -186,13 +152,8 @@ export function PaymentHistory({ type = "all" }: PaymentHistoryProps) {
                     </p>
                     <div className="flex items-center gap-2 mt-1">
                       {getStatusIcon(payment.status)}
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${getStatusColor(
-                          payment.status
-                        )}`}
-                      >
-                        {getStatusText(payment.status)}
-                      </span>
+                      {/* El mismo rótulo y color que en el detalle del pago y en el panel (regla compartida). */}
+                      <Insignia tono={rotuloDelEstadoDeUnPago(payment.status).tono}>{rotuloDelEstadoDeUnPago(payment.status).rotulo}</Insignia>
                       <span className="text-xs text-gray-500 dark:text-slate-500">
                         {new Date(payment.createdAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>

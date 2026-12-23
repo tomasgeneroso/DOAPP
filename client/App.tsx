@@ -38,6 +38,7 @@ const ContractChangeRequestDetail = lazy(() => import("./pages/ContractChangeReq
 const ContractRequestChange = lazy(() => import("./pages/ContractRequestChange"));
 const ContractsScreen = lazy(() => import("./pages/ContractsScreen"));
 const MyJobsScreen = lazy(() => import("./pages/MyJobsScreen"));
+const DetalleDelPagoScreen = lazy(() => import("./pages/DetalleDelPagoScreen"));
 const PaymentsScreen = lazy(() => import("./pages/PaymentsScreen"));
 const SubirComprobante = lazy(() => import("./pages/SubirComprobante"));
 const JobPayment = lazy(() => import("./pages/JobPayment"));
@@ -402,6 +403,15 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <SubirComprobante />
+                  </ProtectedRoute>
+                }
+              />
+              {/* «Mis pagos» → tocar un pago: su detalle */}
+              <Route
+                path="/payments/:paymentId"
+                element={
+                  <ProtectedRoute>
+                    <DetalleDelPagoScreen />
                   </ProtectedRoute>
                 }
               />

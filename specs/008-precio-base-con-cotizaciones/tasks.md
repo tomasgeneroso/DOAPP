@@ -598,3 +598,19 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
 |---|---|---|
 | T1–T17, T18a | hechas | 2026-12-17 |
 | T18 | verificación hecha; falta la confirmación del dueño y el paso a producción | — |
+
+### T18n — Ver el detalle de un pago (pedido del dueño, 2026-12-23) ✅
+- Regla `shared/pagos/detalleDelPago.ts` (`armarDetalleDelPago`), servicio `server/services/detalleDelPago.ts` y `GET /api/payments/:id/detalle`: quien pagó, quien recibió y el equipo; a los demás, 404. Sin correos.
+- Pantalla `/payments/:paymentId`; se abre tocando el pago en «Mis pagos» y con «Ver el detalle del pago» desde el contrato.
+- Piezas reutilizables: `ui/Dato`, `ui/Insignia` (los `TONOS` del panel viven ahí), `payments/detalle/{RegistroDeMercadoPago,ComprobanteOpcional,PartesDelCobro,HistoriaDelPago,DetalleDelPago}`. Los «Detalles del pago» de la ficha del trabajo usan las mismas piezas. Los estados de «Mis pagos» y del contrato salen de `rotuloDelEstadoDeUnPago`.
+- Skill `/componentes` (`.claude/commands/componentes.md`) con los patrones.
+- Verificación: unitarias 2819 (+4 de `detalleDelPago.test.ts`); integración `detalleDelPagoEnMisPagos` 3/3; navegador `detalle-del-pago` 2/2 (desde «Mis pagos» y desde el contrato); tipos limpios; lint 0 errores.
+
+### T18o — «Trabajos para vos» desplegable (pedido del dueño, 2026-12-23) ✅
+- Usa el `ui/Desplegable` común, que ahora admite `acciones` al lado del título y `montadoSiempre`, para que el carrusel infinito no pierda su estado. Recuerda cómo lo dejó la persona.
+- Verificación: navegador `sugerencias-e-invitaciones` en verde (pliega, recuerda al recargar y vuelve a desplegar).
+- Pendiente: la app del celular sigue sin plegarse.
+
+### T18p — Aviso del contrato: `text[] @> character varying[]` en staging ✅
+- `tickets.tags` es `text[]` en staging y producción, y `varchar[]` en las bases armadas por el modelo. Ahora los dos lados se pasan a `text[]` (`problemasDelTrabajo.ts`).
+- Verificación: en Postgres, `text[] @> varchar[]` da error y la forma nueva devuelve `t` con los dos tipos; integración `huboProblemasConTicket` en verde.
