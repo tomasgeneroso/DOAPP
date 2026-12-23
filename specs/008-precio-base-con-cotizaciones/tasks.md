@@ -638,3 +638,11 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
   - `presupuestoVigente`: en verde;
   - unitarias: 2826.
 - Datos de staging: d4051b74 ya está aprobado sin aplicar. El arreglo no lo repara, porque el pedido ya se cerró. Hay que devolverlo («Reembolsar») o pedir el cambio de nuevo.
+
+### T18s — Caso 18: la cotización pagada y aprobada desde el panel quedaba sin contrato ✅
+- Causa: el contrato de una cotización pagada solo lo creaba el aviso de Mercado Pago (`confirmarPagoDeCotizacion`). Aprobada desde el panel (transferencia o comprobante del equipo), el pago quedaba en `verified` sin contrato y la propuesta pendiente (pago 5be32644).
+- Arreglo: `concretarCotizacionPagada` (en `quotePayment.ts`), que usan la aprobación del panel y «Pasar a garantía» (para destrabar los que ya quedaron así). Elige al trabajador, crea el contrato y pasa el pago a su garantía. Si hay más de un contrato posible, no adivina: el pago queda suelto y marcado.
+- Verificación:
+  - integración `cotizacionAprobadaDesdeElPanel`: 2/2 (con el código anterior, 0/2);
+  - `vinculoDePagos`, `cotizacionUnSoloPaso`, `webhooksMercadoPago`, `aprobarConComprobante`, `aprobarPagoDosVeces`, `aprobacionDePagoPropio`, `registrarTransferenciaDesdeElPanel`, `aumentoDePrecioAprobacion` y `minimoDeComisionSoloLaPrimeraVez`: en verde.
+- Datos de staging: el pago 5be32644 se destraba con «Pasar a garantía» en el panel. El mínimo repetido de ese pago es anterior a T18m.

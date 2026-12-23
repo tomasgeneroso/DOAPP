@@ -62,3 +62,12 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
 6. **Un fallo silencioso con plata adentro no existe.** Si algo cobrado no se
    pudo aplicar, se marca en el registro y se muestra en el panel; un
    `console.warn` no alcanza.
+7. **Mismo efecto, misma función, en todos los caminos.** Si algo se puede
+   acreditar por varios caminos (aviso de Mercado Pago, aprobación del panel,
+   transferencia, Binance, saldo), todos tienen que terminar en la **misma**
+   función que concreta el efecto (crear el contrato, aplicar el precio,
+   publicar), y la prueba recorre cada camino. La cotización pagada solo se
+   concretaba con el aviso de Mercado Pago; aprobada desde el panel, quedaba
+   sin contrato (caso 18, T18s).
+8. **Vincular no es adivinar.** Si hay más de un registro posible, no se toma
+   «el más reciente»: se deja suelto y marcado para que decida una persona.

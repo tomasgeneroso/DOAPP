@@ -947,3 +947,60 @@ export function diasHabilesDesde(desde: Date, hasta: Date = new Date()): number 
  * El numero vive en shared/constants/policies.ts.
  */
 export const DIAS_HABILES_PARA_MARCAR_TRABADA = POLITICAS.DIAS_HABILES_PARA_MARCAR_TRABADA;
+
+/**
+ * Una cotización pagada que un ADMINISTRADOR acredita (transferencia, comprobante cargado por el equipo): se concreta igual que cuando la acredita
+ * Mercado Pago. Queda elegido el trabajador, nace el contrato y el pago pasa a la garantía de ese contrato. Antes solo lo hacía el aviso de Mercado
+ * Pago; aprobado desde el panel, el pago quedaba «verificado» sin contrato y la propuesta pendiente (caso 18 de la regresión, 2026-12-23).
+ *
+ * Sirve también para los que ya quedaron así (`verified`, sin contrato). Es idempotente: si la propuesta ya estaba aprobada, solo vincula el pago.
+ */
+export async function concretarCotizacionPagada(
+  pagoId: string,
+  adminId: string,
+): Promise<{ ok: boolean; contractId?: string; motivo?: string }> {
+  const { Payment } = await import('../models/sql/Payment.model.js');
+  const { Contract } = await import('../models/sql/Contract.model.js');
+  const { Proposal } = await import('../models/sql/Proposal.model.js');
+  const pago: any = await Payment.findByPk(pagoId);
+  const info = pago?.metadata?.tipo === 'aceptacion_cotizacion' ? pago.metadata : null;
+  if (!pago || !info?.proposalId) return { ok: false, motivo: 'No es el pago de una cotización.' };
+  if (pago.contractId) return { ok: true, contractId: String(pago.contractId), motivo: 'ya tenía contrato' };
+
+  const r = await confirmarPagoDeCotizacion(String(info.proposalId), Number(info.montoAcordado) || 0);
+  if (!r.ok) {
+    await pago.update({ metadata: { ...(pago.metadata || {}), cotizacionSinContrato: r.motivo ?? 'No se pudo crear el contrato.' } });
+    return r;
+  }
+  // El contrato de esa propuesta (recién creado o el que ya estaba).
+  const propuesta: any = await Proposal.findByPk(String(info.proposalId), { attributes: ['id', 'jobId', 'freelancerId'] });
+  // Si la propuesta ya estaba aprobada, su contrato se busca, pero sin adivinar: con más de uno posible el pago queda suelto para que lo vincule una persona.
+  let contrato: any = r.contractId ? await Contract.findByPk(r.contractId) : null;
+  if (!contrato && propuesta) {
+    const posibles: any[] = await Contract.findAll({ where: { jobId: propuesta.jobId, doerId: propuesta.freelancerId, clientId: pago.payerId } as any });
+    contrato = posibles.length === 1 ? posibles[0] : null;
+  }
+  if (!contrato) {
+    const motivo = 'Se aprobó la propuesta pero no hay un único contrato al que vincular el pago.';
+    await pago.update({ metadata: { ...(pago.metadata || {}), cotizacionSinContrato: motivo } });
+    return { ok: false, motivo };
+  }
+
+  const [filas] = await Payment.update(
+    {
+      contractId: contrato.id,
+      status: 'held_escrow',
+      escrowVerifiedBy: adminId,
+      escrowVerifiedAt: new Date(),
+      metadata: { ...(pago.metadata || {}), cotizacionSinContrato: null },
+    } as any,
+    { where: { id: pago.id, contractId: null } as any },
+  );
+  if (filas > 0) {
+    contrato.escrowStatus = 'held_escrow';
+    contrato.paymentStatus = 'escrow';
+    contrato.paymentDate = new Date();
+    await contrato.save();
+  }
+  return { ok: true, contractId: String(contrato.id) };
+}

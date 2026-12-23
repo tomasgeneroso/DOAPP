@@ -1945,6 +1945,14 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
       }
     }
 
+    // Una cotización pagada (todavía sin contrato) que acredita el equipo: se concreta como cuando la acredita Mercado Pago. Queda elegido el
+    // trabajador, nace el contrato y el pago queda en su garantía (caso 18, 2026-12-23).
+    if (payment.paymentType === 'contract_payment' && !payment.contractId && (payment as any).metadata?.tipo === 'aceptacion_cotizacion') {
+      const { concretarCotizacionPagada } = await import('../../services/quotePayment.js');
+      const r = await concretarCotizacionPagada(String(paymentId), String(adminId));
+      if (!r.ok) console.warn(`⚠️ [ADMIN APPROVE] Cotización pagada ${paymentId} sin contrato: ${r.motivo}`);
+    }
+
     // Handle contract payment verification (first step - proof verification only)
     // This step only verifies the proof but does NOT move to escrow yet
     // Admin must use verify-escrow endpoint to complete the escrow step
@@ -2329,6 +2337,23 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
         success: false,
         message: `No se puede verificar escrow para un pago con estado "${payment.status}". El pago debe estar en estado "verified".`
       });
+      return;
+    }
+
+    // Una cotización pagada que quedó «verificada» sin contrato (antes de T18s): se concreta acá (caso 18).
+    if (payment.paymentType === 'contract_payment' && !payment.contractId && (payment as any).metadata?.tipo === 'aceptacion_cotizacion') {
+      const { concretarCotizacionPagada } = await import('../../services/quotePayment.js');
+      const r = await concretarCotizacionPagada(String(paymentId), String(adminId));
+      if (!r.ok) {
+        res.status(409).json({ success: false, message: `No se pudo crear el contrato de la cotización: ${r.motivo}` });
+        return;
+      }
+      void logAudit({
+        req, action: 'payment.verify_escrow', category: 'payment', severity: 'medium',
+        description: `Concretó la cotización pagada (${paymentId}): contrato ${r.contractId} y pago en garantía`,
+        targetModel: 'Payment', targetId: paymentId,
+      });
+      res.json({ success: true, message: 'Se creó el contrato y el pago quedó en garantía.', data: { id: paymentId, status: 'held_escrow', contractId: r.contractId } });
       return;
     }
 
