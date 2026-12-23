@@ -3,6 +3,7 @@ import { ArrowRight, Upload } from "lucide-react";
 import Dato from "../../ui/Dato";
 import Insignia from "../../ui/Insignia";
 import RegistroDeMercadoPago from "./RegistroDeMercadoPago";
+import CambioDeMonto from "./CambioDeMonto";
 import DetallesDelPago from "../../jobs/DetallesDelPago";
 import { fechaYHoraCorta } from "./fecha";
 import { pesosArgentinos } from "../../../../shared/pagos/pesos";
@@ -38,6 +39,12 @@ export default function DetalleDelPago({ detalle }: { detalle: Detalle }) {
           {d.contraparte && <Dato rotulo={d.rol === "recibiste" ? "Te pagó" : "Pagaste a"} valor={d.contraparte} testid="detalle-contraparte" />}
           {d.comision !== null && <Dato rotulo="Comisión de DOAPP incluida" valor={pesosArgentinos(d.comision)} />}
         </div>
+
+        {d.cambioDeMonto && (
+          <div className="mt-4">
+            <CambioDeMonto cambio={d.cambioDeMonto} />
+          </div>
+        )}
 
         {(d.relacion || d.comprobante) && (
           <div className="mt-5 flex flex-wrap gap-2">

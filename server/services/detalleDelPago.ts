@@ -4,6 +4,7 @@ import { User } from '../models/sql/User.model.js';
 import { Contract } from '../models/sql/Contract.model.js';
 import { armarDetalleDelPago, type DetalleDelPago } from '../../shared/pagos/detalleDelPago.js';
 import { pagoAdmiteComprobante } from '../../shared/pagos/transferencia.js';
+import { cambioDeMontoDelPago } from '../../shared/pagos/cambioDeMonto.js';
 import { detalleDelPagoDeLaPublicacion } from './detalleDelPagoDeLaPublicacion.js';
 
 const ES_EQUIPO = ['admin', 'super_admin', 'owner', 'support'];
@@ -60,6 +61,7 @@ export async function detalleDelPago(paymentId: string, quien: { id: string; rol
     trabajo: trabajo ? { id: String(trabajo.id), title: trabajo.title } : null,
     contrato: contrato ? { id: String(contrato.id) } : null,
     publicacion,
+    cambioDeMonto: cambioDeMontoDelPago(pago, contrato ? null : trabajo),
     puedeSubirComprobante: String(pago.payerId) === String(quien.id) && pagoAdmiteComprobante(pago.paymentMethod, pago.status),
   });
 }

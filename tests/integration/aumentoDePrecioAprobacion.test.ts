@@ -55,7 +55,7 @@ import { olvidarModulos } from '../../server/services/moduleFlags.js';
 import { MODULO_APROBACION_DE_PUBLICACIONES } from '../../shared/constants/modulos.js';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { aprobarAumentosVencidos } from '../../server/services/aumentoDePrecio.js';
-import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 describe('aumento de precio pagado: espera al administrador y se aprueba solo a las 24 horas', () => {
   let app: Express;
@@ -417,6 +417,59 @@ describe('aumento de precio pagado: espera al administrador y se aprueba solo a 
 
       expect(r.status).toBe(200);
       expect((await trabajoDe(trabajo.id)).status).toBe('open');
+    });
+  });
+
+  /* ---------------- el panel: qué cambio de monto es y cómo se aprueba (dueño, 2026-12-23) ---------------- */
+
+  describe('en el panel: se ve el cambio de monto y se aprueba igual que antes', () => {
+    it('la lista dice que es un aumento del presupuesto, de cuánto a cuánto y por qué', async () => {
+      const { pago } = await armar({}, { status: 'pending_verification', paymentMethod: 'bank_transfer' });
+      const r = await request(app).get('/api/admin/payments/pending?status=all&paymentType=budget_increase&limit=200').set(con(admin));
+      expect(r.status).toBe(200);
+      const fila = (r.body.data ?? r.body.payments ?? []).find((x: any) => String(x.id) === String(pago.id));
+      expect(fila?.cambioDeMonto).toMatchObject({
+        rotulo: 'Aumento del presupuesto del trabajo', precioAnterior: 10000, precioNuevo: 12000, diferencia: 2000, motivo: 'Más trabajo del previsto',
+      });
+    });
+
+    it('un aumento pagado por transferencia se aprueba en un paso: queda completado y el precio se aplica (sin «verificar escrow»)', async () => {
+      const { trabajo, pago } = await armar({}, { status: 'pending_verification', paymentMethod: 'bank_transfer' });
+      const r = await aprobar(pago.id);
+      expect(r.status).toBe(200);
+      expect((await pagoDe(pago.id)).status).toBe('completed');
+      expect(Number((await trabajoDe(trabajo.id)).price)).toBe(12000);
+    });
+
+    it('un aumento que había quedado en «verificado» se completa desde el mismo botón (antes daba error y quedaba trabado)', async () => {
+      const { pago } = await armar({}, { status: 'verified', paymentMethod: 'bank_transfer' });
+      const r = await request(app).post(`/api/admin/payments/${pago.id}/verify-escrow`).set(con(admin)).send({});
+      expect(r.status).toBe(200);
+      expect((await pagoDe(pago.id)).status).toBe('completed');
+    });
+
+    it('la ampliación de un contrato sí pasa a la garantía, y la lista la nombra como ampliación', async () => {
+      const trabajador: any = await crearUsuario({ role: 'doer' });
+      const trabajo: any = await crearTrabajo(cliente.id, { status: 'in_progress', price: 10000 });
+      jobs.push(trabajo.id);
+      const contrato: any = await crearContrato({ jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id }, { price: 10000 });
+      const pago: any = await Payment.create({
+        payerId: cliente.id, recipientId: trabajador.id, contractId: contrato.id, amount: 3000, currency: 'ARS', status: 'verified',
+        paymentType: 'budget_increase', paymentMethod: 'bank_transfer', description: 'Ampliación', platformFee: 0, platformFeePercentage: 0, isEscrow: true,
+        metadata: { cambioDeMonto: { origen: 'contrato', precioAnterior: 10000, precioNuevo: 13000, motivo: 'Ampliación de 3 días' } },
+      } as any);
+      try {
+        const lista = await request(app).get('/api/admin/payments/pending?status=all&paymentType=budget_increase&limit=200').set(con(admin));
+        const fila = (lista.body.data ?? []).find((x: any) => String(x.id) === String(pago.id));
+        expect(fila?.cambioDeMonto).toMatchObject({ rotulo: 'Ampliación del contrato', precioAnterior: 10000, precioNuevo: 13000, diferencia: 3000 });
+        const r = await request(app).post(`/api/admin/payments/${pago.id}/verify-escrow`).set(con(admin)).send({});
+        expect(r.status).toBe(200);
+        expect((await pagoDe(pago.id)).status).toBe('held_escrow');
+      } finally {
+        await Payment.destroy({ where: { id: pago.id } });
+        await contrato.destroy({ force: true });
+        await User.destroy({ where: { id: trabajador.id }, force: true });
+      }
     });
   });
 });

@@ -614,3 +614,15 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
 ### T18p — Aviso del contrato: `text[] @> character varying[]` en staging ✅
 - `tickets.tags` es `text[]` en staging y producción, y `varchar[]` en las bases armadas por el modelo. Ahora los dos lados se pasan a `text[]` (`problemasDelTrabajo.ts`).
 - Verificación: en Postgres, `text[] @> varchar[]` da error y la forma nueva devuelve `t` con los dos tipos; integración `huboProblemasConTicket` en verde.
+
+### T18q — El panel detalla los pagos por modificación del monto y los aprueba como siempre (pedido del dueño, 2026-12-23) ✅
+- Regla `shared/pagos/cambioDeMonto.ts`. Dice si el pago es un aumento del presupuesto del trabajo o una ampliación de un contrato, de cuánto a cuánto, la diferencia y el motivo. Al crear el pago se anota en `metadata.cambioDeMonto` (`payments.ts` en los dos caminos, `contracts.ts` en la ampliación). En los pagos viejos sale del pedido pendiente del trabajo o de su historial, sin inventar números.
+- Panel: la columna del tipo usa `nombreDelTipoDePago` (antes decía `budget_increase`) y suma el recuadro `CambioDeMonto`, que también aparece en la ventana de aprobar y en el detalle del pago que ve la persona.
+- «Total esperado»: antes sumaba el monto como texto («$76.6860») y, sin contrato, sumaba la comisión dos veces. Ahora usa el monto cobrado.
+- Aprobación: el aumento del presupuesto de un **trabajo** se aprueba en un paso y queda `completed` con cualquier medio. Antes, pagado por transferencia o Binance, quedaba en `verified` y «Verificar Escrow» lo rechazaba: quedaba trabado. Los que ya estaban en `verified` se completan desde ese botón, que ahora dice «Completar». La ampliación de un **contrato** pasa a la garantía («Pasar a garantía»).
+- Verificación:
+  - integración `aumentoDePrecioAprobacion`: 24/24 (antes del cambio fallan los 3 casos nuevos);
+  - `aprobarConComprobante`, `aprobarPagoDosVeces`, `cambioDePresupuesto` y `detalleDelPagoEnMisPagos`: en verde;
+  - unitarias: 2825;
+  - navegador: `cambio-de-monto-en-el-panel`, `detalle-del-pago` y `pago-con-saldo-en-el-panel` en verde;
+  - lint: 0 errores.

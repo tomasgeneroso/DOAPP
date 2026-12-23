@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import { notaDelCambioDeMonto } from '../../shared/pagos/cambioDeMonto.js';
 import { avisarEnDoapp } from '../services/avisarPorTodosLados.js';
 import { sanitizePlainText } from "../utils/sanitizer.js";
 import { DONDE_ES_ADMIN } from '../utils/admins.js';
@@ -2460,6 +2461,14 @@ router.post("/:id/approve-extension", protect, async (req: AuthRequest, res: Res
         platformFeePercentage: c.rate,
         processingCharge: split.processingCharge,
         isEscrow: true,
+        metadata: {
+          cambioDeMonto: notaDelCambioDeMonto({
+            origen: 'contrato',
+            precioAnterior: Number(contract.price),
+            precioNuevo: Number(contract.price) + extra,
+            motivo: `Ampliación de ${contract.extensionDays ?? 0} día${Number(contract.extensionDays) === 1 ? '' : 's'}`,
+          }),
+        },
       } as any);
 
       contract.extensionPaymentId = pago.id;

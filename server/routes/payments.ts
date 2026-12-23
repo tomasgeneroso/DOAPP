@@ -1,4 +1,5 @@
 import express, { Router, Response } from "express";
+import { notaDelCambioDeMonto } from '../../shared/pagos/cambioDeMonto.js';
 import { registroDeMercadoPago } from '../../shared/pagos/detalleDelPagoDeLaPublicacion.js';
 import { nombreSeguro } from "../utils/archivoSeguro.js";
 import { DONDE_ES_ADMIN } from '../utils/admins.js';
@@ -476,6 +477,8 @@ router.post("/create-order", protect, async (req: AuthRequest, res: Response): P
           platformFeePercentage: aumentoComision.rate,
           processingCharge: aumento.procesamiento,
           isEscrow: false,
+          // De cuánto a cuánto y por qué: el panel lo muestra al aprobar (dueño, 2026-12-23).
+          metadata: { cambioDeMonto: notaDelCambioDeMonto({ origen: 'trabajo', precioAnterior: Number(job.price), precioNuevo: Number(job.pendingNewPrice), motivo: (job as any).priceChangeReason }) },
         });
 
         // Update job with payment reference
@@ -534,6 +537,8 @@ router.post("/create-order", protect, async (req: AuthRequest, res: Response): P
         platformFeePercentage: aumentoComision.rate,
         processingCharge: aumento.procesamiento,
         isEscrow: false,
+        // De cuánto a cuánto y por qué: el panel lo muestra al aprobar (dueño, 2026-12-23).
+        metadata: { cambioDeMonto: notaDelCambioDeMonto({ origen: 'trabajo', precioAnterior: Number(job.price), precioNuevo: Number(job.pendingNewPrice), motivo: (job as any).priceChangeReason }) },
       });
 
       // Update job with payment reference

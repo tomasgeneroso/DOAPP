@@ -1,4 +1,5 @@
 import { nombreDelTipoDePago } from './tiposDePago';
+import type { CambioDeMonto } from './cambioDeMonto';
 import { rotuloDelEstadoDeUnPago, type TonoDeEstado } from '../admin/resumenDePublicacion';
 import {
   registroDeMercadoPago,
@@ -31,6 +32,8 @@ export interface EntradaDelDetalleDelPago {
   contrato?: { id: string } | null;
   /** Si es el pago de una publicación, sus «Detalles del pago» (historia incluida), los mismos de la ficha del trabajo. */
   publicacion?: DetalleDelPagoDeLaPublicacion | null;
+  /** Si el pago es por una modificación del monto (`cambioDeMontoDelPago`). */
+  cambioDeMonto?: CambioDeMonto | null;
   /** Si quien lo mira puede subir (o volver a subir) el comprobante (transferencia o Binance esperando). */
   puedeSubirComprobante?: boolean;
 }
@@ -57,6 +60,7 @@ export interface DetalleDelPago {
   /** Para subir (o volver a subir) el comprobante. */
   comprobante: { ruta: string } | null;
   publicacion: DetalleDelPagoDeLaPublicacion | null;
+  cambioDeMonto: CambioDeMonto | null;
 }
 
 const PAGOS_A_LA_PLATAFORMA = ['job_publication', 'membership', 'profile_promotion', 'advertisement'];
@@ -99,5 +103,6 @@ export function armarDetalleDelPago(e: EntradaDelDetalleDelPago): DetalleDelPago
     registroMp: registroDeMercadoPago(p),
     comprobante: e.puedeSubirComprobante && rol === 'pagaste' ? { ruta: `/payments/${p.id}/comprobante` } : null,
     publicacion: e.publicacion ?? null,
+    cambioDeMonto: e.cambioDeMonto ?? null,
   };
 }

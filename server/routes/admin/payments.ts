@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { cambioDeMontoDelPago } from '../../../shared/pagos/cambioDeMonto.js';
 import { nombreSeguro } from "../../utils/archivoSeguro.js";
 import { protect, AuthRequest } from "../../middleware/auth.js";
 import { requireRole } from "../../middleware/permissions.js";
@@ -1178,7 +1179,7 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
       if (payment.paymentType === 'job_publication' || payment.paymentType === 'budget_increase') {
         const job = await Job.findOne({
           where: { publicationPaymentId: payment.id },
-          attributes: ['id', 'title', 'status', 'price', 'category', 'pendingNewPrice', 'pendingPaymentAmount', 'priceChangeReason', 'clientId'],
+          attributes: ['id', 'title', 'status', 'price', 'category', 'pendingNewPrice', 'pendingPaymentAmount', 'priceChangeReason', 'clientId', 'priceHistory'],
           include: [
             {
               model: User,
@@ -1357,6 +1358,8 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
             ? [{ id: 'anterior', fecha: row.refundedAt ?? null, monto: Number(row.refundedAmount), opcion: null, cancelacion: null, comisionDescontada: null, medio: row.mercadopagoPaymentId ? 'mercadopago' : null, comprobanteUrl: null, motivo: null, porNombre: null, anterior: true }]
             : [],
         situacion: resumen ? { trabajoId: idTrabajo, estadoFinal: resumen.estadoFinal, contrato: resumen.contrato, pago: resumen.pago, alerta: resumen.alerta } : null,
+        // Si el pago es por una modificación del monto: de cuánto a cuánto y por qué (dueño, 2026-12-23). Se aprueba igual que antes.
+        cambioDeMonto: cambioDeMontoDelPago(row, row.job ?? null),
       };
     });
 
@@ -1697,10 +1700,12 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
     //     follow the same escrow flow (NOT jump straight to "completed").
     // Other payments (job_publication, membership, ...) finish at "completed".
     const isEscrowFlow = ['contract_payment', 'escrow_deposit', 'budget_increase'].includes(payment.paymentType);
-    // Un aumento de precio ya cobrado por Mercado Pago (tiene la marca de que MP lo confirmó bien) termina en
-    // "completed", igual que cuando se aplicaba al volver el comprador; no hay escrow que verificar después.
-    const esAumentoCobradoPorMp = payment.paymentType === 'budget_increase' && !payment.contractId && !!payment.mercadopagoVerifiedAt;
-    const newStatus = isEscrowFlow && !esAumentoCobradoPorMp ? 'verified' : 'completed';
+    // El aumento del presupuesto de un TRABAJO (sin contrato) se aprueba en un paso y termina en "completed", como la publicación, se haya pagado
+    // con Mercado Pago, transferencia o Binance (dueño, 2026-12-23: «el admin debe aprobar de la misma manera»). Antes, por transferencia
+    // quedaba en "verified" y el panel pedía «Verificar Escrow», un segundo paso que no corresponde: no hay contrato ni garantía todavía.
+    // La ampliación de un CONTRATO sí sigue el camino de la garantía (la plata es del trabajador).
+    const esAumentoDelTrabajo = payment.paymentType === 'budget_increase' && !payment.contractId;
+    const newStatus = isEscrowFlow && !esAumentoDelTrabajo ? 'verified' : 'completed';
 
     // Un comprobante que ya se procesó no se vuelve a aprobar.
     if (proofId) {
@@ -2318,6 +2323,36 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       res.status(400).json({
         success: false,
         message: `No se puede verificar escrow para un pago con estado "${payment.status}". El pago debe estar en estado "verified".`
+      });
+      return;
+    }
+
+    // Un pago por modificación del monto que quedó en "verified" (dueño, 2026-12-23): antes este paso lo rechazaba y el pago quedaba trabado.
+    //   - Aumento del presupuesto de un trabajo: no hay garantía que verificar; queda completado, como si se hubiera aprobado en un paso.
+    //   - Ampliación de un contrato: la plata es del trabajador y queda en garantía junto con la del contrato. El contrato ya se actualizó al aprobar.
+    if (payment.paymentType === 'budget_increase') {
+      const delContrato = !!payment.contractId;
+      const [movidos] = await Payment.update(
+        delContrato
+          ? ({ status: 'held_escrow', escrowVerifiedBy: adminId, escrowVerifiedAt: new Date() } as any)
+          : ({ status: 'completed' } as any),
+        { where: { id: paymentId, status: 'verified' } },
+      );
+      if (movidos === 0) {
+        res.status(409).json({ success: false, message: 'El pago ya cambió de estado. Recargá la lista.' });
+        return;
+      }
+      void logAudit({
+        req, action: 'payment.verify_escrow', category: 'payment', severity: 'medium',
+        description: delContrato
+          ? `Pasó a garantía el pago de la ampliación del contrato (${paymentId})`
+          : `Completó el pago del aumento del presupuesto (${paymentId}), que había quedado en «verificado»`,
+        targetModel: 'Payment', targetId: paymentId,
+      });
+      res.json({
+        success: true,
+        message: delContrato ? 'La ampliación quedó en garantía con el resto del contrato.' : 'El aumento del presupuesto quedó completado.',
+        data: { id: paymentId, status: delContrato ? 'held_escrow' : 'completed' },
       });
       return;
     }

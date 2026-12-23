@@ -15,6 +15,9 @@ import { TONOS, tonoDe, COLOR_DE_CONTRATO, COLOR_DE_PAGO } from "./PanelGeneralD
 import { rotuloDelEstadoDeUnPago, elPagoRepiteElEstadoFinal } from '../../../shared/admin/resumenDePublicacion';
 import { IntentosAnteriores, IntentosSinPagar, type PagoSinPagar } from "@/components/admin/IntentosDePago";
 import { rotuloDelMetodo } from "../../../shared/pagos/detalleDelPagoDeLaPublicacion";
+import { nombreDelTipoDePago } from "../../../shared/pagos/tiposDePago";
+import type { CambioDeMonto as CambioDeMontoDelPago } from "../../../shared/pagos/cambioDeMonto";
+import CambioDeMonto from "../../components/payments/detalle/CambioDeMonto";
 import ImagenProtegida from "../../components/ui/ImagenProtegida";
 import Pestanas from "../../components/ui/Pestanas";
 import Transicion from "../../components/ui/Transicion";
@@ -377,6 +380,8 @@ export default function PendingPayments() {
   const [approveFile, setApproveFile] = useState<File | null>(null);
   /** El pago que se está verificando trae un comprobante del cliente esperando: se puede verificar ese sin subir otro. */
   const [hayComprobanteDelCliente, setHayComprobanteDelCliente] = useState(false);
+  // Si lo que se aprueba es una modificación del monto, la ventana lo dice (dueño, 2026-12-23).
+  const [cambioEnLaAprobacion, setCambioEnLaAprobacion] = useState<CambioDeMontoDelPago | null>(null);
   const [approveReference, setApproveReference] = useState("");
   const [refCheck, setRefCheck] = useState<{ duplicate: boolean; matches: any[] } | null>(null);
   const [approveAmount, setApproveAmount] = useState("");
@@ -759,6 +764,7 @@ export default function PendingPayments() {
     setApproveModalPaymentId(paymentId);
     setApproveFile(null);
     setHayComprobanteDelCliente(!!payment?.proofs?.some((p: any) => p?.fileUrl && (!p.status || p.status === "pending")));
+    setCambioEnLaAprobacion(payment?.cambioDeMonto ?? null);
     setRefCheck(null);
     // Auto-fill with the information we already have from the client's uploaded proof
     const proof = payment?.proofs?.[0] || {};
@@ -1833,18 +1839,20 @@ export default function PendingPayments() {
                           : payment.platformFee != null ? Number(payment.platformFee)
                           : 0;
 
-                        // Monto para el trabajador (precio del contrato)
-                        const workerAmount = contractPrice || payment.amount || 0;
-
-                        // Total esperado = precio + comisión (lo que el cliente pagó a la plataforma)
-                        const totalExpected = workerAmount + commission;
+                        // Con contrato: el precio del contrato es para el trabajador y el total suma la comisión. Sin contrato (publicación, aumento del
+                        // presupuesto…) el monto del pago YA es el total cobrado. `amount` llega como texto: antes se sumaba como texto («$76.6860»).
+                        const montoDelPago = Number(payment.amount) || 0;
+                        const workerAmount = contractPrice ? Number(contractPrice) : payment.cambioDeMonto?.diferencia ?? Math.max(montoDelPago - commission, 0);
+                        const totalExpected = contractPrice ? Number(contractPrice) + commission : montoDelPago;
 
                         const contractStatus = payment.contract?.status;
                         const clientConfirmed = payment.contract?.clientConfirmed;
                         const doerConfirmed = payment.contract?.doerConfirmed;
 
                         // Porcentaje de comisión
-                        const commissionPercentage = workerAmount > 0 ? ((commission / workerAmount) * 100).toFixed(1) : '0';
+                        const commissionPercentage = payment.platformFeePercentage != null && !contractPrice
+                          ? Number(payment.platformFeePercentage).toFixed(1)
+                          : workerAmount > 0 ? ((commission / workerAmount) * 100).toFixed(1) : '0';
 
                         return (
                         <React.Fragment key={payment.id}>
@@ -1891,11 +1899,11 @@ export default function PendingPayments() {
                             <div className="text-sm font-medium text-gray-900 dark:text-white">
                               {payment.displayInfo?.title || payment.contract?.job?.title || 'Pago'}
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {payment.paymentType === 'job_publication' ? 'Publicación de trabajo' :
-                               payment.paymentType === 'contract_payment' ? 'Pago de contrato' :
-                               payment.paymentType}
+                            <div className="text-xs text-gray-500 dark:text-gray-400" data-testid="tipo-del-pago">
+                              {nombreDelTipoDePago(payment.paymentType)}
                             </div>
+                            {/* Si es por una modificación del monto: de cuánto a cuánto y por qué. Se aprueba igual que antes. */}
+                            {payment.cambioDeMonto && <CambioDeMonto cambio={payment.cambioDeMonto} compacto />}
                           </td>
                           <td className="px-4 py-4">
                             <div className="text-sm font-medium text-purple-600 dark:text-purple-400">
@@ -2155,14 +2163,15 @@ export default function PendingPayments() {
                                   onClick={() => handleVerifyEscrow(payment.id)}
                                   disabled={approvingPaymentId === payment.id}
                                   className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 flex items-center gap-1"
-                                  title="Verificar Escrow"
+                                  title={payment.paymentType === 'budget_increase' && !payment.contractId ? 'Completar el aumento del presupuesto (no lleva garantía)' : 'Pasar el pago a la garantía'}
+                                  data-testid="verificar-escrow"
                                 >
                                   {approvingPaymentId === payment.id ? (
                                     <Loader2 className="h-4 w-4 animate-spin" />
                                   ) : (
                                     <>
                                       <DollarSign className="h-4 w-4" />
-                                      Verificar Escrow
+                                      {payment.paymentType === 'budget_increase' && !payment.contractId ? 'Completar' : 'Pasar a garantía'}
                                     </>
                                   )}
                                 </button>
@@ -3569,6 +3578,7 @@ export default function PendingPayments() {
               </div>
 
               <div className="space-y-4">
+                {cambioEnLaAprobacion && <CambioDeMonto cambio={cambioEnLaAprobacion} />}
                 {/* Comprobante */}
                 {hayComprobanteDelCliente && (
                   <p data-testid="se-verifica-el-del-cliente" className="rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-900/20 p-3 text-sm text-sky-900 dark:text-sky-200">
