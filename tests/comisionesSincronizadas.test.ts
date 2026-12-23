@@ -195,7 +195,7 @@ describe('el servidor calcula y describe la comisión vigente', () => {
     // La única puerta del precio (`services/cambioDePresupuesto.ts`) cobra el aumento por `liquidarAumento`, que usa calculateCommission sobre la diferencia.
     const cambio = sinComentarios(leer('server/services/cambioDePresupuesto.ts'));
     expect(cambio).toContain('liquidarAumento(');
-    expect(sinComentarios(leer('server/services/quotePayment.ts'))).toMatch(/calculateCommission\(String\(job\.clientId\), diferencia\)/);
+    expect(sinComentarios(leer('server/services/quotePayment.ts'))).toMatch(/calculateCommission\(String\(job\.clientId\), diferencia, \{ sinMinimo: true \}\)/); // el mínimo, solo la primera vez (T18m)
     // A los contratos se les cambia el precio y el total; la comisión anotada queda como estaba.
     expect(cambio).not.toMatch(/\bcommission:\s/);
     // Y ya no hay otra ruta que toque el precio desde el contrato.
