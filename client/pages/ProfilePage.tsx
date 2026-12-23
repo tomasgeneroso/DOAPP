@@ -1432,7 +1432,7 @@ export default function ProfilePage() {
                                   <div className="flex items-center gap-1 bg-amber-50 dark:bg-amber-900/20 px-2 py-1 rounded-lg">
                                     <Star className="w-4 h-4 text-amber-500 fill-current" />
                                     <span className="font-semibold text-amber-700 dark:text-amber-400">
-                                      {contract.review.rating?.toFixed(1)}
+                                      {contract.review.rating != null ? Number(contract.review.rating).toFixed(1) : null}
                                     </span>
                                   </div>
                                 )}

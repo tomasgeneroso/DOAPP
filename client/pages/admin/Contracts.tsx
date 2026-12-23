@@ -125,7 +125,7 @@ export default function AdminContracts() {
   // Helper to check if contract has changes
   const contractHasChanges = (contract: Contract): boolean => {
     return !!(
-      (contract.originalPrice && contract.originalPrice !== contract.totalPrice) ||
+      (contract.originalPrice && Number(contract.originalPrice) !== Number(contract.price)) ||
       (contract.priceModifications && contract.priceModifications.length > 0) ||
       (contract.extensions && contract.extensions.length > 0) ||
       (contract.changeHistory && contract.changeHistory.length > 0)
@@ -137,11 +137,11 @@ export default function AdminContracts() {
     const changes: ContractChange[] = [];
 
     // Price changes
-    if (contract.originalPrice && contract.originalPrice !== contract.totalPrice) {
+    if (contract.originalPrice && Number(contract.originalPrice) !== Number(contract.price)) {
       changes.push({
         field: t('admin.contracts.priceField', 'Price'),
-        oldValue: `$${contract.originalPrice.toLocaleString()}`,
-        newValue: `$${contract.totalPrice.toLocaleString()}`,
+        oldValue: `$${Number(contract.originalPrice).toLocaleString('es-AR')}`,
+        newValue: `$${Number(contract.price).toLocaleString('es-AR')}`,
         changedAt: contract.updatedAt || contract.createdAt,
       });
     }
@@ -400,7 +400,7 @@ export default function AdminContracts() {
             comparison = a.doer.name.localeCompare(b.doer.name, 'es');
             break;
           case 'price':
-            comparison = a.totalPrice - b.totalPrice;
+            comparison = Number(a.price) - Number(b.price);
             break;
           case 'date':
             comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
@@ -768,9 +768,16 @@ export default function AdminContracts() {
                       <div className="text-xs text-gray-500 dark:text-gray-400">{contract.doer?.email || ''}</div>
                     </td>
                     <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-gray-900 dark:text-white">
-                        ${(contract.totalPrice || contract.price || 0).toLocaleString()}
+                      {/* Precio del trabajo (lo que recibe quien lo hace). El total que pagó el cliente (con comisión e IVA) va aparte: antes la
+                          columna mostraba el total como si fuera el precio (adenda de QA, 2026-12-23). Los DECIMAL llegan como texto: Number(). */}
+                      <div className="text-sm font-medium text-gray-900 dark:text-white" data-testid="precio-del-contrato">
+                        ${Number(contract.price || 0).toLocaleString('es-AR')}
                       </div>
+                      {Number(contract.totalPrice) > 0 && Number(contract.totalPrice) !== Number(contract.price) && (
+                        <div className="text-xs text-gray-500 dark:text-gray-400" data-testid="total-del-contrato">
+                          Total cobrado: ${Number(contract.totalPrice).toLocaleString('es-AR')}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-4">
                       <span className={`px-2 py-1 text-xs font-medium rounded-full cursor-help ${getStatusBadge(contract.status)}`} title={statusDescription(contractStatusDescriptions, contract.status)}>

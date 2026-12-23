@@ -61,7 +61,7 @@ export default function AdminJobDetailsPanel({ job, clientInfo }: AdminJobDetail
               <span>Email:</span>
               <span>{(clientInfo as any)?.email || "-"}</span>
               <span>Rating:</span>
-              <span>{(clientInfo?.rating || 0).toFixed(1)}</span>
+              <span>{(Number(clientInfo?.rating) || 0).toFixed(1)}</span>
               <span>Membership:</span>
               <span className="font-semibold">
                 {(clientInfo as any)?.membershipType || (clientInfo as any)?.membershipTier || "free"}
@@ -83,7 +83,7 @@ export default function AdminJobDetailsPanel({ job, clientInfo }: AdminJobDetail
                 <span>Email:</span>
                 <span>{(job.doer as any).email || "-"}</span>
                 <span>Rating:</span>
-                <span>{((job.doer as any).rating || 0).toFixed(1)}</span>
+                <span>{(Number((job.doer as any).rating) || 0).toFixed(1)}</span>
                 <span>Membership:</span>
                 <span className="font-semibold">
                   {(job.doer as any).membershipType || (job.doer as any).membershipTier || "free"}

@@ -118,7 +118,9 @@ export default function JobPayment() {
   const contratoDelMes = (user?.contratosLibres?.membresia ?? 0) > 0;
   const premiosDespues = user?.contratosLibres?.bono ?? 0;
 
-  const isFreeContract = (quote?.commission ?? 0) === 0 && !quote?.isBeta;
+  // Solo una publicación con su presupuesto ya calculado puede ser libre de comisión. Un aumento no trae `quote` (trae `aumento`), y leer su
+  // comisión como 0 mostraba «Contrato libre de comisión» mientras se cobraba la comisión de la diferencia (adenda de QA, 2026-12-23).
+  const isFreeContract = !isBudgetIncrease && quote != null && Number(quote.commission) === 0 && !quote.isBeta;
 
 
   const publicationCost = isBudgetIncrease ? 0 : (quote?.commission ?? 0);

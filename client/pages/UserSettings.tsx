@@ -7,6 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import InsuranceUpload from "../components/InsuranceUpload";
 import MatriculaArchivos from "../components/MatriculaArchivos";
+import { PROFESIONES_REGULADAS } from "../../shared/perfil/profesionesReguladas";
 import AttentionDot from "../components/AttentionDot";
 import CredibilityBadge from "../components/CredibilityBadge";
 import KycButton from "../components/KycButton";
@@ -94,7 +95,7 @@ function pestanaDelError(codigo?: string | null, mensaje?: string | null): TabTy
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 // ── Profesiones reguladas que requieren matrícula ─────────────────────────
-const REGULATED_PROFESSIONS = ['gasista', 'electricista', 'plomero', 'maestro_mayor_obras', 'instalador_aire'];
+const REGULATED_PROFESSIONS: readonly string[] = PROFESIONES_REGULADAS;
 const PROFESSION_OPTIONS = [
   { value: '', label: 'Sin especificar' },
   { value: 'gasista', label: 'Gasista matriculado' },

@@ -112,7 +112,7 @@ export function PromotedCard({ p }: { p: Options['preview'] }) {
           <p className="font-semibold text-slate-900 dark:text-white truncate">{p.name}</p>
           <div className="flex items-center gap-1 text-sm text-amber-600 dark:text-amber-400">
             <Star className="h-3.5 w-3.5 fill-current" />
-            {p.rating > 0 ? p.rating.toFixed(1) : '—'}
+            {Number(p.rating) > 0 ? Number(p.rating).toFixed(1) : '—'}
             <span className="text-slate-400 text-xs">({p.reviewsCount})</span>
           </div>
           {p.location && (

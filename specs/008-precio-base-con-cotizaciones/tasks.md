@@ -646,3 +646,18 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
   - integración `cotizacionAprobadaDesdeElPanel`: 2/2 (con el código anterior, 0/2);
   - `vinculoDePagos`, `cotizacionUnSoloPaso`, `webhooksMercadoPago`, `aprobarConComprobante`, `aprobarPagoDosVeces`, `aprobacionDePagoPropio`, `registrarTransferenciaDesdeElPanel`, `aumentoDePrecioAprobacion` y `minimoDeComisionSoloLaPrimeraVez`: en verde.
 - Datos de staging: el pago 5be32644 se destraba con «Pasar a garantía» en el panel. El mínimo repetido de ese pago es anterior a T18m.
+
+### T18t — Hallazgos medios de la adenda de QA (22–23/12) ✅
+- **Pantalla rota al elegir trabajador** (`(intermediate value) || 0).toFixed is not a function`): el puntaje llega como texto. Se pasa por `Number()` en los 7 lugares con ese patrón (JobDetail, AdminJobDetailsPanel, MultipleRatings, ProfilePromotion, ProfilePage). Para que no vuelva, `tests/numerosQueLleganComoTexto.test.ts` revisa todo el cliente; con el código viejo encuentra los 3 casos de JobDetail.
+- **El pago del aumento decía «Contrato libre de comisión» y cobraba $60**: un aumento no trae `quote` y su comisión se leía como 0. `isFreeContract` ahora exige que sea una publicación con presupuesto calculado.
+- **Se pedía matrícula para Limpieza**: la tarea «Datos de matrícula» de Inicio salía con cualquier profesión. La lista de profesiones reguladas pasa a `shared/perfil/profesionesReguladas.ts` y la usan la tarea y los ajustes. Prueba: `tests/profesionesReguladas.test.ts`.
+- **La columna Precio de /admin/contracts mostraba el total (4.600)**: ahora muestra el precio y, debajo, «Total cobrado». El orden y «precio modificado» comparan precio con precio, con `Number()`.
+- **Sin cambios**:
+  - «Diferencia a favor sin identificar −1.000» era consecuencia de 25b (T18r);
+  - los 502 de /api/proposals y /api/actividad/latido coinciden con los reinicios del despliegue;
+  - **pendiente (bajo):** «Pedir un cambio al contrato» lleva al Centro de ayuda.
+- Verificación:
+  - unitarias: 2830;
+  - tipos: ok;
+  - lint: 0 errores y 118 avisos de base;
+  - navegador: `cambio-de-monto-en-el-panel`, `detalle-del-pago`, `cambio-de-presupuesto` y `sincronia-del-contrato`, 10/10.

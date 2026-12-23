@@ -222,7 +222,7 @@ function RoleSection({
         <div className="flex items-center gap-2">
           <Stars value={stats.rating} color={accent} />
           <span className="text-sm font-bold text-gray-800 dark:text-gray-100">
-            {stats.rating.toFixed(1)}
+            {(Number(stats.rating) || 0).toFixed(1)}
           </span>
           <span className="text-xs text-gray-500 dark:text-gray-400">
             {t("profile.ratings.count", { count: stats.count })}

@@ -71,3 +71,8 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
    sin contrato (caso 18, T18s).
 8. **Vincular no es adivinar.** Si hay más de un registro posible, no se toma
    «el más reciente»: se deja suelto y marcado para que decida una persona.
+9. **Una regla, un lugar.** Si una lista o regla de negocio (profesiones con
+   matrícula, tipos de pago, estados) vive dentro de una pantalla, otra
+   pantalla la reinventa mal. Va en `shared/` y la importan las dos. La tarea
+   «Datos de matrícula» usaba «tiene profesión» en vez de «tiene una profesión
+   regulada» (T18t).

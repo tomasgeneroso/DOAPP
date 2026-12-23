@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { correspondeLaTareaDeMatricula } from "../../shared/perfil/profesionesReguladas";
 
 /**
  * Single source of truth for "what is this user missing?".
@@ -79,6 +80,8 @@ export function usePendingTasks(): PendingTasksResult {
     // Same rule the credibility ladder uses (User.model.ts getCredibilityInfo),
     // so "claims to have a matrícula" means the same thing on both sides.
     const isProfessional = !!(u.profession || u.licenseNumber || u.licenseDocumentUrl);
+    // «Datos de matrícula» solo para las profesiones que la piden (o si ya la empezó a cargar): no para Limpieza, Pintor, etc.
+    const pideMatricula = correspondeLaTareaDeMatricula(u);
     const hasBalance = Number(u.balance) > 0;
     // What "having declared your matrícula" means while the check is a records
     // check: the number identifies it, the document backs it up. Both required.
@@ -231,7 +234,7 @@ export function usePendingTasks(): PendingTasksResult {
       // restore the "la validamos" wording. Those are the only two lines that
       // need to change — the priorities, dots and admin screens already work off
       // the real status field.
-      isProfessional
+      pideMatricula
         ? {
             id: "license",
             labelKey: "tasks.licenseLabel",

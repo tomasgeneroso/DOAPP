@@ -3260,7 +3260,7 @@ export default function JobDetail() {
                     <div className="flex items-center gap-1 text-sm text-slate-600 dark:text-slate-300">
                       <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
                       <span>
-                        {(clientInfo?.rating || 0).toFixed(1)} (
+                        {(Number(clientInfo?.rating) || 0).toFixed(1)} (
                         {clientInfo?.reviewsCount || 0} reviews)
                       </span>
                     </div>
@@ -3355,7 +3355,7 @@ export default function JobDetail() {
                         <div className="flex items-center gap-1 text-sm text-slate-600 dark:text-slate-300">
                           <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
                           <span>
-                            {(job.doer.rating || 0).toFixed(1)} (
+                            {(Number(job.doer.rating) || 0).toFixed(1)} (
                             {job.doer.reviewsCount || 0} reviews)
                           </span>
                         </div>
@@ -3387,7 +3387,7 @@ export default function JobDetail() {
                             </p>
                             <div className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300">
                               <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                              <span>{(worker.rating || 0).toFixed(1)}</span>
+                              <span>{(Number(worker.rating) || 0).toFixed(1)}</span>
                             </div>
                           </div>
                           <ExternalLink className="h-4 w-4 text-slate-400" />
