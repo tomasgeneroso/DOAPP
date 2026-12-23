@@ -448,6 +448,15 @@ describe('aumento de precio pagado: espera al administrador y se aprueba solo a 
       expect((await pagoDe(pago.id)).status).toBe('completed');
     });
 
+    it('si al aprobar el aumento ya no se puede aplicar, el pago queda marcado y la lista lo avisa', async () => {
+      const { pago } = await armar({ pendingNewPrice: null, pendingPaymentAmount: 0 }, { status: 'pending_verification', paymentMethod: 'bank_transfer' });
+      expect((await aprobar(pago.id)).status).toBe(200);
+      expect((await pagoDe(pago.id)).metadata?.aumentoSinAplicar).toBe(true);
+      const lista = await request(app).get('/api/admin/payments/pending?status=all&paymentType=budget_increase&limit=200').set(con(admin));
+      const fila = (lista.body.data ?? []).find((x: any) => String(x.id) === String(pago.id));
+      expect(fila?.cambioDeMonto?.sinAplicar).toBe('No hay un aumento de precio pendiente para este pago.');
+    });
+
     it('la ampliación de un contrato sí pasa a la garantía, y la lista la nombra como ampliación', async () => {
       const trabajador: any = await crearUsuario({ role: 'doer' });
       const trabajo: any = await crearTrabajo(cliente.id, { status: 'in_progress', price: 10000 });

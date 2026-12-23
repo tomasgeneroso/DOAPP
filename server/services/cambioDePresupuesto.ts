@@ -110,7 +110,7 @@ const pagosDelTrabajo = (job: any): Promise<any[]> =>
 
 export async function datosDelPresupuesto(
   job: any,
-  como: { status?: string; startDate?: Date | string | null; soloContratos?: boolean; sinElPedido?: boolean } = {},
+  como: { status?: string; startDate?: Date | string | null; soloContratos?: boolean; sinElPedido?: boolean; sinLosPagosDelAumento?: boolean } = {},
 ): Promise<DatosDelPresupuesto & { contratos: any[] }> {
   const contratos = await contratosElegidos(String(job.id));
   const elegido = await hayAlguienElegido(job, como.soloContratos);
@@ -122,7 +122,8 @@ export async function datosDelPresupuesto(
     hayAlguienElegido: elegido,
     elTrabajoSeEstaCerrando: await elTrabajoSeEstaCerrando(contratos),
     // Con un comprobante esperando revisión (una transferencia sin aprobar), ese pago es por el precio actual: se espera a que se resuelva.
-    pagoEnRevision: pagos.some((p) => p.status === 'pending_verification'),
+    // `sinLosPagosDelAumento`: al revisar si un pedido que espera su pago se venció, el pago de ESE aumento no lo frena (caso 25b, 2026-12-23).
+    pagoEnRevision: pagos.some((p) => p.status === 'pending_verification' && !(como.sinLosPagosDelAumento && p.paymentType === 'budget_increase')),
     hayCambioPendiente: !como.sinElPedido && Boolean(job.budgetChangeRequest),
     contratos,
   };
@@ -585,7 +586,9 @@ async function cerrarPedidoSinAplicar(job: any, pedido: PedidoDeCambio, resultad
 
 /** ¿El pedido sigue siendo sobre las mismas personas y en un trabajo que todavía admite el cambio? */
 async function motivoDeVencimiento(job: any, pedido: PedidoDeCambio): Promise<string | null> {
-  const datos = await datosDelPresupuesto(job, { sinElPedido: true });
+  // Un pedido que ya espera su pago no se vence porque ese pago esté en revisión: es el pago del propio aumento. Antes la pasada programada lo cerraba,
+  // borraba el precio pendiente y, al aprobar el pago, no había nada que aplicar: la plata quedaba cobrada y el precio sin cambiar (caso 25b).
+  const datos = await datosDelPresupuesto(job, { sinElPedido: true, sinLosPagosDelAumento: pedido.estado === 'esperando_pago' });
   const bloqueo = bloqueoDelPresupuesto(datos);
   if (bloqueo) return bloqueo.mensaje;
   const ahora = datos.contratos.map((c) => `${c.id}:${r2(Number(c.price))}`).sort().join('|');

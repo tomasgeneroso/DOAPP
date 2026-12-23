@@ -626,3 +626,15 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
   - unitarias: 2825;
   - navegador: `cambio-de-monto-en-el-panel`, `detalle-del-pago` y `pago-con-saldo-en-el-panel` en verde;
   - lint: 0 errores.
+
+### T18r — Caso 25b: el aumento pagado con alguien elegido no se aplicaba ✅
+- Causa: con una persona elegida, el aumento aceptado queda «esperando el pago». Al pagarlo por transferencia (`pending_verification`), el chequeo de vencimiento (lo corre la pasada programada) veía «un pago en revisión» y cerraba el pedido como vencido, aunque ese pago era el del propio aumento. Así se borraba `pendingNewPrice` y al aprobar no había nada que aplicar: la plata quedaba cobrada y el precio, sin cambiar (pago d4051b74, trabajo bfe8226a).
+- Arreglo:
+  - `datosDelPresupuesto(..., { sinLosPagosDelAumento })`: el pago del aumento ya no vence el pedido que lo espera.
+  - Si al aprobar un aumento no se puede aplicar, el pago queda con `metadata.aumentoSinAplicar` y el panel lo avisa en rojo, con el pedido de devolverlo.
+- Verificación:
+  - integración `cambioDePresupuesto`: 41/41, con el caso 25b nuevo (antes fallaba: `pendingNewPrice` 0);
+  - `aumentoDePrecioAprobacion`: 25/25;
+  - `presupuestoVigente`: en verde;
+  - unitarias: 2826.
+- Datos de staging: d4051b74 ya está aprobado sin aplicar. El arreglo no lo repara, porque el pedido ya se cerró. Hay que devolverlo («Reembolsar») o pedir el cambio de nuevo.

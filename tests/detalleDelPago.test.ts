@@ -61,7 +61,7 @@ describe('armarDetalleDelPago', () => {
   });
 
   it('si es un cambio de monto, lo lleva para mostrarlo', () => {
-    const cambio = { origen: 'trabajo' as const, rotulo: 'Aumento del presupuesto del trabajo', precioAnterior: 10000, precioNuevo: 12000, diferencia: 2000, motivo: null };
+    const cambio = { origen: 'trabajo' as const, rotulo: 'Aumento del presupuesto del trabajo', precioAnterior: 10000, precioNuevo: 12000, diferencia: 2000, motivo: null, sinAplicar: null };
     expect(armarDetalleDelPago({ usuarioId: YO, pago: pago({ paymentType: 'budget_increase' }), cambioDeMonto: cambio }).cambioDeMonto).toEqual(cambio);
     expect(armarDetalleDelPago({ usuarioId: YO, pago: pago() }).cambioDeMonto).toBeNull();
   });

@@ -326,6 +326,29 @@ describe('cambiar el presupuesto', () => {
       expect(Number((await contratoAhora(contrato)).price)).toBe(130000);
     });
 
+    it('caso 25b: mientras el pago del aumento espera revisión, el pedido NO se vence (antes la pasada lo cerraba y al aprobar no había nada que aplicar)', async () => {
+      const { cliente, trabajo } = await armar({ status: 'in_progress', startDate: enMinutos(-60), endDate: enDias(2) });
+      const { persona, contrato } = await elegir(cliente, trabajo, 100000, { status: 'in_progress' });
+      await cambiar(cliente, trabajo, 130000);
+      await responder(persona, trabajo, true);
+      const t0 = await trabajoAhora(trabajo);
+      // El cliente paga la diferencia por transferencia: queda «por verificar».
+      const pago: any = await conSistema(() => Payment.create({ payerId: cliente.id, amount: Number(t0.pendingPaymentAmount), currency: 'ARS', status: 'pending_verification', paymentType: 'budget_increase', paymentMethod: 'bank_transfer', jobId: trabajo.id } as any));
+      await conSistema(() => Job.update({ publicationPaymentId: pago.id } as any, { where: { id: trabajo.id } as any }));
+      // La pasada programada no lo toca: el pago en revisión ES el de este aumento.
+      await conSistema(() => vencerPedidosDeCambio());
+      let t = await trabajoAhora(trabajo);
+      expect(Number(t.pendingNewPrice)).toBe(130000);
+      expect((t.budgetChangeRequest as any)?.estado).toBe('esperando_pago');
+      // Y al aprobarlo se aplica al trabajo y al contrato.
+      await conSistema(() => pago.update({ status: 'completed' }));
+      const r = await conSistema(() => aplicarAumentoDePrecio(pago, 'admin', cliente.id));
+      expect(r.aplicado).toBe(true);
+      t = await trabajoAhora(trabajo);
+      expect(Number(t.price)).toBe(130000);
+      expect(Number((await contratoAhora(contrato)).price)).toBe(130000);
+    });
+
     it('con varios elegidos, una suba que se paga después actualiza también el reparto guardado en el trabajo', async () => {
       const { cliente, trabajo } = await armar({ maxWorkers: 2 });
       const a = await elegir(cliente, trabajo, 50000, { allocatedAmount: 50000 });

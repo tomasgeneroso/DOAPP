@@ -10,7 +10,7 @@ describe('cambioDeMontoDelPago', () => {
   it('con la nota anotada en el pago: de cuánto a cuánto, la diferencia y el motivo', () => {
     const metadata = { cambioDeMonto: notaDelCambioDeMonto({ origen: 'trabajo', precioAnterior: 10000, precioNuevo: 12000, motivo: ' Más trabajo ' }) };
     expect(cambioDeMontoDelPago({ paymentType: 'budget_increase', metadata })).toEqual({
-      origen: 'trabajo', rotulo: 'Aumento del presupuesto del trabajo', precioAnterior: 10000, precioNuevo: 12000, diferencia: 2000, motivo: 'Más trabajo',
+      origen: 'trabajo', rotulo: 'Aumento del presupuesto del trabajo', precioAnterior: 10000, precioNuevo: 12000, diferencia: 2000, motivo: 'Más trabajo', sinAplicar: null,
     });
   });
 
@@ -25,9 +25,15 @@ describe('cambioDeMontoDelPago', () => {
     expect(cambioDeMontoDelPago({ paymentType: 'budget_increase' }, trabajo)).toMatchObject({ precioAnterior: 10000, precioNuevo: 15000 });
   });
 
+  it('un aumento aprobado que no se pudo aplicar lo dice', () => {
+    expect(cambioDeMontoDelPago({ paymentType: 'budget_increase', metadata: { aumentoSinAplicar: true, motivoSinAplicar: 'No hay un aumento de precio pendiente para este pago.' } })?.sinAplicar).toBe(
+      'No hay un aumento de precio pendiente para este pago.',
+    );
+  });
+
   it('la ampliación de un contrato se nombra así; sin datos no inventa números', () => {
     expect(cambioDeMontoDelPago({ paymentType: 'budget_increase', contractId: 'c-1' })).toEqual({
-      origen: 'contrato', rotulo: 'Ampliación del contrato', precioAnterior: null, precioNuevo: null, diferencia: null, motivo: null,
+      origen: 'contrato', rotulo: 'Ampliación del contrato', precioAnterior: null, precioNuevo: null, diferencia: null, motivo: null, sinAplicar: null,
     });
   });
 });

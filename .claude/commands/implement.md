@@ -53,3 +53,12 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
    da `"76.6860"`.
 4. **Un total no se arma dos veces.** Antes de sumar una comisión, fijate si
    el monto ya la incluye (los pagos sin contrato ya traen el total cobrado).
+5. **Una protección no puede frenar a su propia operación.** Una regla del tipo
+   «no hagas X si hay un pago en revisión» tiene que excluir el pago de la
+   misma operación. Para cada protección, probá el camino feliz completo con
+   la protección activa: el pago del aumento contaba como «otro pago en
+   revisión», el pedido se vencía solo y la plata quedaba cobrada sin aplicar
+   (caso 25b, T18r).
+6. **Un fallo silencioso con plata adentro no existe.** Si algo cobrado no se
+   pudo aplicar, se marca en el registro y se muestra en el panel; un
+   `console.warn` no alcanza.

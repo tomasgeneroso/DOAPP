@@ -1937,6 +1937,11 @@ router.post("/:paymentId/approve", protect, requireRole('admin', 'super_admin', 
         console.log(`✅ [ADMIN APPROVE] Budget increase applied: $${aplicado.precioAnterior} -> $${aplicado.precioNuevo} for job ${aplicado.trabajoId}`);
       } else {
         console.warn(`⚠️ [ADMIN APPROVE] Pago de aumento ${paymentId} aprobado pero no hay aumento pendiente en el trabajo: ${aplicado.motivo}`);
+        // Queda marcado para que el panel lo muestre: la plata entró y el precio no cambió, hay que devolverla o volver a pedir el cambio (caso 25b).
+        await Payment.update(
+          { metadata: { ...((payment as any).metadata || {}), aumentoSinAplicar: true, motivoSinAplicar: aplicado.motivo ?? null } } as any,
+          { where: { id: paymentId } },
+        );
       }
     }
 

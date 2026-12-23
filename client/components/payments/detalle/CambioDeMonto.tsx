@@ -25,6 +25,11 @@ export default function CambioDeMonto({ cambio, compacto = false }: { cambio: Ca
       ) : (
         <p className="opacity-80">Sin el dato del monto anterior.</p>
       )}
+      {cambio.sinAplicar && (
+        <p className="mt-1 font-semibold text-rose-700 dark:text-rose-300" role="alert" data-testid="cambio-de-monto-sin-aplicar">
+          ⚠️ El pago se aprobó pero el precio no cambió. Devolvé el pago o pedí el cambio de nuevo.
+        </p>
+      )}
       {cambio.motivo && <p className={compacto ? "truncate opacity-80" : "opacity-80"} title={cambio.motivo}>Motivo: {cambio.motivo}</p>}
     </div>
   );

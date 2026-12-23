@@ -14,6 +14,8 @@ export interface CambioDeMonto {
   precioNuevo: number | null;
   diferencia: number | null;
   motivo: string | null;
+  /** Se aprobó el pago pero el aumento no se pudo aplicar: la plata entró y el precio no cambió (hay que devolverla). */
+  sinAplicar: string | null;
 }
 
 export interface NotaDelCambioDeMonto {
@@ -60,6 +62,7 @@ export function cambioDeMontoDelPago(
       precioNuevo: b,
       diferencia: a !== null && b !== null ? Math.round((b - a) * 100) / 100 : null,
       motivo: typeof motivo === 'string' && motivo.trim() ? motivo.trim() : null,
+      sinAplicar: pago.metadata?.aumentoSinAplicar ? String(pago.metadata?.motivoSinAplicar || 'El aumento no se pudo aplicar.') : null,
     };
   };
 
