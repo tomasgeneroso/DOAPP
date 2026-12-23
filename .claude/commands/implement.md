@@ -29,3 +29,27 @@ Reglas:
 
 Al terminar todas: corré la verificación de cierre de `plan.md`, mostrá el
 antes y después, y **esperá la confirmación** del dueño.
+
+## Cuando aparece un error
+
+Además de arreglarlo: nombrá en una línea **qué forma de trabajar** lo dejó
+pasar, sumá la lección acá abajo (o en la skill que corresponda) y contale al
+dueño qué método cambió. Un error arreglado sin lección se repite.
+
+### Lecciones (se revisan antes de cada tarea)
+
+1. **Flujos de estados: punta a punta.** Al cambiar un paso (aprobar, verificar,
+   liberar…), probá también el paso siguiente y el botón que el panel muestra
+   en cada estado, incluidos los registros que **ya existen** en estados
+   viejos. Por no hacerlo, un aumento aprobado quedaba en `verified` y
+   «Verificar Escrow» lo rechazaba (T18q).
+2. **La base de pruebas no es la de staging.** Las pruebas arman el esquema
+   desde los modelos y staging y producción desde las migraciones, así que los
+   tipos pueden diferir (`varchar[]` contra `text[]`). En SQL con arreglos,
+   fechas o JSON, pasá los dos lados al mismo tipo y probalo con los dos
+   (T18p).
+3. **Los montos llegan como texto.** Los DECIMAL vienen de la API como
+   `"76.68"`: `Number()` antes de sumar o comparar, siempre. Si no, `"76.68" + 60`
+   da `"76.6860"`.
+4. **Un total no se arma dos veces.** Antes de sumar una comisión, fijate si
+   el monto ya la incluye (los pagos sin contrato ya traen el total cobrado).

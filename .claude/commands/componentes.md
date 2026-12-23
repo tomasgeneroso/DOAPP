@@ -45,7 +45,8 @@ Piezas que ya existen y se usan siempre:
 
 - Modo oscuro en cada clase de color (`dark:`).
 - `data-testid` en lo que una prueba tenga que encontrar.
-- Textos en español rioplatense; fechas y plata con `es-AR`.
+- Textos en español rioplatense; fechas y plata con `es-AR` (`pesosArgentinos`, que ya hace `Number()`: los montos llegan como texto).
+- Si la pantalla tiene botones según el estado, revisá qué muestra en **cada** estado posible, también los de registros viejos (lecciones de `/implement`).
 - Accesible: botones con `type`, `aria-expanded` en lo que se pliega, `role="alert"` en errores.
 - Una prueba de navegador que recorra lo nuevo como lo haría una persona.
 - Si al reutilizar encontrás otra pantalla que hace lo mismo a mano, pasala a la
