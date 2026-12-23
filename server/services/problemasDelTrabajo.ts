@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, Sequelize } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { conSistema } from '../db/contextoRls.js';
 import { Ticket } from '../models/sql/Ticket.model.js';
@@ -39,7 +39,9 @@ const ESTADOS_CERRADOS = ['resolved', 'closed'];
 const ESTADOS_DEL_CONTRATO_EN_MARCHA = ['in_progress', 'awaiting_confirmation'];
 const HORAS = POLITICAS.AUTO_CONFIRMACION_HORAS;
 
-const conLaEtiqueta = { [Op.contains]: [ETIQUETA_DE_PROBLEMA_DEL_TRABAJO] } as any;
+// `tags` es TEXT[] en las bases armadas por migraciones (staging, producción) y varchar[] en las armadas por el modelo: con `Op.contains` Postgres
+// decía «operator does not exist: text[] @> character varying[]» y el aviso del contrato no se leía. Los dos lados se pasan a text[].
+const conLaEtiqueta = Sequelize.literal(`"Ticket"."tags"::text[] @> ARRAY[${sequelize.escape(ETIQUETA_DE_PROBLEMA_DEL_TRABAJO)}]::text[]`) as any;
 
 /**
  * El ticket de problema que sigue abierto en este contrato (si hay).
@@ -48,7 +50,7 @@ const conLaEtiqueta = { [Op.contains]: [ETIQUETA_DE_PROBLEMA_DEL_TRABAJO] } as a
 export async function problemaAbierto(contractId: string): Promise<Ticket | null> {
   return conSistema(() =>
     Ticket.findOne({
-      where: { relatedContract: contractId, tags: conLaEtiqueta, status: { [Op.notIn]: ESTADOS_CERRADOS } } as any,
+      where: { relatedContract: contractId, [Op.and]: [conLaEtiqueta], status: { [Op.notIn]: ESTADOS_CERRADOS } } as any,
       order: [['createdAt', 'DESC']],
     }),
   );
@@ -63,7 +65,7 @@ export async function confirmacionDetenidaPorProblema(contractId: string, ahora 
     if (await problemaAbierto(contractId)) return true;
     const ultimo = await conSistema(() =>
       Ticket.findOne({
-        where: { relatedContract: contractId, tags: conLaEtiqueta } as any,
+        where: { relatedContract: contractId, [Op.and]: [conLaEtiqueta] } as any,
         order: [['updatedAt', 'DESC']],
         attributes: ['id', 'updatedAt'],
       }),
@@ -84,7 +86,7 @@ export async function contratosConProblemaAbierto(contractIds: string[]): Promis
   try {
     const tickets = await conSistema(() =>
       Ticket.findAll({
-        where: { relatedContract: { [Op.in]: contractIds }, tags: conLaEtiqueta, status: { [Op.notIn]: ESTADOS_CERRADOS } } as any,
+        where: { relatedContract: { [Op.in]: contractIds }, [Op.and]: [conLaEtiqueta], status: { [Op.notIn]: ESTADOS_CERRADOS } } as any,
         attributes: ['relatedContract'],
       }),
     );
@@ -265,7 +267,7 @@ export async function alCerrarseElTicket(ticket: { tags?: unknown; relatedContra
  * Se abrió un reclamo sobre el contrato: el ticket de problema pasa a resuelto («llevado a reclamo») y desde ahí manda el reclamo.
  */
 export async function alAbrirseUnReclamo(contractId: string, disputeId: string): Promise<void> {
-  const tickets = await Ticket.findAll({ where: { relatedContract: contractId, tags: conLaEtiqueta, status: { [Op.notIn]: ESTADOS_CERRADOS } } as any });
+  const tickets = await Ticket.findAll({ where: { relatedContract: contractId, [Op.and]: [conLaEtiqueta], status: { [Op.notIn]: ESTADOS_CERRADOS } } as any });
   for (const t of tickets) {
     t.status = 'resolved';
     t.resolution = `Se llevó a un reclamo (${String(disputeId).slice(0, 8)}). Desde ahí lo resuelve el equipo de DOAPP.`;
