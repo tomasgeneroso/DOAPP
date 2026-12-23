@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Calendar, ChevronLeft, ChevronRight, LocateFixed, MapPin, RefreshCw, Sparkles, Star } from 'lucide-react';
 import Transicion from '../ui/Transicion';
 import InfoIcono from '../ui/InfoIcono';
+import Desplegable from '../ui/Desplegable';
 import { useCarruselInfinito } from '../../hooks/useCarruselInfinito';
 import { useMiUbicacion } from '../../hooks/useMiUbicacion';
 import { textoDeUbicacion } from '../../../shared/busqueda/enLaPantalla';
@@ -55,14 +56,22 @@ export default function TrabajosParaVos() {
   const aviso = fallo ? [fallo, origen ? AVISO_DEL_ORIGEN_DEL_PUNTO[origen] : null].filter(Boolean).join(' ') : origen === 'ninguno' ? AVISO_DEL_ORIGEN_DEL_PUNTO.ninguno : null;
 
   return (
-    <section aria-label={TITULO_DE_TRABAJOS_SUGERIDOS} data-testid="trabajos-para-vos" className="mb-2 mt-8 rounded-2xl sm:mt-10 border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
+    <Desplegable
+      testid="trabajos-para-vos"
+      ariaLabel={TITULO_DE_TRABAJOS_SUGERIDOS}
+      encabezado="h3"
+      className="mb-2 mt-8 rounded-2xl sm:mt-10"
+      clave="doapp:desplegable:trabajos-para-vos"
+      montadoSiempre
+      titulo={
+        <span className="flex items-center gap-2 text-lg">
           <Sparkles className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           {TITULO_DE_TRABAJOS_SUGERIDOS}
-          <InfoIcono ayuda="Trabajos para vos" />
-        </h3>
+        </span>
+      }
+      acciones={
         <div className="flex flex-wrap items-center gap-2">
+          <InfoIcono ayuda="Trabajos para vos" />
           {punto ? (
             <button
               type="button"
@@ -105,7 +114,8 @@ export default function TrabajosParaVos() {
             </div>
           )}
         </div>
-      </div>
+      }
+    >
       {aviso && (
         <p data-testid="origen-de-la-ubicacion" className="mb-3 text-xs text-slate-600 dark:text-slate-400">
           {aviso}
@@ -213,6 +223,6 @@ export default function TrabajosParaVos() {
           )}
         </ul>
       )}
-    </section>
+    </Desplegable>
   );
 }

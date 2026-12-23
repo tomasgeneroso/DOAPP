@@ -136,6 +136,16 @@ test('«Trabajos para vos»: carrusel infinito, ubicación negada = dirección d
   });
   await expect.poll(async () => seccion.getByTestId('trabajo-sugerido').count(), { timeout: 20_000 }).toBeGreaterThan(primeraPagina);
 
+  // Es desplegable (pedido del dueño, 2026-12-23): se pliega tocando el título, se acuerda al volver y, desplegado, el carrusel sigue donde estaba.
+  const titulo = seccion.getByRole('button', { name: 'Trabajos para vos', exact: true });
+  await titulo.click();
+  await expect(seccion).toHaveAttribute('data-abierto', 'false');
+  await expect(seccion.getByTestId('carrusel-de-trabajos')).toBeHidden();
+  await quienBusca.reload();
+  await expect(quienBusca.getByTestId('trabajos-para-vos')).toHaveAttribute('data-abierto', 'false', { timeout: 40_000 });
+  await quienBusca.getByTestId('trabajos-para-vos').getByRole('button', { name: 'Trabajos para vos', exact: true }).click();
+  await expect(seccion.getByTestId('trabajo-sugerido').first()).toBeVisible();
+
   // Sin la ubicación del navegador, se mide desde la dirección del perfil y se dice (no es un error).
   await seccion.getByTestId('usar-mi-ubicacion-sugeridos').click();
   const origen = seccion.getByTestId('origen-de-la-ubicacion');

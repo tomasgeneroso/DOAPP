@@ -29,6 +29,10 @@ export default function Desplegable({
   clave,
   className = '',
   encabezado = 'h2',
+  acciones,
+  montadoSiempre = false,
+  testid,
+  ariaLabel,
   children,
 }: {
   titulo: ReactNode;
@@ -38,6 +42,12 @@ export default function Desplegable({
   clave?: string;
   className?: string;
   encabezado?: 'h2' | 'h3';
+  /** Botones al lado del título (fuera del botón que pliega); se ven solo desplegado. */
+  acciones?: ReactNode;
+  /** Plegado, el contenido se oculta sin desmontarse (para lo que guarda estado o mide, como un carrusel infinito). */
+  montadoSiempre?: boolean;
+  testid?: string;
+  ariaLabel?: string;
   children: ReactNode;
 }) {
   const [abierto, setAbierto] = useState(() => {
@@ -53,8 +63,14 @@ export default function Desplegable({
   const Encabezado = encabezado;
 
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 ${className}`}>
-      <Encabezado className="m-0 text-base font-semibold text-slate-900 dark:text-white">
+    <section
+      className={`rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 ${className}`}
+      data-testid={testid}
+      aria-label={ariaLabel}
+      data-abierto={abierto ? 'true' : 'false'}
+    >
+      <div className="flex flex-wrap items-center gap-2 pr-4">
+        <Encabezado className="m-0 min-w-0 flex-1 text-base font-semibold text-slate-900 dark:text-white">
         <button
           type="button"
           onClick={alternar}
@@ -67,10 +83,18 @@ export default function Desplegable({
           </span>
           <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
-      </Encabezado>
-      <Transicion mostrar={abierto}>
-        <div className="border-t border-slate-100 px-4 py-4 dark:border-slate-700">{children}</div>
-      </Transicion>
+        </Encabezado>
+        {abierto && acciones}
+      </div>
+      {montadoSiempre ? (
+        <div hidden={!abierto} className="border-t border-slate-100 px-4 py-4 dark:border-slate-700">
+          {children}
+        </div>
+      ) : (
+        <Transicion mostrar={abierto}>
+          <div className="border-t border-slate-100 px-4 py-4 dark:border-slate-700">{children}</div>
+        </Transicion>
+      )}
     </section>
   );
 }
