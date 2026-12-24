@@ -233,4 +233,6 @@ Comandos de verificación de uso común:
 | T1 | script hecho (`server/scripts/medirPlazos009.ts`); **falta correrlo en staging** (esta sesión no tiene acceso a esa base) | `tests/integration/medirPlazos009.test.ts` 2/2: cuenta cada caso armado y no escribe |
 | T2 | hecha | unitarias 2834 → 2840 (+5 de `finDelContrato`, +1 de `plazosDeLaGarantia`); integración `garantiaHastaTerminar` y `detalleDelPago` 14/14; tipos y lint sin errores |
 | T2b | hecha | `finPactadoAntesDeContratar` 0/2 → 3/3; 49 suites que contratan o tocan fin flexible: 639/639; tipos y lint sin errores |
-| T3–T29 | pendiente | — |
+| T2-corrección | hecha | R10: la liquidación vuelve a la regla vieja en `plazosDeLaGarantia`; `finDelContrato` queda solo con el reclamo. Unitarias 2836 (2834 + 2); integración de plazos en verde |
+| T3 | **en espera**: el dueño decide si el reclamo cuenta desde `endDate` | — |
+| T4–T29 | pendiente | — |

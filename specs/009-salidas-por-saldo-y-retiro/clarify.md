@@ -73,3 +73,5 @@
 - **Q2:** «perfecto»: los plazos cuentan desde `endDate` aunque el trabajo termine antes.
 - **Plazos más cortos (T1 en staging):** en 7 de los 8 contratos terminados, el plazo de reclamo de hoy vence hasta 7,3 días después de `endDate` + 7, y la liquidación hasta 3,7 días después. Con R8 («el plazo de reclamo desde el fin del trabajo») se acortan a lo que dicen los términos 10.7.
 - **El contrato de staging que es flexible y sin fecha** (1): se lista para el dueño, que decide si carga la fecha o lo cancela. No se toca solo.
+
+- **R10 — Liquidación (dueño, 2026-12-24):** «El sistema viejo de plazos de liquidación está bien.» La liquidación sigue contándose como hasta ahora: desde la confirmación (o la última escritura, si falta) más 7 días, o desde la liberación de Mercado Pago si es posterior (`pagableDesde`). 009 no la cambia. T2 la había cambiado en la línea de tiempo y en el detalle del pago, y se volvió atrás (T2-corrección). **Pendiente del dueño:** si el plazo para reclamar pasa a contarse desde `endDate` o queda como está.

@@ -1,9 +1,10 @@
 /**
- * El fin de un contrato es UNA sola fecha: la fecha de fin del trabajo que se cargó en el formulario (`endDate`). De ella salen todos los plazos:
- * hasta cuándo se puede reclamar, desde cuándo se liquida el cobro (y se puede retirar) y la confirmación automática (spec 009, R8).
+ * El fin de un contrato es UNA sola fecha: la fecha de fin del trabajo que se cargó en el formulario (`endDate`). De ella sale el plazo para
+ * reclamar (spec 009, R8). Antes el reclamo contaba desde la última escritura del contrato, que se movía cada vez que el sistema escribía algo en
+ * un contrato ya terminado.
  *
- * Antes cada plazo contaba desde otra fecha (el reclamo desde la última escritura del contrato, la liquidación desde la confirmación), y los dos
- * se separaban cada vez que el sistema escribía algo en un contrato ya terminado. Las horas reales (`actualEndDate`, `proposedEndTime`) quedan
+ * La liquidación NO sale de acá: sigue como estaba (desde la confirmación más los días de reclamo, o la liberación de Mercado Pago si es
+ * posterior; `pagableDesde` en server/services/liberacionDeSaldo.ts), por decisión del dueño del 2026-12-24. Las horas reales (`actualEndDate`, `proposedEndTime`) quedan
  * solo como registro de lo trabajado: no mueven plazos (R9). Un contrato terminado no se modifica, así que esta fecha ya no cambia.
  */
 const DIA = 86_400_000;
@@ -26,19 +27,4 @@ export function finDelContrato(contrato: ContratoConFin | null | undefined): Dat
 export function vencePlazoDeReclamo(contrato: ContratoConFin | null | undefined, diasDeReclamo: number): Date | null {
   const fin = finDelContrato(contrato);
   return fin ? new Date(fin.getTime() + diasDeReclamo * DIA) : null;
-}
-
-/**
- * Desde cuándo se liquida el cobro: el vencimiento del plazo de reclamo o la liberación de Mercado Pago, la que sea posterior. Sin fecha de fin,
- * solo cuenta la liberación (y si tampoco hay, null).
- */
-export function liquidaDesde(
-  contrato: ContratoConFin | null | undefined,
-  diasDeReclamo: number,
-  liberaMercadoPagoEl?: string | Date | null,
-): Date | null {
-  const reclamo = vencePlazoDeReclamo(contrato, diasDeReclamo);
-  const mp = fecha(liberaMercadoPagoEl);
-  if (!reclamo && !mp) return null;
-  return new Date(Math.max(reclamo?.getTime() ?? 0, mp?.getTime() ?? 0));
 }
