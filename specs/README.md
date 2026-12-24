@@ -54,7 +54,7 @@ correr algo, se dice qué quedó sin verificar y por qué.
 | [003](003-antecedentes-penales/spec.md) | Antecedentes penales para trabajadores | Clarificación | ⏳ esperando respuestas |
 | 004 | Documentos subidos accesibles sin autenticación | Propuesta | 🔴 hallazgo de 003 |
 | [008](008-precio-base-con-cotizaciones/spec.md) | Precio base con cotizaciones (sin «a cotizar» ni «pago al terminar») | Tareas | ✅ plan confirmado 2026-12-16 |
-| [009](009-salidas-por-saldo-y-retiro/spec.md) | Toda la plata que sale pasa por el saldo y un retiro (sin adelantar la liquidación) | Plan | ⏳ plan propuesto 2026-12-24, espera confirmación |
+| [009](009-salidas-por-saldo-y-retiro/spec.md) | Toda la plata que sale pasa por el saldo y un retiro (sin adelantar la liquidación) | Tareas | ✅ plan confirmado 2026-12-24 |
 
 ## Verificadores
 

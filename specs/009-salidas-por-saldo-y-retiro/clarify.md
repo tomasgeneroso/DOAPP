@@ -55,3 +55,4 @@
 | R6 | Rutas viejas | Asegurar que no quede ninguna viva: lo controla una prueba en CI (ver plan). |
 | R7 | Contratos que hoy esperan en «Pagos a trabajadores» | **El dueño los marca como pagados** antes del corte (reemplaza «pasarlos al saldo»). Así no se cobran dos veces. |
 | R8 | Fecha de fin | **El plazo para reclamar se cuenta desde el fin del trabajo**, y la fecha de fin es **una sola: la del formulario**. No se crea una columna nueva. |
+| R9 | `proposedEndTime` y `actualEndDate` | **Se mantienen** solo como registro de las horas trabajadas: no mueven plata ni plazos, y se valida que no se salgan de las fechas pactadas. |

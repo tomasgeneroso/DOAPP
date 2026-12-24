@@ -1,6 +1,6 @@
 # Plan 009 — Toda la plata que sale de la plataforma pasa por el saldo y un retiro
 
-- **Estado**: propuesto
+- **Estado**: confirmado por el dueño 2026-12-24
 - **Depende de**: clarificaciones C1–C8 y P1–P3 respondidas (`clarify.md`). Hay dos supuestos que el dueño confirma al aprobar este plan (ver «Supuestos»).
 
 ## Lo que encontré al planificar
