@@ -1,6 +1,6 @@
 # Especificación 009 — Toda la plata que sale de la plataforma pasa por el saldo y un retiro
 
-- **Estado**: borrador
+- **Estado**: en clarificación (ver `clarify.md`)
 - **Fecha**: 2026-12-24
 - **Confirmada por**: <pendiente>
 
@@ -59,7 +59,9 @@ Hallazgos que se desprenden de esa tabla:
 | 4 | Un retiro de plata cuyo contrato tiene un reclamo abierto se rechaza hasta que el reclamo se resuelve. | Prueba de integración. |
 | 5 | No queda ninguna ruta ni botón que le pague a un usuario fuera de un retiro. | Búsqueda en el servidor: `mark-paid`, `confirm-for-payout` y los reembolsos con destino «banco» no existen o responden que el camino ya no se usa; sigue en verde una prueba que recorre las rutas del panel. |
 | 6 | Toda devolución a un cliente, incluida la de un pago de Mercado Pago, queda en su saldo con la fecha en que puede retirarla, y **no** se llama a la devolución de Mercado Pago. | Pruebas de integración de una cancelación, un reclamo a favor del cliente y un reembolso de un pago por transferencia y otro de Mercado Pago; la devolución de la pasarela, simulada, no se llama. |
-| 7 | El estado del contrato no cambia por ningún botón de «Gestión de pagos»; solo lo cambian el reloj y las partes (inicio, confirmación, confirmación automática, reclamo, cancelación). | Prueba: después de verificar y pasar a garantía, el contrato sigue sin empezar hasta su fecha; corriendo el reloj, empieza y termina solo. |
+| 7 | El panel mueve el contrato **solo** al autorizar el pago (verificar el comprobante o aprobar el pago); con Mercado Pago, ni eso: es automático. Después, solo lo cambian el reloj y las partes (inicio, confirmación, confirmación automática, reclamo, cancelación). | Prueba: un pago de Mercado Pago confirmado deja el contrato listo sin intervención; después de verificar una transferencia, el contrato sigue sin empezar hasta su fecha; corriendo el reloj, empieza y termina solo. |
+| 12 | El plazo para reclamar y la fecha de liquidación se cuentan desde **la misma** fecha de fin del contrato, y ninguna modificación posterior del contrato la mueve. | Prueba: se modifica un contrato terminado y ni el plazo de reclamo ni la liquidación cambian. |
+| 13 | Un retiro muestra, antes de confirmarlo, el monto, la comisión de la transferencia y lo que llega neto. De Mercado Pago a Mercado Pago, la comisión es 0. | Prueba de integración y revisión en el navegador. |
 | 8 | Cada contrato que hoy está terminado y esperando en «Pagos a trabajadores» queda con **un** movimiento de saldo acreditado, con su fecha de liquidación, y correr el traspaso dos veces no lo duplica. | Traspaso corrido dos veces sobre una base de prueba con esos casos; conteo de movimientos por contrato = 1. En staging: comparación antes y después. |
 | 9 | La línea de tiempo del pago, el detalle del pago, cada aviso de cobro y de devolución y el mensaje de cierre del contrato dicen la fecha desde la que se puede retirar (y que un reclamo la frena). | Pruebas que leen el texto de cada aviso y la respuesta del detalle; revisión en el navegador. |
 | 10 | «Gestión de pagos» muestra solo pagos que entran a la plataforma; «Retiros» muestra todo lo que sale. | Prueba en el navegador de las dos pantallas. |
@@ -69,7 +71,8 @@ Hallazgos que se desprenden de esa tabla:
 
 - **Producción tiene usuarios reales.** El traspaso del criterio 8 no se corre en producción sin el OK explícito del dueño, después de haberlo corrido y comparado en staging. Se hace una copia de seguridad antes.
 - **Ningún movimiento de plata se duplica ni se pierde.** Todo cambio de saldo queda en el libro, con su origen (contrato, pago, reclamo), y se puede repetir sin efecto (idempotente).
-- **Lo que está en curso no se rompe:** un retiro ya pedido, un reclamo abierto o una devolución que el equipo ya transfirió al banco y está esperando el comprobante se terminan por su camino actual. Los nuevos empiezan por el camino nuevo.
+- **Lo que está en curso pasa al flujo nuevo** (C7: los reembolsos en curso son ficticios). Un reclamo abierto sigue congelando la plata hasta que se resuelve.
+- **Los términos cambian** (C8): no se activa el flujo nuevo en producción sin la versión nueva publicada y aceptada.
 - **Las fechas de liquidación usan la regla que ya existe** (fin + días de reclamo, o la liberación de Mercado Pago, la que sea posterior), para que todas las pantallas digan lo mismo.
 - **Toda migración trae su vuelta atrás** (constitución, artículo VI).
 - **La aplicación del celular publicada sigue funcionando**: el servidor responde a sus pedidos viejos con un mensaje claro, no con un error.
