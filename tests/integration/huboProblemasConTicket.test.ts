@@ -121,7 +121,7 @@ describe('hubo problemas durante el trabajo: ticket, pausa y vuelta a confirmar'
     expect(segundo.body.code).toBe('PROBLEMA_YA_ABIERTO');
     expect(segundo.body.ticketId).toBe(primero.body.ticket.id);
     const terminado = await nuevo({ status: 'completed' });
-    expect((await avisar(terminado.id, cliente)).body.code).toBe('CONTRATO_FUERA_DE_MARCHA');
+    expect((await avisar(terminado.id, cliente)).body.code).toBe('CONTRATO_TERMINADO'); // spec 009, T4: el guardián de contrato cerrado
   });
 
   it('CON el aviso abierto el contrato NO se confirma solo aunque hayan pasado más de 24 horas; sin aviso, sí', async () => {

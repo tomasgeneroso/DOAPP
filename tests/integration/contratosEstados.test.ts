@@ -128,7 +128,8 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
         const c = await contratoEn(st);
         const r = await confirmar(c.id);
         expect([st, r.status]).toEqual([st, 409]);
-        expect(r.body.code).toBe('CONTRACT_NOT_CONFIRMABLE');
+        // Terminado lo frena antes el guardián de contrato cerrado (spec 009, T4).
+        expect(r.body.code).toBe(st === 'completed' ? 'CONTRATO_TERMINADO' : 'CONTRACT_NOT_CONFIRMABLE');
         const despues: any = await Contract.findByPk(c.id);
         expect(despues.status).toBe(st);
         expect(despues.clientConfirmed).toBeFalsy();

@@ -104,7 +104,7 @@ describe('fotos de entrega del contrato', () => {
     const r1 = await request(app).post(`/api/contracts/${terminado.id}/delivery-photos`).set(con(trabajador))
       .attach('fotos', PNG, { filename: 'tarde.png', contentType: 'image/png' });
     expect(r1.status).toBe(409);
-    expect(r1.body.code).toBe('FOTOS_FUERA_DE_TIEMPO');
+    expect(r1.body.code).toBe('CONTRATO_TERMINADO'); // spec 009, T4: el guardián de contrato cerrado
 
     const enMarcha = await nuevoContrato('in_progress');
     const r2 = await request(app).post(`/api/contracts/${enMarcha.id}/delivery-photos`).set(con(trabajador)).send({});

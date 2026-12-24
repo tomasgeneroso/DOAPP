@@ -40,7 +40,7 @@ Comandos de verificación de uso común:
     - la liquidación da la misma fecha.
   - Además, siguen en verde `garantiaHastaTerminar`, `cambioDePresupuesto`, las disputas y `autoConfirm`.
   - **Riesgo de romper**: un contrato con `endDate` muy anterior a su cierre real queda con menos plazo. Mitigación: T1 lo mide antes y, si aparece alguno, se para y se consulta.
-- [ ] **T4 — Un contrato terminado no se edita** · alta · `server/routes/contracts.ts` (`daily-log` :332, fotos de entrega :463/:568/:640, `request-extension` :2204, `approve-extension` :2366, `claim-tasks` :2996, `respond-task-claim` :3147, y las demás rutas de edición), un guardián compartido `server/services/contratoCerrado.ts`
+- [x] **T4 — Un contrato terminado no se edita** · alta · `server/routes/contracts.ts` (`daily-log` :332, fotos de entrega :463/:568/:640, `request-extension` :2204, `approve-extension` :2366, `claim-tasks` :2996, `respond-task-claim` :3147, y las demás rutas de edición), un guardián compartido `server/services/contratoCerrado.ts`
   - Si `status` es `completed`, devuelven **409** `CONTRATO_TERMINADO`.
   - Quedan permitidas solo las acciones que no editan el contenido: abrir un reclamo, calificar y leer.
   - **Verificación**: integración `tests/integration/contratoTerminadoCerrado.test.ts`, que recorre cada ruta de edición sobre un contrato terminado y espera 409, y en la que el reclamo sigue andando.
@@ -235,4 +235,5 @@ Comandos de verificación de uso común:
 | T2b | hecha | `finPactadoAntesDeContratar` 0/2 → 3/3; 49 suites que contratan o tocan fin flexible: 639/639; tipos y lint sin errores |
 | T2-corrección | hecha | R10: la liquidación vuelve a la regla vieja en `plazosDeLaGarantia`; `finDelContrato` queda solo con el reclamo. Unitarias 2836 (2834 + 2); integración de plazos en verde |
 | T3 | hecha (R11) | `plazoDeReclamoDesdeElFin` 2/4 → 4/4; 48 suites de reclamos, liquidación, saldo, retiros y garantía: 548/548 (se corrigió la fecha de fin imposible de 3 armados de prueba: terminados con el fin dentro de 14 días); unitarias 2837; tipos y lint sin errores |
-| T4–T29 | pendiente | — |
+| T4 | hecha | `contratoTerminadoCerrado` 0/19 → 22/22 (19 rutas de las partes y `change-status` del panel; sin el guardián, la del panel falla); 16 suites de contratos 205/205 y 6 del panel 69/69 (3 pruebas pasan a esperar el código único `CONTRATO_TERMINADO`, que ni la web ni la app leen); tipos y lint sin errores |
+| T5–T29 | pendiente | — |

@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import { contratoAbierto } from '../services/contratoCerrado.js';
 import { notaDelCambioDeMonto } from '../../shared/pagos/cambioDeMonto.js';
 import { avisarEnDoapp } from '../services/avisarPorTodosLados.js';
 import { sanitizePlainText } from "../utils/sanitizer.js";
@@ -329,7 +330,7 @@ router.get("/:id/daily-log", protect, async (req: AuthRequest, res: Response): P
  * reputación. Lo único que hace es reiniciar el contador de inactividad y
  * quedar como evidencia en el expediente.
  */
-router.post("/:id/daily-log", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/daily-log", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user.id.toString();
     const { date, dates, marked, todos } = req.body as {
@@ -463,6 +464,7 @@ router.post("/:id/daily-log", protect, async (req: AuthRequest, res: Response): 
 router.post(
   "/:id/daily-log/:date/attachments",
   protect,
+  contratoAbierto,
   uploadDailyLogAttachments,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
@@ -568,6 +570,7 @@ const TOPE_DE_FOTOS_DE_ENTREGA = 8;
 router.post(
   "/:id/delivery-photos",
   protect,
+  contratoAbierto,
   uploadDeliveryPhotos,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const archivos = (req.files as Express.Multer.File[]) || [];
@@ -637,7 +640,7 @@ router.post(
  * @desc    Una nota sobre una foto de entrega (qué se ve). Las notas se suman, cada una con quién la escribió y cuándo.
  * @access  Las partes del contrato (no con el contrato cancelado)
  */
-router.post("/:id/delivery-photos/:index/notes", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/delivery-photos/:index/notes", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user.id.toString();
     const indice = Number.parseInt(req.params.index, 10);
@@ -1179,7 +1182,7 @@ router.put("/:id/cancel", protect, async (req: AuthRequest, res: Response): Prom
 // @route   POST /api/contracts/:id/hubo-problemas
 // @desc    Quien contrató avisa que hubo problemas durante el trabajo: abre un ticket y detiene la confirmación automática (pedido del dueño, 2026-11-21)
 // @access  Private (cliente del contrato)
-router.post("/:id/hubo-problemas", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/hubo-problemas", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { ticket, contract } = await reportarProblema({ contractId: req.params.id, userId: req.user.id.toString(), categoria: req.body?.categoria, detalle: req.body?.detalle });
     socketService.notifyContractUpdate(contract.id.toString(), contract.clientId.toString(), contract.doerId.toString(), { action: 'problem_reported', contractId: contract.id });
@@ -1194,7 +1197,7 @@ router.post("/:id/hubo-problemas", protect, async (req: AuthRequest, res: Respon
   }
 });
 
-router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/confirm", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const userId = req.user.id.toString();
@@ -1526,7 +1529,7 @@ router.post("/:id/confirm", protect, async (req: AuthRequest, res: Response): Pr
  * POST /api/contracts/:id/reject-confirmation
  * La otra parte rechaza la propuesta de horas → crea disputa automáticamente
  */
-router.post("/:id/reject-confirmation", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/reject-confirmation", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const userId = req.user.id.toString();
@@ -1706,7 +1709,7 @@ router.post("/:id/approve-modification", protect, modificacionCerrada);
  * Request contract cancellation - requires admin approval
  * While pending, the job publication is paused
  */
-router.post("/:id/request-cancellation", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/request-cancellation", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { reason, category } = req.body;
@@ -1922,7 +1925,7 @@ router.get("/:id/cancellation-request", protect, async (req: AuthRequest, res: R
   }
 });
 
-router.post("/:id/cancel", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/cancel", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   // Redirect to request-cancellation for proper admin approval flow
   res.status(400).json({
     success: false,
@@ -1944,7 +1947,7 @@ router.post("/:id/cancel", protect, async (req: AuthRequest, res: Response): Pro
  * El registro queda aunque después se cancele: un botón de pánico que se puede
  * borrar no sirve como evidencia, y es exactamente cuando más hace falta.
  */
-router.post("/:id/emergencia", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/emergencia", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const contract = await Contract.findByPk(req.params.id, {
       include: [{ model: Job, as: 'job', attributes: ['id', 'title', 'neighborhood', 'location', 'addressStreet', 'addressNumber', 'addressDetails'] }],
@@ -2049,7 +2052,7 @@ router.post("/:id/emergencia", protect, async (req: AuthRequest, res: Response):
  * cliente cuando el trabajador ya le dijo por chat -- pero la opción la elige
  * siempre el cliente, porque es su plata.
  */
-router.post("/:id/worker-unavailable", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/worker-unavailable", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { opcion, motivo } = req.body;
     const contract = await Contract.findByPk(req.params.id);
@@ -2201,7 +2204,7 @@ router.post("/:id/worker-unavailable", protect, async (req: AuthRequest, res: Re
  * - Requires approval from the worker (doer)
  * POST /api/contracts/:id/request-extension
  */
-router.post("/:id/request-extension", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/request-extension", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { extensionDays, extensionAmount, extensionNotes } = req.body;
@@ -2363,7 +2366,7 @@ router.post("/:id/request-extension", protect, async (req: AuthRequest, res: Res
  * Approve contract extension
  * POST /api/contracts/:id/approve-extension
  */
-router.post("/:id/approve-extension", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/approve-extension", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
@@ -2530,7 +2533,7 @@ router.post("/:id/approve-extension", protect, async (req: AuthRequest, res: Res
  * Reject contract extension
  * POST /api/contracts/:id/reject-extension
  */
-router.post("/:id/reject-extension", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/reject-extension", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { reason } = req.body;
@@ -2668,7 +2671,7 @@ router.post("/:id/reject-extension", protect, async (req: AuthRequest, res: Resp
  * Generate pairing code for contract
  * POST /api/contracts/:id/generate-pairing
  */
-router.post("/:id/generate-pairing", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/generate-pairing", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const contract = await Contract.findByPk(id);
@@ -2750,7 +2753,7 @@ router.post("/:id/generate-pairing", protect, async (req: AuthRequest, res: Resp
  * Confirm pairing code
  * POST /api/contracts/:id/confirm-pairing
  */
-router.post("/:id/confirm-pairing", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/confirm-pairing", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { code, latitude, longitude } = req.body;
@@ -2896,7 +2899,7 @@ router.post("/:id/confirm-pairing", protect, async (req: AuthRequest, res: Respo
  * Both the client and the doer must call this endpoint independently to confirm presence.
  * POST /api/contracts/:id/force-start-pairing
  */
-router.post("/:id/force-start-pairing", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/force-start-pairing", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const userId = req.user.id;
@@ -2993,7 +2996,7 @@ router.post("/:id/approve-price-change", protect, precioDesdeElTrabajo);
 // @route   POST /api/contracts/:id/claim-tasks
 // @desc    Client claims uncompleted tasks before confirming contract completion
 // @access  Private (Client only)
-router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/claim-tasks", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { taskIds, newEndDate, reason } = req.body;
@@ -3144,7 +3147,7 @@ router.post("/:id/claim-tasks", protect, async (req: AuthRequest, res: Response)
 // @route   POST /api/contracts/:id/respond-task-claim
 // @desc    Worker responds to task claim (accept or reject)
 // @access  Private (Doer only)
-router.post("/:id/respond-task-claim", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/respond-task-claim", protect, contratoAbierto, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { accept, rejectionReason } = req.body;

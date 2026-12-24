@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import { contratoAbierto } from '../../services/contratoCerrado.js';
 import { Contract } from "../../models/sql/Contract.model.js";
 import { User } from "../../models/sql/User.model.js";
 import { Job } from "../../models/sql/Job.model.js";
@@ -365,6 +366,7 @@ router.put(
   "/:id",
   requireRole("owner"),
   verifyOwnerPassword,
+  contratoAbierto,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { status, price, notes } = req.body;
@@ -795,6 +797,7 @@ router.post(
 router.post(
   "/:id/change-status",
   requirePermission("contracts:update"),
+  contratoAbierto,
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { status, reason, linkedDisputeId } = req.body;
