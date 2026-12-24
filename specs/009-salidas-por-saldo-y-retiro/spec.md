@@ -40,12 +40,14 @@ Hallazgos que se desprenden de esa tabla:
 - **«Gestión de pagos» queda solo para la plata que entra:** verificar los pagos de clientes y dejarlos en garantía. **«Retiros» queda para la plata que sale.** Desaparecen «Confirmar para pago», «Pagos a trabajadores» y «Marcar como pagado» como pasos del pago al trabajador.
 - **El contrato y su plata avanzan solos con el tiempo y los hitos.** El contrato empieza en su fecha de inicio. Termina cuando las dos partes lo confirman o por la confirmación automática. Al terminar, el cobro se acredita al saldo. Al vencer el plazo de reclamo (y la liberación de Mercado Pago), ese cobro pasa a retirable. Ningún botón del panel adelanta esos pasos.
 - **Los contratos terminados que hoy esperan en «Pagos a trabajadores»**, en staging y en producción, pasan al saldo de su trabajador con su fecha de liquidación, una sola vez y sin duplicar.
+- **La aplicación del celular se adapta a todo lo anterior** (saldo «a liquidar» y disponible, retiro con comisión y neto, fechas, términos nuevos), y el servidor no le ofrece ningún camino viejo.
+- **Retiro a Binance**, con la misma dinámica que el retiro a una cuenta. Su comisión depende de la red elegida y se detalla antes de confirmar.
+- **Un contrato terminado no se modifica más**: ni las partes ni el equipo cambian su contenido. Solo el sistema anota hechos (el cobro, un reclamo).
 - **Fechas y plazos de lo que sigue** en la línea de tiempo del pago, en el detalle del pago, en los avisos (en la app, push y correo) y en los mensajes del contrato: cuándo empieza, cuándo termina, desde cuándo se puede retirar y cuándo se libera, si un reclamo lo frena.
 
 **No entra:**
 - **Cómo paga el cliente** (Mercado Pago, transferencia, Binance, saldo): no cambia. Esta especificación trata solo la plata que sale.
 - **Las reglas de cuánto se devuelve en una cancelación o un reclamo** (términos 9.1 a 9.3, comisión no reembolsable): no cambian. Cambia solo **por dónde** sale lo que se devuelve.
-- **La aplicación del celular:** su pantalla de saldo y retiros se revisa en una especificación aparte, porque tiene su propio ciclo de publicación. Lo que sí entra es que el servidor no le ofrezca ningún camino viejo.
 - **Los pagos ya hechos al trabajador** (contratos con `paymentStatus = 'paid'`) **y las devoluciones de Mercado Pago ya ejecutadas:** quedan como están. Esto no reescribe la historia.
 - **Los retiros con dinero real en producción, las cuentas bancarias de la plataforma y la facturación:** son el punto 10/11 de la lista de salida y quedan para la salida a producción, como decidió el dueño.
 
@@ -61,7 +63,9 @@ Hallazgos que se desprenden de esa tabla:
 | 6 | Toda devolución a un cliente, incluida la de un pago de Mercado Pago, queda en su saldo con la fecha en que puede retirarla, y **no** se llama a la devolución de Mercado Pago. | Pruebas de integración de una cancelación, un reclamo a favor del cliente y un reembolso de un pago por transferencia y otro de Mercado Pago; la devolución de la pasarela, simulada, no se llama. |
 | 7 | El panel mueve el contrato **solo** al autorizar el pago (verificar el comprobante o aprobar el pago); con Mercado Pago, ni eso: es automático. Después, solo lo cambian el reloj y las partes (inicio, confirmación, confirmación automática, reclamo, cancelación). | Prueba: un pago de Mercado Pago confirmado deja el contrato listo sin intervención; después de verificar una transferencia, el contrato sigue sin empezar hasta su fecha; corriendo el reloj, empieza y termina solo. |
 | 12 | El plazo para reclamar y la fecha de liquidación se cuentan desde **la misma** fecha de fin del contrato, y ninguna modificación posterior del contrato la mueve. | Prueba: se modifica un contrato terminado y ni el plazo de reclamo ni la liquidación cambian. |
-| 13 | Un retiro muestra, antes de confirmarlo, el monto, la comisión de la transferencia y lo que llega neto. De Mercado Pago a Mercado Pago, la comisión es 0. | Prueba de integración y revisión en el navegador. |
+| 14 | Ninguna ruta del servidor permite cambiar el contenido de un contrato terminado. | Prueba que intenta cada ruta de edición sobre un contrato terminado: todas se rechazan. |
+| 15 | La app del celular muestra el saldo «a liquidar» con fecha, el disponible, y pide el retiro con comisión y neto; no ofrece «pedir el cobro» ni reembolso al banco. | Pruebas de la app y revisión en un emulador o en Expo. |
+| 13 | Un retiro muestra, antes de confirmarlo, el monto, la comisión de la transferencia y lo que llega neto. De Mercado Pago a Mercado Pago, la comisión es 0. A Binance, la de la red elegida. | Prueba de integración y revisión en el navegador. |
 | 8 | Cada contrato que hoy está terminado y esperando en «Pagos a trabajadores» queda con **un** movimiento de saldo acreditado, con su fecha de liquidación, y correr el traspaso dos veces no lo duplica. | Traspaso corrido dos veces sobre una base de prueba con esos casos; conteo de movimientos por contrato = 1. En staging: comparación antes y después. |
 | 9 | La línea de tiempo del pago, el detalle del pago, cada aviso de cobro y de devolución y el mensaje de cierre del contrato dicen la fecha desde la que se puede retirar (y que un reclamo la frena). | Pruebas que leen el texto de cada aviso y la respuesta del detalle; revisión en el navegador. |
 | 10 | «Gestión de pagos» muestra solo pagos que entran a la plataforma; «Retiros» muestra todo lo que sale. | Prueba en el navegador de las dos pantallas. |
@@ -75,7 +79,7 @@ Hallazgos que se desprenden de esa tabla:
 - **Los términos cambian** (C8): no se activa el flujo nuevo en producción sin la versión nueva publicada y aceptada.
 - **Las fechas de liquidación usan la regla que ya existe** (fin + días de reclamo, o la liberación de Mercado Pago, la que sea posterior), para que todas las pantallas digan lo mismo.
 - **Toda migración trae su vuelta atrás** (constitución, artículo VI).
-- **La aplicación del celular publicada sigue funcionando**: el servidor responde a sus pedidos viejos con un mensaje claro, no con un error.
+- **La versión del celular ya publicada no se rompe** mientras se publica la nueva: el servidor responde a sus pedidos viejos con un mensaje claro, no con un error mudo.
 
 ## Preguntas abiertas
 

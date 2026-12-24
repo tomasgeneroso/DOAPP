@@ -42,4 +42,14 @@
 | P2 | Comisión del retiro a una cuenta bancaria | **La tasa de Mercado Pago configurada** (`PAYMENT_PROCESSING_FEE_RATE`, que también puede cambiar el panel fiscal). De Mercado Pago a Mercado Pago, 0 % (C1). **Supuesto, a confirmar:** a Binance también se le aplica la tasa configurada, porque el dueño no la nombró. |
 | P3 | Texto legal | **Lo redacta Claude y lo revisa el dueño.** **Supuesto, a confirmar:** los usuarios actuales aceptan la versión nueva **antes de su próximo retiro o pago**, que es cuando les cambia algo. No se los bloquea al entrar. Ya existe la aceptación de una versión nueva de los términos (hay que verlo en el plan). |
 
-Con esto la clarificación queda completa. Sigue el plan.
+
+## Tercera ronda (2026-12-24, al revisar el plan)
+
+| # | Tema | Decisión del dueño |
+|---|---|---|
+| R1 | Cancelación tardía (9.3) | El 50 % del precio va al trabajador; el resto vuelve al cliente como saldo, **menos la comisión y los gastos de la plataforma**. Si cancela el trabajador, no cobra nada y el cliente decide qué hacer con lo que vuelve (también **menos comisión y gastos**). Coincide con los términos 9.3, que retienen la comisión y el costo de procesamiento; 009 no cambia esas cuentas. |
+| R2 | App del celular | **Entra en 009:** se adapta a todos los cambios. |
+| R3 | Contrato terminado | **No se modifica después de terminar.** Se agrega como regla (criterio 14). |
+| R4 | Binance | **Se puede retirar a Binance** con la misma dinámica. La comisión es otra y depende de la red. **Supuesto, a confirmar:** el equipo carga en el panel la comisión de cada red, y el usuario la ve, junto con el neto, antes de confirmar el retiro. |
+| R5 | Aceptación de los términos nuevos | **Al entrar** (reemplaza el supuesto de P3). |
+| R6 | Rutas viejas | Asegurar que no quede ninguna viva: lo controla una prueba en CI (ver plan). |
