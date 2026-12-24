@@ -34,8 +34,12 @@
 
   Esta cadena queda como regla, y cada paso no avanza sin el anterior.
 
-## Preguntas que quedan
+## Respuestas a las preguntas que quedaban (2026-12-24)
 
-- **P1 — Fecha de una devolución de Mercado Pago que no viene de un trabajo terminado** (una cancelación antes de empezar o un rechazo de la publicación): con C2, ¿se usa la fecha que habría tenido el trabajo (su fin pactado más 7 días) o la liberación de Mercado Pago (10 días)? Recomendación: **la que sea posterior de las dos**, porque es la que protege del contracargo.
-- **P2 — Comisión de la transferencia del retiro:** ¿cuánto es para una cuenta bancaria (CBU o CVU) y para Binance? C1 fija el 0 % para Mercado Pago a Mercado Pago. Hace falta el porcentaje o el monto fijo de los demás, o la regla que lo calcula.
-- **P3 — Texto legal (C8):** ¿lo redacto yo y lo revisás, o lo redacta tu abogado? Y ¿cómo aceptan la versión nueva los usuarios actuales: al entrar, antes de su próximo retiro o antes de su próximo pago?
+| # | Pregunta | Decisión |
+|---|---|---|
+| P1 | Fecha de una devolución de Mercado Pago que no viene de un trabajo terminado | **La recomendada:** la que sea posterior entre el fin pactado del trabajo más 7 días y la liberación de Mercado Pago. |
+| P2 | Comisión del retiro a una cuenta bancaria | **La tasa de Mercado Pago configurada** (`PAYMENT_PROCESSING_FEE_RATE`, que también puede cambiar el panel fiscal). De Mercado Pago a Mercado Pago, 0 % (C1). **Supuesto, a confirmar:** a Binance también se le aplica la tasa configurada, porque el dueño no la nombró. |
+| P3 | Texto legal | **Lo redacta Claude y lo revisa el dueño.** **Supuesto, a confirmar:** los usuarios actuales aceptan la versión nueva **antes de su próximo retiro o pago**, que es cuando les cambia algo. No se los bloquea al entrar. Ya existe la aceptación de una versión nueva de los términos (hay que verlo en el plan). |
+
+Con esto la clarificación queda completa. Sigue el plan.
