@@ -45,7 +45,7 @@ Comandos de verificación de uso común:
   - Quedan permitidas solo las acciones que no editan el contenido: abrir un reclamo, calificar y leer.
   - **Verificación**: integración `tests/integration/contratoTerminadoCerrado.test.ts`, que recorre cada ruta de edición sobre un contrato terminado y espera 409, y en la que el reclamo sigue andando.
   - **Riesgo de romper**: una acción legítima después del fin (por ejemplo, subir fotos de entrega tarde). Mitigación: la lista de permitidas queda escrita en el guardián y se revisa con el dueño si algo legítimo queda afuera.
-- [ ] **T5 — Las horas reales no se salen de lo pactado** (R9) · media · `server/routes/contracts.ts:1255-1290` (`/confirm`)
+- [x] **T5 — Las horas reales no se salen de lo pactado** (R9) · media · `server/routes/contracts.ts:1255-1290` (`/confirm`)
   - `proposedStartTime` y `proposedEndTime` tienen que caer entre `startDate` y `endDate`, más un margen del mismo día.
   - **Verificación**: integración: proponer un fin dos días después de `endDate` devuelve 400, y dentro del rango anda.
   - **Riesgo de romper**: un trabajo que de verdad se extendió. Mitigación: para eso existe la extensión, que se pide antes del fin.
@@ -236,4 +236,5 @@ Comandos de verificación de uso común:
 | T2-corrección | hecha | R10: la liquidación vuelve a la regla vieja en `plazosDeLaGarantia`; `finDelContrato` queda solo con el reclamo. Unitarias 2836 (2834 + 2); integración de plazos en verde |
 | T3 | hecha (R11) | `plazoDeReclamoDesdeElFin` 2/4 → 4/4; 48 suites de reclamos, liquidación, saldo, retiros y garantía: 548/548 (se corrigió la fecha de fin imposible de 3 armados de prueba: terminados con el fin dentro de 14 días); unitarias 2837; tipos y lint sin errores |
 | T4 | hecha | `contratoTerminadoCerrado` 0/19 → 22/22 (19 rutas de las partes y `change-status` del panel; sin el guardián, la del panel falla); 16 suites de contratos 205/205 y 6 del panel 69/69 (3 pruebas pasan a esperar el código único `CONTRATO_TERMINADO`, que ni la web ni la app leen); tipos y lint sin errores |
-| T5–T29 | pendiente | — |
+| T5 | hecha | unitarias +3 (`horasReales`, 2840); `horasRealesDentroDeLoPactado` 2/2 (sin la regla, 1 falla); 20 suites de contratos 236/236; tipos y lint sin errores |
+| T6–T29 | pendiente | — |

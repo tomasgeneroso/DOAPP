@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import { horasDentroDeLoPactado, HORAS_FUERA_DE_LO_PACTADO, MENSAJE_HORAS_FUERA_DE_LO_PACTADO } from '../../shared/contratos/horasReales.js';
 import { contratoAbierto } from '../services/contratoCerrado.js';
 import { notaDelCambioDeMonto } from '../../shared/pagos/cambioDeMonto.js';
 import { avisarEnDoapp } from '../services/avisarPorTodosLados.js';
@@ -1268,6 +1269,10 @@ router.post("/:id/confirm", protect, contratoAbierto, async (req: AuthRequest, r
 
       if (endTime <= startTime) {
         res.status(400).json({ success: false, message: "La hora de fin debe ser posterior a la hora de inicio" });
+        return;
+      }
+      if (!horasDentroDeLoPactado({ inicio: startTime, fin: endTime }, { startDate: contract.startDate, endDate: contract.endDate })) {
+        res.status(400).json({ success: false, code: HORAS_FUERA_DE_LO_PACTADO, message: MENSAJE_HORAS_FUERA_DE_LO_PACTADO });
         return;
       }
 
