@@ -96,7 +96,7 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
     const trabajo: any = await crearTrabajo(cliente.id, { status: 'completed', price: monto });
     const contrato: any = await crearContrato(
       { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: monto, clientConfirmedAt: hace30, completedAt: hace30 },
+      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: monto, startDate: new Date(hace30.getTime() - 86_400_000), endDate: hace30, clientConfirmedAt: hace30, completedAt: hace30 },
     );
     await Payment.create({
       contractId: contrato.id, payerId: cliente.id, recipientId: trabajador.id, amount: monto, currency: 'ARS', status: 'confirmed_for_payout',

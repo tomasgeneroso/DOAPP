@@ -52,7 +52,7 @@ describe('mark-paid: sólo se paga lo que está confirmado, por un monto válido
     creados.jobs.push(trabajo.id);
     const contrato = await crearContrato(
       { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: DEBIDO, clientConfirmedAt: hace(30), completedAt: hace(30), ...over },
+      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: DEBIDO, startDate: hace(31), endDate: hace(30), clientConfirmedAt: hace(30), completedAt: hace(30), ...over },
     );
     creados.contratos.push(contrato.id);
     if (estadoDelPago) {

@@ -62,7 +62,7 @@ describe('pagarle al trabajador un contrato respaldado por la publicación', () 
     creados.jobs.push(trabajo.id);
     const contrato: any = await crearContrato(
       { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', clientConfirmed: true, doerConfirmed: true, clientConfirmedAt: haceDias(opciones.terminadoHaceDias ?? 60), ...opciones.contrato },
+      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', clientConfirmed: true, doerConfirmed: true, startDate: haceDias((opciones.terminadoHaceDias ?? 60) + 1), endDate: haceDias(opciones.terminadoHaceDias ?? 60), clientConfirmedAt: haceDias(opciones.terminadoHaceDias ?? 60), ...opciones.contrato },
     );
     creados.contratos.push(contrato.id);
     return { pub, trabajo, contrato };

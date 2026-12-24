@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { vencePlazoDeReclamo } from '../../shared/pagos/finDelContrato.js';
 import { sanitizePlainText } from "../utils/sanitizer.js";
 import { getEffectiveTier } from '../services/platformPhase.js';
 import { protect, AuthRequest } from "../middleware/auth";
@@ -132,10 +133,10 @@ router.post(
       // (10.7). Aca decia un mes mientras los terminos decian 7 dias: el
       // usuario firmo 7, y es lo que se aplica.
       if (contract.status === 'completed') {
-        // updatedAt es la fecha en que paso a completed.
-        const completedDate = new Date(contract.updatedAt);
-        const limite = new Date(completedDate);
-        limite.setDate(limite.getDate() + POLITICAS.DIAS_PARA_DISPUTAR);
+        // Se cuenta desde la fecha de fin del contrato (spec 009, T3), que una extensión aprobada actualiza. Antes se contaba desde
+        // updatedAt, que se mueve con cualquier escritura posterior (el estado del pago, una nota) y estiraba el plazo sin que nadie lo eligiera.
+        const limite = vencePlazoDeReclamo(contract, POLITICAS.DIAS_PARA_DISPUTAR)
+          ?? new Date(new Date(contract.updatedAt).getTime() + POLITICAS.DIAS_PARA_DISPUTAR * 86_400_000);
 
         if (new Date() > limite) {
           res.status(400).json({

@@ -9,6 +9,7 @@
  * fecha de fin pactada.
  */
 import { diaArgentino, horaArgentina } from '../fechas/zonaArgentina.js';
+import { vencePlazoDeReclamo } from './finDelContrato.js';
 
 export interface ContratoParaLosPlazos {
   status?: string | null;
@@ -60,7 +61,9 @@ export function plazosDeLaGarantia(
   const termina = fecha(contrato.completedAt) ?? fecha(contrato.clientConfirmedAt) ?? fecha(contrato.endDate);
   const terminado = String(contrato.status) === 'completed';
   const libMp = fecha(opciones.liberaMercadoPagoEl);
-  const seLibera = termina ? new Date(Math.max(termina.getTime() + opciones.diasDeReclamo * DIA, libMp?.getTime() ?? 0)) : null;
+  // Nunca antes de que venza el plazo para reclamar, que se cuenta desde la fecha de fin (spec 009, la misma regla que `pagableDesde`).
+  const venceElReclamo = vencePlazoDeReclamo(contrato, opciones.diasDeReclamo)?.getTime() ?? 0;
+  const seLibera = termina ? new Date(Math.max(termina.getTime() + opciones.diasDeReclamo * DIA, libMp?.getTime() ?? 0, venceElReclamo)) : null;
   const base = {
     empieza: empieza?.toISOString() ?? null,
     termina: termina?.toISOString() ?? null,

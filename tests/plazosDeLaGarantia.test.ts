@@ -18,6 +18,10 @@ describe('plazos de la garantía', () => {
     const p = plazosDeLaGarantia({ status: 'completed', endDate: '2027-01-10T21:00:00Z', completedAt: '2027-01-09T15:00:00Z' }, { diasDeReclamo: 3, liberaMercadoPagoEl: '2027-01-20T15:00:00Z' });
     expect([p.etapa, p.estimada, p.seLibera]).toEqual(['terminado', false, '2027-01-20T15:00:00.000Z']);
   });
+  it('009: confirmado antes del fin, no se libera antes de que venza el reclamo (fin + días)', () => {
+    const p = plazosDeLaGarantia({ status: 'completed', endDate: '2027-01-10T21:00:00Z', clientConfirmedAt: '2027-01-08T21:00:00Z' }, { diasDeReclamo: 3 });
+    expect(p.seLibera).toBe('2027-01-13T21:00:00.000Z');
+  });
   it('cancelado no se libera', () => {
     expect(plazosDeLaGarantia({ status: 'cancelled', endDate: '2027-01-10T21:00:00Z' }, opc).seLibera).toBeNull();
   });

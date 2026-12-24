@@ -32,7 +32,7 @@ Comandos de verificación de uso común:
     - `tests/integration/finPactadoAntesDeContratar.test.ts`: antes 2 de 3 fallaban; después 3/3;
     - más las suites que contratan o tocan el fin flexible.
   - **Riesgo de romper**: una pantalla que esperaba poder elegir trabajador sin fecha. Mitigación: el mensaje del servidor explica qué hacer.
-- [ ] **T3 — El servidor cuenta los plazos desde `endDate`** · alta · `server/routes/disputes.ts:131-145`, `server/services/liberacionDeSaldo.ts:95-110` (`pagableDesde`), `server/services/chatDelEquipo.ts`, `server/jobs/autoConfirmContracts.ts`
+- [x] **T3 — El servidor cuenta los plazos desde `endDate`** · alta · `server/routes/disputes.ts:131-145`, `server/services/liberacionDeSaldo.ts:95-110` (`pagableDesde`), `server/services/chatDelEquipo.ts`, `server/jobs/autoConfirmContracts.ts`
   - Todos los cálculos usan T2. La confirmación automática sigue siendo `endDate` + 24 h.
   - **Verificación**: integración nueva `tests/integration/finUnicoDelContrato.test.ts`:
     - se termina un contrato, se toca su `updatedAt` y su `actualEndDate`;
@@ -234,5 +234,5 @@ Comandos de verificación de uso común:
 | T2 | hecha | unitarias 2834 → 2840 (+5 de `finDelContrato`, +1 de `plazosDeLaGarantia`); integración `garantiaHastaTerminar` y `detalleDelPago` 14/14; tipos y lint sin errores |
 | T2b | hecha | `finPactadoAntesDeContratar` 0/2 → 3/3; 49 suites que contratan o tocan fin flexible: 639/639; tipos y lint sin errores |
 | T2-corrección | hecha | R10: la liquidación vuelve a la regla vieja en `plazosDeLaGarantia`; `finDelContrato` queda solo con el reclamo. Unitarias 2836 (2834 + 2); integración de plazos en verde |
-| T3 | **en espera**: el dueño decide si el reclamo cuenta desde `endDate` | — |
+| T3 | hecha (R11) | `plazoDeReclamoDesdeElFin` 2/4 → 4/4; 48 suites de reclamos, liquidación, saldo, retiros y garantía: 548/548 (se corrigió la fecha de fin imposible de 3 armados de prueba: terminados con el fin dentro de 14 días); unitarias 2837; tipos y lint sin errores |
 | T4–T29 | pendiente | — |

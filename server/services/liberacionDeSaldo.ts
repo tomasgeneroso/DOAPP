@@ -1,5 +1,6 @@
 import { QueryTypes } from 'sequelize';
 import { PAGO_TRABAJADOR_RETENCION_DIAS, POLITICAS } from '../../shared/constants/policies.js';
+import { vencePlazoDeReclamo } from '../../shared/pagos/finDelContrato.js';
 import { etiquetaDelAFavor, type AFavorPendienteItem, type CobroPendiente, type ReferenciaDelCobro } from '../../shared/pagos/aFavorPendiente.js';
 import { conceptoDelCredito, NOMBRE_DEL_CONCEPTO } from '../../shared/pagos/retiroPorContrato.js';
 
@@ -25,6 +26,7 @@ export type { AFavorPendienteItem, CobroPendiente };
  */
 
 export interface ContratoParaLiberar {
+  endDate?: Date | string | null;
   completedAt?: Date | null;
   clientConfirmedAt?: Date | null;
   updatedAt?: Date | null;
@@ -100,7 +102,10 @@ export function pagableDesde(
   liberaMpEl_?: Date | string | null,
 ): Date {
   const fin = contract.completedAt || contract.clientConfirmedAt || contract.updatedAt || new Date();
-  const porRetencion = new Date(fin).getTime() + PAGO_TRABAJADOR_RETENCION_DIAS * 86_400_000;
+  // Regla vieja (dueño, 2026-12-24: «el sistema viejo de plazos de liquidación está bien»), con un piso: nunca antes de que venza el plazo
+  // para reclamar, que se cuenta desde la fecha de fin (spec 009, C4: el reclamo se resuelve antes de liberar la plata).
+  const venceElReclamo = vencePlazoDeReclamo(contract, PAGO_TRABAJADOR_RETENCION_DIAS)?.getTime() ?? 0;
+  const porRetencion = Math.max(new Date(fin).getTime() + PAGO_TRABAJADOR_RETENCION_DIAS * 86_400_000, venceElReclamo);
   const diasMp = diasDeLiberacionMp();
   const porLiberacionMp = liberaMpEl_
     ? new Date(liberaMpEl_).getTime()

@@ -63,7 +63,7 @@ export async function liquidacionDelContrato(contrato: any, ahora: Date = new Da
 
   if (estado === 'liberado') {
     const desde = pagableDesde(
-      { completedAt: contrato.completedAt ?? null, clientConfirmedAt: contrato.clientConfirmedAt ?? null, updatedAt: contrato.updatedAt ?? null },
+      { endDate: contrato.endDate ?? null, completedAt: contrato.completedAt ?? null, clientConfirmedAt: contrato.clientConfirmedAt ?? null, updatedAt: contrato.updatedAt ?? null },
       pagadoEl,
       moneyRelease,
     );
@@ -78,8 +78,8 @@ export async function liquidacionDelContrato(contrato: any, ahora: Date = new Da
   // Si ya pasó (el cron todavía no lo corrió), el plazo se cuenta desde ahora.
   const confirmaSolaEfectiva = confirmaSola && confirmaSola.getTime() < ahora.getTime() ? ahora : confirmaSola;
 
-  const desdeSiNadie = confirmaSolaEfectiva ? pagableDesde({ completedAt: confirmaSolaEfectiva }, pagadoEl, moneyRelease) : null;
-  const desdeSiConfirmanHoy = pagableDesde({ completedAt: ahora }, pagadoEl, moneyRelease);
+  const desdeSiNadie = confirmaSolaEfectiva ? pagableDesde({ endDate: contrato.endDate ?? null, completedAt: confirmaSolaEfectiva }, pagadoEl, moneyRelease) : null;
+  const desdeSiConfirmanHoy = pagableDesde({ endDate: contrato.endDate ?? null, completedAt: ahora }, pagadoEl, moneyRelease);
 
   return {
     estado,
