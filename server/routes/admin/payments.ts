@@ -2557,6 +2557,18 @@ router.post("/:paymentId/confirm-for-payout", protect, requireRole('admin', 'sup
       return;
     }
 
+    // La plata queda en garantía hasta que el trabajo TERMINA. Antes se podía confirmar con el contrato recién creado, y al trabajador le llegaba
+    // «Pronto recibirás el dinero» por un trabajo que no había hecho (pago 5be32644 en staging, 2026-12-23).
+    const delContrato: any = payment.contractId ? await Contract.findByPk(payment.contractId, { attributes: ['id', 'status'] }) : null;
+    if (!delContrato || String(delContrato.status) !== 'completed') {
+      res.status(409).json({
+        success: false,
+        code: 'PAYOUT_ANTES_DE_TERMINAR',
+        message: 'La plata queda en garantía hasta que el trabajo termine. Se confirma para pagar al trabajador cuando el contrato está completado.',
+      });
+      return;
+    }
+
     // Update payment to confirmed_for_payout (ready for worker payout)
     payment.status = 'confirmed_for_payout';
     if (notes) {
@@ -2615,6 +2627,48 @@ router.post("/:paymentId/confirm-for-payout", protect, requireRole('admin', 'sup
   } catch (error: any) {
     console.error("Confirm for payout error:", error);
     res.status(500).json({ success: false, message: error.message || "Error confirmando pago" });
+  }
+});
+
+/**
+ * Volver a la garantía un pago que se confirmó para pagar al trabajador ANTES de que el trabajo terminara (pasaba antes de que se exigiera el
+ * contrato completado). Solo si al trabajador todavía no se le pagó nada por ese contrato.
+ * POST /api/admin/payments/:paymentId/back-to-escrow
+ */
+router.post("/:paymentId/back-to-escrow", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { paymentId } = req.params;
+    if (!isValidUUID(paymentId)) {
+      res.status(400).json({ success: false, message: "ID de pago inválido" });
+      return;
+    }
+    const payment: any = await Payment.findByPk(paymentId);
+    if (!payment) {
+      res.status(404).json({ success: false, message: "Pago no encontrado" });
+      return;
+    }
+    const contrato: any = payment.contractId ? await Contract.findByPk(payment.contractId) : null;
+    if (payment.status !== 'confirmed_for_payout' || !contrato || String(contrato.status) === 'completed' || contrato.paymentStatus === 'paid') {
+      res.status(409).json({ success: false, message: 'Solo vuelve a la garantía un pago confirmado para pagar cuyo contrato todavía no terminó ni se le pagó al trabajador.' });
+      return;
+    }
+    const [filas] = await Payment.update({ status: 'held_escrow' } as any, { where: { id: paymentId, status: 'confirmed_for_payout' } });
+    if (filas === 0) {
+      res.status(409).json({ success: false, message: 'El pago cambió de estado mientras tanto. Recargá la lista.' });
+      return;
+    }
+    contrato.paymentStatus = 'escrow';
+    contrato.escrowStatus = 'held_escrow';
+    await contrato.save();
+    void logAudit({
+      req, action: 'payment.back_to_escrow', category: 'payment', severity: 'medium',
+      description: `Volvió a la garantía el pago ${paymentId}: se había confirmado para pagar antes de que el trabajo terminara`,
+      targetModel: 'Payment', targetId: paymentId,
+    });
+    res.json({ success: true, message: 'El pago volvió a la garantía. Se confirma para pagar cuando el trabajo termine.', data: { id: paymentId, status: 'held_escrow' } });
+  } catch (error: any) {
+    console.error("Back to escrow error:", error);
+    res.status(500).json({ success: false, message: error.message || "Error" });
   }
 });
 

@@ -243,8 +243,8 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
     const contracts = await Contract.findAll({
       where: {
         id: { [Op.in]: confirmedContractIds },
-        // Worker hasn't been paid yet (not 'completed')
-        status: { [Op.notIn]: ['cancelled', 'rejected'] }
+        // Solo los trabajos TERMINADOS se le pagan al trabajador: antes entraba cualquier contrato no cancelado (2026-12-23).
+        status: 'completed'
       },
       include: [
         {
@@ -987,8 +987,9 @@ router.post("/:contractId/mark-paid", protect, requireRole('admin', 'super_admin
       res.status(409).json({ success: false, code: 'PAYOUT_YA_PAGADO', message: 'Este contrato ya figura como pagado al trabajador.' });
       return;
     }
-    if (['cancelled', 'rejected'].includes(String(contract.status))) {
-      res.status(409).json({ success: false, code: 'PAYOUT_CONTRATO_NO_PAGABLE', message: `Un contrato ${contract.status} no se le paga al trabajador.` });
+    if (String(contract.status) !== 'completed') {
+      // Antes solo se rechazaban los cancelados: un contrato sin terminar se podía marcar pagado (2026-12-23).
+      res.status(409).json({ success: false, code: 'PAYOUT_CONTRATO_NO_PAGABLE', message: `Al trabajador se le paga cuando el trabajo termina (este contrato está ${contract.status}).` });
       return;
     }
 

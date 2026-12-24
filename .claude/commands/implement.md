@@ -76,3 +76,9 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
    pantalla la reinventa mal. Va en `shared/` y la importan las dos. La tarea
    «Datos de matrícula» usaba «tiene profesión» en vez de «tiene una profesión
    regulada» (T18t).
+10. **Un botón del panel que mueve plata se valida en el servidor contra el
+    estado del NEGOCIO, no solo contra el del pago.** «Confirmar para pago»
+    miraba que el pago estuviera en garantía, pero no que el trabajo hubiera
+    terminado. Ante cada acción de dinero preguntate: ¿qué tiene que haber
+    pasado en el mundo real para que esto sea correcto? Y probá la acción
+    con ese hecho todavía sin cumplirse (T18u).

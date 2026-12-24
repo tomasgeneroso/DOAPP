@@ -661,3 +661,18 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
   - tipos: ok;
   - lint: 0 errores y 118 avisos de base;
   - navegador: `cambio-de-monto-en-el-panel`, `detalle-del-pago`, `cambio-de-presupuesto` y `sincronia-del-contrato`, 10/10.
+
+### T18u — La garantía se libera cuando el trabajo termina ✅
+- Hallazgo del dueño (24/12): en el pago 5be32644, «Confirmar para pago» se aceptó con el contrato recién creado. El trabajador recibió «Pronto recibirás el dinero», el contrato entró a «Pagos a trabajadores» y se podía marcar pagado sin que hubiera hecho el trabajo. La plata no salió: la transferencia la marca un administrador.
+- Arreglo:
+  - `confirm-for-payout` exige el contrato completado (409 `PAYOUT_ANTES_DE_TERMINAR`);
+  - la lista de «Pagos a trabajadores» y `mark-paid` exigen el contrato completado;
+  - `back-to-escrow` devuelve a la garantía un pago confirmado antes de tiempo (solo con el contrato sin terminar y sin pagar);
+  - en el panel, «En garantía hasta que el trabajo termine» y el botón «Volver a garantía».
+- Verificación:
+  - `garantiaHastaTerminar`: 4/4 (con el código anterior, fallan 3);
+  - las 10 suites del pago al trabajador: 149/149;
+  - unitarias: 2830;
+  - tipos: ok;
+  - lint: 0 errores.
+- Staging: 5be32644 se arregla con «Volver a garantía».

@@ -109,7 +109,7 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
     {
       key: 'confirmed_for_payout',
       label: 'Confirmado para pago',
-      description: 'Listo para transferir al trabajador (aparece en Pagos a Trabajadores).',
+      description: 'Con el trabajo terminado, listo para transferir al trabajador (aparece en Pagos a Trabajadores).',
       done: cur >= rank('confirmed_for_payout'),
       current: status === 'held_escrow',
     },
@@ -197,7 +197,10 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
                         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />} Pasar a escrow
                       </button>
                     )}
-                    {status === 'held_escrow' && (
+                    {status === 'held_escrow' && String(payment?.contract?.status) !== 'completed' && (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">En garantía hasta que el trabajo termine.</span>
+                    )}
+                    {status === 'held_escrow' && String(payment?.contract?.status) === 'completed' && (
                       <button onClick={() => onPayout(payment.id)} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50">
                         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />} Confirmar para pago
                       </button>

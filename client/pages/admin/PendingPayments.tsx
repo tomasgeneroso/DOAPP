@@ -931,6 +931,26 @@ export default function PendingPayments() {
     }
   };
 
+  // Deshacer un «Confirmar para pago» hecho antes de que el trabajo terminara: el pago vuelve a la garantía.
+  const handleVolverAGarantia = async (paymentId: string) => {
+    if (!confirm("El trabajo todavía no terminó. ¿Volver este pago a la garantía? Se confirma para pagar al trabajador cuando el contrato esté completado.")) return;
+    try {
+      setApprovingPaymentId(paymentId);
+      const token = localStorage.getItem("token");
+      const response = await fetch(`/api/admin/payments/${paymentId}/back-to-escrow`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      });
+      const data = await response.json();
+      alert(data.success ? `✅ ${data.message}` : data.message || "No se pudo volver a la garantía");
+      if (data.success) loadVerificationPayments();
+    } catch {
+      alert("No se pudo volver a la garantía");
+    } finally {
+      setApprovingPaymentId(null);
+    }
+  };
+
   // Confirmar para Pago a Trabajador (Step 3: mover de escrow a pendiente de pago)
   const handleConfirmForPayout = async (paymentId: string) => {
     if (!confirm("¿Confirmas que este pago debe pasar a 'Pagos a Trabajadores (Pendiente)'? Esto indica que el trabajo fue completado y el pago al trabajador está listo para procesarse.")) return;
@@ -2176,8 +2196,24 @@ export default function PendingPayments() {
                                   )}
                                 </button>
                               )}
-                              {/* Show confirm for payout button for escrow payments */}
-                              {String(payment.status) === "held_escrow" && (
+                              {/* La plata queda en garantía hasta que el trabajo termina: el botón aparece con el contrato completado. */}
+                              {String(payment.status) === "held_escrow" && String((payment as any).contract?.status) !== "completed" && (
+                                <span className="text-xs text-gray-500 dark:text-gray-400" data-testid="garantia-hasta-terminar">
+                                  En garantía hasta que el trabajo termine
+                                </span>
+                              )}
+                              {String(payment.status) === "confirmed_for_payout" && (payment as any).contract && String((payment as any).contract?.status) !== "completed" && (
+                                <button
+                                  onClick={() => handleVolverAGarantia(payment.id)}
+                                  disabled={approvingPaymentId === payment.id}
+                                  className="px-3 py-1.5 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg disabled:opacity-50"
+                                  title="Se confirmó para pagar antes de que el trabajo terminara"
+                                  data-testid="volver-a-garantia"
+                                >
+                                  Volver a garantía
+                                </button>
+                              )}
+                              {String(payment.status) === "held_escrow" && String((payment as any).contract?.status) === "completed" && (
                                 <button
                                   onClick={() => handleConfirmForPayout(payment.id)}
                                   disabled={approvingPaymentId === payment.id}
