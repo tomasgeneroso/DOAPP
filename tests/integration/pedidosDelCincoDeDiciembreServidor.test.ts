@@ -147,7 +147,7 @@ describe('pedidos del 2026-12-05 en el servidor', () => {
       creados.jobs.push(trabajo.id);
       const contrato: any = await crearContrato(
         { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-        { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', clientConfirmed: true, doerConfirmed: true, clientConfirmedAt: haceDias(60), ...(opciones.contrato ?? {}) },
+        { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', clientConfirmed: true, doerConfirmed: true, clientConfirmedAt: haceDias(60), startDate: haceDias(61), endDate: haceDias(60), ...(opciones.contrato ?? {}) },
       );
       creados.contratos.push(contrato.id);
       return { pub, trabajo, contrato };

@@ -28,7 +28,7 @@ describe('pagos a trabajadores: un pago por trabajador', () => {
   const contrato = async (trabajoId: string, doer: any, precio: number) => {
     const c: any = await crearContrato(
       { jobId: trabajoId, clientId: cliente.id, doerId: doer.id },
-      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: precio, clientConfirmedAt: hace(30), completedAt: hace(30) },
+      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: precio, clientConfirmedAt: hace(30), completedAt: hace(30), startDate: hace(31), endDate: hace(30) },
     );
     contratos.push(c.id);
     // El pago de cada contrato, confirmado para pagar.

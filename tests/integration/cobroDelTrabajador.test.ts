@@ -41,7 +41,7 @@ describe('cobro de un trabajo de un solo lugar: en espera y pedido', () => {
     creados.jobs.push(trabajo.id);
     const contrato: any = await crearContrato(
       { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: 'completed', paymentStatus: 'pending_payout', price: 5000, clientConfirmed: true, doerConfirmed: true, clientConfirmedAt: fin, completedAt: fin },
+      { status: 'completed', paymentStatus: 'pending_payout', price: 5000, clientConfirmed: true, doerConfirmed: true, clientConfirmedAt: fin, completedAt: fin, startDate: new Date(fin.getTime() - DIA), endDate: fin },
     );
     creados.contratos.push(contrato.id);
     return contrato;

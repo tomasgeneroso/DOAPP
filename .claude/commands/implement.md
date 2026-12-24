@@ -100,3 +100,13 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     antes de escribir la pregunta. Y si la regla existe pero el código no la
     cumple en todos los estados, el hallazgo es el hueco, no una pregunta
     nueva (la regla de 007 solo valía con la publicación abierta).
+13. **Una regla nueva que lee un campo se verifica con la suite entera, en
+    tandas, no con las suites que elegí por nombre.** En 009 T3 el piso del
+    reclamo empezó a leer `endDate`; corrí 48 suites «de reclamos y
+    liquidación» y el CI de staging encontró otra (`cobroDelTrabajador`) cuyo
+    armado creaba un contrato terminado sin `endDate`, con el de por defecto en
+    el futuro. Dos pasos: (a) buscá los armados que no ponen el campo
+    (`grep -L endDate` sobre las pruebas que crean contratos terminados) y
+    corregilos todos juntos; (b) corré `scripts/integracion-por-tandas.sh N 4`
+    para N = 1..4 (la suite en un solo proceso se queda sin memoria) antes de
+    mezclar a staging.
