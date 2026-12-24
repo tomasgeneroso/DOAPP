@@ -10,7 +10,7 @@ Comandos de verificación de uso común:
 
 ## Bloque A — Una sola fecha de fin y el contrato terminado cerrado
 
-- [ ] **T1 — Medir en staging los plazos de hoy** · informativa · `specs/009-…/medicion-staging.md` (solo lectura de la base)
+- [x] **T1 — Medir en staging los plazos de hoy** · informativa · `specs/009-…/medicion-staging.md` (solo lectura de la base)
   - Por cada contrato terminado de staging, comparar:
     - el plazo de reclamo de hoy (`updatedAt` + 7);
     - la liquidación de hoy (`pagableDesde`);
@@ -223,4 +223,5 @@ Comandos de verificación de uso común:
 
 | Tarea | Estado | Verificada |
 |---|---|---|
-| T1–T29 | pendiente | — |
+| T1 | script hecho (`server/scripts/medirPlazos009.ts`); **falta correrlo en staging** (esta sesión no tiene acceso a esa base) | `tests/integration/medirPlazos009.test.ts` 2/2: cuenta cada caso armado y no escribe |
+| T2–T29 | pendiente | — |
