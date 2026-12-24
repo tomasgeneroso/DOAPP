@@ -52,7 +52,7 @@ Comandos de verificación de uso común:
 
 ## Bloque B — El cobro de un lugar va al saldo como el de varios
 
-- [ ] **T6 — Un solo camino de acreditación al terminar** · alta · `server/jobs/autoConfirmContracts.ts:118-135`, `server/routes/contracts.ts:1366-1477`, `server/services/quotePayment.ts:334` (`anotarElCobroDelContrato`)
+- [x] **T6 — Un solo camino de acreditación al terminar** · alta · `server/jobs/autoConfirmContracts.ts:118-135`, `server/routes/contracts.ts:1366-1477`, `server/services/quotePayment.ts:334` (`anotarElCobroDelContrato`)
   - Siempre `alSaldo: true`, con `disponibleDesde = liquidaDesde(...)` y el asiento marcado «a liquidar».
   - Al acreditarse, el contrato y su pago pasan a terminado (sin `pending_payout`).
   - **Verificación**: integración `tests/integration/cobroAlSaldo.test.ts` con un contrato de un lugar y otro de varios:
@@ -237,4 +237,5 @@ Comandos de verificación de uso común:
 | T3 | hecha (R11) | `plazoDeReclamoDesdeElFin` 2/4 → 4/4; 48 suites de reclamos, liquidación, saldo, retiros y garantía: 548/548 (se corrigió la fecha de fin imposible de 3 armados de prueba: terminados con el fin dentro de 14 días); unitarias 2837; tipos y lint sin errores; corrección posterior: 3 armados más sin `endDate` que el CI de staging encontró (`cobroDelTrabajador`, `pagosPorTrabajador`, `pedidosDelCincoDeDiciembreServidor`), 19/19 — lección 13 |
 | T4 | hecha | `contratoTerminadoCerrado` 0/19 → 22/22 (19 rutas de las partes y `change-status` del panel; sin el guardián, la del panel falla); 16 suites de contratos 205/205 y 6 del panel 69/69 (3 pruebas pasan a esperar el código único `CONTRATO_TERMINADO`, que ni la web ni la app leen); tipos y lint sin errores |
 | T5 | hecha | unitarias +3 (`horasReales`, 2840); `horasRealesDentroDeLoPactado` 2/2 (sin la regla, 1 falla); 20 suites de contratos 236/236; tipos y lint sin errores |
-| T6–T29 | pendiente | — |
+| T6 | hecha | `cobroAlSaldo` 0/4 → 4/4 (uno y tres lugares, por los dos cierres; asiento `completed` con `disponibleDesde` = la regla vieja de `pagableDesde` más el piso del reclamo, porque `liquidaDesde` se quitó por R10; retiro antes de la fecha → 400 sin crear nada; dos corridas no duplican). Suite entera en tandas: 2669 pruebas, 3 cambiaron a propósito en `confirmarContratoUnaSolaVez` (un lugar ya no queda «pendiente»; el contrato y el pago `confirmed_for_payout` pasan a `completed`; uno `refunded` no se toca), 18/18. Tipos y lint sin errores |
+| T7–T29 | pendiente | — |

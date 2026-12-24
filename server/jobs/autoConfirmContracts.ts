@@ -13,8 +13,6 @@ import { avisarContratoAlChatDelEquipo } from '../services/chatDelEquipo.js';
 import { Op } from 'sequelize';
 import { POLITICAS } from '../../shared/constants/policies.js';
 import { fallaDeTarea } from '../services/avisarFalla.js';
-import { anotarElCobroDelContrato } from '../services/quotePayment.js';
-import { disponibleDesdeDeUnCobro } from '../services/liberacionDeSaldo.js';
 
 /**
  * Horas en awaiting_confirmation antes de confirmar solo y liberar el escrow.
@@ -122,19 +120,11 @@ export function startAutoConfirmContractsJob() {
             contract.actualEndDate = contract.proposedEndTime || contract.endDate;
             await contract.save();
 
-            // El cobro de quien trabajó: el mismo movimiento único que al confirmar a mano. Con varios lugares se acredita al saldo (antes quedaba «pendiente» para
-            // siempre y esas personas no cobraban); con un lugar queda pendiente hasta que el equipo transfiere.
-            if (workerPaymentAmount > 0 && doer) {
-              const trabajoEntero = await Job.findByPk(contract.jobId, { attributes: ['id', 'title', 'maxWorkers'] });
-              const variosLugares = (Number(trabajoEntero?.maxWorkers) || 1) > 1;
-              await anotarElCobroDelContrato({
-                userId: String(doer.id),
-                contractId: String(contract.id),
-                monto: workerPaymentAmount,
-                descripcion: `Cobro por el trabajo «${trabajoEntero?.title || job?.title || 'Contrato'}»`,
-                alSaldo: variosLugares,
-                metadata: { jobId: String(contract.jobId), disponibleDesde: disponibleDesdeDeUnCobro(contract as any, pagoDelCliente as any), ...(variosLugares ? { isMultiWorker: true } : {}) },
-              });
+            // El cobro de quien trabajó, por el mismo camino que al confirmar a mano: al saldo, con su fecha de liquidación (spec 009, T6).
+            if (doer) {
+              const trabajoEntero = await Job.findByPk(contract.jobId, { attributes: ['id', 'title', 'maxWorkers', 'price'] });
+              const { acreditarElCobroAlTerminar } = await import('../services/cobroAlTerminar.js');
+              await acreditarElCobroAlTerminar({ contract, payment: pagoDelCliente, job: (trabajoEntero || job) as any, monto: workerPaymentAmount });
             }
 
             // El trabajo también termina: antes solo se cerraba el contrato y el trabajo quedaba «en curso» para siempre.

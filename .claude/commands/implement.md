@@ -110,3 +110,9 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     corregilos todos juntos; (b) corré `scripts/integracion-por-tandas.sh N 4`
     para N = 1..4 (la suite en un solo proceso se queda sin memoria) antes de
     mezclar a staging.
+14. **Una sola corrida de integración a la vez, y sin tocar código mientras
+    corre.** Cada archivo borra y rehace el esquema de la base de prueba: en
+    009 T6 corrí una prueba suelta mientras la suite en tandas corría de fondo
+    y además cambié código a mitad. Esa corrida no vale como verificación.
+    Mientras corre la suite larga, solo se lee; si hace falta cambiar algo, se
+    para la corrida (por su id), se cambia y se vuelve a largar.

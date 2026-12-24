@@ -111,7 +111,9 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
     // 2026-12-07 («ya pagué al trabajador y sigue diciendo que debo pagarle»): el cierre a mano pasaba el pago propio del contrato a «completed» ANTES de que el
     // equipo le pagara al trabajador (el cierre automático no lo hace). El contrato salía de «Pagos a trabajadores» —que lista los pagos «confirmados para pagar»—,
     // «Marcar como pagado» lo rechazaba y el panel decía «falta pagar al trabajador» para siempre. Además tomaba CUALQUIER pago del contrato, aunque estuviera devuelto.
-    it.each(['confirmed_for_payout', 'refunded'])('el pago propio del contrato (%s) queda como estaba al confirmar las dos partes', async (estado) => {
+    // Spec 009, T6: el cobro va al saldo al terminar, así que el contrato queda pagado (`completed`) y un pago que esperaba la salida (`confirmed_for_payout`)
+    // también; un pago DEVUELTO no se toca nunca (lo de 2026-12-07: antes se tomaba cualquier pago del contrato).
+    it.each([['confirmed_for_payout', 'completed'], ['refunded', 'refunded']])('el pago propio del contrato (%s) queda en %s al confirmar las dos partes', async (estado, queda) => {
       const t = await trabajo();
       const c = await contrato(t.id, trabajador, { price: 5000 });
       const pago: any = await Payment.create({
@@ -121,12 +123,11 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
       pagos.push(pago.id);
       await confirmar(c.id, cliente);
       expect((await confirmar(c.id, trabajador)).status).toBe(200);
-      expect((await contratoDe(c.id)).paymentStatus).toBe('pending_payout');
-      expect(((await Payment.findByPk(pago.id)) as any).status).toBe(estado);
-      if (estado === 'confirmed_for_payout') {
-        const { explicarPagoAlTrabajador } = await import('../../server/services/pagosAlTrabajador.js');
-        expect((await explicarPagoAlTrabajador(c.id)).enLaLista).toBe(true);
-      }
+      expect((await contratoDe(c.id)).paymentStatus).toBe('completed');
+      expect(((await Payment.findByPk(pago.id)) as any).status).toBe(queda);
+      // Ya no espera en «Pagos a trabajadores»: la plata está en su saldo y sale por un retiro.
+      const { explicarPagoAlTrabajador } = await import('../../server/services/pagosAlTrabajador.js');
+      expect((await explicarPagoAlTrabajador(c.id)).enLaLista).toBe(false);
     });
 
     it('la primera parte también: dos toques seguidos a «terminó el trabajo» proponen una sola vez', async () => {
@@ -249,17 +250,20 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
       expect(await cobrosDe(doer, c.id)).toHaveLength(1);
     });
 
-    it('un lugar: queda UN movimiento pendiente (no suma al saldo), se cierre las veces que se cierre y por el camino que sea', async () => {
+    // Spec 009, T6: con un lugar también se acredita al saldo (antes quedaba «pendiente» fuera del saldo hasta que el equipo transfería).
+    it('un lugar: queda UN movimiento acreditado al saldo, se cierre las veces que se cierre y por el camino que sea', async () => {
       const t = await trabajo();
       const doer: any = await crearUsuario({ role: 'doer' });
       const c = await contrato(t.id, doer, { price: 5000 });
       await confirmar(c.id, cliente);
       await confirmar(c.id, doer);
-      expect((await cobrosDe(doer, c.id)).map((x) => x.status)).toEqual(['pending']);
+      expect((await cobrosDe(doer, c.id)).map((x) => x.status)).toEqual(['completed']);
+      const saldo = await saldoDe(doer);
+      expect(saldo).toBeGreaterThan(0);
       await reabrir(c.id);
       await correrElCron();
-      expect((await cobrosDe(doer, c.id)).map((x) => x.status)).toEqual(['pending']);
-      expect(await saldoDe(doer)).toBe(0);
+      expect((await cobrosDe(doer, c.id)).map((x) => x.status)).toEqual(['completed']);
+      expect(await saldoDe(doer)).toBe(saldo);
     });
 
     it('lo que ya había quedado repetido: el historial muestra una sola línea, y la revisión la anula sin tocar el saldo y avisa lo acreditado de más', async () => {

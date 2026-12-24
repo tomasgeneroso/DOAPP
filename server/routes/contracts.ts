@@ -1474,23 +1474,9 @@ router.post("/:id/confirm", protect, contratoAbierto, async (req: AuthRequest, r
 
     // Balance y job completion
     if (job) {
-      // Un solo movimiento de cobro por contrato (services/quotePayment.ts): con varios lugares se acredita al saldo; con uno queda pendiente de «Pagos a trabajadores».
-      const variosLugares = (job.maxWorkers || 1) > 1;
-      const { anotarElCobroDelContrato } = await import('../services/quotePayment.js');
-      await anotarElCobroDelContrato({
-        userId: String(contract.doerId),
-        contractId: String(contract.id),
-        monto: paymentAmount,
-        descripcion: `Cobro por el trabajo «${job.title}»`,
-        alSaldo: variosLugares,
-        metadata: {
-          jobId: job.id,
-          jobTitle: job.title,
-          // Lo acreditado se retira recién cuando Mercado Pago liberó el pago y venció el plazo para reclamar (services/liberacionDeSaldo.ts).
-          disponibleDesde: (await import('../services/liberacionDeSaldo.js')).disponibleDesdeDeUnCobro(contract as any, payment as any),
-          ...(variosLugares ? { isMultiWorker: true, totalWorkers: job.maxWorkers, percentageOfBudget: contract.percentageOfBudget || (paymentAmount / Number(job.price) * 100) } : {}),
-        },
-      });
+      // Spec 009, T6: el cobro va al saldo con su fecha de liquidación, de uno o de varios lugares (services/cobroAlTerminar.ts).
+      const { acreditarElCobroAlTerminar } = await import('../services/cobroAlTerminar.js');
+      await acreditarElCobroAlTerminar({ contract, payment, job: job as any, monto: paymentAmount });
     }
 
     await contract.save();
