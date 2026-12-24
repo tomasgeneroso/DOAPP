@@ -1,6 +1,7 @@
 import { test, expect } from '../ayudas/base';
 import { Persona } from '../ayudas/personas';
 import { consulta } from '../ayudas/base-de-datos';
+import { idDeLaCuenta } from '../ayudas/trabajos-de-prueba';
 import type { Page } from '@playwright/test';
 
 /**
@@ -133,5 +134,45 @@ test.describe('I · Saldo y retiros', () => {
     // No se guardó en el perfil.
     const [perfil] = await consulta<{ banking_info: any }>(`SELECT banking_info FROM users WHERE balance_ars = 6000`);
     expect(perfil.banking_info.bankName).toBe('Banco Galicia');
+  });
+
+  // Spec 009, T7 (C3): al terminar un contrato el cobro entra al saldo y se liquida en una fecha. La pantalla lo dice, con su contrato, y no ofrece «pedir el cobro».
+  test('I18 · un cobro de un contrato terminado figura «a liquidar» con el día en que se liquida, y no se pide', async ({ page, otraPersona }) => {
+    const paginaDelCliente = await otraPersona();
+    const cliente = Persona.nueva(paginaDelCliente, 'cliente');
+    await cliente.darseDeAlta();
+    const trabajador = Persona.nueva(page, 'cobra');
+    await trabajador.darseDeAlta();
+    const clienteId = await idDeLaCuenta(cliente.correo);
+    const trabajadorId = await idDeLaCuenta(trabajador.correo);
+    const titulo = `Arreglo de un portón ${Date.now()}`;
+    const [{ id: jobId }] = await consulta<{ id: string }>(
+      `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, doer_id, status, selected_workers, max_workers, publication_paid, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, 'Resumen de prueba', 'Descripción de un trabajo de prueba.', 15000, 'Reparaciones', 'Corrientes', now() - interval '6 hours', now() - interval '1 hour', $2, $3, 'completed', ARRAY[$3::uuid], 1, true, now(), now()) RETURNING id`,
+      [titulo, clienteId, trabajadorId],
+    );
+    const [{ id: contratoId }] = await consulta<{ id: string }>(
+      `INSERT INTO contracts (id, job_id, client_id, doer_id, type, price, total_price, start_date, end_date, status, payment_status, escrow_status, terms_accepted, terms_accepted_by_client, terms_accepted_by_doer, client_confirmed, doer_confirmed, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, 'trabajo', 15000, 15000, now() - interval '6 hours', now() - interval '1 hour', 'completed', 'completed', 'released', true, true, true, true, true, now(), now()) RETURNING id`,
+      [jobId, clienteId, trabajadorId],
+    );
+    // Lo que deja el cierre (services/cobroAlTerminar.ts): el cobro acreditado al saldo, con la fecha desde la que se puede retirar.
+    await consulta('UPDATE users SET balance_ars = 15000 WHERE id = $1', [trabajadorId]);
+    await consulta(
+      `INSERT INTO balance_transactions (id, user_id, type, amount, balance_before, balance_after, description, status, related_contract_id, metadata, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, 'payment', 15000, 0, 15000, $2, 'completed', $3::uuid, jsonb_build_object('contractId', $3::text, 'jobId', $4::text, 'disponibleDesde', to_char((now() + interval '7 days') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), now(), now())`,
+      [trabajadorId, `Cobro por el trabajo «${titulo}»`, contratoId, jobId],
+    );
+
+    await page.goto('/withdrawals');
+    const aLiquidar = page.getByTestId('a-liquidar');
+    await expect(aLiquidar).toContainText(`de «${titulo}»: se liquida el`);
+    const tarjeta = page.getByTestId('cobro-pendiente').filter({ hasText: titulo });
+    await expect(tarjeta.getByTestId('estado-del-cobro')).toHaveText('A liquidar');
+    await expect(tarjeta.getByTestId('detalle-del-cobro')).toContainText('Se liquida el');
+    await expect(tarjeta.getByTestId('dias-que-faltan')).toHaveText('Faltan 7 días');
+    await expect(page.getByRole('button', { name: 'Pedir el cobro' })).toHaveCount(0);
+    await expect(page.getByText(/pedí el cobro/i)).toHaveCount(0);
+    await page.screenshot({ path: 'tests/e2e-real/.registros/I18-a-liquidar.png', fullPage: true });
   });
 });

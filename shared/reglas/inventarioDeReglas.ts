@@ -468,13 +468,15 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     regla: 'Todo camino que cierra un contrato anota el cobro por la misma función: reabrir y volver a cerrar no acredita dos veces.',
     decidio: 'dueño, 2026-11-27',
     vive: { archivo: 'server/services/quotePayment.ts', marca: 'anotarElCobroDelContrato' },
+    // Spec 009, T6: los dos cierres pasan por `acreditarElCobroAlTerminar`, que acredita al saldo con `anotarElCobroDelContrato`.
     puertas: [
-      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'anotarElCobroDelContrato' },
-      { archivo: 'server/routes/contracts.ts', marca: 'anotarElCobroDelContrato' },
+      { archivo: 'server/services/cobroAlTerminar.ts', marca: 'anotarElCobroDelContrato' },
+      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'acreditarElCobroAlTerminar' },
+      { archivo: 'server/routes/contracts.ts', marca: 'acreditarElCobroAlTerminar' },
       { archivo: 'server/services/cobrosDelTrabajador.ts', marca: 'anotarElCobroDelContrato' },
     ],
     pantallas: [],
-    pruebas: ['tests/integration/cobroDelTrabajador.test.ts'],
+    pruebas: ['tests/integration/cobroAlSaldo.test.ts', 'tests/integration/confirmarContratoUnaSolaVez.test.ts'],
   },
   {
     id: 'devolver-por-mercado-pago-atado-al-contrato',

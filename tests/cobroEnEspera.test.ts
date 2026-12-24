@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { diasQueFaltan, textoDelCobro, RECORDATORIO_DE_LIBERACION, sinCobrosRepetidos } from '../shared/pagos/cobroEnEspera.js';
+import { diasQueFaltan, textoDelCobro, RECORDATORIO_DE_LIBERACION, sinCobrosRepetidos, AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA } from '../shared/pagos/cobroEnEspera.js';
 import { POLITICAS } from '../shared/constants/policies.js';
 
 /**
@@ -36,6 +36,21 @@ describe('cobro en espera de liberación (textos)', () => {
     const saldo = textoDelCobro({ liberado: true, disponibleDesde: enDias(-1) }, ahora, true);
     expect(saldo.puedePedir).toBe(false);
     expect(saldo.detalle).toContain('retirar');
+  });
+
+  // Spec 009, T7 (C3): lo que está en el saldo y todavía no se puede retirar dice «Se liquida el …».
+  it('en el saldo, a liquidar: dice el día en que se liquida y los días que faltan', () => {
+    const t = textoDelCobro({ liberado: false, disponibleDesde: enDias(4) }, ahora, true);
+    expect(t.estado).toBe('A liquidar');
+    expect(t.detalle).toContain(`Se liquida el ${new Date(enDias(4)).toLocaleDateString('es-AR')}`);
+    expect(t.detalle).toContain('Faltan 4 días');
+    expect(t.puedePedir).toBe(false);
+  });
+
+  it('el aviso previo a trabajar ya no habla de pedir el cobro: entra al saldo y se retira', () => {
+    expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).not.toMatch(/ped[ií]s el cobro|te transfiere/);
+    expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toMatch(/saldo/);
+    expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toMatch(/retir/);
   });
 
   it('ya pedido: lo paga el equipo, no se vuelve a pedir', () => {

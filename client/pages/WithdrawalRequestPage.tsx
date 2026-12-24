@@ -48,8 +48,8 @@ export default function WithdrawalRequestPage() {
   // Una tarjeta por cada cobro pendiente, con su contrato y su trabajo.
   const [cobros, setCobros] = useState<CobroPendiente[]>([]);
   // Lo que cobra de trabajos de un solo lugar (lo paga el equipo): en espera de liberación y ya liberado para pedir.
-  const [cobroEnEspera, setCobroEnEspera] = useState(0);
-  const [cobroLiberado, setCobroLiberado] = useState(0);
+  // Spec 009, T7: cada cobro que ya está en el saldo y todavía no se puede retirar, con su contrato y el día en que se liquida.
+  const [aLiquidar, setALiquidar] = useState<Array<{ monto: number; contrato: { id: string; titulo: string } | null; liquidaEl: string }>>([]);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -80,29 +80,6 @@ export default function WithdrawalRequestPage() {
   const recargarRetiros = useRecargaJuntada(() => loadData());
   useEventoEnVivo(['balance:updated', 'withdrawal:updated', 'payment:updated', 'socket:reconectado'], recargarRetiros);
 
-  // La fecha más próxima en que se libera un cobro de trabajo todavía en espera.
-  const proximaDelTrabajo = cobros
-    .filter((c) => c.tipo === 'cobro_del_trabajo' && !c.liberado && c.disponibleDesde)
-    .map((c) => c.disponibleDesde as string)
-    .sort()[0] ?? null;
-
-  // El trabajador pide el cobro de un contrato ya liberado. No mueve plata: el equipo transfiere (services/cobrosDelTrabajador.ts).
-  const pedirCobro = async (contractId: string) => {
-    try {
-      const res = await fetch('/api/balance/request-payout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ contractId }),
-      });
-      const data = await res.json();
-      if (data.success) toast.success('Cobro pedido', data.message);
-      else toast.error('No se pudo pedir el cobro', data.message);
-    } catch {
-      toast.error('No se pudo pedir el cobro', 'Probá de nuevo en un momento.');
-    }
-    await loadData();
-  };
-
   const loadData = async () => {
     try {
       const token = localStorage.getItem('token');
@@ -120,8 +97,7 @@ export default function WithdrawalRequestPage() {
         setProximaLiquidacion(balanceData.proximaLiquidacion || null);
         setAFavorDetalle(Array.isArray(balanceData.aFavorPendienteDetalle) ? balanceData.aFavorPendienteDetalle : []);
         setCobros(Array.isArray(balanceData.cobrosPendientes) ? balanceData.cobrosPendientes : []);
-        setCobroEnEspera(Number(balanceData.cobroDelTrabajoEnEspera) || 0);
-        setCobroLiberado(Number(balanceData.cobroDelTrabajoLiberado) || 0);
+        setALiquidar(Array.isArray(balanceData.aLiquidar) ? balanceData.aLiquidar : []);
         setCuentaDelPerfil(balanceData.cuentaDelPerfil || null);
         setEnfriamientoDelPerfil(balanceData.enfriamientoDelPerfil || null);
         setHorasDeEnfriamiento(Number(balanceData.horasDeEnfriamiento) || 24);
@@ -417,19 +393,17 @@ export default function WithdrawalRequestPage() {
               {' '}No se retiran solos: cuando se puedan retirar, el retiro lo pedís vos desde esta pantalla.
             </p>
           )}
-          {cobroEnEspera > 0 && (
-            <div className="mt-2 text-xs text-sky-100" data-testid="saldo-en-espera">
-              <p>
-                + ${cobroEnEspera.toLocaleString('es-AR')} en espera de liberación por trabajos terminados
-                {proximaDelTrabajo ? `: faltan ${diasQueFaltan(proximaDelTrabajo)} ${diasQueFaltan(proximaDelTrabajo) === 1 ? 'día' : 'días'} (desde el ${fechaDeLiquidacion(proximaDelTrabajo)} lo podés pedir)` : ''}.
-              </p>
+          {aLiquidar.length > 0 && (
+            <div className="mt-2 text-xs text-sky-100" data-testid="a-liquidar">
+              <ul className="space-y-0.5">
+                {aLiquidar.map((a, i) => (
+                  <li key={`${a.contrato?.id ?? 'cobro'}-${i}`}>
+                    • ${a.monto.toLocaleString('es-AR')}{a.contrato?.titulo ? ` de «${a.contrato.titulo}»` : ''}: se liquida el {fechaDeLiquidacion(a.liquidaEl)}
+                  </li>
+                ))}
+              </ul>
               <p className="mt-1 opacity-90">{RECORDATORIO_DE_LIBERACION}</p>
             </div>
-          )}
-          {cobroLiberado > 0 && (
-            <p className="mt-2 text-xs text-sky-100" data-testid="cobro-liberado">
-              + ${cobroLiberado.toLocaleString('es-AR')} ya liberados por trabajos terminados: pedí el cobro en la tarjeta de más abajo y el equipo de DOAPP te transfiere a tu cuenta.
-            </p>
           )}
           {aFavorPendiente > 0 && (
             <div className="mt-2 text-xs text-sky-100">
@@ -478,7 +452,7 @@ export default function WithdrawalRequestPage() {
         </div>
       </div>
 
-      <CobrosPendientes cobros={cobros} onPedirCobro={pedirCobro} />
+      <CobrosPendientes cobros={cobros} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Request Form */}

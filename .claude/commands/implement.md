@@ -116,3 +116,11 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     y además cambié código a mitad. Esa corrida no vale como verificación.
     Mientras corre la suite larga, solo se lee; si hace falta cambiar algo, se
     para la corrida (por su id), se cambia y se vuelve a largar.
+15. **Cada tarea corre las tres verificaciones: unitarias, integración y
+    tipos con lint.** En 009 T6 corrí la integración entera y subí la tarea
+    sin las unitarias: 4 controles estáticos (el inventario de reglas, la
+    lista de quién escribe contratos y la fecha del cobro) seguían apuntando
+    al lugar viejo del código y los vi recién en T7. Mover una función de
+    lugar es un cambio que esos controles miran: corré
+    `npx jest --selectProjects esm` antes de cada commit, no solo cuando la
+    tarea «toca reglas».

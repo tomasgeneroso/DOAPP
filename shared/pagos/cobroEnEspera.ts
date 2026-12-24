@@ -30,7 +30,7 @@ export const RECORDATORIO_DE_LIBERACION =
  */
 export const AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA =
   `Tu pago no llega en el momento de terminar el trabajo. Primero la plata que puso el cliente tiene que liberarse en Mercado Pago (hasta ${POLITICAS.DIAS_LIBERACION_PAGO} días desde que se acreditó) ` +
-  `y el cliente puede reclamar hasta ${POLITICAS.DIAS_PARA_DISPUTAR} días después de terminado. Pasados los dos plazos pedís el cobro y el equipo de DOAPP te transfiere a tu cuenta. ` +
+  `y el cliente puede reclamar hasta ${POLITICAS.DIAS_PARA_DISPUTAR} días después de terminado. Al terminar, tu cobro entra a tu saldo de DOAPP y se liquida cuando pasaron los dos plazos: desde ese día lo retirás a tu cuenta. ` +
   'Esto protege a las dos partes: si hay un problema, la plata sigue guardada hasta resolverlo. Antes de empezar, cargá dónde cobrar (CBU, alias o $lemontag) en Configuración.';
 
 export interface CobroParaDecir {
@@ -70,6 +70,14 @@ export function textoDelCobro(c: CobroParaDecir, ahora: Date = new Date(), conSa
       estado: 'Liberado',
       detalle: conSaldo ? 'Ya está liberado: lo podés retirar.' : 'Ya está liberado: pedí el cobro y el equipo de DOAPP te transfiere a tu cuenta.',
       puedePedir: !conSaldo,
+    };
+  }
+  // Spec 009, T7 (C3): lo que ya está en el saldo y todavía no se puede retirar se liquida en una fecha, y se dice cuál.
+  if (conSaldo && c.disponibleDesde) {
+    return {
+      estado: 'A liquidar',
+      detalle: `Se liquida el ${fecha(c.disponibleDesde)}. Faltan ${plural(dias, 'día', 'días')}: desde ese día lo podés retirar. ${RECORDATORIO_DE_LIBERACION}`,
+      puedePedir: false,
     };
   }
   return {

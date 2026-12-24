@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, FileText, Briefcase, CheckCircle2, Send } from 'lucide-react';
+import { Clock, FileText, Briefcase, CheckCircle2 } from 'lucide-react';
 import Transicion from './ui/Transicion';
 import { fechaDeLiquidacion, type CobroPendiente } from '../../shared/pagos/aFavorPendiente';
 import { diasQueFaltan, textoDelCobro } from '../../shared/pagos/cobroEnEspera';
@@ -12,23 +11,11 @@ const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigi
  * viene, para poder abrirlos. Lo que llega de `GET /api/balance` → `cobrosPendientes`.
  *
  *  - `a_favor`: una devolución que espera a que la pasarela libere el pago original; todavía no está en el saldo.
- *  - `en_liberacion`: ya está en el saldo, pero se puede retirar recién desde la fecha.
- *  - `cobro_del_trabajo` (pedido del dueño, 2026-11-13): lo que cobra el trabajador de un trabajo de un solo lugar. En espera de liberación se ve con los DÍAS que faltan y el
- *    recordatorio de cuánto tarda; ya liberado, se PIDE desde la tarjeta (lo paga el equipo).
+ *  - `en_liberacion`: ya está en el saldo, pero se puede retirar recién desde la fecha: «Se liquida el …» (spec 009, C3), con los días que faltan.
+ *
+ * Spec 009, T7: el cobro de un trabajo ya no queda fuera del saldo ni se pide (entra al saldo al terminar), así que no hay tarjetas `cobro_del_trabajo`.
  */
-export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: CobroPendiente[]; onPedirCobro?: (contractId: string) => Promise<void> }) {
-  const [pidiendo, setPidiendo] = useState<string | null>(null);
-
-  const pedir = async (contractId: string) => {
-    if (!onPedirCobro || pidiendo) return;
-    setPidiendo(contractId);
-    try {
-      await onPedirCobro(contractId);
-    } finally {
-      setPidiendo(null);
-    }
-  };
-
+export default function CobrosPendientes({ cobros }: { cobros: CobroPendiente[] }) {
   return (
     <Transicion mostrar={cobros.length > 0} className="mb-8">
       {cobros.length > 0 && (
@@ -42,12 +29,10 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {cobros.map((c) => {
               const aFavor = c.tipo === 'a_favor';
-              const delTrabajo = c.tipo === 'cobro_del_trabajo';
-              // El cobro de un trabajo y lo que está «en liberación» dicen lo mismo: en espera (con días), liberado, o ya pedido.
-              const texto = !aFavor ? textoDelCobro({ liberado: c.liberado === true, disponibleDesde: c.disponibleDesde, pedidoEl: c.pedidoEl }, new Date(), !delTrabajo) : null;
+              // Lo que está en el saldo y espera: «A liquidar» con el día en que se liquida (o ya liberado).
+              const texto = !aFavor ? textoDelCobro({ liberado: false, disponibleDesde: c.disponibleDesde }, new Date(), true) : null;
               const dias = diasQueFaltan(c.disponibleDesde);
-              const liberado = delTrabajo && texto?.estado === 'Liberado';
-              const pedido = delTrabajo && !!c.pedidoEl;
+              const liberado = texto?.estado === 'Liberado';
               return (
                 <li
                   key={c.id}
@@ -63,15 +48,15 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
                         className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                           aFavor
                             ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
-                            : liberado || pedido
+                            : liberado
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300'
                               : 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300'
                         }`}
                       >
-                        {liberado || pedido ? <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> : <Clock className="h-3 w-3" aria-hidden="true" />}
+                        {liberado ? <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> : <Clock className="h-3 w-3" aria-hidden="true" />}
                         {aFavor ? 'A favor pendiente' : c.esperando && !c.disponibleDesde ? 'En espera' : texto?.estado}
                       </span>
-                      {!aFavor && !liberado && !pedido && dias > 0 && (
+                      {!aFavor && !liberado && dias > 0 && (
                         <span data-testid="dias-que-faltan" className="ml-2 text-xs font-semibold text-sky-700 dark:text-sky-300">
                           Faltan {dias} {dias === 1 ? 'día' : 'días'}
                         </span>
@@ -86,7 +71,7 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
                     </p>
                   ) : (
                     <p className="mt-3 text-xs text-gray-600 dark:text-gray-400" data-testid="detalle-del-cobro">
-                      {!delTrabajo && 'Ya está en tu saldo, pero todavía no lo podés retirar. '}
+                      {'Ya está en tu saldo, pero todavía no lo podés retirar. '}
                       {!c.esperando && texto?.detalle}
                     </p>
                   )}
@@ -103,20 +88,8 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
                     </p>
                   )}
 
-                  {(c.contrato || c.trabajo || (delTrabajo && texto?.puedePedir)) && (
+                  {(c.contrato || c.trabajo) && (
                     <div className="mt-4 flex flex-wrap gap-2 pt-1">
-                      {delTrabajo && texto?.puedePedir && c.contrato && onPedirCobro && (
-                        <button
-                          type="button"
-                          data-testid="pedir-cobro"
-                          disabled={pidiendo === c.contrato.id}
-                          onClick={() => void pedir(c.contrato!.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                        >
-                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                          {pidiendo === c.contrato.id ? 'Pidiendo…' : 'Pedir el cobro'}
-                        </button>
-                      )}
                       {c.contrato && (
                         <Link
                           to={`/contracts/${c.contrato.id}`}

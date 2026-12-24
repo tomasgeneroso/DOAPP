@@ -128,9 +128,13 @@ describe('el pago manual del administrador usa la MISMA fecha de liberación que
     expect(src).not.toMatch(/export function pagableDesde/);
   });
 
-  it('el cobro de un contrato con varios trabajadores y las devoluciones llevan su fecha de liberación en el asiento', () => {
-    const contratos = readFileSync(join(process.cwd(), 'server/routes/contracts.ts'), 'utf8');
-    expect(contratos).toMatch(/disponibleDesdeDeUnCobro\(contract as any, payment as any\)/);
+  it('el cobro de un contrato (de uno o varios lugares) y las devoluciones llevan su fecha de liberación en el asiento', () => {
+    // Spec 009, T6: los dos cierres acreditan por la misma función, que pone la fecha con la regla de siempre.
+    const alTerminar = readFileSync(join(process.cwd(), 'server/services/cobroAlTerminar.ts'), 'utf8');
+    expect(alTerminar).toMatch(/disponibleDesde: disponibleDesdeDeUnCobro\(p\.contract, p\.payment\)/);
+    for (const cierre of ['server/routes/contracts.ts', 'server/jobs/autoConfirmContracts.ts']) {
+      expect(readFileSync(join(process.cwd(), cierre), 'utf8')).toMatch(/acreditarElCobroAlTerminar\(/);
+    }
     const cancelacion = readFileSync(join(process.cwd(), 'server/services/jobCancellation.ts'), 'utf8');
     expect(cancelacion).toMatch(/disponibleDesde: disponibleDesdeDeUnaDevolucion\(pagoReal as any\)/);
     // Las bajas de precio pasan por una sola puerta: la fecha sale de los pagos confirmados del trabajo.
