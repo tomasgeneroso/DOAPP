@@ -5,15 +5,16 @@
  * El orden es fijo y cada paso depende del CONTRATO, no solo del pago: se verifica el pago → la plata queda en garantía → el trabajo empieza en
  * su fecha → termina → pasado el plazo para reclamar (y, si se pagó con Mercado Pago, cuando Mercado Pago la libera) se le paga al trabajador.
  * La fecha de liberación es la misma regla que usa el servidor para pagar (`pagableDesde` en server/services/liberacionDeSaldo.ts): el máximo
- * entre el fin del trabajo más los días de reclamo y la liberación de Mercado Pago. Antes de que el trabajo termine es una ESTIMACIÓN con la
- * fecha de fin pactada.
+ * entre el fin del trabajo (`endDate`, el único fin: shared/pagos/finDelContrato.ts) más los días de reclamo y la liberación de Mercado Pago.
  */
 import { diaArgentino, horaArgentina } from '../fechas/zonaArgentina.js';
+import { finDelContrato, liquidaDesde } from './finDelContrato.js';
 
 export interface ContratoParaLosPlazos {
   status?: string | null;
   startDate?: string | Date | null;
   endDate?: string | Date | null;
+  /** Ya no se usan para los plazos (spec 009): quedan en el tipo porque los llamadores los pasan. */
   completedAt?: string | Date | null;
   clientConfirmedAt?: string | Date | null;
 }
@@ -32,7 +33,6 @@ export interface PlazosDeLaGarantia {
   proximo: string;
 }
 
-const DIA = 86_400_000;
 const fecha = (v: string | Date | null | undefined): Date | null => {
   const d = v ? new Date(v) : null;
   return d && Number.isFinite(d.getTime()) ? d : null;
@@ -57,10 +57,10 @@ export function plazosDeLaGarantia(
     };
   }
   const empieza = fecha(contrato.startDate);
-  const termina = fecha(contrato.completedAt) ?? fecha(contrato.clientConfirmedAt) ?? fecha(contrato.endDate);
+  // Un solo fin, el del formulario (spec 009): de él salen el reclamo y la liquidación.
+  const termina = finDelContrato(contrato);
   const terminado = String(contrato.status) === 'completed';
-  const libMp = fecha(opciones.liberaMercadoPagoEl);
-  const seLibera = termina ? new Date(Math.max(termina.getTime() + opciones.diasDeReclamo * DIA, libMp?.getTime() ?? 0)) : null;
+  const seLibera = termina ? liquidaDesde(contrato, opciones.diasDeReclamo, opciones.liberaMercadoPagoEl) : null;
   const base = {
     empieza: empieza?.toISOString() ?? null,
     termina: termina?.toISOString() ?? null,

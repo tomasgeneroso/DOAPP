@@ -18,7 +18,7 @@ Comandos de verificación de uso común:
   - Contar cuántos tienen `actualEndDate` o `proposedEndTime` distinto de `endDate`, y cuántos esperan en «Pagos a trabajadores».
   - **Verificación**: el archivo trae las consultas SELECT usadas y los conteos. No hay ningún UPDATE ni DELETE.
   - **Riesgo de romper**: ninguno, porque solo lee.
-- [ ] **T2 — Regla única «fin del contrato» en `shared/`** · alta · `shared/pagos/finDelContrato.ts` (nuevo), `shared/pagos/plazosDeLaGarantia.ts`, `tests/finDelContrato.test.ts`
+- [x] **T2 — Regla única «fin del contrato» en `shared/`** · alta · `shared/pagos/finDelContrato.ts` (nuevo), `shared/pagos/plazosDeLaGarantia.ts`, `tests/finDelContrato.test.ts`
   - `finDelContrato(c) = c.endDate`. De ella salen:
     - `vencePlazoDeReclamo(c) = fin + DIAS_PARA_DISPUTAR`;
     - `liquidaDesde(c, liberaMp) = max(fin + días de reclamo, liberación de Mercado Pago)`.
@@ -224,4 +224,5 @@ Comandos de verificación de uso común:
 | Tarea | Estado | Verificada |
 |---|---|---|
 | T1 | script hecho (`server/scripts/medirPlazos009.ts`); **falta correrlo en staging** (esta sesión no tiene acceso a esa base) | `tests/integration/medirPlazos009.test.ts` 2/2: cuenta cada caso armado y no escribe |
-| T2–T29 | pendiente | — |
+| T2 | hecha | unitarias 2834 → 2840 (+5 de `finDelContrato`, +1 de `plazosDeLaGarantia`); integración `garantiaHastaTerminar` y `detalleDelPago` 14/14; tipos y lint sin errores |
+| T3–T29 | pendiente | — |
