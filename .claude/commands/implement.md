@@ -87,3 +87,8 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     columna exista (no existe: el fin real está en `clientConfirmedAt`). Una
     columna inventada rompe la lista entera, y la prueba lo vio solo porque
     pedía el dato desde la ruta (T18v).
+    Lo mismo al revés: **antes de proponer una columna nueva, buscá si el dato
+    ya existe** y preguntá qué representa para el dueño. En el plan 009 propuse
+    una columna «fecha de fin» y el contrato ya tenía `endDate` (la del
+    formulario), `actualEndDate` y `proposedEndTime`. Un dato repetido en dos
+    columnas es justamente lo que separa los plazos.

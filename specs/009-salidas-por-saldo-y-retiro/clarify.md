@@ -50,6 +50,8 @@
 | R1 | Cancelación tardía (9.3) | El 50 % del precio va al trabajador; el resto vuelve al cliente como saldo, **menos la comisión y los gastos de la plataforma**. Si cancela el trabajador, no cobra nada y el cliente decide qué hacer con lo que vuelve (también **menos comisión y gastos**). Coincide con los términos 9.3, que retienen la comisión y el costo de procesamiento; 009 no cambia esas cuentas. |
 | R2 | App del celular | **Entra en 009:** se adapta a todos los cambios. |
 | R3 | Contrato terminado | **No se modifica después de terminar.** Se agrega como regla (criterio 14). |
-| R4 | Binance | **Se puede retirar a Binance** con la misma dinámica. La comisión es otra y depende de la red. **Supuesto, a confirmar:** el equipo carga en el panel la comisión de cada red, y el usuario la ve, junto con el neto, antes de confirmar el retiro. |
+| R4 | Binance | **Se puede retirar a Binance** con la misma dinámica. La comisión es otra y depende de la red: **se consulta a Binance en el momento** (dato oficial y al día), y el usuario la ve, junto con el neto, antes de confirmar. |
 | R5 | Aceptación de los términos nuevos | **Al entrar** (reemplaza el supuesto de P3). |
 | R6 | Rutas viejas | Asegurar que no quede ninguna viva: lo controla una prueba en CI (ver plan). |
+| R7 | Contratos que hoy esperan en «Pagos a trabajadores» | **El dueño los marca como pagados** antes del corte (reemplaza «pasarlos al saldo»). Así no se cobran dos veces. |
+| R8 | Fecha de fin | **El plazo para reclamar se cuenta desde el fin del trabajo**, y la fecha de fin es **una sola: la del formulario**. No se crea una columna nueva. |

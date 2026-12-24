@@ -29,14 +29,14 @@ El trabajo es mandar por ahí todo lo demás y **cortar los otros cuatro caminos
 
 En concreto:
 
-1. **Una sola fecha de fin por contrato**, guardada en el contrato en el momento en que termina (confirmación de las dos partes o automática). De ella salen el plazo para reclamar, la fecha de liquidación y el borrado del chat. Ninguna modificación posterior la mueve.
+1. **Una sola fecha de fin por contrato:** la **fecha de fin del trabajo** que se cargó en el formulario (`endDate`). No se crea ninguna columna nueva. El plazo para reclamar, la liquidación, la confirmación automática y el borrado del chat se cuentan todos desde ella. Con el contrato terminado ya no se puede cambiar (R3). Hoy el contrato tiene además otros dos campos de fin, `actualEndDate` y `proposedEndTime` (`server/models/sql/Contract.model.ts:265` y `:510`); el bloque A mide en staging si alguna vez difieren de `endDate` y, si no aportan nada, deja de usarlos para los plazos.
 2. **Todo cobro de un trabajador va al saldo**, de uno o de varios lugares. Se acredita al terminar, marcado «a liquidar» con su fecha (C3). Pasa a disponible solo en esa fecha, y un reclamo abierto lo congela hasta que se resuelve. El pago del contrato queda «terminado» del lado de la plataforma: su plata ya está asignada al saldo del trabajador.
 3. **Toda devolución a un cliente va al saldo** como «a favor pendiente».
    - **Su fecha es la que sea posterior** entre el fin pactado del trabajo más los días de reclamo y la liberación de Mercado Pago (C2 y P1).
    - **Se deja de llamar a la devolución de Mercado Pago** en los tres lugares donde se usa: cancelación, reclamo y devolución desde el panel.
    - **El reembolso de una transferencia ya no tiene destino «banco»**: solo saldo.
 4. **El retiro es la única salida**:
-   - **comisión:** la calcula el servidor al pedirlo: 0 % si la cuenta de destino es de Mercado Pago; a Binance, la comisión de la red elegida, que el equipo carga en el panel (R4); y la tasa de Mercado Pago configurada en cualquier otro caso (C1 y P2). La pantalla muestra el monto, la comisión y lo que llega neto antes de confirmar;
+   - **comisión:** la calcula el servidor al pedirlo: 0 % si la cuenta de destino es de Mercado Pago; a Binance, la comisión de la red elegida, que el servidor consulta **a Binance en el momento** (dato oficial y al día, R4). Si Binance no responde, el retiro a Binance no se ofrece en ese momento (no se adivina una comisión); y la tasa de Mercado Pago configurada en cualquier otro caso (C1 y P2). La pantalla muestra el monto, la comisión y lo que llega neto antes de confirmar;
    - **sin mínimo** (C5);
    - **quién lo aprueba:** admin, owner, super_admin y support, nunca el propio interesado, con la marca de quién y cuándo (C6). El tope diario del equipo se mantiene;
    - **sin atajos:** no existe ningún parámetro que adelante la fecha.
@@ -61,23 +61,23 @@ En concreto:
 
 - **Dejar los dos caminos con un interruptor** (encender el flujo nuevo en staging y el viejo en producción hasta que estén los términos). Se descarta porque es exactamente el problema que resuelve esta especificación: dos caminos con reglas distintas. Producción todavía no se promueve (falta el cierre de 008), así que el flujo nuevo, los términos nuevos y el traspaso salen **juntos** en la misma salida a producción. El orden queda en `LISTA-DE-SALIDA.md`.
 - **Esconder los botones viejos y dejar las rutas.** Se descarta: lo que pasó con 5be32644 fue justamente un botón que el servidor no frenaba (lección 10 de `/implement`). Las rutas se cortan en el servidor.
-- **Calcular la fecha de fin cada vez a partir de `clientConfirmedAt`** en vez de guardarla. Se descarta porque la confirmación del trabajador, la automática y una reapertura escriben fechas distintas. Una columna que se escribe una vez al terminar es la única fuente que no se mueve (criterio 12).
+- **Crear una columna nueva con la fecha de fin real.** Era mi primera propuesta y se descarta: la fecha de fin ya existe en el formulario, y con el contrato cerrado al terminar no se mueve. Una segunda fecha volvería a crear dos plazos.
 - **Acreditar el cobro recién en la fecha de liquidación**, en vez de mostrarlo «a liquidar» desde el fin. Se descarta por C3: el dueño quiere que el trabajador vea desde el fin cuándo cobra.
 
 ## Orden de trabajo
 
 | Bloque | Qué | Depende de | Por qué en este lugar |
 |---|---|---|---|
-| **A** | Fecha de fin única, y el contrato terminado ya no se edita (R3): columna nueva, se escribe al terminar, relleno de los contratos ya terminados y todos los plazos leen de ahí. Primero **se mide en staging** cuántos contratos tienen hoy el reclamo y la liquidación separados (I1). | — | Todo lo demás calcula fechas desde acá. Si se hace después, cada bloque tendría que cambiarse dos veces. |
+| **A** | Fecha de fin única (`endDate`) para todos los plazos, y el contrato terminado ya no se edita (R3). Primero **se mide en staging** cuántos contratos tienen hoy el reclamo y la liquidación separados (I1) y si `actualEndDate` o `proposedEndTime` difieren de `endDate`. | — | Todo lo demás calcula fechas desde acá. |
 | **B** | El cobro de un lugar va al saldo como el de varios. El pago del contrato pasa a «terminado» al acreditarse. | A | Es el camino nuevo. Tiene que existir antes de cortar el viejo, para que ningún contrato que termine se quede sin camino. |
-| **C** | Se cortan las salidas viejas en el servidor (410) y se sacan del panel. | B | **Este paso rompe algo a propósito:** los contratos que ya estaban esperando en «Pagos a trabajadores» quedan sin camino hasta D. Es el orden correcto: si D fuera antes, durante un rato un contrato traspasado al saldo también se podría «Marcar como pagado» y se le pagaría dos veces. Cortar primero hace imposible el pago doble. |
-| **D** | Traspaso: cada contrato terminado y no pagado que quedó en el camino viejo recibe su cobro en el saldo, con su fecha. Se puede correr dos veces sin duplicar, primero en modo de prueba (cuenta sin escribir) y después de verdad. | A, B, C | Repara lo que dejó C. |
+| **C** | Se cortan las salidas viejas en el servidor (410) y se sacan del panel. | B, D | Va después de D: así no queda ningún contrato esperando cuando desaparece el camino viejo. |
+| **D** | **Antes del corte**, se listan los contratos que esperan en «Pagos a trabajadores» y el dueño los marca como pagados (R7), con el camino que todavía existe. | B | Al marcarlos pagados no pueden cobrarse dos veces: ni por el camino viejo ni por el nuevo. No hace falta un traspaso. |
 | **E** | Devoluciones al saldo: cancelación, reclamo, devolución del panel y reembolso de transferencia; se deja de llamar a la devolución de Mercado Pago. | A | Usa la fecha de A para P1. Va después de D para no mezclar dos cambios de dinero en la misma verificación. |
 | **F** | Retiro: comisión y neto, Binance con comisión por red, sin mínimo, support aprueba, sin atajos. | B, E | Recién acá toda la plata que sale está en el saldo, y el retiro es su única puerta. |
 | **G** | Fechas y avisos en la línea de tiempo, el detalle, el saldo y las notificaciones. | A, B, E, F | Muestra lo que los bloques anteriores ya garantizan. |
 | **H** | Términos con versión: texto nuevo y aceptación al entrar. | F | El texto describe las reglas ya implementadas (y verificadas). El dueño revisa el texto antes del commit. |
 | **J** | App del celular adaptada a A–H. | A–H | Consume lo que el servidor ya garantiza; se publica junto con el servidor. |
-| **I** | Verificación de cierre (abajo) y entrada en `LISTA-DE-SALIDA.md`: el traspaso en producción, con copia de seguridad y comparación de saldos. | todo | — |
+| **I** | Verificación de cierre (abajo) y entrada en `LISTA-DE-SALIDA.md`: en producción, listar los contratos que esperan para que el dueño los marque antes de desplegar el corte. | todo | — |
 
 Cada bloque es un commit por tarea, con su verificación antes y después. **Staging se mezcla al terminar C+D juntos**, no entre los dos, para que staging no quede con contratos sin camino.
 
@@ -85,9 +85,8 @@ Cada bloque es un commit por tarea, con su verificación antes y después. **Sta
 
 | Riesgo | Probabilidad | Impacto | Mitigación |
 |---|---|---|---|
-| Un contrato recibe su cobro dos veces (camino viejo y traspaso, o traspaso corrido dos veces) | Media | **Alto**: plata de más que no vuelve | C corta las salidas viejas antes de D. El traspaso usa la misma función que ya se niega a acreditar dos veces el mismo contrato (`anotarElCobroDelContrato` devuelve «ya_estaba»). Prueba que lo corre dos veces. Auditoría de saldos antes y después (criterio 11). |
-| Un contrato que ya se le pagó al trabajador por transferencia, pero no quedó marcado, recibe además su cobro en el saldo | Baja (staging es ficticio; en producción no hubo pagos reales todavía) | Alto | El traspaso no toca contratos con `paymentStatus = 'paid'`, ni con un comprobante de pago al trabajador, ni con un asiento «completed» de ese contrato. Lista en modo de prueba para que el dueño la revise antes de escribir. |
-| La fecha de fin rellenada para contratos viejos queda distinta de la que se usaba y adelanta una liquidación | Media | Medio | El relleno usa la **más tardía** de las fechas candidatas, para que ningún plazo se acorte. Lo que cambia se lista en modo de prueba. |
+| Un contrato recibe su cobro dos veces | Baja | **Alto** | Los que esperan hoy los marca pagados el dueño antes del corte (D). Los futuros solo tienen el camino del saldo, y la función que acredita se niega a acreditar dos veces el mismo contrato. |
+| Algún contrato tiene `actualEndDate` o `proposedEndTime` distinto de `endDate`, y al pasar a `endDate` un plazo se acorta | Baja | Medio | Se mide en A antes de cambiar. Si aparecen, se listan para el dueño antes de seguir. |
 | Una ruta vieja queda viva por otro lado (otra ruta del panel, un job programado) | Media | Alto | Las dos pruebas del punto 10 del enfoque corren en CI en cada commit: una recorre todas las rutas registradas y la otra busca en el código las llamadas y escrituras prohibidas. Si vuelve alguna, CI queda en rojo y no se despliega. |
 | La app del celular publicada usa «pedir el cobro» o el reembolso a banco y se rompe | Media | Medio | Responden 410 con mensaje legible. La pantalla nueva del celular va en su propia especificación. |
 | La comisión del retiro se calcula distinto en la pantalla y en el servidor | Media | Medio | Una sola función en `shared/` para las dos. La pantalla muestra lo que devuelve el servidor al pedir el retiro. |
@@ -97,15 +96,8 @@ Cada bloque es un commit por tarea, con su verificación antes y después. **Sta
 
 ## Datos existentes
 
-- **Contratos terminados (A):** se agrega la columna de la fecha de fin, que admite nulos.
-  - **Relleno:** a los terminados se les pone la más tardía entre `clientConfirmedAt`, `doerConfirmedAt` y la fecha de fin pactada. Si ninguna existe, se usa `updatedAt`.
-  - **Vuelta atrás:** la migración trae su `down`, que borra la columna (constitución, VI). El código de A lee la columna y, si está vacía, hace el mismo cálculo: con la migración a medias se comporta igual que con ella completa.
-- **Contratos terminados esperando el pago (D):**
-  - **Cuáles:** `paymentStatus` en `pending_payout` o con su pago en `confirmed_for_payout`, más los que tienen el asiento «pending» del cobro de un lugar.
-  - **Qué se hace:** reciben su asiento «completed» en el saldo (o se completa el «pending» que ya tenían), con `disponibleDesde` igual a su fecha de liquidación.
-  - **Repetible:** se puede correr dos veces sin duplicar.
-  - **Vuelta atrás:** un script que revierte con un asiento de signo contrario cada movimiento que hizo el traspaso (los marca con `metadata.traspaso009`). No se borra ningún asiento.
-  - **Producción:** se corre solo con el OK del dueño, después de la copia de seguridad y de compararlo en staging.
+- **Contratos terminados (A):** no hay migración: `endDate` ya existe y está cargada desde el formulario.
+- **Contratos terminados esperando el pago (D):** `paymentStatus` en `pending_payout`, su pago en `confirmed_for_payout`, o el asiento «pending» del cobro de un lugar. Se listan y **el dueño los marca como pagados** antes del corte (R7). No se escribe ningún asiento de saldo por ellos.
 - **Pagos de contrato en `confirmed_for_payout` o `held_escrow` con el contrato terminado (D):** pasan a terminado, con la fecha de liberación de la garantía.
 - **Pagos de contrato sin contrato** (como 5be32644): no se traspasan. Se listan para que el dueño decida con «Crear el contrato» (T18v) o con una devolución al saldo.
 - **Reembolsos al banco en curso (E):** son ficticios (C7). Se terminan por el flujo nuevo: su monto pendiente va al saldo del cliente, y se listan en modo de prueba antes de escribir.
@@ -132,10 +124,10 @@ Cada bloque es un commit por tarea, con su verificación antes y después. **Sta
 | 5 | Integración: las rutas viejas responden 410. Búsqueda: no queda ninguna escritura de `pending_payout` ni ninguna llamada a `refundPayment` fuera de la función de la pasarela. |
 | 6 | Integración: cancelación, reclamo y devolución del panel con la pasarela simulada, que no se llama; el saldo pendiente queda con la fecha de P1. |
 | 7 | Integración: Mercado Pago deja el contrato listo sin intervención y una transferencia solo con la verificación; el reloj lo empieza y lo termina. |
-| 8 | El traspaso corrido dos veces sobre casos armados deja un asiento por contrato. En staging, el modo de prueba y después la escritura, con la comparación de antes y después. |
+| 8 | Listado de los que esperan antes del corte; conteo en cero después. |
 | 9, 10 | Navegador: la línea de tiempo, el detalle, el saldo y las pantallas de Gestión de pagos y Retiros. Pruebas que leen el texto de cada aviso. |
-| 11 | Auditoría de saldos sin descuadres antes y después del traspaso, en staging. |
-| 12 | Integración: modificar un contrato terminado no mueve ni el reclamo ni la liquidación. |
+| 11 | Auditoría de saldos sin descuadres antes y después, en staging. |
+| 12 | Integración: después de terminar, el reclamo y la liquidación quedan en `endDate` + 7 días y ninguna escritura del sistema los mueve. |
 | 13 | Integración y navegador: retiro a una cuenta de Mercado Pago (comisión 0), a otra cuenta (tasa configurada) y a Binance (comisión de la red), con el neto mostrado. |
 | 14 | Integración: cada ruta de edición rechaza un contrato terminado. |
 | 15 | Pruebas de la app y revisión en Expo. |
@@ -147,6 +139,6 @@ Cada bloque es un commit por tarea, con su verificación antes y después. **Sta
 - el despliegue a staging en verde;
 - la tabla de antes y después para el dueño.
 
-## Supuesto que el dueño confirma al aprobar este plan
+## A resolver en las tareas (no cambian el enfoque)
 
-1. **Binance:** el equipo carga en el panel la comisión de cada red, y el usuario la ve, con el neto, antes de confirmar el retiro.
+1. **Binance:** qué consulta oficial de Binance da la comisión de retiro por red. Probablemente pide una clave de la cuenta de DOAPP en Binance, que se guarda como secreto y nunca en el código. Binance cobra la comisión en la moneda que se retira (por ejemplo USDT), así que se pasa a pesos con la cotización del momento, y esa cotización se muestra.

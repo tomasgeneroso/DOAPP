@@ -21,4 +21,7 @@ Tiene que contestar:
   cómo se comporta el código mientras la migración está a medias.
 - **Cómo se verifica**, antes y después.
 
+Antes de proponer una columna o una tabla nueva, buscá en el modelo si el
+dato ya existe (con otro nombre también) y usalo. Una fuente por dato.
+
 Al terminar: presentá el plan y **esperá confirmación**. No escribas código.
