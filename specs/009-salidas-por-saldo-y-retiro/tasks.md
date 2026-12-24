@@ -1,0 +1,226 @@
+# Tareas 009 — Toda la plata que sale de la plataforma pasa por el saldo y un retiro
+
+Cada tarea es independiente, tiene su verificación y se puede revertir sola (un commit por tarea: `git revert <sha>`).
+
+Comandos de verificación de uso común:
+- **Unitarias**: `NODE_OPTIONS="--experimental-vm-modules" npx jest --selectProjects esm`
+- **Integración**: `set -a; . ./.env.test; set +a; DB_NAME=doapp_test NODE_OPTIONS="--experimental-vm-modules --max-old-space-size=4096" npx jest --selectProjects integration --runInBand <archivos>`
+- **Tipos**: `npx tsc --noEmit -p tsconfig.json && npx tsc --noEmit -p tsconfig.server.json`
+- **Auditor**: `node specs/tools/audit-model-security.mjs --ci`
+
+## Bloque A — Una sola fecha de fin y el contrato terminado cerrado
+
+- [ ] **T1 — Medir en staging los plazos de hoy** · informativa · `specs/009-…/medicion-staging.md` (solo lectura de la base)
+  - Por cada contrato terminado de staging, comparar:
+    - el plazo de reclamo de hoy (`updatedAt` + 7);
+    - la liquidación de hoy (`pagableDesde`);
+    - `endDate` + 7.
+  - Contar cuántos tienen `actualEndDate` o `proposedEndTime` distinto de `endDate`, y cuántos esperan en «Pagos a trabajadores».
+  - **Verificación**: el archivo trae las consultas SELECT usadas y los conteos. No hay ningún UPDATE ni DELETE.
+  - **Riesgo de romper**: ninguno, porque solo lee.
+- [ ] **T2 — Regla única «fin del contrato» en `shared/`** · alta · `shared/pagos/finDelContrato.ts` (nuevo), `shared/pagos/plazosDeLaGarantia.ts`, `tests/finDelContrato.test.ts`
+  - `finDelContrato(c) = c.endDate`. De ella salen:
+    - `vencePlazoDeReclamo(c) = fin + DIAS_PARA_DISPUTAR`;
+    - `liquidaDesde(c, liberaMp) = max(fin + días de reclamo, liberación de Mercado Pago)`.
+  - `plazosDeLaGarantia` pasa a usarla.
+  - **Verificación**: unitarias nuevas, entre ellas «modificar `updatedAt` o `actualEndDate` no cambia nada». La suite unitaria entera en verde.
+  - **Riesgo de romper**: si una pantalla esperaba la fecha vieja, puede mostrar otra. Mitigación: `tests/plazosDeLaGarantia.test.ts` sigue en verde y se ajusta solo donde la fecha cambia a propósito.
+- [ ] **T3 — El servidor cuenta los plazos desde `endDate`** · alta · `server/routes/disputes.ts:131-145`, `server/services/liberacionDeSaldo.ts:95-110` (`pagableDesde`), `server/services/chatDelEquipo.ts`, `server/jobs/autoConfirmContracts.ts`
+  - Todos los cálculos usan T2. La confirmación automática sigue siendo `endDate` + 24 h.
+  - **Verificación**: integración nueva `tests/integration/finUnicoDelContrato.test.ts`:
+    - se termina un contrato, se toca su `updatedAt` y su `actualEndDate`;
+    - el reclamo se acepta hasta `endDate` + 7 y se rechaza después;
+    - la liquidación da la misma fecha.
+  - Además, siguen en verde `garantiaHastaTerminar`, `cambioDePresupuesto`, las disputas y `autoConfirm`.
+  - **Riesgo de romper**: un contrato con `endDate` muy anterior a su cierre real queda con menos plazo. Mitigación: T1 lo mide antes y, si aparece alguno, se para y se consulta.
+- [ ] **T4 — Un contrato terminado no se edita** · alta · `server/routes/contracts.ts` (`daily-log` :332, fotos de entrega :463/:568/:640, `request-extension` :2204, `approve-extension` :2366, `claim-tasks` :2996, `respond-task-claim` :3147, y las demás rutas de edición), un guardián compartido `server/services/contratoCerrado.ts`
+  - Si `status` es `completed`, devuelven **409** `CONTRATO_TERMINADO`.
+  - Quedan permitidas solo las acciones que no editan el contenido: abrir un reclamo, calificar y leer.
+  - **Verificación**: integración `tests/integration/contratoTerminadoCerrado.test.ts`, que recorre cada ruta de edición sobre un contrato terminado y espera 409, y en la que el reclamo sigue andando.
+  - **Riesgo de romper**: una acción legítima después del fin (por ejemplo, subir fotos de entrega tarde). Mitigación: la lista de permitidas queda escrita en el guardián y se revisa con el dueño si algo legítimo queda afuera.
+- [ ] **T5 — Las horas reales no se salen de lo pactado** (R9) · media · `server/routes/contracts.ts:1255-1290` (`/confirm`)
+  - `proposedStartTime` y `proposedEndTime` tienen que caer entre `startDate` y `endDate`, más un margen del mismo día.
+  - **Verificación**: integración: proponer un fin dos días después de `endDate` devuelve 400, y dentro del rango anda.
+  - **Riesgo de romper**: un trabajo que de verdad se extendió. Mitigación: para eso existe la extensión, que se pide antes del fin.
+
+## Bloque B — El cobro de un lugar va al saldo como el de varios
+
+- [ ] **T6 — Un solo camino de acreditación al terminar** · alta · `server/jobs/autoConfirmContracts.ts:118-135`, `server/routes/contracts.ts:1366-1477`, `server/services/quotePayment.ts:334` (`anotarElCobroDelContrato`)
+  - Siempre `alSaldo: true`, con `disponibleDesde = liquidaDesde(...)` y el asiento marcado «a liquidar».
+  - Al acreditarse, el contrato y su pago pasan a terminado (sin `pending_payout`).
+  - **Verificación**: integración `tests/integration/cobroAlSaldo.test.ts` con un contrato de un lugar y otro de varios:
+    - asiento «completed» por la parte, con la misma forma y la misma fecha;
+    - terminar dos veces no duplica (`ya_estaba`).
+  - **Riesgo de romper**: `saldoRetirable` puede contar el asiento como disponible. Mitigación: esta misma prueba pide un retiro antes de la fecha y espera el rechazo.
+- [ ] **T7 — El saldo muestra «a liquidar» y «disponible»** · media · `server/routes/balance.ts:63-130`, `client/pages/Balance*.tsx` (la pantalla de saldo)
+  - Se saca `cobroDelTrabajo*` y el pedido de cobro.
+  - Queda `aLiquidar: [{monto, contrato, liquidaEl}]`, junto a `disponibleParaRetirar`.
+  - **Verificación**: integración de `GET /api/balance` y navegador: la pantalla de saldo muestra «Se liquida el …».
+  - **Riesgo de romper**: la app del celular lee los campos viejos. Mitigación: se dejan los nombres viejos en cero hasta T26.
+
+## Bloque D — Los que esperan hoy (antes del corte)
+
+- [ ] **T8 — Listado de los contratos que esperan** · alta · `server/scripts/listarPagosEnEspera009.ts` (nuevo, solo lectura)
+  - Lista los contratos con `pending_payout`, con su pago en `confirmed_for_payout` o con el asiento «pending» del cobro, para que el dueño los marque pagados con «Marcar como pagado» (R7).
+  - **Verificación**:
+    - en la base de pruebas, el script da exactamente los casos armados;
+    - en staging se corre y se le pasa la lista al dueño.
+  - **Riesgo de romper**: ninguno, porque solo lee.
+  - **Bloquea a C**: no se pasa a T9 hasta que el dueño confirme que los marcó y el script dé cero en staging.
+
+## Bloque C — Se cortan las salidas viejas (después de D)
+
+- [ ] **T9 — Rutas viejas responden 410** · alta · `server/routes/admin/pendingPayments.ts` (`/`, `/export/csv`, `/completed/list`, `/upload-proof`, `/:contractId`, `/request-banking-info`, `/mark-paid`, `/fix-status`), `server/routes/admin/payments.ts:2541` (`confirm-for-payout`) y `:2662` (`back-to-escrow`, salvo el arreglo de la cotización sin contrato, que pasa a una ruta propia), `server/routes/balance.ts:140` (`request-payout`)
+  - Responden 410 `CAMINO_REEMPLAZADO` con el mensaje «Los cobros se acreditan en el saldo y se retiran desde Retiros».
+  - La lista de pagos ya hechos (`/completed/list`) queda como historial **de solo lectura**.
+  - **Verificación**: integración `tests/integration/rutasViejas009.test.ts`: cada ruta, con cada rol y con `forzar` o `forzarSinPago`, devuelve 410 y no cambia la base.
+  - **Riesgo de romper**: otra pantalla del panel que use esas rutas. Mitigación: T10 saca los botones en el mismo bloque, y el navegador del panel se corre al cerrar el bloque.
+- [ ] **T10 — Panel: Gestión de pagos solo con la plata que entra** · alta · `client/pages/admin/PendingPayments.tsx` (sale de la navegación), `client/components/payments/PaymentProcessTimeline.tsx` (sin «Confirmar para pago» ni «Volver a garantía»), el menú del panel
+  - La línea de tiempo termina en «Acreditado en el saldo — se liquida el …».
+  - **Verificación**: navegador, con las pruebas de pagos del panel ajustadas: no existen los `data-testid` `volver-a-garantia` ni «Confirmar para Pago», y aparece `plazos-proximo` con la fecha de liquidación.
+  - **Riesgo de romper**: las pruebas viejas del navegador que tocan esos botones. Mitigación: se reescriben en esta tarea, porque el cambio es a propósito.
+- [ ] **T11 — Servicios del camino viejo sin escrituras** · alta · `server/services/pagosAlTrabajador.ts`, `server/services/cobrosDelTrabajador.ts`, `server/routes/admin/hubs.ts`, `server/services/pendientesDeAdmin.ts`, `server/services/controlesDeDinero.ts`
+  - Se borra el código que escribía `pending_payout` o `confirmed_for_payout`.
+  - Las lecturas (estadísticas, auditoría) quedan para el historial.
+  - **Verificación**: `grep -rn "pending_payout\|confirmed_for_payout" server --include=*.ts` solo devuelve lecturas y el modelo. Tipos y la integración de pagos en verde.
+  - **Riesgo de romper**: estadísticas que contaban esos estados. Mitigación: siguen leyendo lo histórico.
+- [ ] **T12 — Guardias en CI contra los caminos viejos** (R6) · alta · `tests/caminosViejos009.test.ts` (unitaria que lee el código), `tests/integration/rutasViejas009.test.ts`
+  - Falla si aparece alguno de estos casos:
+    - una llamada a `refundPayment(` fuera de `server/services/mercadopago.ts`;
+    - una escritura de `pending_payout` o `confirmed_for_payout`;
+    - una ruta vieja que no responda 410.
+  - **Verificación**: se mete a propósito una llamada prohibida y la prueba falla; se saca y pasa. Las dos pruebas corren en el CI de staging.
+  - **Riesgo de romper**: falsos positivos en comentarios. Mitigación: la búsqueda ignora los comentarios.
+
+## Bloque E — Todas las devoluciones al saldo
+
+- [ ] **T13 — Fecha de una devolución** (C2 y P1) · alta · `shared/pagos/finDelContrato.ts`, `server/services/liberacionDeSaldo.ts`
+  - `devolucionDisponibleDesde(contrato|publicación, pago) = max(endDate pactada + días de reclamo, liberación de Mercado Pago)`.
+  - Un pago que no es de Mercado Pago no tiene liberación pendiente, pero sí el plazo de reclamo.
+  - **Verificación**: unitarias con Mercado Pago, transferencia y saldo, con y sin contrato.
+  - **Riesgo de romper**: nada todavía, porque nadie la usa hasta T14.
+- [ ] **T14 — Cancelaciones al saldo** · alta · `server/services/jobCancellation.ts:225-260`
+  - La salida `devolucion` acredita `acreditarSaldoPendiente` con la fecha de T13 y no llama a `refundPayment`.
+  - Los montos de los términos 9.1 a 9.3 no cambian.
+  - **Verificación**: integración de cancelación con Mercado Pago simulado: `refundPayment` no se llama, el saldo pendiente tiene el monto de hoy y la fecha de T13. Las suites de cancelación siguen en verde con los montos de siempre.
+  - **Riesgo de romper**: el texto de la pantalla que ofrecía «devolver a tu medio de pago». Mitigación: T18 lo cambia.
+- [ ] **T15 — Reclamos al saldo** · alta · `server/services/disputeResolution.ts:240-260`
+  - Lo mismo que T14 para la resolución a favor del cliente.
+  - **Verificación**: integración de disputas: resolución total y parcial, sin `refundPayment` y con el saldo pendiente con fecha.
+  - **Riesgo de romper**: las disputas con una devolución ya hecha. Mitigación: la idempotencia existente («ya devuelto») se mantiene.
+- [ ] **T16 — Devolución desde el panel al saldo** · alta · `server/routes/admin/payments.ts:330-360`
+  - La devolución de un pago de Mercado Pago desde el panel acredita al saldo con la fecha de T13.
+  - **Verificación**: integración de la devolución del panel y de la doble devolución corregida (T18i de 008), que siguen en verde sin la pasarela.
+  - **Riesgo de romper**: el arreglo de la doble devolución (008 T18i). Mitigación: su prueba se corre en esta tarea.
+- [ ] **T17 — Reembolso de una transferencia solo al saldo** · media · `server/services/reembolsoPorTransferencia.ts` (sacar el destino `'banco'`), su ruta y su pantalla del panel
+  - Los reembolsos «al banco» en curso (ficticios, C7) pasan al saldo.
+  - **Verificación**: integración: el destino `banco` da 410; un reembolso queda en el saldo; listado antes y después en staging.
+  - **Riesgo de romper**: la pantalla del comprobante de reembolso. Mitigación: se saca en esta tarea.
+- [ ] **T18 — Textos de devolución** · media · las pantallas de cancelar y reclamar (web): «vuelve a tu saldo, podés retirarlo desde el …»
+  - **Verificación**: navegador del flujo de cancelación y una búsqueda sin «medio de pago» en esas pantallas.
+  - **Riesgo de romper**: solo texto.
+
+## Bloque F — El retiro, única salida
+
+- [ ] **T19 — Comisión del retiro en `shared/`** · alta · `shared/pagos/comisionDelRetiro.ts` (nuevo)
+  - Reglas: cuenta de Mercado Pago → 0; Binance → la comisión de la red que se le pase; otra cuenta → `PAYMENT_PROCESSING_FEE_RATE` (la tasa vigente del panel fiscal).
+  - Devuelve `{monto, comision, neto}`.
+  - **Verificación**: unitarias de los tres casos y los bordes (redondeo, monto chico).
+  - **Riesgo de romper**: ninguno hasta T20.
+- [ ] **T20 — Retiro con comisión, sin mínimo y sin atajos** · alta · `server/routes/balance.ts:406-560` (`/withdraw`), `shared/pricing/minimums.ts:129`, `server/routes/admin/withdrawals.ts`
+  - Al pedir el retiro se guarda la comisión y el neto.
+  - Se saca `MINIMUM_WITHDRAWAL_ARS` (C5).
+  - No hay parámetro que adelante nada.
+  - **Verificación**: integración:
+    - retiro antes de la fecha, o con un reclamo abierto, rechazado con cada rol;
+    - un retiro de $500 se acepta;
+    - el asiento guarda la comisión y el neto.
+  - **Riesgo de romper**: la retención de comisión de 9.1 que ya descontaba el retiro (`balance.ts` :516-560). Mitigación: la prueba suma los dos descuentos y se verifica contra los términos.
+- [ ] **T21 — Support aprueba retiros, con marca** (C6) · media · `server/routes/admin/withdrawals.ts:84-662` (`requireRole` suma `support`)
+  - Nadie aprueba su propio retiro.
+  - Queda quién y cuándo aprobó, procesó y completó.
+  - **Verificación**: integración: support aprueba uno ajeno y no el propio, y la marca queda en el retiro y en el registro de auditoría.
+  - **Riesgo de romper**: el tope diario por persona. Mitigación: su prueba se corre.
+- [ ] **T22 — Retiro a Binance con la comisión consultada en el momento** (R4) · alta · `shared/pagos/destinoDeRetiro.ts` (destino Binance: red y dirección), `server/services/binanceComisiones.ts` (nuevo), `server/routes/balance.ts`
+  - La comisión por red se pide a Binance al cotizar el retiro y se pasa a pesos con la cotización del momento. Las dos se muestran.
+  - Si Binance no responde, se rechaza con «No pudimos consultar la comisión de Binance; probá en unos minutos».
+  - La clave de la cuenta de Binance va como secreto en el entorno, nunca en el código.
+  - **Verificación**:
+    - integración con Binance simulado: comisión, neto, rechazo si no responde y validación de la dirección por red;
+    - la consulta real contra Binance se prueba en staging cuando el dueño cargue la clave, y si no está cargada se dice.
+  - **Riesgo de romper**: la API de Binance cambia o pide permisos. Mitigación: todo pasa por un único servicio con su prueba, y si falla nunca se inventa una comisión.
+- [ ] **T23 — Pantalla de retiro con monto, comisión y neto** · media · la pantalla de saldo y retiro de la web, `client/pages/admin/AdminWithdrawalManager.tsx`
+  - **Verificación**: navegador: cuenta de Mercado Pago con comisión $0, otra cuenta con la tasa y Binance con la red, y el panel muestra la marca de quién aprobó.
+  - **Riesgo de romper**: el formulario del destino. Mitigación: su prueba del navegador existente.
+
+## Bloque G — Fechas y avisos
+
+- [ ] **T24 — Avisos con fecha** · media · `server/jobs/autoConfirmContracts.ts:150-200`, `server/services/cicloDelContrato.ts`, la aceptación del contrato (`server/services/contratacion.ts`), las devoluciones de T14 a T17, un job nuevo «ya podés retirar» en `server/jobs/` y `server/services/reclamoDirecto.ts`
+  - Avisos (en la app, push y correo): contrato aceptado (empieza y termina el …), empezó, terminó («se liquida el …»), liquidado («ya podés retirar $X»), congelado por un reclamo y devolución («vuelve a tu saldo, disponible desde el …»).
+  - El aviso «liquidado» se manda una sola vez por asiento.
+  - **Verificación**: integración `tests/integration/avisosConFecha009.test.ts`, que lee el texto de cada aviso y busca la fecha; el job corrido dos veces manda un solo aviso.
+  - **Riesgo de romper**: el volumen de correos. Mitigación: uno por hito, sin repetir.
+- [ ] **T25 — Detalle y línea de tiempo con «se puede retirar desde»** · media · `shared/pagos/plazosDeLaGarantia.ts`, `client/components/payments/detalle/PlazosDeLaGarantia.tsx`, `server/services/detalleDelPago.ts`
+  - **Verificación**: unitarias de `plazosDeLaGarantia` y navegador del detalle del pago.
+  - **Riesgo de romper**: solo la presentación.
+
+## Bloque H — Términos con versión, aceptados al entrar
+
+- [ ] **T26 — Texto nuevo de los términos** · alta (legal) · `shared/legal/terms.es.ts` (7.6, 7.9, 7.10, 7.12, 9.1–9.3 y 10.7), su versión en inglés si existe, `shared/legal/version.ts` (nuevo: `VERSION_DE_LOS_TERMINOS`)
+  - **Verificación**: el dueño revisa el texto antes del commit, y las pruebas de los términos (las que comparan con `POLITICAS`) en verde.
+  - **Riesgo de romper**: lo legal. Mitigación: se redacta después de B a F, así que describe lo que ya está implementado.
+- [ ] **T27 — Aceptar la versión nueva al entrar** (R5) · alta · migración `users.termsVersion` (admite nulos, con `down`), `server/middleware/` (si la versión no es la vigente, 428 `TERMINOS_NUEVOS`, salvo en las rutas de leer y aceptar los términos, cerrar sesión y salud), `client/` (pantalla de aceptación bloqueante)
+  - **Verificación**:
+    - integración: un usuario sin la versión recibe 428 en cualquier ruta; acepta y sigue; la migración sube y baja;
+    - navegador: entrar con una cuenta vieja muestra la pantalla.
+  - **Riesgo de romper**: bloquear todo, incluidos los procesos automáticos y el panel. Mitigación: el middleware aplica solo a las sesiones de usuarios, nunca a los jobs, y la prueba cubre el panel.
+
+## Bloque J — App del celular
+
+- [ ] **T28 — App: saldo, retiro y términos** · alta · `mobile/app/balance.tsx`, `mobile/services/balance.ts`, `mobile/app/admin/withdrawals.tsx`, `mobile/app/contracts/[id].tsx`, `mobile/app/(tabs)/profile.tsx`, `mobile/app/dashboard.tsx`, `mobile/app/proposals/*`
+  - La app muestra «a liquidar» con fecha y el disponible, el retiro con comisión y neto (incluido Binance), y la pantalla de términos nuevos al recibir 428.
+  - Se sacan «pedir el cobro» y el reembolso al banco.
+  - **Verificación**: `cd mobile && npx tsc --noEmit` y sus pruebas, más una búsqueda sin `request-payout` en `mobile/`.
+  - Revisión en Expo, si el entorno lo permite; si no, se dice explícitamente que no se vio en un aparato.
+  - **Riesgo de romper**: la versión publicada en las tiendas. Mitigación: el servidor le responde 410 o 428 con un mensaje legible (T9 y T27).
+
+## Bloque I — Cierre
+
+- [ ] **T29 — Verificación de cierre** · `specs/009-…/cierre.md`, `LISTA-DE-SALIDA.md`
+  - Se corre:
+    - la suite de integración completa, las unitarias, los tipos, el lint (0 errores) y el auditor;
+    - el navegador completo en escritorio y celular;
+    - el CI y el despliegue de staging;
+    - la auditoría de saldos sin descuadres antes y después.
+  - Tabla de antes y después por criterio (1 a 15).
+  - En `LISTA-DE-SALIDA.md`:
+    - en producción, listar los que esperan (T8) para que el dueño los marque antes de desplegar el corte;
+    - copia de seguridad;
+    - términos publicados.
+  - **Verificación**: la tabla con las salidas reales de cada comando.
+  - **Riesgo de romper**: ninguno, porque es una verificación.
+
+## Orden de ejecución
+
+- **A** (T1 → T2 → T3 → T4 → T5): todo lo demás calcula fechas desde acá.
+- **B** (T6 → T7): el camino nuevo existe antes de cortar el viejo.
+- **D** (T8): **el dueño marca los pagados**, y el listado tiene que dar cero en staging.
+- **C** (T9 → T10 → T11 → T12): se corta el camino viejo.
+- **E** (T13 → T14 → T15 → T16 → T17 → T18).
+- **F** (T19 → T20 → T21 → T22 → T23).
+- **G** (T24 → T25).
+- **H** (T26 → T27).
+- **J** (T28).
+- **I** (T29).
+
+**Mezclas con staging:**
+- al terminar A;
+- al terminar B junto con D (con la lista para el dueño);
+- al terminar C, solo después de que el dueño confirme los pagados;
+- al terminar cada bloque de E a J.
+
+## Estado
+
+| Tarea | Estado | Verificada |
+|---|---|---|
+| T1–T29 | pendiente | — |
