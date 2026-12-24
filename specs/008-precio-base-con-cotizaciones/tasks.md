@@ -676,3 +676,21 @@ A → B → C → D → E → H → (despliegue a staging, T8) → I → T18. F 
   - tipos: ok;
   - lint: 0 errores.
 - Staging: 5be32644 se arregla con «Volver a garantía».
+
+### T18v — El pago sigue al contrato, y cada paso dice sus fechas ✅
+- Pedido del dueño (24/12): «debe estar todo sincronizado… informar sobre fechas y plazos siguientes en la línea de tiempo, notificaciones, mensajes». Es la continuación de T18u.
+- Hecho:
+  - **sin contrato no hay garantía:** `verify-escrow` rechaza un pago de contrato sin contrato (409 `GARANTIA_SIN_CONTRATO`); las cotizaciones se concretan antes (T18s);
+  - **una cotización que avanzó sin contrato** (5be32644) se arregla con «Crear el contrato» en la fila: `back-to-escrow` crea el contrato y deja el pago en su garantía;
+  - **`shared/pagos/plazosDeLaGarantia.ts`:** etapa, inicio, fin y desde cuándo se le paga al trabajador, con la misma regla que `pagableDesde` (fin + días de reclamo, o la liberación de Mercado Pago si es después). Es estimada hasta que el trabajo termina;
+  - **los avisos de «Pago en garantía»** al cliente y al trabajador dicen las fechas. Se quitó «Pronto recibirás tu pago» y «el pago al trabajador está listo»;
+  - **la línea de tiempo del panel** suma «Empieza el trabajo» y «Termina el trabajo» con sus fechas. «Confirmado para pago» dice desde cuándo y no se marca como siguiente hasta que el trabajo termina; el último paso es «Pagado al trabajador»;
+  - **el componente `PlazosDeLaGarantia`** aparece en el detalle del pago del usuario y en el panel.
+- Verificación:
+  - unitarias `plazosDeLaGarantia`: 4 casos;
+  - integración `garantiaHastaTerminar`: 7/7;
+  - las 14 suites de pagos y garantía: 196/196;
+  - unitarias: 2834;
+  - lint: 0 errores;
+  - navegador: 10/10.
+- Pendiente: «Te contrataron», el inicio y el fin del contrato todavía no repiten la fecha de liberación; cuando el contrato termina, el aviso de la fecha de cobro sale de `cobrosDelTrabajador`.

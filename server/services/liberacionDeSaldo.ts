@@ -369,3 +369,13 @@ export async function liberacionDelPagoDelContrato(contractId: string): Promise<
 export async function disponibleDesdeDelPagoDelContrato(contractId: string): Promise<string | undefined> {
   return (await liberacionDelPagoDelContrato(contractId)).disponibleDesde;
 }
+
+/** Las fechas de lo que sigue con la plata de un contrato (inicio, fin y desde cuándo se le paga al trabajador), con las reglas de arriba. */
+export async function plazosDelContrato(contrato: any, pago: PagoParaLiberar | null | undefined) {
+  const { plazosDeLaGarantia } = await import('../../shared/pagos/plazosDeLaGarantia.js');
+  return plazosDeLaGarantia(contrato, {
+    diasDeReclamo: PAGO_TRABAJADOR_RETENCION_DIAS,
+    liberaMercadoPagoEl: liberaMpEl(pago),
+    pagadoAlTrabajador: String(contrato?.paymentStatus) === 'paid',
+  });
+}

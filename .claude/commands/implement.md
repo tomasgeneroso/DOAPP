@@ -82,3 +82,8 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     terminado. Ante cada acción de dinero preguntate: ¿qué tiene que haber
     pasado en el mundo real para que esto sea correcto? Y probá la acción
     con ese hecho todavía sin cumplirse (T18u).
+11. **Antes de nombrar una columna en una consulta, mirá el modelo.** Que un
+    tipo o una función lean `contract.completedAt` no quiere decir que la
+    columna exista (no existe: el fin real está en `clientConfirmedAt`). Una
+    columna inventada rompe la lista entera, y la prueba lo vio solo porque
+    pedía el dato desde la ruta (T18v).

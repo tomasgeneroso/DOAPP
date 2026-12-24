@@ -5,6 +5,7 @@ import { Contract } from '../models/sql/Contract.model.js';
 import { armarDetalleDelPago, type DetalleDelPago } from '../../shared/pagos/detalleDelPago.js';
 import { pagoAdmiteComprobante } from '../../shared/pagos/transferencia.js';
 import { cambioDeMontoDelPago } from '../../shared/pagos/cambioDeMonto.js';
+import { plazosDelContrato } from './liberacionDeSaldo.js';
 import { detalleDelPagoDeLaPublicacion } from './detalleDelPagoDeLaPublicacion.js';
 
 const ES_EQUIPO = ['admin', 'super_admin', 'owner', 'support'];
@@ -20,7 +21,9 @@ export async function detalleDelPago(paymentId: string, quien: { id: string; rol
   const esEquipo = ES_EQUIPO.includes(String(quien.role ?? '')) || !!quien.adminRole;
   if (!esParte && !esEquipo) return null;
 
-  const contrato: any = pago.contractId ? await Contract.findByPk(pago.contractId, { attributes: ['id', 'jobId'] }) : null;
+  const contrato: any = pago.contractId
+    ? await Contract.findByPk(pago.contractId, { attributes: ['id', 'jobId', 'status', 'paymentStatus', 'startDate', 'endDate', 'clientConfirmedAt'] })
+    : null;
   const jobId = contrato?.jobId ?? pago.metadata?.jobId ?? null;
   const trabajo: any =
     (await Job.findOne({ where: { publicationPaymentId: pago.id } as any })) ?? (jobId ? await Job.findByPk(jobId) : null);
@@ -62,6 +65,10 @@ export async function detalleDelPago(paymentId: string, quien: { id: string; rol
     contrato: contrato ? { id: String(contrato.id) } : null,
     publicacion,
     cambioDeMonto: cambioDeMontoDelPago(pago, contrato ? null : trabajo),
+    // Lo que sigue con la plata del contrato, con fechas (dueño, 2026-12-24). Solo en pagos de contrato que están en DOAPP.
+    plazos: contrato && ['held_escrow', 'confirmed_for_payout', 'verified', 'pending_verification'].includes(String(pago.status))
+      ? await plazosDelContrato(contrato, pago)
+      : null,
     puedeSubirComprobante: String(pago.payerId) === String(quien.id) && pagoAdmiteComprobante(pago.paymentMethod, pago.status),
   });
 }

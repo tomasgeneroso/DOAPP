@@ -1136,7 +1136,7 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
           model: Contract,
           as: 'contract',
           required: false,
-          attributes: ['id', 'status', 'price', 'allocatedAmount', 'clientId', 'doerId', 'jobId', 'clientConfirmed', 'doerConfirmed', 'commission', 'escrowStatus', 'paymentStatus'],
+          attributes: ['id', 'status', 'price', 'allocatedAmount', 'clientId', 'doerId', 'jobId', 'clientConfirmed', 'doerConfirmed', 'commission', 'escrowStatus', 'paymentStatus', 'startDate', 'endDate', 'clientConfirmedAt'],
           include: [
             {
               model: Job,
@@ -1337,6 +1337,11 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
       (paymentsWithJobs as any[]).map((r) => ({ id: String(r.id), payerId: r.payerId, amount: r.amount, createdAt: r.createdAt, paymentMethod: r.paymentMethod, jobId: r.job?.id ?? r.jobId ?? null })),
     );
 
+    const { plazosDelContrato } = await import('../../services/liberacionDeSaldo.js');
+    const plazosPorPago = new Map<string, unknown>();
+    for (const row of paymentsWithJobs as any[]) {
+      if (['contract_payment', 'escrow_deposit'].includes(String(row.paymentType))) plazosPorPago.set(String(row.id), await plazosDelContrato(row.contract ?? null, row));
+    }
     const conComprobantes = paymentsWithJobs.map((row: any) => {
       const adminProofs = delAdminPorPago.get(String(row.id)) ?? [];
       const idTrabajo = trabajoDeCadaPago.get(String(row.id)) ?? null;
@@ -1360,6 +1365,8 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
         situacion: resumen ? { trabajoId: idTrabajo, estadoFinal: resumen.estadoFinal, contrato: resumen.contrato, pago: resumen.pago, alerta: resumen.alerta } : null,
         // Si el pago es por una modificación del monto: de cuánto a cuánto y por qué (dueño, 2026-12-23). Se aprueba igual que antes.
         cambioDeMonto: cambioDeMontoDelPago(row, row.job ?? null),
+        // Las fechas de lo que sigue con la plata del contrato: inicio, fin y desde cuándo se le paga al trabajador (dueño, 2026-12-24).
+        plazos: plazosPorPago.get(String(row.id)) ?? null,
       };
     });
 
@@ -2396,6 +2403,17 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       return;
     }
 
+    // La garantía es DE UN CONTRATO: sin contrato no hay a quién pagarle ni fechas que esperar. Antes un pago de contrato sin contrato pasaba
+    // igual a la garantía y después a «confirmado para pago» (5be32644 en staging, 2026-12-24). Las cotizaciones se concretan más arriba.
+    if (payment.paymentType === 'contract_payment' && !payment.contractId) {
+      res.status(409).json({
+        success: false,
+        code: 'GARANTIA_SIN_CONTRATO',
+        message: 'Este pago no tiene contrato: no puede quedar en garantía. Vinculalo a su contrato (o devolvelo) antes.',
+      });
+      return;
+    }
+
     // Update payment to held_escrow
     payment.status = 'held_escrow';
     payment.escrowVerifiedBy = adminId;
@@ -2454,20 +2472,26 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
 
       console.log(`✅ [ADMIN VERIFY-ESCROW] Contract ${contract.id}: escrowStatus=${contract.escrowStatus}, paymentStatus=${contract.paymentStatus}, status=${contract.status}`);
 
+      // Los avisos dicen las fechas de lo que sigue (pedido del dueño, 2026-12-24): cuándo empieza, cuándo termina y desde cuándo se le paga al trabajador.
+      const { plazosDelContrato } = await import('../../services/liberacionDeSaldo.js');
+      const plazos = await plazosDelContrato(contract, payment as any);
       // Determine notification message based on contract state
       let clientMessage: string;
       let workerMessage: string;
 
       if (contract.clientConfirmed && contract.doerConfirmed) {
-        clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está en escrow. El pago al trabajador está listo para procesarse.`;
-        workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está en escrow. Pronto recibirás tu pago.`;
+        clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está en garantía.`;
+        workerMessage = `El pago de $${payment.amount} para "${jobTitle}" está en garantía.`;
       } else {
-        clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow.`;
+        clientMessage = `Tu pago de $${payment.amount} para "${jobTitle}" está asegurado en garantía.`;
         // El contrato empieza solo a su hora de inicio (o ya empezó, si esa hora había pasado): el aviso no dice «podés empezar» a quien todavía no puede.
         workerMessage = contract.status === 'in_progress'
-          ? `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo ya está en curso.`
-          : `El pago de $${payment.amount} para "${jobTitle}" está asegurado en escrow. El trabajo empieza solo a la hora de inicio.`;
+          ? `El pago de $${payment.amount} para "${jobTitle}" está asegurado en garantía.`
+          : `El pago de $${payment.amount} para "${jobTitle}" está asegurado en garantía. El trabajo empieza solo a la hora de inicio.`;
       }
+
+      clientMessage = `${clientMessage} ${plazos.proximo}`;
+      workerMessage = `${workerMessage} ${plazos.proximo}`;
 
       // Notify both parties
       await Promise.all([
@@ -2645,6 +2669,22 @@ router.post("/:paymentId/back-to-escrow", protect, requireRole('admin', 'super_a
     const payment: any = await Payment.findByPk(paymentId);
     if (!payment) {
       res.status(404).json({ success: false, message: "Pago no encontrado" });
+      return;
+    }
+    // Una cotización pagada que avanzó sin contrato (antes de T18s/T18v): se concreta (elige al trabajador, crea el contrato) y queda en garantía.
+    if (!payment.contractId && payment.metadata?.tipo === 'aceptacion_cotizacion' && ['held_escrow', 'confirmed_for_payout', 'verified'].includes(String(payment.status))) {
+      const { concretarCotizacionPagada } = await import('../../services/quotePayment.js');
+      const r = await concretarCotizacionPagada(String(paymentId), String(req.user.id));
+      if (!r.ok) {
+        res.status(409).json({ success: false, message: `No se pudo crear el contrato de la cotización: ${r.motivo}` });
+        return;
+      }
+      void logAudit({
+        req, action: 'payment.back_to_escrow', category: 'payment', severity: 'medium',
+        description: `Concretó la cotización pagada ${paymentId}, que había avanzado sin contrato: contrato ${r.contractId} y pago en garantía`,
+        targetModel: 'Payment', targetId: paymentId,
+      });
+      res.json({ success: true, message: 'Se creó el contrato de la cotización y el pago quedó en su garantía.', data: { id: paymentId, status: 'held_escrow', contractId: r.contractId } });
       return;
     }
     const contrato: any = payment.contractId ? await Contract.findByPk(payment.contractId) : null;

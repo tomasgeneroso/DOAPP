@@ -933,7 +933,7 @@ export default function PendingPayments() {
 
   // Deshacer un «Confirmar para pago» hecho antes de que el trabajo terminara: el pago vuelve a la garantía.
   const handleVolverAGarantia = async (paymentId: string) => {
-    if (!confirm("El trabajo todavía no terminó. ¿Volver este pago a la garantía? Se confirma para pagar al trabajador cuando el contrato esté completado.")) return;
+    if (!confirm("¿Volver este pago a la garantía? Si es una cotización sin contrato, se crea su contrato. Se le paga al trabajador cuando el trabajo termine.")) return;
     try {
       setApprovingPaymentId(paymentId);
       const token = localStorage.getItem("token");
@@ -2201,6 +2201,18 @@ export default function PendingPayments() {
                                 <span className="text-xs text-gray-500 dark:text-gray-400" data-testid="garantia-hasta-terminar">
                                   En garantía hasta que el trabajo termine
                                 </span>
+                              )}
+                              {/* Una cotización pagada que avanzó sin contrato: el mismo botón crea su contrato y deja el pago en su garantía. */}
+                              {!payment.contractId && (payment as any).metadata?.tipo === "aceptacion_cotizacion" && ["held_escrow", "confirmed_for_payout"].includes(String(payment.status)) && (
+                                <button
+                                  onClick={() => handleVolverAGarantia(payment.id)}
+                                  disabled={approvingPaymentId === payment.id}
+                                  className="px-3 py-1.5 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg disabled:opacity-50"
+                                  title="La cotización se pagó pero no tiene contrato: lo crea y deja el pago en su garantía"
+                                  data-testid="crear-contrato-de-la-cotizacion"
+                                >
+                                  Crear el contrato
+                                </button>
                               )}
                               {String(payment.status) === "confirmed_for_payout" && (payment as any).contract && String((payment as any).contract?.status) !== "completed" && (
                                 <button

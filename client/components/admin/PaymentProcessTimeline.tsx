@@ -1,5 +1,7 @@
 import { CheckCircle, Circle, Loader2, Clock, X, ArrowRight } from 'lucide-react';
 import SaldoDelPagoTarjeta from './SaldoDelPagoTarjeta';
+import PlazosDeLaGarantia from '../payments/detalle/PlazosDeLaGarantia';
+import { fechaArgentinaCorta } from '../../../shared/pagos/plazosDeLaGarantia';
 
 interface Step {
   key: string;
@@ -106,17 +108,39 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
       done: cur >= rank('held_escrow'),
       current: status === 'verified',
     },
+    // Los pasos del CONTRATO entre la garantía y el pago al trabajador, con sus fechas (dueño, 2026-12-24): la plata no se mueve hasta que el
+    // trabajo empieza y termina. Solo en pagos de contrato que ya tienen sus plazos.
+    ...(payment?.plazos && payment.plazos.etapa !== 'sin_contrato'
+      ? ([
+          {
+            key: 'empieza',
+            label: 'Empieza el trabajo',
+            description: payment.plazos.empieza ? `Fecha de inicio: ${fechaArgentinaCorta(payment.plazos.empieza)}.` : 'En la fecha de inicio del contrato.',
+            done: ['en_curso', 'terminado', 'pagado'].includes(payment.plazos.etapa),
+            current: payment.plazos.etapa === 'antes_de_empezar' && cur >= rank('held_escrow'),
+          },
+          {
+            key: 'termina',
+            label: 'Termina el trabajo',
+            description: payment.plazos.termina ? `${payment.plazos.estimada ? 'Fin pactado' : 'Terminó'}: ${fechaArgentinaCorta(payment.plazos.termina)}.` : 'Cuando las dos partes lo confirman.',
+            done: ['terminado', 'pagado'].includes(payment.plazos.etapa),
+            current: payment.plazos.etapa === 'en_curso',
+          },
+        ] as Step[])
+      : []),
     {
       key: 'confirmed_for_payout',
       label: 'Confirmado para pago',
-      description: 'Con el trabajo terminado, listo para transferir al trabajador (aparece en Pagos a Trabajadores).',
+      description: payment?.plazos?.seLibera
+        ? `Con el trabajo terminado y pasado el plazo para reclamar: desde el ${fechaArgentinaCorta(payment.plazos.seLibera, false)}${payment.plazos.estimada ? ' (estimado)' : ''}. Aparece en Pagos a Trabajadores.`
+        : 'Con el trabajo terminado, listo para transferir al trabajador (aparece en Pagos a Trabajadores).',
       done: cur >= rank('confirmed_for_payout'),
-      current: status === 'held_escrow',
+      current: status === 'held_escrow' && (!payment?.plazos || payment.plazos.etapa === 'terminado'),
     },
     {
       key: 'completed',
-      label: 'Completado',
-      description: 'El flujo del pago finalizó.',
+      label: payment?.plazos ? 'Pagado al trabajador' : 'Completado',
+      description: payment?.plazos ? 'Se le transfirió al trabajador lo que le corresponde.' : 'El flujo del pago finalizó.',
       done: status === 'completed',
       current: status === 'confirmed_for_payout',
     },
@@ -197,7 +221,7 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
                         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />} Pasar a escrow
                       </button>
                     )}
-                    {status === 'held_escrow' && String(payment?.contract?.status) !== 'completed' && (
+                    {status === 'held_escrow' && String(payment?.contract?.status) !== 'completed' && !payment?.plazos && (
                       <span className="text-xs text-gray-500 dark:text-gray-400">En garantía hasta que el trabajo termine.</span>
                     )}
                     {status === 'held_escrow' && String(payment?.contract?.status) === 'completed' && (
@@ -210,6 +234,12 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
               </li>
             ))}
           </ol>
+
+          {payment?.plazos && (
+            <div className="mt-3">
+              <PlazosDeLaGarantia plazos={payment.plazos} compacto />
+            </div>
+          )}
 
           <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
             Para supervisión al detalle o consultas específicas, usá las tablas de esta sección.

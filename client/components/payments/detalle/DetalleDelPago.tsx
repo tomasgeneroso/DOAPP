@@ -4,6 +4,7 @@ import Dato from "../../ui/Dato";
 import Insignia from "../../ui/Insignia";
 import RegistroDeMercadoPago from "./RegistroDeMercadoPago";
 import CambioDeMonto from "./CambioDeMonto";
+import PlazosDeLaGarantia from "./PlazosDeLaGarantia";
 import DetallesDelPago from "../../jobs/DetallesDelPago";
 import { fechaYHoraCorta } from "./fecha";
 import { pesosArgentinos } from "../../../../shared/pagos/pesos";
@@ -43,6 +44,12 @@ export default function DetalleDelPago({ detalle }: { detalle: Detalle }) {
         {d.cambioDeMonto && (
           <div className="mt-4">
             <CambioDeMonto cambio={d.cambioDeMonto} />
+          </div>
+        )}
+
+        {d.plazos && (
+          <div className="mt-4">
+            <PlazosDeLaGarantia plazos={d.plazos} />
           </div>
         )}
 
