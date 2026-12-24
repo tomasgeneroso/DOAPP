@@ -28,6 +28,8 @@ export interface MedicionDePlazos {
   esperandoPendingPayout: number;
   esperandoConfirmadoParaPago: number;
   esperandoCobroPendiente: number;
+  /** Contratos vigentes o terminados de publicaciones con fin flexible y sin fecha de fin: su `end_date` es una estimación (inicio + duración estimada). */
+  flexiblesSinFin: number;
 }
 
 const HORA = 3600;
@@ -75,6 +77,10 @@ export async function medirPlazos009(soloContratos?: string[]): Promise<Medicion
       `SELECT count(DISTINCT b.related_contract_id) AS n FROM balance_transactions b
         WHERE b.type::text = 'payment' AND b.status::text = 'pending' AND b.related_contract_id IS NOT NULL ${filtroB}`,
     ),
+    flexiblesSinFin: await contar(
+      `SELECT count(*) AS n FROM contracts c JOIN jobs j ON j.id = c.job_id
+        WHERE j.end_date_flexible = true AND j.end_date IS NULL AND c.status::text NOT IN ('cancelled', 'rejected') ${filtroC}`,
+    ),
   };
 }
 
@@ -87,6 +93,7 @@ async function principal(): Promise<void> {
   console.log(`Fin real (actual_end_date) distinto del pactado: ${r.finRealDistinto} (después del pactado: ${r.finRealDespuesDelPactado})`);
   console.log(`Fin propuesto (proposed_end_time) distinto del pactado: ${r.finPropuestoDistinto}`);
   console.log(`Esperando en «Pagos a trabajadores»: pending_payout ${r.esperandoPendingPayout} · confirmados para pago ${r.esperandoConfirmadoParaPago} · cobro pendiente ${r.esperandoCobroPendiente}`);
+  console.log(`Contratos de publicaciones con fin flexible y sin fecha de fin: ${r.flexiblesSinFin}`);
   await sequelize.close();
   process.exit(0);
 }

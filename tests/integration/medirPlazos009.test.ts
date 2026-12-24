@@ -27,6 +27,8 @@ describe('009 T1 · medir los plazos de hoy', () => {
     const tocado = await nuevo({ clientConfirmedAt: new Date(fin.getTime() + 3 * DIA) });
     const conHoras = await nuevo({ clientConfirmedAt: fin, actualEndDate: new Date(fin.getTime() + 2 * DIA), proposedEndTime: new Date(fin.getTime() + 2 * DIA) });
     await nuevo({ clientConfirmedAt: fin, paymentStatus: 'pending_payout' });
+    const flexible = await crearTrabajo(cliente.id, { endDateFlexible: true, endDate: null });
+    ids.push((await crearContrato({ jobId: flexible.id, clientId: cliente.id, doerId: trabajador.id }, { startDate: inicio, endDate: fin, status: 'in_progress' })).id);
     // updated_at lo pone Sequelize: se fija a mano para simular cada caso.
     await sequelize.query(`UPDATE contracts SET updated_at = end_date WHERE id IN (:a)`, { replacements: { a: [igual.id, conHoras.id, ids[3]] } });
     await sequelize.query(`UPDATE contracts SET updated_at = end_date + interval '5 days' WHERE id = :t`, { replacements: { t: tocado.id } });
@@ -44,6 +46,7 @@ describe('009 T1 · medir los plazos de hoy', () => {
     expect(r.finRealDespuesDelPactado).toBe(1);
     expect(r.finPropuestoDistinto).toBe(1);
     expect(r.esperandoPendingPayout).toBe(1);
+    expect(r.flexiblesSinFin).toBe(1);
   });
 
   it('no escribe nada', async () => {

@@ -56,3 +56,14 @@
 | R7 | Contratos que hoy esperan en «Pagos a trabajadores» | **El dueño los marca como pagados** antes del corte (reemplaza «pasarlos al saldo»). Así no se cobran dos veces. |
 | R8 | Fecha de fin | **El plazo para reclamar se cuenta desde el fin del trabajo**, y la fecha de fin es **una sola: la del formulario**. No se crea una columna nueva. |
 | R9 | `proposedEndTime` y `actualEndDate` | **Se mantienen** solo como registro de las horas trabajadas: no mueven plata ni plazos, y se valida que no se salgan de las fechas pactadas. |
+
+## Hallazgo al implementar T3 (2026-12-24) — pregunta abierta
+
+- **Q1 — Publicaciones con fecha de fin flexible y sin fecha.** Su contrato igual tiene `endDate`, porque la base no admite que falte, pero es una **estimación**: el inicio más la duración que estimó el trabajador, o 7 días (`server/routes/proposals.ts:1001`).
+  - El ciclo del contrato ya la ignora (`server/services/cicloDelContrato.ts:202`): esos contratos terminan cuando las dos partes confirman.
+  - Si los plazos salen de `endDate`, el reclamo y la liquidación de estos contratos se contarían desde una fecha inventada.
+  - **Opciones:**
+    - **(a)**, la recomendada: al terminar, ese contrato fija su `endDate` en el momento real del fin. Es la misma columna, se escribe una sola vez y después ya no cambia.
+    - **(b)**: no se puede contratar una publicación flexible sin fecha de fin; la fecha se carga antes, como pide 007 C3 para las publicaciones abiertas.
+  - T1 los cuenta (`flexiblesSinFin`).
+- **Q2 — Trabajo que termina antes de la fecha pactada** (las dos partes confirman antes de `endDate`): con la regla de R8, los plazos siguen contando desde `endDate`, que es más tarde. Es lo más protector, aunque el trabajador cobra más tarde. ¿Se mantiene así?
