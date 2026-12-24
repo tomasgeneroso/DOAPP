@@ -25,6 +25,13 @@ Comandos de verificación de uso común:
   - `plazosDeLaGarantia` pasa a usarla.
   - **Verificación**: unitarias nuevas, entre ellas «modificar `updatedAt` o `actualEndDate` no cambia nada». La suite unitaria entera en verde.
   - **Riesgo de romper**: si una pantalla esperaba la fecha vieja, puede mostrar otra. Mitigación: `tests/plazosDeLaGarantia.test.ts` sigue en verde y se ajusta solo donde la fecha cambia a propósito.
+- [x] **T2b — Sin fecha de fin pactada no se contrata** (Q1.b, 007 C3) · alta · `shared/jobs/fechaDeFinFlexible.ts` (`faltaPactarElFin`), `server/services/contratacion.ts`, `server/jobs/autoSelectWorker.ts`
+  - `contratar()`, la puerta única, rechaza 409 `FIN_SIN_PACTAR` si la publicación es flexible y no tiene fecha de fin.
+  - La selección automática lo saltea sin marcarlo como falla, y el barrido la cancela a las 24 h del inicio, como ya hacía.
+  - **Verificación**:
+    - `tests/integration/finPactadoAntesDeContratar.test.ts`: antes 2 de 3 fallaban; después 3/3;
+    - más las suites que contratan o tocan el fin flexible.
+  - **Riesgo de romper**: una pantalla que esperaba poder elegir trabajador sin fecha. Mitigación: el mensaje del servidor explica qué hacer.
 - [ ] **T3 — El servidor cuenta los plazos desde `endDate`** · alta · `server/routes/disputes.ts:131-145`, `server/services/liberacionDeSaldo.ts:95-110` (`pagableDesde`), `server/services/chatDelEquipo.ts`, `server/jobs/autoConfirmContracts.ts`
   - Todos los cálculos usan T2. La confirmación automática sigue siendo `endDate` + 24 h.
   - **Verificación**: integración nueva `tests/integration/finUnicoDelContrato.test.ts`:
@@ -225,4 +232,5 @@ Comandos de verificación de uso común:
 |---|---|---|
 | T1 | script hecho (`server/scripts/medirPlazos009.ts`); **falta correrlo en staging** (esta sesión no tiene acceso a esa base) | `tests/integration/medirPlazos009.test.ts` 2/2: cuenta cada caso armado y no escribe |
 | T2 | hecha | unitarias 2834 → 2840 (+5 de `finDelContrato`, +1 de `plazosDeLaGarantia`); integración `garantiaHastaTerminar` y `detalleDelPago` 14/14; tipos y lint sin errores |
+| T2b | hecha | `finPactadoAntesDeContratar` 0/2 → 3/3; 49 suites que contratan o tocan fin flexible: 639/639; tipos y lint sin errores |
 | T3–T29 | pendiente | — |

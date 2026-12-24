@@ -25,3 +25,7 @@ obviamente correcta, tomala y anotala en "Decisiones tomadas".
 
 Al terminar: presentá las preguntas al usuario y **esperá las respuestas**.
 Es una puerta de la Constitución, artículo II. No escribas código.
+
+Antes de escribir una pregunta, buscá en los `clarify.md` de las otras
+especificaciones si el dueño ya lo decidió. Si ya lo decidió, no se pregunta:
+se aplica, y lo que haya que reportar es dónde el código no lo cumple.

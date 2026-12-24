@@ -279,6 +279,11 @@ export async function autoSeleccionar(): Promise<void> {
           console.log(`⏭️  [CRON] Trabajo ${job.id}: la hora de inicio ya pasó, no se contrata`);
           continue;
         }
+        // Sin fecha de fin pactada no se contrata (spec 009 Q1.b): el barrido del fin flexible cancela la publicación a las 24 h del inicio.
+        if (error instanceof ContratacionFrenada && error.code === 'FIN_SIN_PACTAR') {
+          console.log(`⏭️  [CRON] Trabajo ${job.id}: falta la fecha de fin, no se contrata`);
+          continue;
+        }
         fallaDeTarea('autoSelectWorker', `❌ [CRON] Error auto-seleccionando para trabajo ${job.id}:`, error);
       }
     }

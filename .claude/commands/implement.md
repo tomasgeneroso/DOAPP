@@ -92,3 +92,11 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     una columna «fecha de fin» y el contrato ya tenía `endDate` (la del
     formulario), `actualEndDate` y `proposedEndTime`. Un dato repetido en dos
     columnas es justamente lo que separa los plazos.
+12. **Antes de ofrecerle opciones al dueño, leé lo que ya decidió.** Las
+    tablas de decisiones de los `clarify.md` anteriores son ley: una opción que
+    las contradice no es una opción. En 009 Q1 ofrecí «fijar el fin al
+    terminar» y el dueño ya había decidido en 007 C3 que el fin se pacta antes
+    del inicio. Buscá la palabra clave (`grep -rn "fin\|fecha" specs/*/clarify.md`)
+    antes de escribir la pregunta. Y si la regla existe pero el código no la
+    cumple en todos los estados, el hallazgo es el hueco, no una pregunta
+    nueva (la regla de 007 solo valía con la publicación abierta).

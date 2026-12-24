@@ -7,6 +7,7 @@ import { conSistema } from '../db/contextoRls.js';
 import { CONTRATOS_QUE_NO_CUENTAN } from '../../shared/jobs/coherenciaDeEstados.js';
 import { iniciarContratosQueLlegaronASuHora } from './cicloDelContrato.js';
 import { laHoraDeInicioYaPaso, MOTIVO_DE_HORA_DE_INICIO_PASADA } from '../../shared/contratos/inicioYFinDelContrato.js';
+import { faltaPactarElFin, FIN_SIN_PACTAR, MOTIVO_FIN_SIN_PACTAR } from '../../shared/jobs/fechaDeFinFlexible.js';
 
 /**
  * La ÚNICA puerta para contratar (pedido del dueño, 2026-11-30).
@@ -84,6 +85,11 @@ export async function contratar(p: PedidoDeContratacion): Promise<ResultadoDeLaC
       // vuelve a elegir). Solo el script de reparación puede contratar «hacia atrás»: ahí la persona ya estaba elegida de antes.
       if (!p.reparacion && laHoraDeInicioYaPaso(job.startDate)) {
         throw new ContratacionFrenada('HORA_DE_INICIO_PASADA', MOTIVO_DE_HORA_DE_INICIO_PASADA, 409);
+      }
+      // Sin fecha de fin pactada no se contrata (spec 009 Q1.b, 007 C3): ni a mano ni con la selección automática. La reparación solo reconstruye
+      // contratos que ya existían, y no aplica.
+      if (!p.reparacion && faltaPactarElFin({ endDate: job.endDate, endDateFlexible: job.endDateFlexible })) {
+        throw new ContratacionFrenada(FIN_SIN_PACTAR, MOTIVO_FIN_SIN_PACTAR, 409);
       }
 
       const propuestas: any[] = [];

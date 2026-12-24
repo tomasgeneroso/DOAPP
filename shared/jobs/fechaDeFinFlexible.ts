@@ -66,3 +66,16 @@ export function motivoDelFinFlexibleFueraDePlazo(t: Fechas, ahora = new Date()):
     `Cargá la fecha de fin o elegí un inicio a partir del ${enHoraArgentina(minimo)}.`
   );
 }
+
+export const FIN_SIN_PACTAR = 'FIN_SIN_PACTAR';
+export const MOTIVO_FIN_SIN_PACTAR =
+  'Antes de elegir a quien trabaja hay que cargar la fecha de fin del trabajo: arreglala con esa persona por el chat y cargala en la publicación. ' +
+  'De esa fecha salen el plazo para reclamar y la fecha en que se le paga.';
+
+/**
+ * Spec 009 (Q1.b) y 007 C3: la fecha de fin se pacta antes de contratar. Con «No lo sé aún» y sin fecha cargada no se elige trabajador: el
+ * contrato nacería con una fecha inventada, y de esa fecha salen el reclamo y la liquidación (shared/pagos/finDelContrato.ts).
+ */
+export function faltaPactarElFin(t: Fechas): boolean {
+  return !!t.endDateFlexible && !t.endDate;
+}
