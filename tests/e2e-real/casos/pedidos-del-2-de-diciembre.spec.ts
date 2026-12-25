@@ -129,49 +129,6 @@ test('«Esperando confirmación del trabajador» ya no ofrece «Ver contrato»',
   await capturar(page, info.outputPath('3-esperando-confirmacion.png'));
 });
 
-test('Detalles del pago: sin datos bancarios se le pide a quien trabajó que los cargue; le llega el aviso y no se le insiste', async ({ page, otraPersona }, info) => {
-  test.setTimeout(240_000);
-  const cliente = Persona.nueva(page, 'paga');
-  await cliente.darseDeAlta();
-  const trabaja = Persona.nueva(await otraPersona(), 'cobra');
-  await trabaja.darseDeAlta();
-  const [clienteId, trabajadorId] = [await idDe(cliente.correo), await idDe(trabaja.correo)];
-  const sello = Date.now().toString(36);
-  const titulo = `[PRUEBA] Cobro sin datos ${sello}`;
-  await trabajoConContrato({ titulo, clienteId, trabajadorId, estadoDelTrabajo: 'completed', estadoDelContrato: 'completed', clienteConfirmo: true, trabajadorConfirmo: true, pagoPendienteDeTransferir: true, antiguo: true });
-
-  const delEquipo = await otraPersona();
-  await administradorEn(delEquipo);
-  await delEquipo.goto('/admin/pending-payments?tab=workers');
-  const fila = delEquipo.getByRole('row').filter({ hasText: titulo });
-  await expect(fila).toBeVisible({ timeout: 30_000 });
-  await fila.getByTitle('Ver detalles').first().click();
-
-  const cartel = delEquipo.getByTestId('sin-datos-bancarios');
-  await expect(cartel).toBeVisible({ timeout: 20_000 });
-  await expect(cartel).toContainText('No se puede procesar el pago sin datos bancarios');
-  await expect(delEquipo.getByTestId('cuando-se-pidieron')).toHaveText('Todavía no se le pidió que los cargue.');
-  await capturar(delEquipo, info.outputPath('4-sin-datos-bancarios.png'));
-
-  await delEquipo.getByLabel('Mensaje opcional para quien trabajó').fill('Pasame tu CBU o tu alias de Mercado Pago, por favor');
-  await delEquipo.getByTestId('pedir-datos-bancarios').click();
-  await expect(delEquipo.getByTestId('resultado-del-pedido-de-datos')).toContainText('Le avisamos');
-  await expect(delEquipo.getByTestId('cuando-se-pidieron')).toContainText('Se le pidió el');
-  // Hoy no se le vuelve a pedir: el botón queda apagado y lo dice.
-  await expect(delEquipo.getByTestId('pedir-datos-bancarios')).toBeDisabled();
-  await expect(cartel).toContainText('Ya se le pidió hoy');
-  await capturar(delEquipo, info.outputPath('5-pedido-enviado.png'));
-
-  // A quien trabajó le llegó el aviso dentro de DOAPP, con el enlace para cargarlos y el mensaje del equipo.
-  const suPagina = trabaja.page;
-  await suPagina.goto('/notifications');
-  await expect(suPagina.getByText('Necesitamos tus datos para pagarte').first()).toBeVisible({ timeout: 20_000 });
-  await expect(suPagina.getByText(/Pasame tu CBU o tu alias de Mercado Pago/).first()).toBeVisible();
-  await capturar(suPagina, info.outputPath('6-aviso-a-quien-trabajo.png'));
-  const filas = await consulta<{ n: string }>("SELECT count(*)::text AS n FROM notifications WHERE recipient_id = $1 AND title = 'Necesitamos tus datos para pagarte'", [trabajadorId]);
-  expect(filas[0].n).toBe('1');
-});
-
 test('publicar un trabajo compartido: Enter en un campo no publica; el botón sí', async ({ page, otraPersona }, info) => {
   test.setTimeout(240_000);
   const trabaja = Persona.nueva(page, 'comparte');

@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useCambiosDeAdministracion } from "@/hooks/useSocket";
-import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from "react-router-dom";
-import ExcelJS from "exceljs";
 import RefundModal from '../../components/admin/RefundModal';
 import DevolucionesDelPago from '../../components/admin/DevolucionesDelPago';
 import ReembolsoPorTransferenciaModal from '../../components/admin/ReembolsoPorTransferenciaModal';
@@ -20,30 +18,20 @@ import type { CambioDeMonto as CambioDeMontoDelPago } from "../../../shared/pago
 import CambioDeMonto from "../../components/payments/detalle/CambioDeMonto";
 import ImagenProtegida from "../../components/ui/ImagenProtegida";
 import Pestanas from "../../components/ui/Pestanas";
-import Transicion from "../../components/ui/Transicion";
-import PorQueNoEstaEnPagos from "../../components/admin/PorQueNoEstaEnPagos";
 import {
   CheckCircle,
   XCircle,
   Eye,
   Search,
   FileText,
-  AlertCircle,
-  Download,
   Loader2,
   DollarSign,
   Users,
-  Building,
   CreditCard,
-  User,
   RefreshCw,
   Undo2,
   Upload,
   Receipt,
-  Copy,
-  Check,
-  Calculator,
-  Percent,
   Banknote,
   Clock,
   History,
@@ -59,143 +47,6 @@ import {
 import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 import { useAuth } from '../../hooks/useAuth';
 import { puedeModerarPublicaciones, SIN_PERMISO_PARA_MODERAR } from '../../../shared/admin/rolesDeModeracion';
-
-interface WorkerPaymentInfo {
-  workerId: string;
-  workerName: string;
-  workerEmail: string;
-  workerDni: string | null;
-  workerPhone: string | null;
-  workerAddress: {
-    street: string | null;
-    city: string | null;
-    state: string | null;
-    postalCode: string | null;
-    country: string | null;
-  } | null;
-  bankingInfo: {
-    bankName: string | null;
-    accountHolder: string | null;
-    accountType: string | null;
-    cbu: string | null;
-    alias: string | null;
-  } | null;
-  hasBankingInfo: boolean;
-  amountToPay: number;
-  commission: number;
-  percentageOfBudget: number | null;
-}
-
-interface PaymentProofInfo {
-  id: string;
-  fileUrl: string;
-  status: string;
-  uploadedAt: string;
-}
-
-interface ContractPaymentRow {
-  contractId: string;
-  contractNumber: number;
-  jobId: string;
-  jobTitle: string;
-  clientId: string;
-  clientName: string;
-  clientEmail: string;
-  totalContractAmount: number;
-  totalCommission: number;
-  completedAt: string;
-  paymentStatus: string;
-  escrowStatus: string;
-  contractStatus: string;
-  workers: WorkerPaymentInfo[];
-  /** Un trabajo con N trabajadores tiene N pagos (uno por trabajador): cuál es éste y cuántos son. */
-  pagoNumero?: number;
-  pagosDelTrabajo?: number;
-  commissionVerified?: boolean;
-  paymentRecordStatus?: string;
-  /** El pago existe pero quedó suelto (sin contrato): se vincula desde «Gestión de contratos». */
-  pagoSinVincular?: boolean;
-  /** Cuándo el trabajador pidió su cobro (ya estaba liberado). */
-  cobroPedidoEl?: string | null;
-  /** Situación de punta a punta del trabajo (la misma cuenta que Publicaciones, Pagos y Contratos). */
-  situacion?: { estadoFinal: { clave: string; rotulo: string }; contrato: { clave: string; rotulo: string }; pago: { clave: string; rotulo: string }; alerta: string | null } | null;
-  paymentId?: string;
-  proofs?: PaymentProofInfo[];
-  // Worker payment proof (admin's proof of transfer to worker)
-  workerPaymentProofUrl?: string | null;
-}
-
-interface ReportSummary {
-  totalContracts: number;
-  totalWorkers: number;
-  totalAmountToPay: number;
-  totalCommissionCollected: number;
-  averagePaymentPerWorker: number;
-  bankBreakdown: Record<string, { count: number; totalAmount: number }>;
-}
-
-interface PaymentDetails {
-  contract: {
-    id: string;
-    status: string;
-    paymentStatus: string;
-    escrowStatus: string;
-    price: number;
-    commission: number;
-    totalPrice: number;
-    allocatedAmount?: number;
-    percentageOfBudget?: number;
-    startDate: string;
-    endDate: string;
-    completedAt?: string;
-  };
-  job: {
-    id: string;
-    title: string;
-    description: string;
-    totalBudget: number;
-    maxWorkers: number;
-    selectedWorkersCount: number;
-    location: string;
-  };
-  client: {
-    id: string;
-    name: string;
-    email: string;
-    dni?: string;
-    phone?: string;
-    address?: any;
-  };
-  worker: {
-    id: string;
-    name: string;
-    email: string;
-    dni?: string;
-    phone?: string;
-    address?: any;
-    bankingInfo?: {
-      bankName?: string;
-      accountHolder?: string;
-      accountType?: string;
-      cbu?: string;
-      alias?: string;
-      lemonTag?: string;
-    };
-    /** Tiene dónde cobrar: un CBU, un alias o (Lemon) un $lemontag. */
-    hasBankingInfo?: boolean;
-    /** Cuándo se le pidió que cargue sus datos. */
-    pedidoDeDatos?: { enviadoEl: string } | null;
-  };
-  payment?: {
-    id: string;
-    status: string;
-    amount: number;
-    workerPaymentAmount?: number;
-    mercadopagoId?: string;
-    paidAt?: string;
-    proofs?: PaymentProofInfo[];
-  };
-}
 
 interface CompletedPayment {
   contractId: string;
@@ -226,78 +77,11 @@ interface CompletedSummary {
   totalNetPaid: number;
 }
 
-/**
- * Por qué un contrato no aparece en esta lista (pedido del dueño, 2026-12-05).
- *
- * Desde el expediente de una publicación se llega acá con `?search=<id del contrato>`. Si ese contrato no está
- * en la lista, la tabla quedaba EN BLANCO: con la lista vacía se veía «No hay pagos pendientes», pero con la
- * lista llena y la búsqueda sin coincidencias no se dibujaba ninguna fila ni ningún mensaje, y no había forma
- * de saber si el contrato no existía, si ya estaba pagado o si le faltaba el pago del cliente.
- *
- * El servidor ya sabe contestarlo (`GET /api/admin/pending-payments/explicar/:id`, de
- * services/pagosAlTrabajador.ts): la regla de quién entra a la lista vive ahí y en un solo lugar, así que acá
- * se le pregunta en vez de repetirla.
- */
-function PorQueNoApareceEsteContrato({ texto }: { texto: string }) {
-  // Si lo buscado no es un id de contrato (un nombre, un monto) no hay nada que preguntarle al servidor: se
-  // resuelve en el render, sin estado, para no tocar estado dentro del efecto.
-  const id = texto.trim().replace(/^#/, "");
-  const pareceId = /^[0-9a-fA-F-]{6,36}$/.test(id);
-  const [motivos, setMotivos] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!pareceId) return;
-    let vivo = true;
-    void (async () => {
-      try {
-        const token = localStorage.getItem("token");
-        const r = await fetch(`/api/admin/pending-payments/explicar/${encodeURIComponent(id)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const j = await r.json();
-        if (!vivo) return;
-        if (j?.success && j.data) setMotivos(Array.isArray(j.data.motivos) ? j.data.motivos : []);
-        else setError(j?.message || "No se pudo revisar ese contrato.");
-      } catch {
-        if (vivo) setError("No se pudo revisar ese contrato.");
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [id, pareceId]);
-
-  const revisando = pareceId && motivos === null && !error;
-  const sinMotivos = !pareceId || (motivos !== null && motivos.length === 0);
-
-  return (
-    <div className="mx-auto max-w-xl text-left">
-      <p className="font-medium text-gray-900 dark:text-white">
-        {pareceId ? "Este contrato no está en esta lista." : "Nada de esta lista coincide con lo que buscás."}
-      </p>
-      {revisando && <p className="mt-1 text-sm">Revisando por qué…</p>}
-      {error && <p className="mt-1 text-sm">{error}</p>}
-      {motivos && motivos.length > 0 && (
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          {motivos.map((m, i) => (
-            <li key={i}>{m}</li>
-          ))}
-        </ul>
-      )}
-      {sinMotivos && !error && (
-        <p className="mt-1 text-sm">Probá en «Pagados» o «En disputa», o quitá la búsqueda para ver toda la lista.</p>
-      )}
-    </div>
-  );
-}
-
 export default function PendingPayments() {
   // H-07: aprobar o rechazar una publicación es de quien modera; los demás roles ven el estado sin el botón.
   const { user: quienMira } = useAuth();
   const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
   // Main tab state: "app" = Pagos a la App, "workers" = Pagos a Trabajadores
-  const { t } = useTranslation();
   // Si se llega desde otra pantalla con `?tab=` se abre esa pestaña (por ejemplo desde «Transacciones financieras»).
   const [activeTab, setActiveTab] = useState<"app" | "workers" | "refunds">(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
@@ -322,31 +106,13 @@ export default function PendingPayments() {
 
   // Sub-filter state for each tab
   // Con `?search=<id>` (se llega desde otra pantalla a UN pago) se busca en TODOS los estados: en «Pendiente» no aparecería un pago que ya está verificado o devuelto.
-  const [appSubFilter, setAppSubFilter] = useState<"all" | "pending" | "verified" | "escrow" | "confirmed" | "disputed" | "rejected" | "devueltos">(() => (new URLSearchParams(window.location.search).get("search") ? "all" : "pending"));
+  const [appSubFilter, setAppSubFilter] = useState<"all" | "pending" | "verified" | "escrow" | "disputed" | "rejected" | "devueltos">(() => (new URLSearchParams(window.location.search).get("search") ? "all" : "pending"));
   // Con `?sub=` se abre directamente esa sub-pestaña. Se llega así desde el expediente de una publicación,
   // a UN contrato: el pago a quien ya se le pagó vive en «Pagados» y en «Pendiente» no aparecería, igual que
   // pasaba en la pestaña de pagos a la app antes de que `?search=` abriera todos los estados.
-  const [workersSubFilter, setWorkersSubFilter] = useState<"pending" | "paid" | "disputed">(() => {
-    const sub = new URLSearchParams(window.location.search).get("sub");
-    return sub === "paid" || sub === "disputed" ? sub : "pending";
-  });
 
-  const [payments, setPayments] = useState<ContractPaymentRow[]>([]);
-  const [summary, setSummary] = useState<ReportSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedPayment, setSelectedPayment] = useState<PaymentDetails | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
   // Pedirle a quien trabajó que cargue dónde cobrar.
-  const [notaDelPedido, setNotaDelPedido] = useState('');
-  const [pidiendoDatos, setPidiendoDatos] = useState(false);
-  const [resultadoDelPedido, setResultadoDelPedido] = useState<{ ok: boolean; texto: string } | null>(null);
-  const [markingPaidId, setMarkingPaidId] = useState<string | null>(null);
   // Pago que el servidor frenó porque el cliente todavía puede reclamar: se puede adelantar con un motivo escrito (queda en la auditoría).
-  const [retencionDelPago, setRetencionDelPago] = useState<{ contractId: string; pagableDesde: string } | null>(null);
-  const [justificacionDelAdelanto, setJustificacionDelAdelanto] = useState('');
-  const [paymentProof, setPaymentProof] = useState<File | null>(null);
-  const [adminNotes, setAdminNotes] = useState("");
 
   // Completed payments state
   const [completedPayments, setCompletedPayments] = useState<CompletedPayment[]>([]);
@@ -391,14 +157,8 @@ export default function PendingPayments() {
   const [approveUploading, setApproveUploading] = useState(false);
 
   // Liquidation form state
-  const [bankFee, setBankFee] = useState<number>(0);
-  const [taxPercentage, setTaxPercentage] = useState<number>(0);
-  const [otherDeductions, setOtherDeductions] = useState<number>(0);
-  const [otherDeductionsDescription, setOtherDeductionsDescription] = useState("");
-  const [copiedCBU, setCopiedCBU] = useState(false);
 
   // Advanced Filters
-  const [period, setPeriod] = useState("monthly");
   const [completedPeriod, setCompletedPeriod] = useState("monthly");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -432,30 +192,6 @@ export default function PendingPayments() {
   // Sorting
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-
-  const loadPayments = async () => {
-    try {
-      setLoading(true);
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `/api/admin/pending-payments?period=${period}&sortBy=${sortBy}&sortOrder=${sortOrder}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-
-      const data = await response.json();
-      if (data.success) {
-        // Data comes from data.report.data (backend response structure)
-        setPayments(data.report?.data || data.data || []);
-        setSummary(data.report?.summary || data.summary || null);
-      }
-    } catch (error) {
-      console.error("Error loading payments:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const loadCompletedPayments = async () => {
     try {
@@ -504,8 +240,6 @@ export default function PendingPayments() {
         params.append("status", "verified");
       } else if (appSubFilter === "escrow") {
         params.append("status", "held_escrow");
-      } else if (appSubFilter === "confirmed") {
-        params.append("status", "confirmed_for_payout");
       } else if (appSubFilter === "disputed") {
         params.append("status", "disputed");
       } else if (appSubFilter === "rejected") {
@@ -931,54 +665,21 @@ export default function PendingPayments() {
     }
   };
 
-  // Deshacer un «Confirmar para pago» hecho antes de que el trabajo terminara: el pago vuelve a la garantía.
-  const handleVolverAGarantia = async (paymentId: string) => {
-    if (!confirm("¿Volver este pago a la garantía? Si es una cotización sin contrato, se crea su contrato. Se le paga al trabajador cuando el trabajo termine.")) return;
+  // Una cotización pagada que avanzó sin contrato: se crea su contrato y el pago queda en su garantía (spec 009, T9: ruta propia).
+  const handleConcretarCotizacion = async (paymentId: string) => {
+    if (!confirm("¿Crear el contrato de esta cotización pagada? El pago queda en su garantía hasta que el trabajo termine.")) return;
     try {
       setApprovingPaymentId(paymentId);
       const token = localStorage.getItem("token");
-      const response = await fetch(`/api/admin/payments/${paymentId}/back-to-escrow`, {
+      const response = await fetch(`/api/admin/payments/${paymentId}/concretar-cotizacion`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       });
       const data = await response.json();
-      alert(data.success ? `✅ ${data.message}` : data.message || "No se pudo volver a la garantía");
+      alert(data.success ? `✅ ${data.message}` : data.message || "No se pudo crear el contrato");
       if (data.success) loadVerificationPayments();
     } catch {
-      alert("No se pudo volver a la garantía");
-    } finally {
-      setApprovingPaymentId(null);
-    }
-  };
-
-  // Confirmar para Pago a Trabajador (Step 3: mover de escrow a pendiente de pago)
-  const handleConfirmForPayout = async (paymentId: string) => {
-    if (!confirm("¿Confirmas que este pago debe pasar a 'Pagos a Trabajadores (Pendiente)'? Esto indica que el trabajo fue completado y el pago al trabajador está listo para procesarse.")) return;
-
-    try {
-      setApprovingPaymentId(paymentId);
-      const token = localStorage.getItem("token");
-      const response = await fetch(`/api/admin/payments/${paymentId}/confirm-for-payout`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          notes: "Confirmado para pago por admin",
-        }),
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        alert("✅ Pago confirmado. Ahora aparece en 'Pagos a Trabajadores - Pendiente' para procesar la transferencia al trabajador.");
-        loadVerificationPayments();
-      } else {
-        alert(data.message || "Error al confirmar para pago");
-      }
-    } catch (error) {
-      console.error("Error confirming for payout:", error);
-      alert("Error al confirmar para pago");
+      alert("No se pudo crear el contrato");
     } finally {
       setApprovingPaymentId(null);
     }
@@ -1033,7 +734,8 @@ export default function PendingPayments() {
         formData.append("file", rejectFile);
         formData.append("type", "rejection_evidence");
 
-        const uploadResponse = await fetch("/api/admin/pending-payments/upload-proof", {
+        // Spec 009, T9 cerró la subida de «Pagos a trabajadores»: el adjunto del rechazo va por la del pago, que contesta igual (`file` → `url`).
+        const uploadResponse = await fetch("/api/admin/payments/upload-proof", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
@@ -1173,10 +875,8 @@ export default function PendingPayments() {
       loadVerificationPayments();
     } else if (activeTab === "refunds") {
       loadRefunds();
-    } else if (workersSubFilter === "paid") {
-      loadCompletedPayments();
     } else {
-      loadPayments();
+      loadCompletedPayments();
     }
   };
 
@@ -1200,7 +900,7 @@ export default function PendingPayments() {
   useEffect(() => {
     reloadActive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, completedPeriod, sortBy, sortOrder, activeTab, appSubFilter, workersSubFilter]);
+  }, [completedPeriod, sortBy, sortOrder, activeTab, appSubFilter]);
 
   // Debounced reload for the amount/date filters — typing a min/max amount no
   // longer refetches (and collapses the panel) on every keystroke.
@@ -1228,328 +928,6 @@ export default function PendingPayments() {
     setMinAmount("");
     setMaxAmount("");
   }, [activeTab]);
-
-  const handleViewPayment = async (contractId: string) => {
-    try {
-      setActionLoading(true);
-      const token = localStorage.getItem("token");
-      const response = await fetch(`/api/admin/pending-payments/${contractId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        // API returns data.data, not data.paymentDetails
-        setSelectedPayment(data.data || data.paymentDetails);
-        setShowModal(true);
-      } else {
-        console.error("Error loading payment details:", data.message);
-        alert(data.message || "Error al cargar los detalles del pago");
-      }
-    } catch (error) {
-      console.error("Error loading payment details:", error);
-      alert("Error al cargar los detalles del pago");
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // Calculate final amount after all deductions
-  const calculateFinalAmount = () => {
-    if (!selectedPayment) return 0;
-    const grossAmount = selectedPayment.contract.price;
-    const platformCommission = selectedPayment.contract.commission;
-    const netBeforeDeductions = grossAmount - platformCommission;
-    const taxAmount = netBeforeDeductions * (taxPercentage / 100);
-    const finalAmount = netBeforeDeductions - bankFee - taxAmount - otherDeductions;
-    return Math.max(0, finalAmount);
-  };
-
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedCBU(true);
-      setTimeout(() => setCopiedCBU(false), 2000);
-    } catch (err) {
-      console.error("Error copying to clipboard:", err);
-    }
-  };
-
-  // Reset liquidation form when modal opens
-  const handleViewPaymentWithReset = async (contractId: string) => {
-    setBankFee(0);
-    setTaxPercentage(0);
-    setOtherDeductions(0);
-    setOtherDeductionsDescription("");
-    setPaymentProof(null);
-    setAdminNotes("");
-    setRetencionDelPago(null);
-    setJustificacionDelAdelanto("");
-    await handleViewPayment(contractId);
-  };
-
-  const pedirDatosBancarios = async (contractId: string) => {
-    setPidiendoDatos(true);
-    setResultadoDelPedido(null);
-    try {
-      const r = await fetch(`/api/admin/pending-payments/${contractId}/request-banking-info`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nota: notaDelPedido.trim() || undefined }),
-      });
-      const d = await r.json();
-      const enviadoEl: string | undefined = d?.data?.enviadoEl ?? d?.enviadoEl;
-      if (enviadoEl) setSelectedPayment((prev) => (prev ? { ...prev, worker: { ...prev.worker, pedidoDeDatos: { enviadoEl } } } : prev));
-      if (r.ok && d.success) {
-        setNotaDelPedido('');
-        setResultadoDelPedido({ ok: true, texto: d.message || 'Le avisamos que cargue sus datos bancarios.' });
-      } else {
-        setResultadoDelPedido({ ok: false, texto: d.message || 'No se pudo enviar el pedido.' });
-      }
-    } catch {
-      setResultadoDelPedido({ ok: false, texto: 'No se pudo enviar el pedido: revisá la conexión y probá de nuevo.' });
-    } finally {
-      setPidiendoDatos(false);
-    }
-  };
-
-  const handleMarkAsPaid = async (contractId: string, skipConfirm = false, adelanto?: { justificacion: string }) => {
-    if (!skipConfirm && !confirm("¿Confirmas que el pago al trabajador fue realizado mediante transferencia bancaria?")) return;
-
-    try {
-      setMarkingPaidId(contractId);
-      const token = localStorage.getItem("token");
-
-      // If there's a payment proof file, upload it first
-      let proofUrl = "";
-      if (paymentProof) {
-        const formData = new FormData();
-        formData.append("file", paymentProof);
-        const uploadRes = await fetch("/api/admin/pending-payments/upload-proof", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: formData,
-        });
-        const uploadData = await uploadRes.json();
-        if (uploadData.success && uploadData.url) {
-          proofUrl = uploadData.url;
-        } else {
-          throw new Error(uploadData.message || "Error al subir comprobante");
-        }
-      }
-
-      const response = await fetch(`/api/admin/pending-payments/${contractId}/mark-paid`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          paymentMethod: "bank_transfer",
-          proofOfPayment: proofUrl,
-          adminNotes: adminNotes || "Pago procesado manualmente",
-          ...(adelanto ? { forzar: true, justificacion: adelanto.justificacion.trim() } : {}),
-          deductions: {
-            bankFee,
-            taxPercentage,
-            taxAmount: (selectedPayment ? (selectedPayment.contract.price - selectedPayment.contract.commission) * (taxPercentage / 100) : 0),
-            otherDeductions,
-            otherDeductionsDescription,
-            finalAmountPaid: calculateFinalAmount(),
-          }
-        }),
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        // Reload the appropriate list based on current view
-        loadPayments();
-        // Also reload completed payments to show the newly completed payment there
-        loadCompletedPayments();
-        setRetencionDelPago(null);
-        setJustificacionDelAdelanto('');
-        if (showModal) {
-          setShowModal(false);
-          setSelectedPayment(null);
-          setPaymentProof(null);
-          setAdminNotes("");
-        }
-        alert("✅ Pago marcado como completado. El registro se ha movido a la pestaña 'Pagados'.");
-      } else if (data.code === 'PAYOUT_EN_RETENCION') {
-        // Todavía no se cumplió el plazo para reclamar: la pantalla ofrece «Adelantar igual» con el motivo (antes el mensaje pedía «forzar: true» y no había dónde).
-        setRetencionDelPago({ contractId, pagableDesde: String(data.pagableDesde || '') });
-      } else {
-        alert(data.message || "Error al marcar pago");
-      }
-    } catch (error) {
-      console.error("Error marking payment:", error);
-      alert("Error al marcar pago como completado");
-    } finally {
-      setMarkingPaidId(null);
-    }
-  };
-
-  // Fix stuck payment status - when proof exists but payment still in pending
-  const handleFixPaymentStatus = async (contractId: string) => {
-    if (!confirm("¿Corregir el estado de este pago? Esto marcará todos los payments asociados como completados.")) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`/api/admin/pending-payments/${contractId}/fix-status`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      const data = await response.json();
-      if (data.success) {
-        alert(`✅ Estado corregido. ${data.paymentsUpdated} pagos actualizados.`);
-        loadPayments();
-        loadCompletedPayments();
-      } else {
-        alert(data.message || "Error al corregir estado");
-      }
-    } catch (error) {
-      console.error("Error fixing payment status:", error);
-      alert("Error al corregir estado del pago");
-    }
-  };
-
-  const handleExportXLSX = async () => {
-    try {
-      // Create workbook and worksheet
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = 'DoApp';
-      workbook.created = new Date();
-
-      const worksheet = workbook.addWorksheet('Pagos Pendientes');
-
-      // Define columns with headers and widths
-      worksheet.columns = [
-        { header: 'ID Contrato', key: 'contractId', width: 36 },
-        { header: '# Contrato', key: 'contractNumber', width: 12 },
-        { header: 'ID Trabajo', key: 'jobId', width: 36 },
-        { header: 'Título Trabajo', key: 'jobTitle', width: 30 },
-        { header: 'Cliente', key: 'clientName', width: 20 },
-        { header: 'Email Cliente', key: 'clientEmail', width: 25 },
-        { header: 'Trabajador', key: 'workerName', width: 20 },
-        { header: 'Email Trabajador', key: 'workerEmail', width: 25 },
-        { header: 'DNI Trabajador', key: 'workerDni', width: 12 },
-        { header: 'Teléfono', key: 'workerPhone', width: 15 },
-        { header: 'Banco', key: 'bankName', width: 20 },
-        { header: 'Titular Cuenta', key: 'accountHolder', width: 20 },
-        { header: 'Tipo Cuenta', key: 'accountType', width: 12 },
-        { header: 'CBU', key: 'cbu', width: 25 },
-        { header: 'Alias', key: 'alias', width: 20 },
-        { header: 'Monto a Pagar', key: 'amountToPay', width: 15 },
-        { header: 'Comisión', key: 'commission', width: 12 },
-        { header: '% del Presupuesto', key: 'percentageOfBudget', width: 15 },
-        { header: 'Total Contrato', key: 'totalContractAmount', width: 15 },
-        { header: 'Estado Pago', key: 'paymentStatus', width: 15 },
-        { header: 'Estado Escrow', key: 'escrowStatus', width: 15 },
-        { header: 'Fecha Completado', key: 'completedAt', width: 15 },
-      ];
-
-      // Style header row
-      worksheet.getRow(1).font = { bold: true };
-      worksheet.getRow(1).fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: 'FFE0E7FF' }
-      };
-
-      // Flatten workers into rows - one row per worker
-      payments.forEach((payment) => {
-        payment.workers.forEach((worker) => {
-          worksheet.addRow({
-            contractId: payment.contractId,
-            contractNumber: payment.contractNumber,
-            jobId: payment.jobId,
-            jobTitle: payment.jobTitle,
-            clientName: payment.clientName,
-            clientEmail: payment.clientEmail,
-            workerName: worker.workerName,
-            workerEmail: worker.workerEmail,
-            workerDni: worker.workerDni || '',
-            workerPhone: worker.workerPhone || '',
-            bankName: worker.bankingInfo?.bankName || '',
-            accountHolder: worker.bankingInfo?.accountHolder || '',
-            accountType: worker.bankingInfo?.accountType || '',
-            cbu: worker.bankingInfo?.cbu || '',
-            alias: worker.bankingInfo?.alias || '',
-            amountToPay: worker.amountToPay,
-            commission: worker.commission,
-            percentageOfBudget: worker.percentageOfBudget || 100,
-            totalContractAmount: payment.totalContractAmount,
-            paymentStatus: payment.paymentStatus,
-            escrowStatus: payment.escrowStatus,
-            completedAt: new Date(payment.completedAt).toLocaleDateString('es-AR'),
-          });
-        });
-      });
-
-      // Generate buffer and download
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `pagos-pendientes-${period}-${diaArgentino()}.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Error exporting XLSX:", error);
-      alert("Error al exportar Excel");
-    }
-  };
-
-  const getPaymentStatusBadge = (status: string) => {
-    const badges: Record<string, string> = {
-      pending: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
-      held: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-      escrow: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
-      pending_payout: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
-      released: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300", // Legacy - treat as pending_payout
-      completed: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-    };
-    return badges[status] || badges.pending;
-  };
-
-  const getPaymentStatusLabel = (status: string) => {
-    const labels: Record<string, string> = {
-      pending: "Pendiente",
-      held: "En Escrow",
-      escrow: "En Escrow",
-      pending_payout: "Pendiente de Pago",
-      released: "Pendiente de Pago", // Legacy - treat as pending_payout
-      completed: "Completado",
-    };
-    return labels[status] || status;
-  };
-
-  const getEscrowStatusBadge = (status: string) => {
-    const badges: Record<string, string> = {
-      verified: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-      held_escrow: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
-      released: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
-      refunded: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
-    };
-    return badges[status] || "bg-gray-100 text-gray-800";
-  };
-
-  const getEscrowStatusLabel = (status: string) => {
-    const labels: Record<string, string> = {
-      verified: "Verificado",
-      held_escrow: "En Escrow",
-      released: "Liberado",
-      refunded: "Reembolsado",
-    };
-    return labels[status] || status;
-  };
 
   // Helper for sortable column headers
   const handleSort = (field: string) => {
@@ -1579,8 +957,7 @@ export default function PendingPayments() {
 
   // Initial loading state check - only show spinner if first load
   const isInitialLoading = (activeTab === "app" && verificationLoading && verificationPayments.length === 0) ||
-                           (activeTab === "workers" && workersSubFilter === "pending" && loading && payments.length === 0) ||
-                           (activeTab === "workers" && workersSubFilter === "paid" && completedLoading && completedPayments.length === 0);
+                           (activeTab === "workers" && completedLoading && completedPayments.length === 0);
 
   if (isInitialLoading) {
     return (
@@ -1597,30 +974,21 @@ export default function PendingPayments() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Gestión de Pagos</h1>
           <p className="text-gray-600 dark:text-gray-400 mt-2">
-            Administra los pagos entrantes y salientes de la plataforma
+            Lo que los clientes le pagan a la plataforma y las devoluciones. Los cobros de los trabajadores van a su saldo y salen por «Retiros».
           </p>
         </div>
         <div className="flex gap-2">
           <button
             onClick={() => {
               if (activeTab === "app") loadVerificationPayments();
-              else if (workersSubFilter === "paid") loadCompletedPayments();
-              else loadPayments();
+              else if (activeTab === "refunds") loadRefunds();
+              else loadCompletedPayments();
             }}
             className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition"
           >
             <RefreshCw className="h-4 w-4" />
             Actualizar
           </button>
-          {activeTab === "workers" && workersSubFilter === "pending" && (
-            <button
-              onClick={handleExportXLSX}
-              className="flex items-center gap-2 px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-700 transition"
-            >
-              <Download className="h-4 w-4" />
-              Exportar Excel
-            </button>
-          )}
         </div>
       </div>
 
@@ -1631,7 +999,7 @@ export default function PendingPayments() {
         onCambiar={setActiveTab}
         opciones={[
           { id: "app" as const, texto: "Pagos a la App", icono: <DollarSign className="h-5 w-5" />, insignia: verificationPayments.length > 0 && appSubFilter === "pending" ? verificationPayments.length : undefined },
-          { id: "workers" as const, texto: "Pagos a Trabajadores", icono: <Users className="h-5 w-5" />, insignia: summary && summary.totalContracts > 0 && workersSubFilter === "pending" ? summary.totalContracts : undefined },
+          { id: "workers" as const, texto: "Pagados a trabajadores (historial)", icono: <Users className="h-5 w-5" /> },
           {
             id: "refunds" as const,
             texto: "Devoluciones",
@@ -1672,7 +1040,6 @@ export default function PendingPayments() {
             { id: "pending" as const, texto: "Pendiente Verificación", icono: <Clock className="h-3.5 w-3.5" /> },
             { id: "verified" as const, texto: "Verificado", icono: <CheckCircle className="h-3.5 w-3.5" /> },
             { id: "escrow" as const, texto: "En Escrow", icono: <DollarSign className="h-3.5 w-3.5" /> },
-            { id: "confirmed" as const, texto: "Confirmado para Pago", icono: <CheckCircle className="h-3.5 w-3.5" /> },
             { id: "disputed" as const, texto: "En Disputa", icono: <XCircle className="h-3.5 w-3.5" /> },
             { id: "rejected" as const, texto: "Rechazados", icono: <Ban className="h-3.5 w-3.5" /> },
             { id: "devueltos" as const, texto: "Devueltos", icono: <Undo2 className="h-3.5 w-3.5" /> },
@@ -1680,20 +1047,6 @@ export default function PendingPayments() {
         />
       )}
 
-      {activeTab === "workers" && (
-        <Pestanas
-          ariaLabel="Estado de los pagos a trabajadores"
-          valor={workersSubFilter}
-          onCambiar={setWorkersSubFilter}
-          opciones={[
-            { id: "pending" as const, texto: "Pendiente de Pago", icono: <Clock className="h-3.5 w-3.5" /> },
-            { id: "paid" as const, texto: "Pagados", icono: <CheckCircle className="h-3.5 w-3.5" /> },
-            { id: "disputed" as const, texto: "En Disputa", icono: <XCircle className="h-3.5 w-3.5" /> },
-          ]}
-        />
-      )}
-
-      <PorQueNoEstaEnPagos />
 
       {/* Advanced Filters - Collapsible (controlled so a re-fetch/re-render
           triggered while typing an amount doesn't collapse it) */}
@@ -1833,7 +1186,6 @@ export default function PendingPayments() {
                           {appSubFilter === "pending" && "No hay pagos pendientes de verificación"}
                           {appSubFilter === "verified" && "No hay pagos verificados pendientes de escrow"}
                           {appSubFilter === "escrow" && "No hay pagos en escrow pendientes de confirmación"}
-                          {appSubFilter === "confirmed" && "No hay pagos confirmados para pago"}
                           {appSubFilter === "disputed" && "No hay pagos en disputa"}
                           {appSubFilter === "rejected" && "No hay pagos rechazados"}
                           {appSubFilter === "devueltos" && "No hay pagos con devoluciones"}
@@ -2202,44 +1554,16 @@ export default function PendingPayments() {
                                   En garantía hasta que el trabajo termine
                                 </span>
                               )}
-                              {/* Una cotización pagada que avanzó sin contrato: el mismo botón crea su contrato y deja el pago en su garantía. */}
+                              {/* Una cotización pagada que avanzó sin contrato: crea su contrato y deja el pago en su garantía. */}
                               {!payment.contractId && (payment as any).metadata?.tipo === "aceptacion_cotizacion" && ["held_escrow", "confirmed_for_payout"].includes(String(payment.status)) && (
                                 <button
-                                  onClick={() => handleVolverAGarantia(payment.id)}
+                                  onClick={() => handleConcretarCotizacion(payment.id)}
                                   disabled={approvingPaymentId === payment.id}
                                   className="px-3 py-1.5 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg disabled:opacity-50"
                                   title="La cotización se pagó pero no tiene contrato: lo crea y deja el pago en su garantía"
                                   data-testid="crear-contrato-de-la-cotizacion"
                                 >
                                   Crear el contrato
-                                </button>
-                              )}
-                              {String(payment.status) === "confirmed_for_payout" && (payment as any).contract && String((payment as any).contract?.status) !== "completed" && (
-                                <button
-                                  onClick={() => handleVolverAGarantia(payment.id)}
-                                  disabled={approvingPaymentId === payment.id}
-                                  className="px-3 py-1.5 text-sm bg-amber-600 hover:bg-amber-700 text-white rounded-lg disabled:opacity-50"
-                                  title="Se confirmó para pagar antes de que el trabajo terminara"
-                                  data-testid="volver-a-garantia"
-                                >
-                                  Volver a garantía
-                                </button>
-                              )}
-                              {String(payment.status) === "held_escrow" && String((payment as any).contract?.status) === "completed" && (
-                                <button
-                                  onClick={() => handleConfirmForPayout(payment.id)}
-                                  disabled={approvingPaymentId === payment.id}
-                                  className="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg disabled:opacity-50 flex items-center gap-1"
-                                  title="Confirmar para Pago a Trabajador"
-                                >
-                                  {approvingPaymentId === payment.id ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                  ) : (
-                                    <>
-                                      <CheckCircle className="h-4 w-4" />
-                                      Confirmar para Pago
-                                    </>
-                                  )}
                                 </button>
                               )}
                               {/* Devolver dinero. Aparece en cualquier pago que
@@ -2329,355 +1653,8 @@ export default function PendingPayments() {
         </>
       )}
 
-      {/* Workers Payments Tab Content (Pagos a Trabajadores) */}
-      {activeTab === "workers" && workersSubFilter === "pending" && (
-        <>
-          {/* Filters */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Período
-                </label>
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                  className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-white"
-                >
-                  <option value="daily">Hoy</option>
-                  <option value="weekly">Esta Semana</option>
-                  <option value="monthly">Este Mes</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Ordenar por
-                </label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-white"
-                >
-                  <option value="completedAt">Fecha Completado</option>
-                  <option value="amount">Monto</option>
-                  <option value="workerCount">Cant. Trabajadores</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Orden
-                </label>
-                <select
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}
-                  className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-white"
-                >
-                  <option value="desc">Más reciente</option>
-                  <option value="asc">Más antiguo</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-      {/* Summary Stats */}
-      {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-                <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Contratos</div>
-                <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {summary.totalContracts}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
-                <Users className="h-5 w-5 text-green-600 dark:text-green-400" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Trabajadores</div>
-                <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {summary.totalWorkers}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 rounded-lg">
-                <DollarSign className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Total a Pagar</div>
-                <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                  ${summary.totalAmountToPay.toLocaleString('es-AR')}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                <CreditCard className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-              </div>
-              <div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Comisiones</div>
-                <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                  ${summary.totalCommissionCollected.toLocaleString('es-AR')}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Payments Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 dark:bg-gray-700">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  #
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Trabajo
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Cliente
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Trabajadores
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Monto / Comisión
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Pago Verificado
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Comprobante
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Fecha
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {payments.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                    No hay pagos pendientes en este período
-                  </td>
-                </tr>
-              ) : payments.filter(matchesQuery).length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                    <PorQueNoApareceEsteContrato texto={searchQuery} />
-                  </td>
-                </tr>
-              ) : (
-                payments.filter(matchesQuery).map((payment) => (
-                  <tr key={payment.contractId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                    <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                      {payment.contractNumber}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-gray-900 dark:text-white">
-                        {payment.jobTitle}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
-                        ID: {payment.jobId.slice(0, 8)}...
-                      </div>
-                      {/* Un pago por trabajador: «Pago 1 de 2 · Ana». Cada uno se marca pagado por separado. */}
-                      {(payment.pagosDelTrabajo ?? 1) > 1 && (
-                        <span data-testid="pago-n-de-n" className="mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:bg-sky-900/40 dark:text-sky-200" title="Este trabajo tiene varios trabajadores: cada uno tiene su propio pago.">
-                          Pago {payment.pagoNumero} de {payment.pagosDelTrabajo}{payment.workers[0]?.workerName ? ` · ${payment.workers[0].workerName}` : ''}
-                        </span>
-                      )}
-                      {/* El trabajador ya pidió su cobro(el pago estaba liberado): el equipo lo ve para pagarlo. */}
-                      {payment.cobroPedidoEl && (
-                        <span
-                          data-testid="cobro-pedido"
-                          className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
-                          title={`Lo pidió el ${new Date(payment.cobroPedidoEl).toLocaleDateString('es-AR')}`}
-                        >
-                          💸 Pidió el cobro
-                        </span>
-                      )}
-                      {/* Situación de punta a punta: la misma que ven Publicaciones, Pagos y Contratos. */}
-                      {payment.situacion && (
-                        <div className="mt-1 space-y-1" data-testid="situacion-del-pago-trabajador">
-                          <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${TONOS[tonoDe(payment.situacion.estadoFinal.clave)]}`}>
-                            {payment.situacion.estadoFinal.rotulo}
-                          </span>
-                          {payment.situacion.alerta && <div className="text-[11px] text-rose-600 dark:text-rose-400">⚠️ {payment.situacion.alerta}</div>}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="text-sm text-gray-900 dark:text-white">
-                        {payment.clientName}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
-                        {payment.clientEmail}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <Users className="h-4 w-4 text-gray-400" />
-                        <span className="text-sm text-gray-900 dark:text-white">
-                          {payment.workers.length}
-                        </span>
-                      </div>
-                      {payment.workers.slice(0, 2).map((w, i) => (
-                        <div key={i} className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[150px]">
-                          {w.workerName}
-                        </div>
-                      ))}
-                      {payment.workers.length > 2 && (
-                        <div className="text-xs text-gray-400">
-                          +{payment.workers.length - 2} más
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="text-sm font-medium text-green-600 dark:text-green-400">
-                        ${payment.totalContractAmount.toLocaleString('es-AR')}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
-                        Com: ${payment.totalCommission.toLocaleString('es-AR')}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="space-y-1">
-                        {payment.commissionVerified ? (
-                          <div className="flex items-center gap-1">
-                            <CheckCircle className="h-4 w-4 text-green-500" />
-                            <span className="text-xs text-green-600 dark:text-green-400 font-medium">
-                              Verificado
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1">
-                            <AlertCircle className="h-4 w-4 text-amber-500" />
-                            <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-                              {/* No «Pendiente» a secas: dice en qué estado está el pago y qué paso falta (un pago ya recibido no tiene que parecer sin pagar). */}
-                              {payment.paymentRecordStatus === 'no_payment_record' ? 'Sin pago vinculado'
-                                : payment.paymentRecordStatus === 'pending_verification' ? 'Pago por verificar'
-                                : ['verified', 'approved'].includes(payment.paymentRecordStatus || '') ? 'Pago aprobado: falta la garantía'
-                                : 'Pendiente'}
-                            </span>
-                          </div>
-                        )}
-                        <div className="text-xs text-gray-500 dark:text-gray-400">
-                          {payment.paymentRecordStatus === 'pending_verification' && '→ Ir a Verificación'}
-                          {['verified', 'approved'].includes(payment.paymentRecordStatus || '') && '→ Verificar la garantía (pestaña «Verificado» de Pagos del cliente)'}
-                          {payment.paymentRecordStatus === 'no_payment_record' && '→ Buscá el pago y vinculalo en Gestión de contratos'}
-                          {payment.pagoSinVincular && '→ El pago está suelto: vinculalo en Gestión de contratos'}
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      {payment.workerPaymentProofUrl ? (
-                        <a
-                          href={getImageUrl(payment.workerPaymentProofUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-sm text-green-600 hover:text-green-700 dark:text-green-400"
-                          title="Comprobante de pago al trabajador"
-                        >
-                          <Receipt className="h-4 w-4" />
-                          Pagado
-                        </a>
-                      ) : payment.proofs && payment.proofs.length > 0 ? (
-                        <a
-                          href={getImageUrl(payment.proofs[0].fileUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-sm text-sky-600 hover:text-sky-700 dark:text-sky-400"
-                          title="Comprobante del cliente"
-                        >
-                          <Receipt className="h-4 w-4" />
-                          Cliente
-                        </a>
-                      ) : (
-                        <span className="text-xs text-gray-400">Sin comprobante</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="text-sm text-gray-900 dark:text-white">
-                        {new Date(payment.completedAt).toLocaleDateString("es-AR")}
-                      </div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400">
-                        {new Date(payment.completedAt).toLocaleTimeString("es-AR", { hour: '2-digit', minute: '2-digit' })}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleViewPaymentWithReset(payment.contractId)}
-                          className="p-1.5 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/20 rounded"
-                          title="Ver detalles"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-                        {payment.commissionVerified && payment.paymentStatus !== 'completed' && !payment.workerPaymentProofUrl && (
-                          <button
-                            onClick={() => handleViewPaymentWithReset(payment.contractId)}
-                            disabled={markingPaidId === payment.contractId}
-                            className="flex items-center gap-1 px-2 py-1 text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded disabled:opacity-50"
-                            title="Procesar pago al trabajador"
-                          >
-                            {markingPaidId === payment.contractId ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <>
-                                <Upload className="h-4 w-4" />
-                                Pagar
-                              </>
-                            )}
-                          </button>
-                        )}
-                        {/* Show fix button when there's proof but payment is still pending */}
-                        {payment.workerPaymentProofUrl && payment.paymentRecordStatus !== 'completed' && (
-                          <button
-                            onClick={() => handleFixPaymentStatus(payment.contractId)}
-                            className="flex items-center gap-1 px-2 py-1 text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/30 rounded"
-                            title="Corregir estado - tiene comprobante pero sigue pendiente"
-                          >
-                            <AlertCircle className="h-4 w-4" />
-                            Corregir
-                          </button>
-                        )}
-                        {!payment.commissionVerified && (
-                          <span className="text-xs text-amber-500" title="Primero debe verificarse el pago en la pestaña de Verificación">
-                            ⚠️
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-        </>
-      )}
-
-      {/* Completed Payments Tab Content (inside Workers tab with "paid" sub-filter) */}
-      {activeTab === "workers" && workersSubFilter === "paid" && (
+      {/* Spec 009, T10: lo que se les pagó a mano a los trabajadores antes de 009. Historial de solo lectura: los cobros nuevos van al saldo y salen por «Retiros». */}
+      {activeTab === "workers" && (
         <>
           {/* Filters for Completed */}
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
@@ -2892,30 +1869,6 @@ export default function PendingPayments() {
         </>
       )}
 
-      {/* Disputed Payments for Workers */}
-      {activeTab === "workers" && workersSubFilter === "disputed" && (
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-8 text-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="p-4 bg-red-100 dark:bg-red-900/30 rounded-full">
-              <AlertCircle className="h-8 w-8 text-red-600 dark:text-red-400" />
-            </div>
-            <h3 className="text-lg font-medium text-gray-900 dark:text-white">
-              Pagos en Disputa
-            </h3>
-            <p className="text-gray-500 dark:text-gray-400 max-w-md">
-              Los pagos en disputa se gestionan desde el módulo de Disputas.
-              Allí podrás ver los detalles del caso y tomar acciones.
-            </p>
-            <a
-              href="/admin/disputes"
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition"
-            >
-              Ir a Gestión de Disputas
-            </a>
-          </div>
-        </div>
-      )}
-
       {/* Devoluciones (refunds) */}
       {activeTab === "refunds" && (
         <div className="space-y-3">
@@ -3009,595 +1962,10 @@ export default function PendingPayments() {
           busy={approvingPaymentId === timelinePayment.id}
           onVerify={(p) => { setTimelinePayment(null); handleApproveVerificationPayment(p.id, p); }}
           onEscrow={(id) => { setTimelinePayment(null); handleVerifyEscrow(id); }}
-          onPayout={(id) => { setTimelinePayment(null); handleConfirmForPayout(id); }}
           onReject={(p) => { setTimelinePayment(null); handleRejectVerificationPayment(p.id, p); }}
           onViewProof={(p, c) => { setTimelinePayment(null); openProofViewer((c ?? p.proofs?.[0] ?? p.adminProofs?.[0])?.fileUrl || '',`Comprobante · ${p.payer?.name || ''}`, p.payer?.id, p.payer?.name, p.id); }}
           onClose={() => setTimelinePayment(null)}
         />
-      )}
-
-      {/* Payment Detail Modal */}
-      {showModal && selectedPayment && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex justify-between items-start mb-6">
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                    {t('admin.pendingPayments.paymentDetailsTitle', 'Detalles del Pago')}
-                  </h2>
-                  <div className="text-sm text-gray-500 dark:text-gray-400 mt-1 space-y-0.5">
-                    <p>
-                      {t('admin.pendingPayments.contractIdLabel', 'Contrato ID')}:{' '}
-                      <span className="font-mono text-gray-700 dark:text-gray-300 select-all">{selectedPayment.contract.id}</span>
-                    </p>
-                    {selectedPayment.payment?.mercadopagoId && (
-                      <p>
-                        {t('admin.pendingPayments.transactionIdLabel', 'ID de transacción')}:{' '}
-                        <span className="font-mono text-gray-700 dark:text-gray-300 select-all">{selectedPayment.payment.mercadopagoId}</span>
-                      </p>
-                    )}
-                    {selectedPayment.payment?.id && (
-                      <p>
-                        {t('admin.pendingPayments.paymentIdLabel', 'ID de pago')}:{' '}
-                        <span className="font-mono text-gray-700 dark:text-gray-300 select-all">{selectedPayment.payment.id}</span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowModal(false)}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                >
-                  <XCircle className="h-6 w-6" />
-                </button>
-              </div>
-
-              {/* Status badges */}
-              <div className="flex gap-3 mb-6">
-                <span className={`px-3 py-1 text-sm font-medium rounded-full ${getPaymentStatusBadge(selectedPayment.contract.paymentStatus)}`}>
-                  Pago: {getPaymentStatusLabel(selectedPayment.contract.paymentStatus)}
-                </span>
-                <span className={`px-3 py-1 text-sm font-medium rounded-full ${getEscrowStatusBadge(selectedPayment.contract.escrowStatus)}`}>
-                  Escrow: {getEscrowStatusLabel(selectedPayment.contract.escrowStatus)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                {/* Job Info */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    Trabajo
-                  </h3>
-                  <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 space-y-2">
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">
-                      {selectedPayment.job.title}
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {selectedPayment.job.location}
-                    </p>
-                    <p className="text-sm text-gray-700 dark:text-gray-300">
-                      Presupuesto total: ${selectedPayment.job.totalBudget.toLocaleString('es-AR')}
-                    </p>
-                    {selectedPayment.job.maxWorkers > 1 && (
-                      <p className="text-sm text-gray-700 dark:text-gray-300">
-                        Trabajadores: {selectedPayment.job.selectedWorkersCount} / {selectedPayment.job.maxWorkers}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Client Info */}
-                <div className="space-y-4">
-                  <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                    <User className="h-4 w-4" />
-                    Cliente
-                  </h3>
-                  <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 space-y-2">
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">
-                      {selectedPayment.client.name}
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {selectedPayment.client.email}
-                    </p>
-                    {selectedPayment.client.dni && (
-                      <p className="text-sm text-gray-700 dark:text-gray-300">
-                        DNI: {selectedPayment.client.dni}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Worker & Payment Info */}
-              <div className="space-y-4 mb-6">
-                <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                  <Building className="h-4 w-4" />
-                  Trabajador - Datos de Pago
-                </h3>
-                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <p className="text-sm font-medium text-gray-900 dark:text-white">
-                        {selectedPayment.worker.name}
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {selectedPayment.worker.email}
-                      </p>
-                      {selectedPayment.worker.dni && (
-                        <p className="text-sm text-gray-700 dark:text-gray-300">
-                          DNI: {selectedPayment.worker.dni}
-                        </p>
-                      )}
-                      {selectedPayment.worker.phone && (
-                        <p className="text-sm text-gray-700 dark:text-gray-300">
-                          Tel: {selectedPayment.worker.phone}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-3">
-                      {selectedPayment.worker.bankingInfo ? (
-                        <>
-                          <p className="text-sm text-gray-700 dark:text-gray-300">
-                            <span className="font-medium">Banco:</span> {selectedPayment.worker.bankingInfo.bankName || 'N/A'}
-                          </p>
-                          <p className="text-sm text-gray-700 dark:text-gray-300">
-                            <span className="font-medium">Titular:</span> {selectedPayment.worker.bankingInfo.accountHolder || 'N/A'}
-                          </p>
-                          {/* CBU with copy button */}
-                          <div className="space-y-1">
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">CBU/CVU:</span>
-                            <div className="flex items-center gap-2">
-                              <code className="flex-1 font-mono text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 px-3 py-1.5 rounded border border-blue-200 dark:border-blue-700 break-all">
-                                {selectedPayment.worker.bankingInfo.cbu || 'N/A'}
-                              </code>
-                              {selectedPayment.worker.bankingInfo.cbu && (
-                                <button
-                                  onClick={() => copyToClipboard(selectedPayment.worker.bankingInfo?.cbu || '')}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition flex-shrink-0"
-                                  title="Copiar CBU"
-                                >
-                                  {copiedCBU ? <Check className="h-5 w-5 text-green-500" /> : <Copy className="h-5 w-5" />}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          <p className="text-sm text-gray-700 dark:text-gray-300">
-                            <span className="font-medium">Alias:</span> {selectedPayment.worker.bankingInfo.alias || 'N/A'}
-                          </p>
-                        </>
-                      ) : (
-                        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 rounded-lg p-3">
-                          <p className="text-sm text-red-600 dark:text-red-400 font-medium">
-                            ⚠️ Sin datos bancarios registrados
-                          </p>
-                          <p className="text-xs text-red-500 dark:text-red-400 mt-1">
-                            El trabajador debe completar sus datos bancarios para recibir el pago.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Liquidation Form */}
-              {selectedPayment.contract.paymentStatus !== 'completed' && (
-                <div className="space-y-6">
-                  {/* Section Header */}
-                  <div className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
-                    <Calculator className="h-5 w-5 text-sky-500" />
-                    Formulario de Liquidación
-                  </div>
-
-                  {/* Deductions Form */}
-                  <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 space-y-4">
-                    <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">
-                      <Percent className="h-4 w-4" />
-                      Deducciones (opcional)
-                    </h4>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Bank Fee */}
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                          Comisión bancaria (ARS)
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={bankFee || ''}
-                            onChange={(e) => setBankFee(parseFloat(e.target.value) || 0)}
-                            placeholder="0.00"
-                            className="w-full pl-7 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Tax Percentage */}
-                      <div>
-                        <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                          Retención impositiva (%)
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.1"
-                            value={taxPercentage || ''}
-                            onChange={(e) => setTaxPercentage(parseFloat(e.target.value) || 0)}
-                            placeholder="0"
-                            className="w-full pl-3 pr-8 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Other Deductions */}
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                        Otras deducciones (ARS)
-                      </label>
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={otherDeductions || ''}
-                            onChange={(e) => setOtherDeductions(parseFloat(e.target.value) || 0)}
-                            placeholder="0.00"
-                            className="w-full pl-7 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          value={otherDeductionsDescription}
-                          onChange={(e) => setOtherDeductionsDescription(e.target.value)}
-                          placeholder="Descripción..."
-                          className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Payment Breakdown */}
-                  <div className="bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-                    <h4 className="text-sm font-medium text-green-800 dark:text-green-300 mb-3 flex items-center gap-2">
-                      <Banknote className="h-4 w-4" />
-                      Desglose del Pago
-                    </h4>
-
-                    <div className="space-y-2 text-sm">
-                      {/* Gross Amount */}
-                      <div className="flex justify-between">
-                        <span className="text-gray-600 dark:text-gray-400">Monto bruto del contrato:</span>
-                        <span className="text-gray-900 dark:text-white font-medium">
-                          ${selectedPayment.contract.price.toLocaleString('es-AR')}
-                        </span>
-                      </div>
-
-                      {/* Platform Commission */}
-                      <div className="flex justify-between">
-                        <span className="text-gray-600 dark:text-gray-400">Comisión plataforma:</span>
-                        <span className="text-red-600 dark:text-red-400">
-                          -${selectedPayment.contract.commission.toLocaleString('es-AR')}
-                        </span>
-                      </div>
-
-                      {/* Subtotal */}
-                      <div className="flex justify-between border-t border-green-200 dark:border-green-700 pt-2 mt-2">
-                        <span className="text-gray-700 dark:text-gray-300">Neto antes de deducciones:</span>
-                        <span className="text-gray-900 dark:text-white font-medium">
-                          ${(selectedPayment.contract.price - selectedPayment.contract.commission).toLocaleString('es-AR')}
-                        </span>
-                      </div>
-
-                      {/* Bank Fee (if any) */}
-                      {bankFee > 0 && (
-                        <div className="flex justify-between text-orange-600 dark:text-orange-400">
-                          <span>Comisión bancaria:</span>
-                          <span>-${bankFee.toLocaleString('es-AR')}</span>
-                        </div>
-                      )}
-
-                      {/* Tax (if any) */}
-                      {taxPercentage > 0 && (
-                        <div className="flex justify-between text-orange-600 dark:text-orange-400">
-                          <span>Retención impositiva ({taxPercentage}%):</span>
-                          <span>
-                            -${((selectedPayment.contract.price - selectedPayment.contract.commission) * (taxPercentage / 100)).toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Other Deductions (if any) */}
-                      {otherDeductions > 0 && (
-                        <div className="flex justify-between text-orange-600 dark:text-orange-400">
-                          <span>Otras deducciones{otherDeductionsDescription ? ` (${otherDeductionsDescription})` : ''}:</span>
-                          <span>-${otherDeductions.toLocaleString('es-AR')}</span>
-                        </div>
-                      )}
-
-                      {/* Final Amount */}
-                      <div className="flex justify-between border-t-2 border-green-300 dark:border-green-600 pt-3 mt-3">
-                        <span className="font-bold text-green-800 dark:text-green-300 text-base">
-                          MONTO FINAL A TRANSFERIR:
-                        </span>
-                        <span className="font-bold text-green-700 dark:text-green-400 text-xl">
-                          ${calculateFinalAmount().toLocaleString('es-AR', { maximumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bank Info Summary for Transfer */}
-                  {selectedPayment.worker.bankingInfo?.cbu && (
-                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                      <h4 className="text-sm font-medium text-blue-800 dark:text-blue-300 mb-3">
-                        📋 Datos para transferir:
-                      </h4>
-                      <div className="space-y-3 text-sm">
-                        {/* CBU - Full width */}
-                        <div>
-                          <span className="text-blue-600 dark:text-blue-400 block mb-1">CBU/CVU:</span>
-                          <div className="flex items-center gap-2">
-                            <code className="flex-1 font-mono text-blue-800 dark:text-blue-200 bg-blue-100 dark:bg-blue-800/50 px-2 py-1.5 rounded text-xs break-all">
-                              {selectedPayment.worker.bankingInfo.cbu}
-                            </code>
-                            <button
-                              onClick={() => copyToClipboard(selectedPayment.worker.bankingInfo?.cbu || '')}
-                              className="p-1.5 text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-800/50 rounded flex-shrink-0"
-                              title="Copiar CBU"
-                            >
-                              {copiedCBU ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
-                            </button>
-                          </div>
-                        </div>
-                        {/* Other info in grid */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-blue-600 dark:text-blue-400">Monto:</span>
-                            <div className="font-bold text-blue-800 dark:text-blue-200 mt-1">
-                              ${calculateFinalAmount().toLocaleString('es-AR', { maximumFractionDigits: 2 })} ARS
-                            </div>
-                          </div>
-                          {selectedPayment.worker.bankingInfo.bankName && (
-                            <div>
-                              <span className="text-blue-600 dark:text-blue-400">Banco:</span>
-                              <div className="text-blue-800 dark:text-blue-200 mt-1">
-                                {selectedPayment.worker.bankingInfo.bankName}
-                              </div>
-                            </div>
-                          )}
-                          {selectedPayment.worker.bankingInfo.accountHolder && (
-                            <div className="col-span-2">
-                              <span className="text-blue-600 dark:text-blue-400">Titular:</span>
-                              <div className="text-blue-800 dark:text-blue-200 mt-1">
-                                {selectedPayment.worker.bankingInfo.accountHolder}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Existing Payment Proofs */}
-                  {selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0 && (
-                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-                      <label className="text-sm font-medium mb-3 flex items-center gap-2 text-blue-700 dark:text-blue-300">
-                        <Receipt className="h-4 w-4" />
-                        Comprobantes Existentes ({selectedPayment.payment.proofs.length})
-                      </label>
-                      <div className="space-y-2">
-                        {selectedPayment.payment.proofs.map((proof, index) => (
-                          <div key={proof.id} className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-lg p-3 border border-blue-100 dark:border-blue-800">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded bg-blue-100 dark:bg-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-300 text-sm font-medium">
-                                {index + 1}
-                              </div>
-                              <div>
-                                <div className="text-sm font-medium text-gray-900 dark:text-white">
-                                  Comprobante #{index + 1}
-                                </div>
-                                <div className="text-xs text-gray-500 dark:text-gray-400">
-                                  {new Date(proof.uploadedAt).toLocaleString('es-AR')}
-                                  {proof.status && ` - ${proof.status}`}
-                                </div>
-                              </div>
-                            </div>
-                            <a
-                              href={getImageUrl(proof.fileUrl)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-1 px-3 py-1.5 bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-300 rounded-lg text-sm hover:bg-blue-200 dark:hover:bg-blue-700 transition"
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                              Ver
-                            </a>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Payment Proof Upload - Add more proofs */}
-                  <div className={`rounded-lg p-4 ${paymentProof ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' : (selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0 ? 'bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700' : 'bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800')}`}>
-                    <label className={`text-sm font-medium mb-2 flex items-center gap-2 ${paymentProof ? 'text-green-700 dark:text-green-300' : (selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0 ? 'text-gray-700 dark:text-gray-300' : 'text-amber-700 dark:text-amber-300')}`}>
-                      <Upload className="h-4 w-4" />
-                      {selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0
-                        ? 'Agregar otro comprobante (opcional)'
-                        : 'Comprobante de Transferencia'}
-                      {!(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0) && <span className="text-red-500">*</span>}
-                    </label>
-                    <div className="flex items-center gap-3">
-                      <label className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed rounded-lg cursor-pointer transition ${paymentProof ? 'border-green-400 dark:border-green-600 hover:border-green-500' : 'border-gray-300 dark:border-gray-600 hover:border-gray-400'}`}>
-                        <Upload className={`h-5 w-5 ${paymentProof ? 'text-green-500' : 'text-gray-400'}`} />
-                        <span className={`text-sm ${paymentProof ? 'text-green-700 dark:text-green-300 font-medium' : 'text-gray-600 dark:text-gray-400'}`}>
-                          {paymentProof ? paymentProof.name : (selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0 ? "Click para agregar otro comprobante" : "Subir comprobante de la transferencia")}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*,.pdf"
-                          className="hidden"
-                          onChange={(e) => setPaymentProof(e.target.files?.[0] || null)}
-                        />
-                      </label>
-                      {paymentProof && (
-                        <button
-                          onClick={() => setPaymentProof(null)}
-                          className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"
-                        >
-                          <XCircle className="h-5 w-5" />
-                        </button>
-                      )}
-                    </div>
-                    {!(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0) && !paymentProof && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
-                        Debes subir el comprobante de la transferencia bancaria antes de confirmar el pago.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Admin Notes */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Notas internas (opcional)
-                    </label>
-                    <textarea
-                      value={adminNotes}
-                      onChange={(e) => setAdminNotes(e.target.value)}
-                      placeholder="Notas sobre el pago, referencia de transferencia, etc..."
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400"
-                      rows={2}
-                    />
-                  </div>
-
-                  {/* El cliente todavía puede reclamar: se puede adelantar con un motivo escrito (queda en la auditoría con severidad alta). */}
-                  <Transicion mostrar={retencionDelPago?.contractId === selectedPayment.contract.id}>
-                    {retencionDelPago?.contractId === selectedPayment.contract.id && (
-                      <div role="alert" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-900/20" data-testid="adelantar-pago">
-                        <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-                          Todavía no se cumplió el plazo para reclamar
-                          {retencionDelPago.pagableDesde
-                            ? `: se puede pagar a partir del ${new Date(retencionDelPago.pagableDesde).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}`
-                            : ''}
-                          .
-                        </p>
-                        <p className="text-xs text-amber-800 dark:text-amber-300">
-                          Hasta esa fecha el cliente puede abrir un reclamo. Si necesitás pagar antes, escribí el motivo (mínimo 15 letras): queda anotado con tu nombre.
-                        </p>
-                        <textarea
-                          value={justificacionDelAdelanto}
-                          onChange={(e) => setJustificacionDelAdelanto(e.target.value)}
-                          rows={2}
-                          maxLength={500}
-                          aria-label="Motivo para adelantar el pago"
-                          placeholder="Motivo para pagar antes del plazo"
-                          className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 dark:border-amber-700 dark:bg-gray-700 dark:text-white"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleMarkAsPaid(selectedPayment.contract.id, true, { justificacion: justificacionDelAdelanto })}
-                          disabled={justificacionDelAdelanto.trim().length < 15 || markingPaidId === selectedPayment.contract.id}
-                          className="w-full rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-                        >
-                          Adelantar igual y confirmar el pago
-                        </button>
-                        {justificacionDelAdelanto.trim().length < 15 && (
-                          <p className="text-xs text-amber-700 dark:text-amber-300">
-                            Faltan {15 - justificacionDelAdelanto.trim().length} letras para poder confirmar.
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </Transicion>
-
-                  {/* Submit Button */}
-                  <button
-                    onClick={() => handleMarkAsPaid(selectedPayment.contract.id, true)}
-                    disabled={markingPaidId === selectedPayment.contract.id || !selectedPayment.worker.hasBankingInfo || (!paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0))}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-4 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 disabled:from-gray-400 disabled:to-gray-500 text-white rounded-lg font-medium transition shadow-lg shadow-green-500/25"
-                  >
-                    {markingPaidId === selectedPayment.contract.id ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : (
-                      <CheckCircle className="h-5 w-5" />
-                    )}
-                    Confirmar Liquidación - ${calculateFinalAmount().toLocaleString('es-AR')} ARS
-                  </button>
-
-                  {!selectedPayment.worker.hasBankingInfo && (
-                    <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-900/20" data-testid="sin-datos-bancarios">
-                      <p className="text-center text-sm font-medium text-red-600 dark:text-red-300">No se puede procesar el pago sin datos bancarios</p>
-                      <p className="text-center text-xs text-red-700 dark:text-red-200" data-testid="cuando-se-pidieron">
-                        {selectedPayment.worker.pedidoDeDatos
-                          ? `Se le pidió el ${new Date(selectedPayment.worker.pedidoDeDatos.enviadoEl).toLocaleString('es-AR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
-                          : 'Todavía no se le pidió que los cargue.'}
-                      </p>
-                      {(() => {
-                        const yaSePidioHoy = !!selectedPayment.worker.pedidoDeDatos && Date.now() - new Date(selectedPayment.worker.pedidoDeDatos.enviadoEl).getTime() < 24 * 3_600_000;
-                        return (
-                          <>
-                            <textarea
-                              value={notaDelPedido}
-                              onChange={(e) => setNotaDelPedido(e.target.value)}
-                              maxLength={300}
-                              rows={2}
-                              disabled={yaSePidioHoy}
-                              placeholder="Mensaje para esta persona (opcional)"
-                              aria-label="Mensaje opcional para quien trabajó"
-                              className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 disabled:opacity-60 dark:border-red-800 dark:bg-gray-700 dark:text-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => void pedirDatosBancarios(selectedPayment.contract.id)}
-                              disabled={pidiendoDatos || yaSePidioHoy}
-                              className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
-                              data-testid="pedir-datos-bancarios"
-                            >
-                              {pidiendoDatos && <Loader2 className="h-4 w-4 animate-spin" />}
-                              Pedirle que cargue sus datos
-                            </button>
-                            {yaSePidioHoy && <p className="text-center text-xs text-red-700 dark:text-red-200">Ya se le pidió hoy: se puede volver a pedir pasadas 24 horas.</p>}
-                          </>
-                        );
-                      })()}
-                      {resultadoDelPedido && (
-                        <p role="status" data-testid="resultado-del-pedido-de-datos" className={`text-center text-xs ${resultadoDelPedido.ok ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-200'}`}>
-                          {resultadoDelPedido.texto}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  {selectedPayment.worker.hasBankingInfo && !paymentProof && !(selectedPayment.payment?.proofs && selectedPayment.payment.proofs.length > 0) && (
-                    <p className="text-center text-sm text-amber-600 dark:text-amber-400">
-                      Sube el comprobante de transferencia para habilitar el botón
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* Completed Payment Info */}
-              {selectedPayment.contract.paymentStatus === 'completed' && (
-                <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-                  <div className="flex items-center gap-2 text-green-700 dark:text-green-300">
-                    <CheckCircle className="h-5 w-5" />
-                    <span className="font-medium">Pago completado</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Reject Payment Modal */}
@@ -4183,7 +2551,6 @@ export default function PendingPayments() {
         // devuelto, y dejarlo con los datos viejos invita a devolver dos veces.
         onListo={() => {
           loadVerificationPayments();
-          loadPayments();
         }}
       />
 
@@ -4201,7 +2568,6 @@ export default function PendingPayments() {
         onCerrar={() => setPagoAReembolsar(null)}
         onListo={() => {
           loadVerificationPayments();
-          loadPayments();
           loadRefunds();
         }}
       />

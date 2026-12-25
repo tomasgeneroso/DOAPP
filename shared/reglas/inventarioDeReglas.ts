@@ -1018,7 +1018,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'cbu-en-claro-en-el-panel-de-pagos',
     regla:
-      'En los listados de pagados y en el balance de la empresa el CBU sale solo con los últimos 4 dígitos, nunca cifrado, y un cuadro explica por qué un contrato no aparece en la lista. (Spec 009, T9: la lista para transferirle al trabajador, con el CBU completo y el adelanto con motivo, se cerró: los cobros van al saldo.)',
+      'En los listados de pagados y en el balance de la empresa el CBU sale solo con los últimos 4 dígitos, nunca cifrado. (Spec 009, T9 y T10: la lista para transferirle al trabajador, con el CBU completo, el adelanto con motivo y el cuadro de «por qué no está», se cerró: los cobros van al saldo.)',
     decidio: 'dueño, 2026-12-05',
     vive: { archivo: 'server/utils/encryption.ts', marca: 'export function cbuEnClaro' },
     puertas: [
@@ -1026,10 +1026,7 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
       { archivo: 'server/routes/admin/companyBalance.ts', marca: 'cbuEnClaro' },
       { archivo: 'server/services/pagosAlTrabajador.ts', marca: 'export async function explicarPagoAlTrabajador' },
     ],
-    pantallas: [
-      { archivo: 'client/pages/admin/PendingPayments.tsx', marca: 'adelantar-pago' },
-      { archivo: 'client/components/admin/PorQueNoEstaEnPagos.tsx', marca: '/api/admin/pending-payments/explicar/' },
-    ],
+    pantallas: [],
     pruebas: ['tests/pedidosDelCincoDeDiciembre.test.ts', 'tests/integration/pedidosDelCincoDeDiciembreServidor.test.ts'],
   },
 ];

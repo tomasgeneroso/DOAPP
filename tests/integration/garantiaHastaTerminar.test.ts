@@ -64,7 +64,7 @@ describe('la garantía se libera cuando el trabajo termina', () => {
     expect(await estado(pago.id)).toBe('verified');
   });
 
-  it('al pasar a la garantía, los avisos dicen cuándo empieza, cuándo termina y desde cuándo se le paga al trabajador', async () => {
+  it('al pasar a la garantía, los avisos dicen cuándo empieza, cuándo termina y cuándo se liquida el cobro en el saldo', async () => {
     const trabajo: any = await crearTrabajo(cliente.id, { status: 'in_progress' });
     jobs.push(trabajo.id);
     const contrato: any = await crearContrato(
@@ -80,7 +80,8 @@ describe('la garantía se libera cuando el trabajo termina', () => {
     expect(String(((await Contract.findByPk(contrato.id)) as any).status)).toBe('ready'); // la garantía no arranca el contrato
     const aviso: any = await Notification.findOne({ where: { recipientId: trabajador.id, relatedId: contrato.id, title: 'Pago en Escrow' } });
     expect(aviso?.message).toContain('El trabajo empieza el 8/1/2030 09:00 y termina el 10/1/2030 18:00');
-    expect(aviso?.message).toMatch(/se le paga al trabajador desde el \d+\/1\/2030/);
+    // Spec 009, T10: el cobro va al saldo del trabajador y se liquida en esa fecha (nadie le transfiere a mano).
+    expect(aviso?.message).toMatch(/el cobro se acredita en el saldo del trabajador y se liquida el \d+\/1\/2030/);
 
     const lista = await request(app).get('/api/admin/payments/pending?status=all&limit=200').set(con(admin));
     const fila = (lista.body.data ?? []).find((x: any) => String(x.id) === String(pago.id));

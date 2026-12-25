@@ -3,7 +3,8 @@
  * el detalle del pago y en los avisos (pedido del dueño, 2026-12-24: «siempre informar sobre fechas y plazos siguientes»).
  *
  * El orden es fijo y cada paso depende del CONTRATO, no solo del pago: se verifica el pago → la plata queda en garantía → el trabajo empieza en
- * su fecha → termina → pasado el plazo para reclamar (y, si se pagó con Mercado Pago, cuando Mercado Pago la libera) se le paga al trabajador.
+ * su fecha → termina (el cobro entra al saldo del trabajador) → pasado el plazo para reclamar (y, si se pagó con Mercado Pago, cuando Mercado Pago la
+ * libera) se liquida y lo puede retirar (spec 009).
  * La fecha de liberación es la misma regla que usa el servidor para pagar (`pagableDesde` en server/services/liberacionDeSaldo.ts): el máximo
  * entre el fin del trabajo más los días de reclamo y la liberación de Mercado Pago. Antes de que el trabajo termine es una ESTIMACIÓN con la
  * fecha de fin pactada.
@@ -25,7 +26,7 @@ export interface PlazosDeLaGarantia {
   etapa: EtapaDeLaGarantia;
   empieza: string | null;
   termina: string | null;
-  /** Desde cuándo se le puede pagar al trabajador. */
+  /** Desde cuándo se liquida el cobro en el saldo del trabajador (desde ahí lo puede retirar). */
   seLibera: string | null;
   /** `true` mientras el trabajo no terminó: la fecha sale del fin PACTADO y puede moverse. */
   estimada: boolean;
@@ -49,7 +50,7 @@ export function fechaArgentinaCorta(v: string | Date | null | undefined, conHora
 
 export function plazosDeLaGarantia(
   contrato: ContratoParaLosPlazos | null | undefined,
-  opciones: { diasDeReclamo: number; liberaMercadoPagoEl?: string | Date | null; pagadoAlTrabajador?: boolean },
+  opciones: { diasDeReclamo: number; liberaMercadoPagoEl?: string | Date | null; pagadoAlTrabajador?: boolean; ahora?: Date },
 ): PlazosDeLaGarantia {
   if (!contrato) {
     return {
@@ -70,25 +71,37 @@ export function plazosDeLaGarantia(
     seLibera: seLibera?.toISOString() ?? null,
     estimada: !terminado,
   };
-  const libera = seLibera ? `desde el ${fechaArgentinaCorta(seLibera, false)}` : 'cuando termine el trabajo';
+  // Spec 009, T10: al terminar, el cobro entra al saldo del trabajador y se liquida en esta fecha; desde ahí lo retira. Nadie le transfiere a mano.
+  const alTerminar = seLibera
+    ? `al terminar, el cobro se acredita en el saldo del trabajador y se liquida el ${fechaArgentinaCorta(seLibera, false)}`
+    : 'al terminar, el cobro se acredita en el saldo del trabajador';
 
   if (['cancelled', 'rejected'].includes(String(contrato.status))) {
     return { ...base, etapa: 'cancelado', seLibera: null, proximo: 'El contrato se canceló: la plata no se le paga al trabajador.' };
   }
   if (opciones.pagadoAlTrabajador) {
+    // Pagado a mano por transferencia (antes de 009): queda como historial.
     return { ...base, etapa: 'pagado', estimada: false, proximo: 'Ya se le pagó al trabajador.' };
   }
   if (terminado) {
-    return { ...base, etapa: 'terminado', proximo: `El trabajo terminó. Se le paga al trabajador ${libera} si no hay reclamos.` };
+    if (!seLibera) return { ...base, etapa: 'terminado', proximo: 'Acreditado en el saldo del trabajador.' };
+    const dia = fechaArgentinaCorta(seLibera, false);
+    const yaPaso = seLibera.getTime() <= (opciones.ahora ?? new Date()).getTime();
+    return {
+      ...base, etapa: 'terminado',
+      proximo: yaPaso
+        ? `Acreditado en el saldo del trabajador — se liquidó el ${dia}: ya lo puede retirar.`
+        : `Acreditado en el saldo del trabajador — se liquida el ${dia}. Desde ese día lo puede retirar, si no hay reclamos.`,
+    };
   }
   if (['in_progress', 'awaiting_confirmation'].includes(String(contrato.status))) {
     return {
       ...base, etapa: 'en_curso',
-      proximo: `El trabajo está en curso${termina ? ` y termina el ${fechaArgentinaCorta(termina)}` : ''}. La plata sigue en garantía; se le paga al trabajador ${libera} si no hay reclamos.`,
+      proximo: `El trabajo está en curso${termina ? ` y termina el ${fechaArgentinaCorta(termina)}` : ''}. La plata sigue en garantía; ${alTerminar} si no hay reclamos.`,
     };
   }
   return {
     ...base, etapa: 'antes_de_empezar',
-    proximo: `La plata queda en garantía. El trabajo empieza${empieza ? ` el ${fechaArgentinaCorta(empieza)}` : ' en su fecha'}${termina ? ` y termina el ${fechaArgentinaCorta(termina)}` : ''}; se le paga al trabajador ${libera} si no hay reclamos.`,
+    proximo: `La plata queda en garantía. El trabajo empieza${empieza ? ` el ${fechaArgentinaCorta(empieza)}` : ' en su fecha'}${termina ? ` y termina el ${fechaArgentinaCorta(termina)}` : ''}; ${alTerminar} si no hay reclamos.`,
   };
 }

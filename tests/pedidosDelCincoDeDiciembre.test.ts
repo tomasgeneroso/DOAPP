@@ -171,11 +171,6 @@ describe('pagos a trabajadores', () => {
     expect(ruta).toContain('maskCBU(claro)');
   });
 
-  it('hay una consulta que explica por qué un contrato no está en la lista y la pantalla la ofrece', () => {
-    expect(leer('server/routes/admin/pendingPayments.ts')).toContain('explicarPagoAlTrabajador(');
-    expect(leer('client/pages/admin/PendingPayments.tsx')).toContain('<PorQueNoEstaEnPagos />');
-  });
-
   it('antes de aceptar, quien va a trabajar lee que el pago no llega al instante y por qué, con los plazos de la política', () => {
     expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toContain(`${POLITICAS.DIAS_LIBERACION_PAGO} días`);
     expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toContain(`${POLITICAS.DIAS_PARA_DISPUTAR} días`);

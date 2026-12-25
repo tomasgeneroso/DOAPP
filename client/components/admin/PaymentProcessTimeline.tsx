@@ -18,7 +18,6 @@ interface Props {
   busy?: boolean;
   onVerify: (payment: any) => void;      // pending_verification -> verified
   onEscrow: (paymentId: string) => void; // verified -> held_escrow
-  onPayout: (paymentId: string) => void; // held_escrow -> confirmed_for_payout
   onReject: (payment: any) => void;
   onViewProof: (payment: any, comprobante?: any) => void;
   onClose: () => void;
@@ -26,7 +25,7 @@ interface Props {
 
 const ORDER = ['pending_verification', 'verified', 'held_escrow', 'confirmed_for_payout', 'completed'];
 
-export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscrow, onPayout, onReject, onViewProof, onClose }: Props) {
+export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscrow, onReject, onViewProof, onClose }: Props) {
   const status: string = payment?.status || 'pending_verification';
   const rank = (s: string) => {
     const i = ORDER.indexOf(s);
@@ -128,22 +127,25 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
           },
         ] as Step[])
       : []),
-    {
-      key: 'confirmed_for_payout',
-      label: 'Confirmado para pago',
-      description: payment?.plazos?.seLibera
-        ? `Con el trabajo terminado y pasado el plazo para reclamar: desde el ${fechaArgentinaCorta(payment.plazos.seLibera, false)}${payment.plazos.estimada ? ' (estimado)' : ''}. Aparece en Pagos a Trabajadores.`
-        : 'Con el trabajo terminado, listo para transferir al trabajador (aparece en Pagos a Trabajadores).',
-      done: cur >= rank('confirmed_for_payout'),
-      current: status === 'held_escrow' && (!payment?.plazos || payment.plazos.etapa === 'terminado'),
-    },
-    {
-      key: 'completed',
-      label: payment?.plazos ? 'Pagado al trabajador' : 'Completado',
-      description: payment?.plazos ? 'Se le transfirió al trabajador lo que le corresponde.' : 'El flujo del pago finalizó.',
-      done: status === 'completed',
-      current: status === 'confirmed_for_payout',
-    },
+    // Spec 009, T10: al terminar, el cobro entra al saldo del trabajador y se liquida en su fecha; desde ahí lo retira desde «Retiros». Ya no hay
+    // «Confirmar para pago» ni «Pagado al trabajador»: nadie le transfiere a mano.
+    payment?.plazos && payment.plazos.etapa !== 'sin_contrato'
+      ? {
+          key: 'acreditado',
+          label: 'Acreditado en el saldo',
+          description: payment.plazos.seLibera
+            ? `Al terminar, el cobro entra al saldo del trabajador y se liquida el ${fechaArgentinaCorta(payment.plazos.seLibera, false)}${payment.plazos.estimada ? ' (estimado)' : ''}: desde ese día lo retira desde «Retiros».`
+            : 'Al terminar, el cobro entra al saldo del trabajador y se liquida pasados los plazos: desde ese día lo retira desde «Retiros».',
+          done: ['terminado', 'pagado'].includes(payment.plazos.etapa),
+          current: false,
+        }
+      : {
+          key: 'completed',
+          label: 'Completado',
+          description: 'El flujo del pago finalizó.',
+          done: status === 'completed',
+          current: false,
+        },
   ];
 
   return (
@@ -223,11 +225,6 @@ export default function PaymentProcessTimeline({ payment, busy, onVerify, onEscr
                     )}
                     {status === 'held_escrow' && String(payment?.contract?.status) !== 'completed' && !payment?.plazos && (
                       <span className="text-xs text-gray-500 dark:text-gray-400">En garantía hasta que el trabajo termine.</span>
-                    )}
-                    {status === 'held_escrow' && String(payment?.contract?.status) === 'completed' && (
-                      <button onClick={() => onPayout(payment.id)} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50">
-                        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRight className="w-3.5 h-3.5" />} Confirmar para pago
-                      </button>
                     )}
                   </div>
                 )}

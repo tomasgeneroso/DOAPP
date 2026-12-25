@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../ayudas/base';
 import { consulta } from '../ayudas/base-de-datos';
 import { administradorEn } from '../ayudas/flujos';
-import { Persona } from '../ayudas/personas';
 import { comprobante } from '../ayudas/transferencia';
 import { trabajoAbierto } from '../ayudas/trabajos-de-prueba';
 
@@ -11,7 +10,7 @@ import { trabajoAbierto } from '../ayudas/trabajos-de-prueba';
  *  - «Mis trabajos»: las tarjetas cuentan lo que listan (el borrador que quedó guardado en el navegador y el borrador sin pagar);
  *  - el aviso de que el cobro no llega al instante, ANTES de postularse;
  *  - el pedido de comprobante por el chat, con su cuadro para adjuntar y la etiqueta «Admin DOAPP»;
- *  - «Pagos a trabajadores»: el CBU en claro, «Adelantar igual» con un motivo y «¿Por qué no aparece un contrato?».
+ *  - (La parte de «Pagos a trabajadores» se sacó en la spec 009, T10: los cobros van al saldo.)
  */
 const idDe = async (correo: string) => (await consulta<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1)', [correo]))[0].id;
 const capturar = async (page: Page, ruta: string) => {
@@ -132,84 +131,4 @@ test('el equipo pide un comprobante por el chat: el mensaje trae el cuadro para 
   await expect(otra).toHaveURL(new RegExp(`/payments/${pagoDeQuienTrabaja}/comprobante`));
   await expect(otra.getByText(/comprobante/i).first()).toBeVisible();
   expect(comprobante().mimeType).toBe('image/png');
-});
-
-test('Pagos a trabajadores: el CBU se ve completo, se puede adelantar con un motivo y se explica por qué un contrato no aparece', async ({ page, otraPersona }, info) => {
-  test.setTimeout(300_000);
-  const cliente = Persona.nueva(page, 'paga');
-  await cliente.darseDeAlta();
-  const trabaja = Persona.nueva(await otraPersona(), 'cobra');
-  await trabaja.darseDeAlta();
-  const [clienteId, trabajadorId] = [await idDe(cliente.correo), await idDe(trabaja.correo)];
-  const cbu = '0170099220000067797370';
-  await consulta('UPDATE users SET banking_info = $2::jsonb WHERE id = $1', [trabajadorId, JSON.stringify({ cbu, bankName: 'Banco Prueba', accountHolder: 'Cobra Prueba', accountType: 'savings' })]);
-
-  // Un trabajo recién terminado (el cliente todavía puede reclamar) cuya plata ya está en DOAPP por el pago de la publicación.
-  const titulo = `[PRUEBA] Pago adelantado ${Date.now().toString(36)}`;
-  const [{ id: jobId }] = await consulta<{ id: string }>(
-    `INSERT INTO jobs (id, title, summary, description, price, category, location, start_date, end_date, client_id, status, doer_id, selected_workers, max_workers, publication_paid, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Resumen de prueba', 'Descripción de un trabajo de prueba.', 20000, 'Reparaciones', 'Corrientes', now() - interval '2 days', now() - interval '1 day', $2, 'completed', $3, ARRAY[$3::uuid], 1, true, now() - interval '3 days', now()) RETURNING id`,
-    [titulo, clienteId, trabajadorId],
-  );
-  const [{ id: contratoId }] = await consulta<{ id: string }>(
-    `INSERT INTO contracts (id, job_id, client_id, doer_id, type, price, total_price, start_date, end_date, status, payment_status, escrow_status, terms_accepted, terms_accepted_by_client, terms_accepted_by_doer, client_confirmed, doer_confirmed, client_confirmed_at, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, $2, $3, 'trabajo', 20000, 20000, now() - interval '2 days', now() - interval '1 day', 'completed', 'pending_payout', 'released', true, true, true, true, true, now(), now() - interval '3 days', now()) RETURNING id`,
-    [jobId, clienteId, trabajadorId],
-  );
-  const [{ id: pagoId }] = await consulta<{ id: string }>(
-    `INSERT INTO payments (id, payer_id, amount, currency, platform_fee, platform_fee_percentage, status, payment_type, payment_method, is_escrow, payer_confirmed, recipient_confirmed, refunded_amount, pending_verification, job_id, approved_at, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 20000, 'ARS', 0, 0, 'completed', 'job_publication', 'bank_transfer', false, false, false, 0, false, $2, now() - interval '40 days', now() - interval '41 days', now()) RETURNING id`,
-    [clienteId, jobId],
-  );
-  await consulta('UPDATE jobs SET publication_payment_id = $2 WHERE id = $1', [jobId, pagoId]);
-
-  const delEquipo = await otraPersona();
-  await administradorEn(delEquipo);
-  const avisos: string[] = [];
-  delEquipo.on('dialog', (d) => {
-    avisos.push(d.message());
-    void d.accept();
-  });
-  await delEquipo.goto('/admin/pending-payments?tab=workers');
-  const fila = delEquipo.getByRole('row').filter({ hasText: titulo });
-  await expect(fila).toBeVisible({ timeout: 30_000 });
-  await fila.getByTitle('Ver detalles').first().click();
-
-  // El CBU sale completo (con el cifrado del servidor no se podía transferir): se ve entero y se puede copiar.
-  await expect(delEquipo.getByText(cbu).first()).toBeVisible({ timeout: 20_000 });
-
-  // Con el reclamo todavía abierto, confirmar pide el motivo; antes de escribirlo el botón está apagado.
-  await delEquipo.locator('input[type="file"]').first().setInputFiles(comprobante());
-  await delEquipo.getByRole('button', { name: /Confirmar Liquidación/ }).click();
-  const adelantar = delEquipo.getByTestId('adelantar-pago');
-  await expect(adelantar).toBeVisible({ timeout: 20_000 });
-  await expect(adelantar).toContainText('Todavía no se cumplió el plazo para reclamar');
-  const confirmar = adelantar.getByRole('button', { name: 'Adelantar igual y confirmar el pago' });
-  await expect(confirmar).toBeDisabled();
-  await adelantar.getByLabel('Motivo para adelantar el pago').fill('corto');
-  await expect(confirmar).toBeDisabled();
-  await expect(adelantar).toContainText('Faltan 10 letras');
-  await capturar(delEquipo, info.outputPath('4-adelantar-con-motivo.png'));
-  await adelantar.getByLabel('Motivo para adelantar el pago').fill('La persona necesita cobrar hoy y el cliente ya confirmó el trabajo');
-  await expect(confirmar).toBeEnabled();
-  await confirmar.click();
-  await expect.poll(() => avisos.some((a) => a.includes('Pago marcado como completado')), { timeout: 20_000 }).toBe(true);
-  const [{ payment_status: estado }] = await consulta<{ payment_status: string }>('SELECT payment_status FROM contracts WHERE id = $1', [contratoId]);
-  expect(estado).not.toBe('pending_payout');
-  // Adelantar queda en la auditoría con severidad alta y el motivo escrito.
-  const rastro = await consulta<{ n: string }>("SELECT count(*)::text AS n FROM audit_logs WHERE action = 'PAYOUT_HOLD_OVERRIDDEN' AND \"targetId\" = $1", [contratoId]);
-  expect(Number(rastro[0].n)).toBe(1);
-
-  // «¿Por qué no aparece?»: un contrato que ya se pagó deja de estar en la lista y la consulta dice por qué, con el id completo o con un pedazo.
-  await delEquipo.goto('/admin/pending-payments?tab=workers');
-  await delEquipo.getByTestId('por-que-no-esta').locator('summary').click();
-  await delEquipo.getByLabel('Id del contrato').fill(contratoId.slice(0, 8));
-  await delEquipo.getByRole('button', { name: 'Revisar' }).click();
-  const respuesta = delEquipo.getByTestId('por-que-no-esta-respuesta');
-  await expect(respuesta).toBeVisible({ timeout: 20_000 });
-  await expect(respuesta).toContainText(/NO está en la lista|SÍ está en la lista/);
-  await capturar(delEquipo, info.outputPath('5-por-que-no-aparece.png'));
-  await delEquipo.getByLabel('Id del contrato').fill('00000000');
-  await delEquipo.getByRole('button', { name: 'Revisar' }).click();
-  await expect(delEquipo.getByText(/No encontramos|no existe|No hay ningún contrato/i).first()).toBeVisible({ timeout: 20_000 });
 });

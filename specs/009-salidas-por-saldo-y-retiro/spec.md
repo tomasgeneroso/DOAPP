@@ -93,5 +93,8 @@ Hallazgos que se desprenden de esa tabla:
 
 ## Hallazgos fuera del alcance (artículo VIII)
 
+- 2026-12-25 · Navegador B1 (`B-pagar-por-transferencia.spec.ts:61`) espera el monto sin formato («16172.14») en la fila del pago, y la pantalla muestra «$16.172,14». Falla igual con el código de antes de T10: no es de 009.
+- 2026-12-25 · El aviso «Pago en Escrow» al trabajador usa `plazosDeLaGarantia.proximo`, que habla del trabajador en tercera persona («se acredita en el saldo del trabajador»). Para quien trabaja debería decir «tu saldo»: va con el bloque G (fechas y avisos).
+- 2026-12-25 · Quedan del camino viejo, para T11: la ruta `GET /api/admin/pending-payments/explicar/:texto` (ya sin pantalla que la use), `explicarPagoAlTrabajador`, y la cuenta `workerPayoutsPending` de `hubs.ts` (su tarjeta del hub ya no se muestra).
 - 2026-12-25 · `tests/wafBloqueosDiagnosticables.test.ts` («un bloqueo responde con código y referencia») falló una vez en la suite de unitarias y pasó en las tres corridas siguientes: es una prueba intermitente. No es de 009; queda para revisarla aparte.
 - 2026-12-24 · Las rutas del panel que escriben contratos (`admin/contracts.ts`, `admin/payments.ts`, `admin/pendingPayments.ts`): las dos de `admin/contracts.ts` que podían cambiar un contrato terminado quedaron con el guardián de T4; las de pagos se van en el bloque C.

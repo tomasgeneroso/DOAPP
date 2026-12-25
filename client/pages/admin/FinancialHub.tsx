@@ -2,7 +2,7 @@ import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import MercadoPagoPorLiquidar from '../../components/admin/MercadoPagoPorLiquidar';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DollarSign, CreditCard, Send, TrendingUp, Loader2, Lock, Users, AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
+import { DollarSign, CreditCard, Send, TrendingUp, Loader2, Lock, AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
 
 interface FinancialData {
   // Bandeja de pendientes (counts)
@@ -61,14 +61,6 @@ export default function FinancialHub() {
       icon: CreditCard,
       to: '/admin/pending-payments',
       accent: 'sky',
-    },
-    {
-      label: 'Pagos a trabajadores por confirmar',
-      count: data?.workerPayoutsPending || 0,
-      hint: 'Pagos confirmados para transferir al trabajador.',
-      icon: Users,
-      to: '/admin/pending-payments',
-      accent: 'emerald',
     },
     {
       label: 'Retiros a procesar',
