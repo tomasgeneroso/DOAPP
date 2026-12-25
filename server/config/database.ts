@@ -166,9 +166,10 @@ export async function initDatabase() {
 }
 
 /**
- * Register all models with Sequelize
+ * Register all models with Sequelize. Exportada para los scripts de solo lectura (spec 009, T8): registran los modelos sin lo que hace
+ * `initDatabase` al arrancar el servidor (completar el esquema, cifrar lo que quedó en claro, sincronizar), que escribe en la base.
  */
-async function registerModels() {
+export async function registerModels() {
   // Import all models
   const { default: User } = await import('../models/sql/User.model.js');
   const { default: Job } = await import('../models/sql/Job.model.js');
