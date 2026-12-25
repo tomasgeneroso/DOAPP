@@ -90,3 +90,8 @@ Hallazgos que se desprenden de esa tabla:
 5. **Retiro mínimo y frecuencia:** ¿hay un monto mínimo para retirar o un límite de retiros por semana? Si no se decide, se mantiene lo que hay hoy.
 6. **¿Quién aprueba un retiro?** ¿Lo sigue aprobando y transfiriendo una persona del equipo, con el tope diario que ya existe, o algunos se aprueban solos?
 7. **Las devoluciones por transferencia que hoy están «al banco» y sin comprobante:** ¿se terminan por el camino actual (lo que propone esta especificación) o se pasan también al saldo?
+
+## Hallazgos fuera del alcance (artículo VIII)
+
+- 2026-12-25 · `tests/wafBloqueosDiagnosticables.test.ts` («un bloqueo responde con código y referencia») falló una vez en la suite de unitarias y pasó en las tres corridas siguientes: es una prueba intermitente. No es de 009; queda para revisarla aparte.
+- 2026-12-24 · Las rutas del panel que escriben contratos (`admin/contracts.ts`, `admin/payments.ts`, `admin/pendingPayments.ts`): las dos de `admin/contracts.ts` que podían cambiar un contrato terminado quedaron con el guardián de T4; las de pagos se van en el bloque C.
