@@ -35,7 +35,6 @@ jest.mock('node-cron', () => ({ __esModule: true, default: { schedule: () => und
 import { User } from '../../server/models/sql/User.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
-import { PaymentAction } from '../../server/models/sql/PaymentAction.model.js';
 import { Dispute } from '../../server/models/sql/Dispute.model.js';
 import { AppSetting } from '../../server/models/sql/AppSetting.model.js';
 import { WithdrawalRequest } from '../../server/models/sql/WithdrawalRequest.model.js';
@@ -89,22 +88,6 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
   const reembolsar = (quien: any, pago: any) => request(app).post(`/api/admin/payments/${pago.id}/refund-transfer`).set(con(quien)).send({ destino: 'saldo', motivo: MOTIVO });
 
   /** Un contrato terminado hace un mes, con el pago del cliente confirmado: listo para pagarle al trabajador. */
-  const paraPagar = async (monto: number) => {
-    const hace30 = new Date(Date.now() - 30 * 86_400_000);
-    const cliente: any = await crearUsuario({ role: 'client' });
-    const trabajador: any = await crearUsuario({ role: 'doer', bankingInfo: { cbu: CBU, alias: 'doer.prueba' } });
-    const trabajo: any = await crearTrabajo(cliente.id, { status: 'completed', price: monto });
-    const contrato: any = await crearContrato(
-      { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released', price: monto, startDate: new Date(hace30.getTime() - 86_400_000), endDate: hace30, clientConfirmedAt: hace30, completedAt: hace30 },
-    );
-    await Payment.create({
-      contractId: contrato.id, payerId: cliente.id, recipientId: trabajador.id, amount: monto, currency: 'ARS', status: 'confirmed_for_payout',
-      paymentType: 'contract_payment', paymentMethod: 'mercadopago', isEscrow: true, platformFee: 0, platformFeePercentage: 0, approvedAt: hace30,
-    } as any);
-    return contrato;
-  };
-  const marcarPagado = (quien: any, contrato: any) => request(app).post(`/api/admin/pending-payments/${contrato.id}/mark-paid`).set(con(quien)).send({});
 
   const disputaPagada = async (precio: number) => {
     const e: any = await crearEscenario({ trabajo: { price: precio, status: 'in_progress' }, contrato: { price: precio } });
@@ -265,28 +248,6 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
       const respuestas = await Promise.all([reembolsar(admin, uno.pago), reembolsar(admin, dos.pago)]);
       expect(respuestas.map((r) => r.status).sort()).toEqual([200, 403]);
       expect((await saldoDe(uno.cliente)) + (await saldoDe(dos.cliente))).toBe(20_000);
-    });
-  });
-
-  describe('pago al trabajador', () => {
-    it('lo ya usado en retiros cuenta: el pago que no entra se frena y el contrato queda por pagar', async () => {
-      const admin = await delEquipo('admin');
-      const { pedido } = await retiroAprobado(60_000);
-      expect((await completar(admin, pedido)).status).toBe(200);
-
-      const contrato = await paraPagar(50_000);
-      const r = await marcarPagado(admin, contrato);
-      expect(r.status).toBe(403);
-      expect(r.body.code).toBe('CAP_EXCEEDED');
-      expect(((await Contract.findByPk(contrato.id)) as any).paymentStatus).toBe('pending_payout');
-      expect(await PaymentAction.count({ where: { contractId: contrato.id } })).toBe(0);
-    });
-
-    it('el que entra se paga y suma', async () => {
-      const admin = await delEquipo('admin');
-      const contrato = await paraPagar(50_000);
-      expect((await marcarPagado(admin, contrato)).status).toBe(200);
-      expect(await usado(admin)).toBe(50_000);
     });
   });
 

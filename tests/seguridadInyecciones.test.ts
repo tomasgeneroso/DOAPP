@@ -33,8 +33,6 @@ describe('inyecciones y archivos (sin base)', () => {
     });
     it('las exportaciones del panel usan la celda segura', () => {
       for (const f of ['server/routes/admin/padrones.ts', 'server/routes/admin/userData.ts']) expect(leer(f)).toContain('celdaCsv');
-      expect(leer('server/routes/admin/pendingPayments.ts')).toContain('celdaDeTextoCsv(doer?.bankingInfo?.alias)');
-      expect(leer('server/routes/admin/pendingPayments.ts')).not.toContain('`"${job?.title');
     });
   });
 

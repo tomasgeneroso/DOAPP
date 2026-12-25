@@ -163,13 +163,6 @@ describe('pedidos del 2026-11-23 (segunda parte)', () => {
     expect(leer('client/pages/admin/JobManager.tsx')).toContain('EliminarTrabajoDefinitivamente');
   });
 
-  it('«Gestión de Pagos»: un trabajo con N trabajadores tiene N pagos (una fila por contrato, «Pago 1 de 2»)', () => {
-    const s = leer('server/routes/admin/pendingPayments.ts');
-    expect(s).toContain('jobContractsMap.set(String(contract.id), [contract])');
-    expect(s).toContain('pagoNumero');
-    expect(leer('client/pages/admin/PendingPayments.tsx')).toContain('data-testid="pago-n-de-n"');
-  });
-
   it('el portafolio muestra la puntuación que se dejó a cada trabajador (la arma el servidor desde las reseñas reales) y la pantalla de compartir deja elegir cuáles', () => {
     expect(leer('server/routes/portfolio.ts')).toContain('opinionesDeMiTrabajo');
     expect(leer('server/routes/posts.ts')).toContain('"/job/:jobId/mis-opiniones"');

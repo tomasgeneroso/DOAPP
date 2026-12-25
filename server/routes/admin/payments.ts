@@ -1,4 +1,5 @@
 import { Router, Response } from "express";
+import { caminoReemplazado } from '../../middleware/caminoReemplazado.js';
 import { cambioDeMontoDelPago } from '../../../shared/pagos/cambioDeMonto.js';
 import { nombreSeguro } from "../../utils/archivoSeguro.js";
 import { protect, AuthRequest } from "../../middleware/auth.js";
@@ -2532,134 +2533,13 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
   }
 });
 
-/**
- * Confirm for Worker Payout - Move from held_escrow to pending_payout (admin only)
- * This endpoint is used when the admin confirms that the escrow funds should be
- * released for worker payment (to appear in "Pagos a Trabajadores - Pendiente")
- * POST /api/admin/payments/:paymentId/confirm-for-payout
- */
-router.post("/:paymentId/confirm-for-payout", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const { paymentId } = req.params;
-    const { notes } = req.body;
-    const adminId = req.user.id;
-
-    // Validate UUID to prevent PostgreSQL errors
-    if (!isValidUUID(paymentId)) {
-      res.status(400).json({ success: false, message: "ID de pago inválido" });
-      return;
-    }
-
-    const payment = await Payment.findByPk(paymentId);
-    if (!payment) {
-      res.status(404).json({ success: false, message: "Pago no encontrado" });
-      return;
-    }
-
-    // Nadie confirma para el pago un pago propio (lo pagó o lo va a cobrar), salvo el dueño.
-    const bloqueoPropio = bloqueoPorAprobacionPropia(payment, req.user);
-    if (bloqueoPropio) {
-      res.status(bloqueoPropio.status).json(bloqueoPropio.body);
-      return;
-    }
-
-    // Only allow from 'held_escrow' status
-    if (payment.status !== 'held_escrow') {
-      res.status(400).json({
-        success: false,
-        message: `No se puede confirmar para pago un pago con estado "${payment.status}". El pago debe estar en estado "held_escrow".`
-      });
-      return;
-    }
-
-    // Only for contract payments
-    if (payment.paymentType !== 'contract_payment' && payment.paymentType !== 'escrow_deposit') {
-      res.status(400).json({
-        success: false,
-        message: "Solo se puede confirmar para pago los pagos de contrato"
-      });
-      return;
-    }
-
-    // La plata queda en garantía hasta que el trabajo TERMINA. Antes se podía confirmar con el contrato recién creado, y al trabajador le llegaba
-    // «Pronto recibirás el dinero» por un trabajo que no había hecho (pago 5be32644 en staging, 2026-12-23).
-    const delContrato: any = payment.contractId ? await Contract.findByPk(payment.contractId, { attributes: ['id', 'status'] }) : null;
-    if (!delContrato || String(delContrato.status) !== 'completed') {
-      res.status(409).json({
-        success: false,
-        code: 'PAYOUT_ANTES_DE_TERMINAR',
-        message: 'La plata queda en garantía hasta que el trabajo termine. Se confirma para pagar al trabajador cuando el contrato está completado.',
-      });
-      return;
-    }
-
-    // Update payment to confirmed_for_payout (ready for worker payout)
-    payment.status = 'confirmed_for_payout';
-    if (notes) {
-      payment.adminNotes = (payment.adminNotes || '') + `\n[Confirmado para pago] ${notes}`;
-    }
-    await payment.save();
-
-    void logAudit({
-      req, action: 'payment.confirm_for_payout', category: 'payment', severity: 'medium',
-      description: `Confirmó el pago ${paymentId} para transferir al trabajador`,
-      targetModel: 'Payment', targetId: paymentId,
-    });
-
-    console.log(`✅ [ADMIN CONFIRM-FOR-PAYOUT] Payment ${paymentId} moved to confirmed_for_payout`);
-
-    // Now update the contract
-    const contract = await Contract.findByPk(payment.contractId, {
-      include: [
-        { model: User, as: 'client', attributes: ['id', 'name', 'email'] },
-        { model: User, as: 'doer', attributes: ['id', 'name', 'email'] },
-        { model: Job, as: 'job', attributes: ['id', 'title'] }
-      ]
-    });
-
-    if (contract) {
-      const job = contract.job as any;
-      const jobTitle = job?.title || 'Contrato';
-
-      // Update contract payment status to pending_payout
-      contract.paymentStatus = 'pending_payout';
-      await contract.save();
-
-      console.log(`✅ [ADMIN CONFIRM-FOR-PAYOUT] Contract ${contract.id}: paymentStatus=${contract.paymentStatus}`);
-
-      // Notify worker that payment is ready to be processed
-      await Notification.create({
-        recipientId: contract.doerId,
-        type: 'success',
-        category: 'payment',
-        title: 'Pago en proceso',
-        message: `El pago de $${payment.amount} para "${jobTitle}" está siendo procesado. Pronto recibirás el dinero en tu cuenta.`,
-        relatedModel: 'Contract',
-        relatedId: contract.id,
-        sentVia: ['in_app', 'push'],
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "Pago confirmado para procesamiento. Ahora aparece en 'Pagos a Trabajadores - Pendiente'.",
-      data: {
-        payment: payment.toJSON(),
-        contract: contract?.toJSON()
-      }
-    });
-  } catch (error: any) {
-    console.error("Confirm for payout error:", error);
-    res.status(500).json({ success: false, message: error.message || "Error confirmando pago" });
-  }
-});
 
 /**
- * Volver a la garantía un pago que se confirmó para pagar al trabajador ANTES de que el trabajo terminara (pasaba antes de que se exigiera el
- * contrato completado). Solo si al trabajador todavía no se le pagó nada por ese contrato.
- * POST /api/admin/payments/:paymentId/back-to-escrow
+ * Una cotización pagada que avanzó sin contrato (antes de T18s/T18v): se concreta (elige al trabajador, crea el contrato) y el pago queda en la
+ * garantía. Antes vivía dentro de «volver a la garantía» (spec 009, T9: esa ruta se va).
+ * POST /api/admin/payments/:paymentId/concretar-cotizacion
  */
-router.post("/:paymentId/back-to-escrow", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:paymentId/concretar-cotizacion", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { paymentId } = req.params;
     if (!isValidUUID(paymentId)) {
@@ -2687,30 +2567,16 @@ router.post("/:paymentId/back-to-escrow", protect, requireRole('admin', 'super_a
       res.json({ success: true, message: 'Se creó el contrato de la cotización y el pago quedó en su garantía.', data: { id: paymentId, status: 'held_escrow', contractId: r.contractId } });
       return;
     }
-    const contrato: any = payment.contractId ? await Contract.findByPk(payment.contractId) : null;
-    if (payment.status !== 'confirmed_for_payout' || !contrato || String(contrato.status) === 'completed' || contrato.paymentStatus === 'paid') {
-      res.status(409).json({ success: false, message: 'Solo vuelve a la garantía un pago confirmado para pagar cuyo contrato todavía no terminó ni se le pagó al trabajador.' });
-      return;
-    }
-    const [filas] = await Payment.update({ status: 'held_escrow' } as any, { where: { id: paymentId, status: 'confirmed_for_payout' } });
-    if (filas === 0) {
-      res.status(409).json({ success: false, message: 'El pago cambió de estado mientras tanto. Recargá la lista.' });
-      return;
-    }
-    contrato.paymentStatus = 'escrow';
-    contrato.escrowStatus = 'held_escrow';
-    await contrato.save();
-    void logAudit({
-      req, action: 'payment.back_to_escrow', category: 'payment', severity: 'medium',
-      description: `Volvió a la garantía el pago ${paymentId}: se había confirmado para pagar antes de que el trabajo terminara`,
-      targetModel: 'Payment', targetId: paymentId,
-    });
-    res.json({ success: true, message: 'El pago volvió a la garantía. Se confirma para pagar cuando el trabajo termine.', data: { id: paymentId, status: 'held_escrow' } });
+    res.status(409).json({ success: false, message: 'Solo se concreta una cotización pagada que avanzó sin contrato.' });
   } catch (error: any) {
-    console.error("Back to escrow error:", error);
+    console.error("Concretar cotización error:", error);
     res.status(500).json({ success: false, message: error.message || "Error" });
   }
 });
+
+// Spec 009, T9 (R6): confirmar para pagar y volver a la garantía eran pasos del pago a mano al trabajador, que ya no existe.
+router.post("/:paymentId/confirm-for-payout", protect, caminoReemplazado);
+router.post("/:paymentId/back-to-escrow", protect, caminoReemplazado);
 
 /**
  * Cancel payment rejection - reverts payment to pending_verification (admin only)

@@ -153,24 +153,6 @@ describe('pedidos del 2026-12-05 en el servidor', () => {
       return { pub, trabajo, contrato };
     };
 
-    it('en la lista y en el detalle el CBU sale en claro (nunca cifrado), y en «Pagados» solo con los últimos 4', async () => {
-      const { contrato } = await escenario();
-      // en la base está cifrado de verdad
-      const guardado: any = await User.findByPk(trabajador.id);
-      expect(String(guardado.bankingInfo.cbu)).not.toBe(CBU);
-
-      const lista = await request(app).get('/api/admin/pending-payments?period=monthly').set(como(owner));
-      expect(lista.status).toBe(200);
-      const fila = (lista.body.report.data as any[]).find((f) => f.contractId === contrato.id);
-      expect(fila).toBeDefined();
-      expect(fila.workers[0].bankingInfo.cbu).toBe(CBU);
-
-      const detalle = await request(app).get(`/api/admin/pending-payments/${contrato.id}`).set(como(owner));
-      expect(detalle.status).toBe(200);
-      expect(JSON.stringify(detalle.body)).toContain(CBU);
-      expect(JSON.stringify(detalle.body)).not.toContain('ENC:');
-    });
-
     it('explica por qué un contrato entra a la lista y por qué otros no, en cada caso', async () => {
       const entra = await escenario();
       const enLista = await explicarPagoAlTrabajador(entra.contrato.id);
@@ -212,17 +194,6 @@ describe('pedidos del 2026-12-05 en el servidor', () => {
       expect([401, 403]).toContain(persona.status);
     });
 
-    it('dentro del plazo de reclamo se frena con la fecha y se puede adelantar con un motivo de 15 letras o más', async () => {
-      const { contrato } = await escenario({ contrato: { clientConfirmedAt: haceDias(1) } });
-      const pago = { proofOfPayment: '/uploads/worker-payment-proofs/x.png', adminNotes: 'transferido', paymentMethod: 'bank_transfer' };
-      const frenado = await request(app).post(`/api/admin/pending-payments/${contrato.id}/mark-paid`).set(como(owner)).send(pago);
-      expect(frenado.status).toBe(409);
-      expect(frenado.body.code).toBe('PAYOUT_EN_RETENCION');
-      expect(frenado.body.pagableDesde).toBeTruthy();
-      expect(frenado.body.message).toMatch(/Adelantar igual/);
-      const corto = await request(app).post(`/api/admin/pending-payments/${contrato.id}/mark-paid`).set(como(owner)).send({ ...pago, forzar: true, justificacion: 'urgente' });
-      expect(corto.status).toBe(409);
-    });
   });
 
   // ───────────────────────── pedir un comprobante por el chat ─────────────────────────

@@ -116,18 +116,7 @@ describe('cobro del trabajador: manda el reloj que termina después', () => {
   });
 });
 
-describe('el pago manual del administrador usa la MISMA fecha de liberación que el listado', () => {
-  it('el chequeo de «en retención» al marcar un pago como pagado pasa moneyReleaseDate a pagableDesde (antes la ignoraba y dejaba pagar antes de tiempo)', () => {
-    const src = readFileSync(join(process.cwd(), 'server/routes/admin/pendingPayments.ts'), 'utf8');
-    // el listado
-    expect(src).toMatch(/pagableDesde\(firstContract as any,[\s\S]*?moneyReleaseDate\)/);
-    // el pago (marcar como pagado): trae el campo y lo pasa
-    expect(src).toMatch(/attributes: \['approvedAt', 'createdAt', 'moneyReleaseDate'\]/);
-    expect(src).toMatch(/const desde = pagableDesde\(contract as any,[\s\S]*?moneyReleaseDate\);/);
-    // y hay una sola definición de pagableDesde (la del servicio)
-    expect(src).not.toMatch(/export function pagableDesde/);
-  });
-
+describe('el cobro y las devoluciones llevan la fecha de liberación', () => {
   it('el cobro de un contrato (de uno o varios lugares) y las devoluciones llevan su fecha de liberación en el asiento', () => {
     // Spec 009, T6: los dos cierres acreditan por la misma función, que pone la fecha con la regla de siempre.
     const alTerminar = readFileSync(join(process.cwd(), 'server/services/cobroAlTerminar.ts'), 'utf8');

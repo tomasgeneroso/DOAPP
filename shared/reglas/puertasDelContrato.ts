@@ -32,7 +32,6 @@ export const PUERTAS_QUE_ESCRIBEN_EL_CONTRATO: PuertaDelContrato[] = [
   { archivo: 'server/routes/admin/contracts.ts', quien: ['equipo'], que: 'Aprobar, rechazar, cancelar y resolver pedidos de cancelación (con tope diario y aprobación propia).' },
   { archivo: 'server/routes/admin/disputes.ts', quien: ['equipo'], que: 'Pasar el contrato a «en disputa» desde el panel.' },
   { archivo: 'server/routes/admin/payments.ts', quien: ['equipo'], que: 'Verificar, aprobar o devolver el pago del contrato (garantía y estado del pago).' },
-  { archivo: 'server/routes/admin/pendingPayments.ts', quien: ['equipo'], que: 'Marcar pagado al trabajador.' },
   { archivo: 'server/services/disputeResolution.ts', quien: ['equipo', 'automatico'], que: 'Resolver un reclamo: liberar, devolver o volver el contrato a su estado anterior.' },
   { archivo: 'server/services/escrowAutomation.ts', quien: ['automatico'], que: 'Libera la garantía del contrato.' },
   { archivo: 'server/services/problemasDelTrabajo.ts', quien: ['persona'], que: '«Hubo problemas»: pausa la confirmación del contrato.' },

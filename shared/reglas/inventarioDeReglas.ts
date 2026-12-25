@@ -429,7 +429,6 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
     vive: { archivo: 'server/services/aprobacionDePagos.ts', marca: 'bloqueoPorAprobacionPropia' },
     puertas: [
       { archivo: 'server/routes/admin/payments.ts', marca: 'aprobacionDePagos' },
-      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'aprobacionDePagos' },
       { archivo: 'server/routes/admin/refundRequests.ts', marca: 'aprobacionDePagos' },
       { archivo: 'server/routes/admin/contracts.ts', marca: 'aprobacionDePagos' },
     ],
@@ -620,16 +619,16 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'cerrar-el-contrato-no-da-por-pagado-al-trabajador',
     regla:
-      'Terminar un contrato (a mano o solo a las 24 h) NO cambia el estado de su pago: lo da por completado «Marcar como pagado» cuando el equipo le transfiere al trabajador. Así el contrato sigue en «Pagos a trabajadores» y un pago devuelto nunca vuelve a figurar como completado.',
-    decidio: 'Claude, 2026-12-07 (por «ya pagué y sigue apareciendo que debo pagar al trabajador»; las dos puertas de cierre hacían distinto)',
-    vive: { archivo: 'server/routes/contracts.ts', marca: 'El estado del pago NO cambia acá' },
+      'Terminar un contrato (a mano o solo a las 24 h) acredita el cobro en el saldo del trabajador y cierra el estado del pago (contrato y pago «completed»); un pago devuelto no vuelve a figurar como completado. No existe pagarle a mano al trabajador: las rutas viejas responden 410.',
+    decidio: 'Claude, 2026-12-07 (por «ya pagué y sigue apareciendo que debo pagar al trabajador»); cambiada por la spec 009 (T6 y T9, dueño, 2026-12-24)',
+    vive: { archivo: 'server/services/cobroAlTerminar.ts', marca: 'export async function acreditarElCobroAlTerminar' },
     puertas: [
-      { archivo: 'server/routes/contracts.ts', marca: 'El estado del pago NO cambia acá' },
-      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'pagoDelCliente.save()' },
-      { archivo: 'server/routes/admin/pendingPayments.ts', marca: "router.post(\"/:contractId/mark-paid\"" },
+      { archivo: 'server/routes/contracts.ts', marca: 'lo cierra acreditarElCobroAlTerminar' },
+      { archivo: 'server/jobs/autoConfirmContracts.ts', marca: 'acreditarElCobroAlTerminar' },
+      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'router.post("/:contractId/mark-paid", protect, caminoReemplazado)' },
     ],
     pantallas: [],
-    pruebas: ['tests/integration/confirmarContratoUnaSolaVez.test.ts', 'tests/integration/pagoAlTrabajador.test.ts'],
+    pruebas: ['tests/integration/confirmarContratoUnaSolaVez.test.ts', 'tests/integration/cobroAlSaldo.test.ts', 'tests/integration/rutasViejas009.test.ts'],
   },
   {
     id: 'cobro-en-el-saldo-no-es-falta-pagar',
@@ -1019,12 +1018,11 @@ export const INVENTARIO_DE_REGLAS: ReglaDeNegocio[] = [
   {
     id: 'cbu-en-claro-en-el-panel-de-pagos',
     regla:
-      'En «Pagos a trabajadores» el equipo ve el CBU completo (si no, no puede transferir); en los listados de pagados y en el balance de la empresa solo los últimos 4 dígitos. Adelantar un pago en retención pide un motivo escrito de al menos 15 caracteres, y un cuadro explica por qué un contrato no aparece en la lista.',
+      'En los listados de pagados y en el balance de la empresa el CBU sale solo con los últimos 4 dígitos, nunca cifrado, y un cuadro explica por qué un contrato no aparece en la lista. (Spec 009, T9: la lista para transferirle al trabajador, con el CBU completo y el adelanto con motivo, se cerró: los cobros van al saldo.)',
     decidio: 'dueño, 2026-12-05',
     vive: { archivo: 'server/utils/encryption.ts', marca: 'export function cbuEnClaro' },
     puertas: [
       { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'cbuEnClaro' },
-      { archivo: 'server/routes/admin/pendingPayments.ts', marca: 'PAYOUT_EN_RETENCION' },
       { archivo: 'server/routes/admin/companyBalance.ts', marca: 'cbuEnClaro' },
       { archivo: 'server/services/pagosAlTrabajador.ts', marca: 'export async function explicarPagoAlTrabajador' },
     ],

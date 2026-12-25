@@ -235,17 +235,6 @@ describe('nadie aprueba un pago propio (salvo el dueño)', () => {
       expect(((await Contract.findByPk(contrato.id)) as any).paymentStatus).toBe('pending_verification');
     });
 
-    it('confirm-for-payout: el administrador que va a cobrar no confirma el pago para sí (403) y el pago no se mueve', async () => {
-      const contrato = await contratoDe(cliente.id, adminCobrador.id);
-      const p = await pagoDe(cliente.id, adminCobrador.id, { paymentType: 'contract_payment', contractId: contrato.id, status: 'held_escrow', isEscrow: true });
-
-      const r = await request(app).post(`/api/admin/payments/${p.id}/confirm-for-payout`).set(con(adminCobrador)).send({});
-
-      expect(r.status).toBe(403);
-      expect(r.body.code).toBe(CODIGO);
-      expect((await recargar(p.id)).status).toBe('held_escrow');
-    });
-
     it('otra persona del equipo sí pasa el pago a garantía', async () => {
       const contrato = await contratoDe(adminPagador.id, trabajador.id);
       const p = await pagoDe(adminPagador.id, trabajador.id, { paymentType: 'contract_payment', contractId: contrato.id, status: 'verified', isEscrow: true });
@@ -307,45 +296,4 @@ describe('nadie aprueba un pago propio (salvo el dueño)', () => {
 
   /* ---------------- marcar pagado al trabajador ---------------- */
 
-  describe('marcar pagado al trabajador (POST /api/admin/pending-payments/:contractId/mark-paid)', () => {
-    const contratoDe = async (clientId: string, doerId: string) => {
-      const trabajo: any = await crearTrabajo(clientId, { status: 'completed' });
-      creados.jobs.push(trabajo.id);
-      const contrato: any = await crearContrato({ jobId: trabajo.id, clientId, doerId }, { status: 'completed', paymentStatus: 'pending_payout', escrowStatus: 'released' });
-      creados.contratos.push(contrato.id);
-      return contrato;
-    };
-    const marcar = (quien: any, contractId: string) => request(app).post(`/api/admin/pending-payments/${contractId}/mark-paid`).set(con(quien)).send({});
-
-    it('el administrador que es el trabajador del contrato no se marca a sí mismo como pagado (403)', async () => {
-      const contrato = await contratoDe(cliente.id, adminCobrador.id);
-
-      const r = await marcar(adminCobrador, contrato.id);
-
-      expect(r.status).toBe(403);
-      expect(r.body.code).toBe(CODIGO);
-      expect(((await Contract.findByPk(contrato.id)) as any).paymentStatus).toBe('pending_payout');
-    });
-
-    it('el administrador que es el cliente del contrato tampoco lo marca como pagado (403)', async () => {
-      const contrato = await contratoDe(adminPagador.id, trabajador.id);
-
-      const r = await marcar(adminPagador, contrato.id);
-
-      expect(r.status).toBe(403);
-      expect(r.body.code).toBe(CODIGO);
-    });
-
-    it('otra persona del equipo y el dueño pasan la regla (la frena después otra comprobación: no hay pago confirmado)', async () => {
-      const contrato = await contratoDe(adminPagador.id, dueno.id);
-
-      const otro = await marcar(otroAdmin, contrato.id);
-      const elDueno = await marcar(dueno, contrato.id);
-
-      expect(otro.body.code).not.toBe(CODIGO);
-      expect(elDueno.body.code).not.toBe(CODIGO);
-      expect(otro.status).toBe(409);
-      expect(otro.body.code).toBe('PAYOUT_SIN_PAGO_CONFIRMADO');
-    });
-  });
 });

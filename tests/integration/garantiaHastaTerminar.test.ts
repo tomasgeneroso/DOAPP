@@ -30,19 +30,6 @@ describe('la garantía se libera cuando el trabajo termina', () => {
   const jobs: string[] = [];
   const con = (u: any) => ({ Authorization: `Bearer ${jwt.sign({ id: u.id, email: u.email }, process.env.JWT_SECRET || 'test-secret')}` });
 
-  const armar = async (estadoDelContrato: string, estadoDelPago = 'held_escrow') => {
-    const trabajo: any = await crearTrabajo(cliente.id, { status: estadoDelContrato === 'completed' ? 'completed' : 'in_progress' });
-    jobs.push(trabajo.id);
-    const contrato: any = await crearContrato(
-      { jobId: trabajo.id, clientId: cliente.id, doerId: trabajador.id },
-      { status: estadoDelContrato, paymentStatus: estadoDelPago === 'confirmed_for_payout' ? 'pending_payout' : 'escrow', escrowStatus: 'held_escrow', price: 1000 },
-    );
-    const pago: any = await Payment.create({
-      contractId: contrato.id, payerId: cliente.id, recipientId: trabajador.id, amount: 1000, currency: 'ARS', status: estadoDelPago,
-      paymentType: 'contract_payment', paymentMethod: 'bank_transfer', isEscrow: true, platformFee: 0, platformFeePercentage: 0,
-    } as any);
-    return { contrato, pago };
-  };
   const estado = async (id: string) => ((await Payment.findByPk(id)) as any).status;
 
   beforeAll(async () => {
@@ -65,34 +52,6 @@ describe('la garantía se libera cuando el trabajo termina', () => {
       await Job.destroy({ where: { id: jobs }, force: true });
       await User.destroy({ where: { id: ids }, force: true });
     } catch { /* ok */ }
-  });
-
-  it('con el trabajo sin terminar, «Confirmar para pago» se rechaza, el pago sigue en garantía y al trabajador no le llega nada', async () => {
-    const { pago } = await armar('in_progress');
-    const r = await request(app).post(`/api/admin/payments/${pago.id}/confirm-for-payout`).set(con(admin)).send({});
-    expect([r.status, r.body.code]).toEqual([409, 'PAYOUT_ANTES_DE_TERMINAR']);
-    expect(await estado(pago.id)).toBe('held_escrow');
-    expect(await Notification.count({ where: { recipientId: trabajador.id, title: 'Pago en proceso' } })).toBe(0);
-  });
-
-  it('con el trabajo terminado sí se confirma', async () => {
-    const { pago } = await armar('completed');
-    const r = await request(app).post(`/api/admin/payments/${pago.id}/confirm-for-payout`).set(con(admin)).send({});
-    expect(r.status).toBe(200);
-    expect(await estado(pago.id)).toBe('confirmed_for_payout');
-  });
-
-  it('uno confirmado antes de tiempo vuelve a la garantía, no entra a «Pagos a trabajadores» y no se puede marcar pagado', async () => {
-    const { contrato, pago } = await armar('ready', 'confirmed_for_payout');
-    const lista = await request(app).get('/api/admin/pending-payments?limit=500').set(con(admin));
-    expect(JSON.stringify(lista.body)).not.toContain(String(contrato.id));
-    const pagado = await request(app).post(`/api/admin/pending-payments/${contrato.id}/mark-paid`).set(con(admin)).send({});
-    expect(pagado.status).toBe(409);
-
-    const r = await request(app).post(`/api/admin/payments/${pago.id}/back-to-escrow`).set(con(admin)).send({});
-    expect(r.status).toBe(200);
-    expect(await estado(pago.id)).toBe('held_escrow');
-    expect(((await Contract.findByPk(contrato.id)) as any).paymentStatus).toBe('escrow');
   });
 
   it('un pago de contrato SIN contrato no pasa a la garantía', async () => {
@@ -129,7 +88,7 @@ describe('la garantía se libera cuando el trabajo termina', () => {
     expect(fila?.plazos?.seLibera).toBeTruthy();
   });
 
-  it('una cotización pagada que avanzó sin contrato (como 5be32644) se arregla: se crea su contrato y el pago vuelve a la garantía', async () => {
+  it('una cotización pagada que avanzó sin contrato (como 5be32644) se arregla en su ruta propia: se crea su contrato y el pago queda en la garantía', async () => {
     const otro: any = await crearUsuario({ role: 'doer', dniVerified: true });
     const trabajo: any = await crearTrabajo(cliente.id, { status: 'open', price: 10000, publicationPaid: true });
     jobs.push(trabajo.id);
@@ -141,15 +100,11 @@ describe('la garantía se libera cuando el trabajo termina', () => {
       paymentType: 'contract_payment', paymentMethod: 'bank_transfer', isEscrow: true, platformFee: 3600, platformFeePercentage: 0,
       metadata: { tipo: 'aceptacion_cotizacion', proposalId: propuesta.id, jobId: trabajo.id, montoAcordado: 12000 },
     } as any);
-    const r = await request(app).post(`/api/admin/payments/${pago.id}/back-to-escrow`).set(con(admin)).send({});
+    const r = await request(app).post(`/api/admin/payments/${pago.id}/concretar-cotizacion`).set(con(admin)).send({});
     expect(r.status).toBe(200);
     const p: any = await Payment.findByPk(pago.id);
     expect([p.status, Boolean(p.contractId)]).toEqual(['held_escrow', true]);
     expect(((await Proposal.findByPk(propuesta.id)) as any).status).toBe('approved');
   });
 
-  it('un contrato terminado no se devuelve a la garantía', async () => {
-    const { pago } = await armar('completed', 'confirmed_for_payout');
-    expect((await request(app).post(`/api/admin/payments/${pago.id}/back-to-escrow`).set(con(admin)).send({})).status).toBe(409);
-  });
 });

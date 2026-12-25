@@ -124,3 +124,4 @@ dueño qué método cambió. Un error arreglado sin lección se repite.
     lugar es un cambio que esos controles miran: corré
     `npx jest --selectProjects esm` antes de cada commit, no solo cuando la
     tarea «toca reglas».
+16. **Una corrida verde se mira con dos números: la línea `Test Suites:` y la cantidad de casos contra la esperada.** Una suite que no compila no muestra ningún caso fallido (`● …›`), así que filtrar solo los casos la hace pasar por verde. Antes de dar por buena una corrida, chequeá que no haya suites fallidas y que el total sea el de antes, más los casos agregados y menos los sacados. Y cuando borres código con un script, mirá el diff de cada archivo antes de correr nada: un corte que busca «el cierre del bloque» puede llevarse el bloque de al lado (009 T9, 2026-12-25: un corte se llevó un `beforeAll` y otro dejó un `});` suelto).

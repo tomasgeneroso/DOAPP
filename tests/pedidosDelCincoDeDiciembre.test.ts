@@ -167,16 +167,8 @@ describe('pagos a trabajadores', () => {
     for (const vacio of [null, undefined, '', '   ', 12]) expect(cbuEnClaro(vacio)).toBeNull();
     const ruta = leer('server/routes/admin/pendingPayments.ts');
     expect(ruta).not.toMatch(/cbu: doer\??\.bankingInfo\??\.cbu \|\| /);
-    expect(ruta.match(/cbuEnClaro\(/g)?.length).toBeGreaterThanOrEqual(4);
-  });
-
-  it('un pago dentro del plazo de reclamo se puede adelantar desde la pantalla con un motivo escrito', () => {
-    const f = leer('client/pages/admin/PendingPayments.tsx');
-    expect(f).toContain("data.code === 'PAYOUT_EN_RETENCION'");
-    expect(f).toContain('forzar: true, justificacion: adelanto.justificacion.trim()');
-    expect(f).toContain('justificacionDelAdelanto.trim().length < 15');
-    // el mensaje del servidor ya no manda a «mandar forzar» a quien usa el panel
-    expect(leer('server/routes/admin/pendingPayments.ts')).toContain('«Adelantar igual»');
+    // Spec 009, T9: la lista para transferirle al trabajador (con el CBU completo) se cerró; queda el historial de pagados, con los últimos 4.
+    expect(ruta).toContain('maskCBU(claro)');
   });
 
   it('hay una consulta que explica por qué un contrato no está en la lista y la pantalla la ofrece', () => {
