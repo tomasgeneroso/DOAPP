@@ -68,6 +68,12 @@ describe('cambiar el presupuesto', () => {
     saldo: Number(((await conSistema(() => User.findByPk(u.id))) as any).balanceArs || 0),
     asientos: await conSistema(() => BalanceTransaction.count({ where: { userId: u.id } as any })),
   });
+  /** Lo que el cliente tiene a favor por estos cambios: saldo más lo pendiente (spec 009, T14b: una baja espera la fecha de T13 antes de ser saldo). */
+  const aFavor = async (u: any) => {
+    const pendientes = (await conSistema(() => BalanceTransaction.findAll({ where: { userId: u.id, status: 'pending' } as any }))) as any[];
+    const { saldo, asientos } = await plata(u);
+    return { aFavor: saldo + pendientes.reduce((t, f) => t + Number(f.amount), 0), asientos };
+  };
   const trabajoAhora = async (t: any): Promise<any> => conSistema(() => Job.findByPk(t.id));
   const precio = async (t: any) => Number((await trabajoAhora(t)).price);
   const avisos = async (u: any): Promise<string[]> => ((await conSistema(() => Notification.findAll({ where: { recipientId: u.id } as any }))) as any[]).map((n) => n.title);
@@ -177,14 +183,21 @@ describe('cambiar el presupuesto', () => {
       expect(((await conSistema(() => Proposal.findByPk(uno.postulacion.id))) as any).status).toBe('pending');
     });
 
-    it('lo que queda a favor no se puede RETIRAR hasta que el trabajo termine (sí usar dentro de la app, ya liberado)', async () => {
+    it('lo que queda a favor no se puede usar ni retirar hasta el fin del trabajo más los días de reclamo; desde entonces, las dos cosas (spec 009, T14b)', async () => {
       const { cliente, trabajo } = await armar();
       expect((await cambiar(cliente, trabajo, 80000)).status).toBe(200);
-      expect((await plata(cliente)).saldo).toBe(20000);
-      expect((await saldoRetirable(cliente.id, 20000)).disponible).toBe(0);
-      expect(await saldoLiberadoUsable(cliente.id)).toBe(20000);
+      // Decisión del dueño, 2026-12-26: «el dinero está disponible para cualquier tipo de uso (dentro de la app o retiro) cuando el plazo se cumpla».
+      expect((await plata(cliente)).saldo).toBe(0);
+      expect((await saldoRetirable(cliente.id, (await plata(cliente)).saldo)).disponible).toBe(0); // lo pendiente no está en el saldo
+      expect(await saldoLiberadoUsable(cliente.id)).toBe(0);
+      const { liquidarSaldosPendientes } = await import('../../server/services/presupuestoDelTrabajo.js');
       await conSistema(() => Job.update({ status: 'completed' } as any, { where: { id: trabajo.id } as any }));
-      expect((await saldoRetirable(cliente.id, 20000)).disponible).toBe(20000);
+      const despues = new Date(Date.now() + 365 * 86_400_000);
+      await liquidarSaldosPendientes(despues);
+      expect((await plata(cliente)).saldo).toBe(20000);
+      const { saldoLiberado } = await import('../../server/services/liberacionDeSaldo.js');
+      expect((await saldoLiberado(cliente.id, 20000, { ahora: despues })).disponible).toBe(20000); // usar dentro de la app
+      expect((await saldoRetirable(cliente.id, 20000, { ahora: despues })).disponible).toBe(20000); // retirar
     });
 
     it('si la pasarela todavía no liberó el pago, queda a favor PENDIENTE: no es saldo', async () => {
@@ -199,14 +212,14 @@ describe('cambiar el presupuesto', () => {
       const { cliente, trabajo } = await armar();
       await Promise.all([cambiar(cliente, trabajo, 80000), cambiar(cliente, trabajo, 80000)]);
       expect(await precio(trabajo)).toBe(80000);
-      expect(await plata(cliente)).toEqual({ saldo: 20000, asientos: 1 });
+      expect(await aFavor(cliente)).toEqual({ aFavor: 20000, asientos: 1 });
     });
 
     it('bajar en dos pasos devuelve en total lo que bajó, nunca más de lo que entró', async () => {
       const { cliente, trabajo } = await armar();
       await cambiar(cliente, trabajo, 80000);
       await cambiar(cliente, trabajo, 50000);
-      expect(await plata(cliente)).toEqual({ saldo: 50000, asientos: 2 });
+      expect(await aFavor(cliente)).toEqual({ aFavor: 50000, asientos: 2 });
     });
 
     it('subir sin saldo pausa la publicación hasta que se pague, y las postulaciones se quitan recién al aplicarse', async () => {
@@ -273,10 +286,10 @@ describe('cambiar el presupuesto', () => {
       const k = await contratoAhora(contrato);
       expect([Number(k.price), Number(k.commission), Number(k.totalPrice)]).toEqual([60000, 5000, 65000]);
       expect(await precio(trabajo)).toBe(60000);
-      expect(await plata(cliente)).toEqual({ saldo: 40000, asientos: 1 });
-      expect((await saldoRetirable(cliente.id, 40000)).disponible).toBe(0);
+      expect(await aFavor(cliente)).toEqual({ aFavor: 40000, asientos: 1 });
+      expect((await saldoRetirable(cliente.id, (await plata(cliente)).saldo)).disponible).toBe(0); // pendiente hasta la fecha de T13: no está en el saldo
       expect((await responder(persona, trabajo, true)).status).toBe(409);
-      expect(await plata(cliente)).toEqual({ saldo: 40000, asientos: 1 });
+      expect(await aFavor(cliente)).toEqual({ aFavor: 40000, asientos: 1 });
     });
 
     it('con dos elegidos cambia recién cuando aceptan los dos, en la misma proporción, y quienes esperaban se quitan', async () => {
@@ -291,7 +304,7 @@ describe('cambiar el presupuesto', () => {
       expect(await precio(trabajo)).toBe(50000);
       expect([Number((await contratoAhora(a.contrato)).price), Number((await contratoAhora(b.contrato)).allocatedAmount)]).toEqual([20000, 20000]);
       expect(((await conSistema(() => Proposal.findByPk(esperando.postulacion.id))) as any).status).toBe('cancelled');
-      expect(await plata(cliente)).toEqual({ saldo: 50000, asientos: 1 });
+      expect(await aFavor(cliente)).toEqual({ aFavor: 50000, asientos: 1 });
     });
 
     it('una suba aceptada con saldo suficiente se aplica en el momento y descuenta una sola vez', async () => {

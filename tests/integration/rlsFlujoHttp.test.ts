@@ -70,7 +70,10 @@ describe('RLS por HTTP: el trabajador acepta la baja de presupuesto y el cliente
     const asientos = await conSistema(() => BalanceTransaction.findAll({ where: { userId: cliente.id, type: 'refund' } as any }));
     expect(asientos.length).toBe(1);
     expect(Number((asientos[0] as any).amount)).toBe(2000);
-    // Y el saldo del cliente subió de verdad (antes el asiento no tocaba el saldo).
+    // Spec 009, T14b: queda a favor pendiente hasta la fecha de T13; pasada esa fecha, el saldo del cliente sube de verdad.
+    expect((asientos[0] as any).status).toBe('pending');
+    const { liquidarSaldosPendientes } = await import('../../server/services/presupuestoDelTrabajo.js');
+    await liquidarSaldosPendientes(new Date(Date.now() + 365 * 86_400_000));
     expect(Number(((await conSistema(() => User.findByPk(cliente.id))) as any).balanceArs)).toBe(2000);
     // El cliente ve su asiento; el trabajador, que disparó la acción, NO lo ve (no es suyo).
     expect(await comoUsuario(cliente.id, 'user', () => BalanceTransaction.count({ where: { userId: cliente.id } as any }))).toBe(1);

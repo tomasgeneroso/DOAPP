@@ -23,7 +23,7 @@ import { logEvento } from '../utils/auditLog.js';
 import { presupuestoDevuelto } from './presupuestoDelTrabajo.js';
 import { acreditarDevolucion, debitarSaldo, fraseDelAFavor, liquidarAumento } from './quotePayment.js';
 import { comprobarSaldoContraLibro, detalleDeSaldoContraLibro, ErrorDeDinero } from './controlesDeDinero.js';
-import { disponibleDesdeDeUnaDevolucion } from './liberacionDeSaldo.js';
+import { devolucionDisponibleDesde } from './liberacionDeSaldo.js';
 import {
   bloqueoDelPresupuesto,
   modoDelCambio,
@@ -161,7 +161,7 @@ export async function repartirEntreLosElegidos(contratos: any[], base: number, n
 interface DineroDelTrabajo {
   /** Pagos confirmados de este trabajo. */
   pagos: any[];
-  /** Cuándo queda liberada toda la plata en la pasarela (undefined: ya está). */
+  /** Desde cuándo se usa y se retira lo que vuelve (spec 009, T14b: la fecha de T13; undefined: ya). */
   disponibleDesde?: string;
   comisionYaCobrada: number;
   gastosDeTransferenciaYaCobrados: number;
@@ -202,7 +202,12 @@ async function comprobarElDineroDelTrabajo(job: any, base: number): Promise<Dine
   const cuadre = await comprobarSaldoContraLibro(String(job.clientId), Number(cliente?.balanceArs) || 0);
   if (!cuadre.cierra) throw new ErrorDeDinero('SALDO-NO-CIERRA-LIBRO', detalleDeSaldoContraLibro(String(job.clientId), cuadre));
 
-  const esperas = confirmados.map((p) => disponibleDesdeDeUnaDevolucion(p)).filter((x): x is string => !!x).sort();
+  // Spec 009, T14b: la diferencia se usa y se retira desde la fecha de T13 de cada pago (el fin pactado más los días de reclamo, o la liberación de
+  // Mercado Pago si es posterior). El fin es el del contrato más tardío del trabajo (un aplazamiento lo mueve) o, sin contrato, el del trabajo.
+  const [contrato] = (await conSistema(() =>
+    Contract.findAll({ where: { jobId: String(job.id) } as any, attributes: ['id', 'jobId', 'status', 'endDate', 'clientConfirmedAt', 'updatedAt'], order: [['endDate', 'DESC']], limit: 1 }),
+  )) as any[];
+  const esperas = confirmados.map((p) => devolucionDisponibleDesde({ contrato: contrato ?? null, trabajo: job, pago: p })).filter((x): x is string => !!x).sort();
   return {
     pagos: confirmados,
     disponibleDesde: esperas.length ? esperas[esperas.length - 1] : undefined,

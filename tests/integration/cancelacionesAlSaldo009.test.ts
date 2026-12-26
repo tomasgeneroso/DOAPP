@@ -115,4 +115,16 @@ describe('009 T14 · las cancelaciones vuelven al saldo con la fecha de T13', ()
     const r = await liberacionDelPagoDelContrato(String(c.id));
     expect(ms(r.disponibleDesde)).toBe(ms(new Date(fin.getTime() + R * DIA).toISOString()));
   });
+
+  it('T14b · bajar el presupuesto: aunque Mercado Pago ya liberó el pago, la diferencia queda a favor pendiente hasta el fin + días de reclamo', async () => {
+    const { cambiarElPresupuesto } = await import('../../server/services/cambioDePresupuesto.js');
+    const { job, fin } = await publicacion({ finEnDias: 6, aprobadoHaceDias: 12 });
+    await Payment.update({ status: 'completed' } as any, { where: { id: job.publicationPaymentId } });
+    const r: any = await cambiarElPresupuesto(String(job.id), { precioNuevo: 30000, motivo: 'Encontré una opción más barata', aceptaEfectos: true, por: String(cliente.id) });
+
+    expect([r.tipo, r.aFavor, r.pendiente]).toEqual(['aplicado', 6000, true]);
+    expect(ms(r.disponibleDesde)).toBe(fin.getTime() + R * DIA);
+    const fila = await asiento(String(cliente.id), job.id);
+    expect([fila.status, ms(fila.metadata.disponibleDesde)]).toEqual(['pending', fin.getTime() + R * DIA]);
+  });
 });

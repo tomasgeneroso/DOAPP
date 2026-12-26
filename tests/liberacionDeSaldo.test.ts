@@ -128,9 +128,9 @@ describe('el cobro y las devoluciones llevan la fecha de liberación', () => {
     // Spec 009, T14: la cancelación toma la fecha de T13 (el fin pactado más los días de reclamo, o la liberación si es posterior), para el cliente y el trabajador.
     expect(cancelacion).toMatch(/await liberacionDeLaPublicacion\(job as any\)/);
     expect(cancelacion.match(/disponibleDesde: desdeLaDevolucion/g)?.length).toBe(3); // donde se lee, y los asientos del cliente y del trabajador
-    // Las bajas de precio pasan por una sola puerta: la fecha sale de los pagos confirmados del trabajo.
+    // Las bajas de precio pasan por una sola puerta: la fecha es la de T13 de los pagos confirmados del trabajo.
     const cambio = readFileSync(join(process.cwd(), 'server/services/cambioDePresupuesto.ts'), 'utf8');
-    expect(cambio).toMatch(/disponibleDesdeDeUnaDevolucion\(p\)/);
+    expect(cambio).toMatch(/devolucionDisponibleDesde\(\{ contrato: contrato \?\? null, trabajo: job, pago: p \}\)/); // spec 009, T14b
     expect(cambio).toMatch(/disponibleDesde: dinero\.disponibleDesde/);
   });
 });
