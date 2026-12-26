@@ -69,6 +69,10 @@ jobs:
       - name: Auditoría de seguridad de los modelos
         run: node specs/tools/audit-model-security.mjs --ci
 
+      # Spec 009, T12 (R6): ninguna salida vieja de plata vuelve (devolver al medio de pago, «confirmar para pagar», pagar a mano). Es puerta, no informe.
+      - name: Guardias contra los caminos viejos de la plata (spec 009)
+        run: npx cross-env NODE_OPTIONS=--experimental-vm-modules jest --selectProjects esm --ci --testPathPatterns caminosViejos009
+
       - name: Check for critical security issues
         run: |
           echo "🔍 Checking for hardcoded secrets..."

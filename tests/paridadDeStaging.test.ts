@@ -58,6 +58,8 @@ describe('staging recorre el mismo camino que producción', () => {
       expect(flujo).toContain('run: node specs/tools/audit-model-security.mjs --ci');
       expect(flujo).toContain('run: npx eslint client\n');
       expect(flujo).toContain('run: npx eslint server shared tests\n');
+      // Spec 009, T12: la guardia contra los caminos viejos de la plata frena el despliegue en los dos.
+      expect(flujo).toContain('jest --selectProjects esm --ci --testPathPatterns caminosViejos009\n');
       expect(flujo).not.toMatch(/eslint server[^\n]*\|\| true/);
     }
   });
