@@ -223,7 +223,8 @@ describe('Admin Dispute Routes', () => {
       // Verify contract status updated
       const updatedContract = await Contract.findByPk(contract.id);
       expect(updatedContract?.status).toBe('completed');
-      expect(updatedContract?.paymentStatus).toBe('released');
+      // Spec 009, T15: a favor del trabajador, su cobro entra al saldo; `completed` es «cobro acreditado» (T11).
+      expect(updatedContract?.paymentStatus).toBe('completed');
 
       // Verify payment status updated
       const updatedPayment = await Payment.findByPk(payment.id);

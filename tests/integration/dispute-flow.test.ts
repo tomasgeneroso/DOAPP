@@ -180,8 +180,12 @@ describe('Dispute Flow - End to End Integration', () => {
       const updatedPayment = await Payment.findByPk(payment.id);
 
       expect(updatedContract?.status).toBe('completed');
-      expect(updatedContract?.paymentStatus).toBe('released');
+      // Spec 009, T15: a favor del trabajador, su cobro entra al saldo con la fecha de siempre; `completed` es «cobro acreditado» (T11).
+      expect(updatedContract?.paymentStatus).toBe('completed');
       expect(updatedPayment?.status).toBe('completed');
+      const { BalanceTransaction } = await import('../../server/models/sql/BalanceTransaction.model.js');
+      const cobro: any = await BalanceTransaction.findOne({ where: { relatedContractId: contract.id, type: 'payment' } as any });
+      expect(cobro?.metadata?.disponibleDesde).toBeTruthy();
     });
   });
 

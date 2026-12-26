@@ -239,7 +239,7 @@ export async function ejecutarAcuerdo(
     resueltoPor: adminId,
     // El monto lo aceptaron las dos partes: suma en la cuenta del día de quien lo ejecuta, sin frenarse por su tope.
     acordadoPorLasPartes: true,
-    // Un pago que no pasó por MercadoPago no tiene devolución automática: el admin confirma que la hizo por fuera.
+    // Spec 009, T15: ya no hay devolución hecha por fuera; si se pide, resolverDisputa la rechaza (DEVOLUCION_AL_SALDO).
     devolucionManual: opciones.devolucionManual === true,
   });
   if (!r.ok) return { ok: false, motivo: r.motivo, codigo: r.codigo };

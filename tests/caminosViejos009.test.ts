@@ -56,11 +56,19 @@ describe('009 T12 · no vuelve ningún camino viejo de la plata que sale', () =>
   it('refundPayment( solo en mercadopago.ts y en los lugares que el bloque E todavía tiene que pasar al saldo', () => {
     // Cada tarea del bloque E saca su lugar de esta lista cuando la devolución pasa al saldo.
     const PENDIENTES_DEL_BLOQUE_E: Record<string, string> = {
-      'server/services/disputeResolution.ts': 'T15 (reclamos)',
       'server/routes/admin/payments.ts': 'T16 (devolución desde el panel)',
     };
     const conLlamada = [...codigo].filter(([f, t]) => f !== 'server/services/mercadopago.ts' && /\brefundPayment\s*\(/.test(t)).map(([f]) => f).sort();
     expect(conLlamada).toEqual(Object.keys(PENDIENTES_DEL_BLOQUE_E).sort());
+  });
+
+  it('un reclamo lo resuelve solo un admin: resolverDisputa( y ejecutarAcuerdo( se llaman solo desde el panel (spec 009, T15)', () => {
+    // Resolver un reclamo ajusta el cobro del trabajador (lo anula o le descuenta lo devuelto): decisión del dueño, 2026-12-26, siempre con la
+    // resolución de un admin. `reclamoDirecto.ts` es `ejecutarAcuerdo`, que solo llama la ruta del panel.
+    const llaman = (fn: string, propio: string) =>
+      [...codigo].filter(([f, t]) => f !== propio && new RegExp(`\\b${fn}\\s*\\(`).test(t.replace(new RegExp(`export async function ${fn}\\s*\\(`, 'g'), ''))).map(([f]) => f).sort();
+    expect(llaman('resolverDisputa', 'server/services/disputeResolution.ts')).toEqual(['server/routes/admin/disputes.ts', 'server/services/reclamoDirecto.ts']);
+    expect(llaman('ejecutarAcuerdo', 'server/services/reclamoDirecto.ts')).toEqual(['server/routes/admin/disputes.ts']);
   });
 
   it('pending_payout solo lo escriben los dos cierres del contrato, y confirmed_for_payout no lo escribe nadie', () => {

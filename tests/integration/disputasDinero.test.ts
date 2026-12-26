@@ -29,12 +29,12 @@ jest.mock('../../server/services/email.js', () => ({
   default: new Proxy({}, { get: (_t, p) => (p === 'sendDisputeResolvedEmail' ? (...a: unknown[]) => mockMail(...a) : async () => true) }),
 }));
 
-import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
 import { Dispute } from '../../server/models/sql/Dispute.model.js';
+import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
 import { crearEscenario, crearUsuario, crearDisputa } from '../helpers/fixtures.js';
 
-describe('resolver una disputa: la plata sale por el servicio, no por una copia vieja', () => {
+describe('resolver una disputa: la plata sale por el servicio, no por una copia vieja (y desde 009 T15, al saldo)', () => {
   let app: Express;
   let admin: any, soporte: any, adminComun: any, moderador: any, sinPermiso: any, soporteConPermiso: any, dueno: any;
   const PERMISO = 'dispute:confirm_manual_refund';
@@ -56,6 +56,9 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     request(app).post(`/api/admin/disputes/${id}/resolve`).set(con(quien)).send({ resolution: 'Resolución de prueba suficientemente larga', ...body });
   const estadoDe = async (id: string) => ((await Dispute.findByPk(id)) as any).status as string;
   const pagoDe = async (id: string) => (await Payment.findByPk(id)) as any;
+  /** Lo que volvió al saldo del cliente por reclamos: [monto, estado] (spec 009, T15). */
+  const devueltoAlSaldo = async (u: any): Promise<Array<[number, string]>> =>
+    ((await BalanceTransaction.findAll({ where: { userId: u.id, type: 'refund' } as any, order: [['createdAt', 'ASC']] })) as any[]).map((f) => [Number(f.amount), String(f.status)]);
 
   beforeAll(async () => {
     app = express();
@@ -77,88 +80,67 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     mockMail.mockResolvedValue(true);
   });
 
-  it('si MercadoPago FALLA, la disputa NO se cierra como reembolsada y el pago y el contrato quedan como estaban', async () => {
+  // Spec 009, T15: la devolución de un reclamo va al saldo del cliente (pendiente hasta la fecha de T13), sin pedirle nada a Mercado Pago, y ya no
+  // hay devolución «hecha por fuera». Lo que probaba la caída de Mercado Pago (que la disputa no se cierre si la plata no se movió) lo prueba ahora
+  // el tope del equipo (topeDiarioDelEquipo: «la que no entra en el tope no sale»).
+
+  it('el reembolso total devuelve el PRECIO del trabajo al saldo del cliente, no el total pagado: la comisión no se devuelve', async () => {
     const { e, pago, disputa } = await armar();
-    mockReembolsar.mockRejectedValue(new Error('MercadoPago no respondió'));
-
-    const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
-    expect(r.status).toBe(409);
-    expect(r.body.code).toBe('DISPUTE_NOT_RESOLVED');
-    expect(await estadoDe(disputa.id)).toBe('open');
-    const p = await pagoDe(pago.id);
-    expect(p.status).toBe('held_escrow');
-    expect(Number(p.refundedAmount || 0)).toBe(0);
-    const c: any = await Contract.findByPk(e.contrato.id);
-    expect(c.status).not.toBe('cancelled');
-    expect(c.paymentStatus).not.toBe('refunded');
-  });
-
-  it('el reembolso total devuelve el PRECIO del trabajo, no el total pagado: la comisión no se devuelve', async () => {
-    const { pago, disputa } = await armar();
     const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
     expect(r.status).toBe(200);
-    expect(mockReembolsar).toHaveBeenCalledTimes(1);
-    const [mpId, proveedor, monto] = mockReembolsar.mock.calls[0] as [string, string, number];
-    expect(mpId).toBe((await pagoDe(pago.id)).mercadopagoPaymentId);
-    expect(proveedor).toBe('mercadopago');
-    expect(monto).toBe(50000); // antes: 0 → MercadoPago devolvía los $55.000 enteros
+    expect(mockReembolsar).not.toHaveBeenCalled();
+    expect(await devueltoAlSaldo(e.cliente)).toEqual([[50000, 'pending']]);
     expect(await estadoDe(disputa.id)).toBe('resolved_refunded');
     expect(Number((await pagoDe(pago.id)).refundedAmount)).toBe(50000);
   });
 
   it('una devolución parcial devuelve el monto pedido', async () => {
-    const { disputa } = await armar();
+    const { e, disputa } = await armar();
     const r = await resolver(admin, disputa.id, { resolutionType: 'partial_refund', refundAmount: 20000 });
     expect(r.status).toBe(200);
-    expect((mockReembolsar.mock.calls[0] as unknown[])[2]).toBe(20000);
+    expect((await devueltoAlSaldo(e.cliente)).map(([m]) => m)).toEqual([20000]);
     expect(await estadoDe(disputa.id)).toBe('resolved_partial');
   });
 
   it('una devolución parcial exige un monto válido; uno mayor al pago se limita a lo pagado', async () => {
-    const { disputa } = await armar();
+    const { e, disputa } = await armar();
     for (const malo of [undefined, 0, -5, 'mucho', null]) {
       const r = await resolver(admin, disputa.id, { resolutionType: 'partial_refund', refundAmount: malo });
       expect([String(malo), r.status]).toEqual([String(malo), 400]);
     }
-    expect(mockReembolsar).not.toHaveBeenCalled();
+    expect(await devueltoAlSaldo(e.cliente)).toEqual([]);
     const r = await resolver(admin, disputa.id, { resolutionType: 'partial_refund', refundAmount: 9_999_999 });
     expect(r.status).toBe(200);
-    expect((mockReembolsar.mock.calls[0] as unknown[])[2] ?? 55000).toBeLessThanOrEqual(55000);
+    expect((await devueltoAlSaldo(e.cliente))[0][0]).toBeLessThanOrEqual(55000);
   });
 
-  it('una disputa ya resuelta no se vuelve a resolver (y no se reembolsa dos veces)', async () => {
-    const { disputa } = await armar();
+  it('una disputa ya resuelta no se vuelve a resolver (y no se devuelve dos veces)', async () => {
+    const { e, disputa } = await armar();
     expect((await resolver(admin, disputa.id, { resolutionType: 'full_refund' })).status).toBe(200);
     const otra = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
     expect(otra.status).toBe(409);
-    expect(mockReembolsar).toHaveBeenCalledTimes(1);
+    expect((await devueltoAlSaldo(e.cliente)).length).toBe(1);
   });
 
-  it('un pago que NO es de MercadoPago no se cierra como reembolsado sin que alguien confirme que la devolución se hizo', async () => {
+  it('un pago por transferencia también vuelve al saldo, sin confirmar nada por fuera', async () => {
     const { e, pago, disputa } = await armar({ mpId: null });
     const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
-    expect(r.status).toBe(409);
-    expect(r.body.message).toContain('devolucionManual');
-    expect(await estadoDe(disputa.id)).toBe('open');
-    expect((await pagoDe(pago.id)).status).toBe('held_escrow');
-    expect(((await Contract.findByPk(e.contrato.id)) as any).status).not.toBe('cancelled');
-    expect(mockReembolsar).not.toHaveBeenCalled();
-  });
-
-  it('con devolucionManual: true se cierra, queda asentado y no se le pide nada a MercadoPago', async () => {
-    const { pago, disputa } = await armar({ mpId: null });
-    const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
     expect(r.status).toBe(200);
-    expect(mockReembolsar).not.toHaveBeenCalled();
-    expect(await estadoDe(disputa.id)).toBe('resolved_refunded');
+    expect(await devueltoAlSaldo(e.cliente)).toEqual([[50000, 'pending']]);
     expect((await pagoDe(pago.id)).status).toBe('refunded');
+    expect(mockReembolsar).not.toHaveBeenCalled();
   });
 
-  it('sin el casillero, el rechazo trae un código que la pantalla usa para pedir la confirmación', async () => {
-    const { disputa } = await armar({ mpId: null });
-    const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
-    expect(r.status).toBe(409);
-    expect(r.body.code).toBe('DEVOLUCION_MANUAL_REQUERIDA');
+  it('ya nadie da por hecha una devolución «por fuera», ni con el permiso ni el owner: 409 DEVOLUCION_AL_SALDO y la disputa sigue abierta', async () => {
+    // El moderador no entra: la base no le muestra el pago (hallazgo anotado en la spec 009, T15) y la devolución no llega ni a esta comprobación.
+    for (const quien of [admin, dueno, sinPermiso]) {
+      const { e, pago, disputa } = await armar({ mpId: null });
+      const r = await resolver(quien, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
+      expect([quien.adminRole, r.status, r.body.code]).toEqual([quien.adminRole, 409, 'DEVOLUCION_AL_SALDO']);
+      expect(await estadoDe(disputa.id)).toBe('open');
+      expect((await pagoDe(pago.id)).status).toBe('held_escrow');
+      expect(await devueltoAlSaldo(e.cliente)).toEqual([]);
+    }
   });
 
   it('un admin común (rol "admin") puede resolver una disputa: la documentación le da las disputas', async () => {
@@ -168,50 +150,17 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     expect(await estadoDe(disputa.id)).toBe('resolved_released');
   });
 
-  it('el rol moderator resuelve, pero NO puede confirmar una devolución "por fuera"', async () => {
-    const { disputa, pago } = await armar({ mpId: null });
-    const r = await resolver(moderador, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
-    expect(r.status).toBe(403);
-    expect(await estadoDe(disputa.id)).toBe('open');
-    expect((await pagoDe(pago.id)).status).toBe('held_escrow');
+  it('el rol moderator resuelve a favor del trabajador', async () => {
+    const { disputa } = await armar();
+    const r = await resolver(moderador, disputa.id, { resolutionType: 'full_release' });
+    expect(r.status).toBe(200);
+    expect(await estadoDe(disputa.id)).toBe('resolved_released');
   });
 
-  describe('el permiso «confirmar devoluciones hechas por fuera» se concede desde Roles (no depende del rol)', () => {
-    it('un super_admin SIN el permiso no puede: 403 y no se cierra nada', async () => {
-      const { disputa, pago } = await armar({ mpId: null });
-      const r = await resolver(sinPermiso, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
-      expect(r.status).toBe(403);
-      expect(await estadoDe(disputa.id)).toBe('open');
-      expect((await pagoDe(pago.id)).status).toBe('held_escrow');
-    });
-
-    it('el mismo super_admin, con el permiso concedido, sí puede', async () => {
-      const { disputa } = await armar({ mpId: null });
-      const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
-      expect(r.status).toBe(200);
-      expect(await estadoDe(disputa.id)).toBe('resolved_refunded');
-    });
-
-    it('el owner siempre puede, sin tenerlo asignado', async () => {
-      const { disputa } = await armar({ mpId: null });
-      const r = await resolver(dueno, disputa.id, { resolutionType: 'full_refund', devolucionManual: true });
-      expect(r.status).toBe(200);
-    });
-
-    it('soporte con el permiso concedido puede confirmarla al ejecutar un acuerdo; sin él no', async () => {
-      const a = await armar({ mpId: null });
-      await Dispute.update({ agreementProposal: { tipo: 'reembolso_total' }, agreementAcceptedAt: new Date() } as any, { where: { id: a.disputa.id } });
-      const sin = await request(app).post(`/api/admin/disputes/${a.disputa.id}/ejecutar-acuerdo`).set(con(soporte)).send({ devolucionManual: true });
-      expect(sin.status).toBe(403);
-      const con_ = await request(app).post(`/api/admin/disputes/${a.disputa.id}/ejecutar-acuerdo`).set(con(soporteConPermiso)).send({ devolucionManual: true });
-      expect(con_.status).toBe(200);
-      expect(await estadoDe(a.disputa.id)).toBe('resolved_refunded');
-    });
-
-    it('el permiso figura en la lista del panel de Roles para poder concederlo', () => {
-      const roles = readFileSync(join(process.cwd(), 'server/routes/admin/roles.ts'), 'utf8');
-      expect(roles).toContain('PERMISSIONS.DISPUTE_CONFIRM_MANUAL_REFUND');
-    });
+  it('el permiso viejo sigue en la lista del panel de Roles (se revisa en el bloque G); ya no habilita nada', () => {
+    const roles = readFileSync(join(process.cwd(), 'server/routes/admin/roles.ts'), 'utf8');
+    expect(roles).toContain('PERMISSIONS.DISPUTE_CONFIRM_MANUAL_REFUND');
+    expect(readFileSync(join(process.cwd(), 'server/routes/admin/disputes.ts'), 'utf8')).not.toContain('DISPUTE_CONFIRM_MANUAL_REFUND');
   });
 
   describe('ejecutar un acuerdo aceptado por las partes', () => {
@@ -223,36 +172,25 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     const ejecutar = (quien: any, id: string, body: Record<string, unknown> = {}) =>
       request(app).post(`/api/admin/disputes/${id}/ejecutar-acuerdo`).set(con(quien)).send(body);
 
-    it('soporte NO puede dar por hecha una devolución "por fuera": 403 y la disputa sigue abierta', async () => {
-      const { disputa, pago } = await conAcuerdo(null);
-      const r = await ejecutar(soporte, disputa.id, { devolucionManual: true });
-      expect(r.status).toBe(403);
-      expect(await estadoDe(disputa.id)).toBe('open');
-      expect((await pagoDe(pago.id)).status).toBe('held_escrow');
-    });
-
-    it('soporte sí ejecuta un acuerdo cuyo pago es de MercadoPago (sale por MercadoPago)', async () => {
-      const { disputa } = await conAcuerdo(String(800000 + Math.floor(Math.random() * 99999)));
-      const r = await ejecutar(soporte, disputa.id);
-      expect(r.status).toBe(200);
-      expect(mockReembolsar).toHaveBeenCalledTimes(1);
-    });
-
-    it('un pago sin MercadoPago pide la confirmación (400 con código) y no cierra nada', async () => {
-      const { disputa } = await conAcuerdo(null);
-      const r = await ejecutar(admin, disputa.id);
-      expect(r.status).toBe(400);
-      expect(r.body.code).toBe('DEVOLUCION_MANUAL_REQUERIDA');
-      expect(await estadoDe(disputa.id)).toBe('open');
-    });
-
-    it('admin confirma la devolución por fuera: se cierra y no se le pide nada a MercadoPago', async () => {
-      const { disputa, pago } = await conAcuerdo(null);
-      const r = await ejecutar(admin, disputa.id, { devolucionManual: true });
-      expect(r.status).toBe(200);
+    it('soporte ejecuta un acuerdo: la devolución va al saldo del cliente, sin Mercado Pago', async () => {
+      for (const mpId of [String(800000 + Math.floor(Math.random() * 99999)), null]) {
+        const { e, disputa } = await conAcuerdo(mpId);
+        const r = await ejecutar(soporte, disputa.id);
+        expect(r.status).toBe(200);
+        expect(await devueltoAlSaldo(e.cliente)).toEqual([[50000, 'pending']]);
+      }
       expect(mockReembolsar).not.toHaveBeenCalled();
-      expect(await estadoDe(disputa.id)).toBe('resolved_refunded');
-      expect((await pagoDe(pago.id)).status).toBe('refunded');
+    });
+
+    it('pedir que la devolución se dé por hecha por fuera se rechaza (400 DEVOLUCION_AL_SALDO) y no cierra nada', async () => {
+      for (const quien of [soporte, soporteConPermiso, admin]) {
+        const { e, disputa, pago } = await conAcuerdo(null);
+        const r = await ejecutar(quien, disputa.id, { devolucionManual: true });
+        expect([r.status, r.body.code]).toEqual([400, 'DEVOLUCION_AL_SALDO']);
+        expect(await estadoDe(disputa.id)).toBe('open');
+        expect((await pagoDe(pago.id)).status).toBe('held_escrow');
+        expect(await devueltoAlSaldo(e.cliente)).toEqual([]);
+      }
     });
   });
 

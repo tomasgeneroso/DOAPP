@@ -93,6 +93,9 @@ Hallazgos que se desprenden de esa tabla:
 
 ## Hallazgos fuera del alcance (artículo VIII)
 
+- 2026-12-26 · **El moderador resuelve reclamos pero la base no le muestra el pago** (`server/db/rls.cjs`: `payments` es del equipo «soporte»: owner, super_admin, admin y support). Con el moderador, `resolverDisputa` no encuentra el pago y una devolución responde «no queda nada por devolver en este pago»: la disputa sigue abierta y no se mueve plata, pero el motivo engaña. Ya pasaba antes de 009. Decidir si el moderador devuelve plata (y entonces ver el pago) o si las devoluciones quedan para los roles que lo ven (y entonces la ruta tiene que decirlo).
+- 2026-12-26 · El permiso «Confirm a refund was made outside the app» (`dispute:confirm_manual_refund`) sigue en Roles y ya no habilita nada desde T15. Sacarlo toca la lista de permisos y las pruebas de delegación que lo usan de ejemplo (`seguridadNoviembre24`, `topeDiarioDelEquipo`): bloque G.
+- 2026-12-26 · `server/routes/admin/disputes.ts` importa `Op` de sequelize sin usarlo (ya estaba antes de T15).
 - 2026-12-26 · Dos textos del panel siguen hablando de «pagarle» al trabajador: la estadística «Terminados: falta pagar al trabajador» (`shared/admin/estadisticasDeTrabajos.ts`) y el resumen de la publicación (`faltaPagarleAlTrabajador`, `shared/admin/resumenDePublicacion.ts`). Desde T11 lo que cuentan es «cobro que no entró al saldo»: el texto va con el bloque G.
 - 2026-12-25 · Navegador B1 (`B-pagar-por-transferencia.spec.ts:61`) espera el monto sin formato («16172.14») en la fila del pago, y la pantalla muestra «$16.172,14». Falla igual con el código de antes de T10: no es de 009.
 - 2026-12-25 · El aviso «Pago en Escrow» al trabajador usa `plazosDeLaGarantia.proximo`, que habla del trabajador en tercera persona («se acredita en el saldo del trabajador»). Para quien trabaja debería decir «tu saldo»: va con el bloque G (fechas y avisos).

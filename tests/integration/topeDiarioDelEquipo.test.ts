@@ -256,7 +256,7 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
   });
 
   describe('devolución por disputa', () => {
-    it('la que no entra en el tope no sale: Mercado Pago no recibe el pedido y la disputa sigue abierta', async () => {
+    it('la que no entra en el tope no sale: no se acredita nada, no se le pide nada a Mercado Pago y la disputa sigue abierta', async () => {
       const sup = await delEquipo('super_admin'); // devoluciones: 90.000
       const caso = await disputaPagada(95_000);
       const r = await resolver(sup, caso.disputa);
@@ -274,7 +274,9 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
       const r = await request(app).post(`/api/admin/disputes/${caso.disputa.id}/ejecutar-acuerdo`).set(con(soporte)).send({});
       expect(r.body.message ?? '').not.toMatch(/tope/);
       expect(r.status).toBe(200);
-      expect(mockReembolsar).toHaveBeenCalledTimes(1);
+      // Spec 009, T15: la devolución va al saldo del cliente (pendiente hasta la fecha de T13); no se le pide nada a Mercado Pago.
+      expect(mockReembolsar).not.toHaveBeenCalled();
+      expect(await aFavorDe(caso.cliente)).toBe(95_000);
       expect(await usado(soporte)).toBe(95_000);
     });
   });

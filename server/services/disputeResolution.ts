@@ -23,10 +23,9 @@ export interface ResolucionParams {
   /** Id del admin que resolvio, si fue una persona. */
   resueltoPor?: string | null;
   /**
-   * El admin confirma que la devolución ya se hizo (o se va a hacer) FUERA de MercadoPago: el pago no pasó por
-   * MercadoPago (transferencia, otro medio) y no hay un reembolso automático que ejecutar. Sin esto, resolver un
-   * reembolso sobre un pago sin id de MercadoPago se rechaza: antes la disputa se cerraba como "reembolsada" y el
-   * contrato como "cancelado" sin que ninguna plata se moviera.
+   * Camino reemplazado (spec 009, T15): antes el admin confirmaba una devolución hecha FUERA de la app para los pagos que no pasaron por
+   * MercadoPago. Ahora toda devolución vuelve al saldo del cliente, así que pedirla se rechaza con `DEVOLUCION_AL_SALDO` (no se ignora: si la
+   * plata ya salió por fuera, acreditarla al saldo la pagaría dos veces, y eso lo tiene que mirar una persona).
    */
   devolucionManual?: boolean;
   /** Es la ejecución de un acuerdo que las dos partes aceptaron: ver `FinancialActionRequest.acordadoPorLasPartes`. */
@@ -138,6 +137,83 @@ export async function destrabarContratosEnDisputa(aplicar: boolean, escribir: (t
   return { destrabados, aMano };
 }
 
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+async function tituloDelTrabajo(contract: any): Promise<string> {
+  if (!contract?.jobId) return 'Contrato';
+  const { Job } = await import('../models/sql/Job.model.js');
+  const j: any = await Job.findByPk(String(contract.jobId), { attributes: ['title'] });
+  return String(j?.title || 'Contrato');
+}
+
+/** El cobro del trabajador por este contrato que ya entró a su saldo (T6), o que espera como pendiente. */
+async function cobroDelTrabajador(contract: any): Promise<any | null> {
+  const { BalanceTransaction } = await import('../models/sql/BalanceTransaction.model.js');
+  const { Op } = await import('sequelize');
+  const { conSistema } = await import('../db/contextoRls.js');
+  // Como sistema: quien resuelve (un moderador, por ejemplo) no ve el libro del trabajador, y sin verlo se le acreditaría el cobro otra vez.
+  return conSistema(() =>
+    BalanceTransaction.findOne({
+      where: { userId: String(contract.doerId), relatedContractId: String(contract.id), type: 'payment', status: { [Op.in]: ['pending', 'completed'] } } as any,
+      order: [['createdAt', 'ASC']],
+    }),
+  );
+}
+
+/**
+ * Spec 009, T15: si el cobro del trabajador todavía no entró a su saldo (el reclamo se abrió antes de terminar), le entra lo que le queda después de
+ * la devolución, con la fecha de siempre. Si ya estaba, no hace nada (lo ajusta `ajustarElCobroDelTrabajador`).
+ */
+async function acreditarLoQueLeQuedaAlTrabajador(contract: any, payment: any, devuelto: number): Promise<void> {
+  if (await cobroDelTrabajador(contract)) return;
+  const { montoParaElTrabajador } = await import('./payoutAmount.js');
+  const monto = r2(montoParaElTrabajador(contract, payment).neto - devuelto);
+  if (!(monto > 0)) return;
+  const { Job } = await import('../models/sql/Job.model.js');
+  const job: any = contract.jobId ? await Job.findByPk(String(contract.jobId), { attributes: ['id', 'title', 'maxWorkers', 'price'] }) : null;
+  const { acreditarElCobroAlTerminar } = await import('./cobroAlTerminar.js');
+  await acreditarElCobroAlTerminar({ contract, payment, job, monto });
+}
+
+/**
+ * Spec 009, T15 (decisión del dueño, 2026-12-26): con una devolución por reclamo, el cobro del trabajador se anula (total) o se le descuenta lo
+ * devuelto (parcial). Lo resuelve siempre un admin: `resolverDisputa` se llama solo desde las rutas del panel. El reclamo congela el retiro, así
+ * que el cobro sigue en su saldo. No descuenta dos veces: el asiento lleva el reclamo (`unicoPorMetadata`).
+ */
+async function ajustarElCobroDelTrabajador(contract: any, payment: any, dispute: any, cuanto: 'anular' | number): Promise<void> {
+  const cobro = await cobroDelTrabajador(contract);
+  if (!cobro) {
+    if (cuanto !== 'anular') await acreditarLoQueLeQuedaAlTrabajador(contract, payment, cuanto);
+    return;
+  }
+  const monto = r2(Number(cobro.amount) || 0);
+  const descuento = cuanto === 'anular' ? monto : r2(Math.min(monto, cuanto));
+  if (!(descuento > 0)) return;
+  const motivo = cuanto === 'anular' ? 'se devolvió todo al cliente' : `se le devolvieron $${descuento.toLocaleString('es-AR')} al cliente`;
+  if (cobro.status === 'pending') {
+    // Todavía no sumaba al saldo: se corrige el asiento mismo.
+    const metadata = { ...(cobro.metadata || {}), ajustadoPorReclamo: { disputeId: String(dispute.id), antes: monto, descuento } };
+    const { conSistema } = await import('../db/contextoRls.js');
+    await conSistema(() => cobro.update(descuento >= monto ? { status: 'failed', metadata } : { amount: r2(monto - descuento), metadata }));
+    return;
+  }
+  const { debitarSaldo } = await import('./quotePayment.js');
+  const hecho = await debitarSaldo(String(contract.doerId), descuento, `Reclamo resuelto: ${motivo} (contrato ${String(contract.id).slice(0, 8)})`, {
+    relatedModel: 'Dispute',
+    relatedId: String(dispute.id),
+    tipo: 'adjustment',
+    metadata: { reason: 'dispute_worker_adjustment', disputeId: String(dispute.id), contractId: String(contract.id), cobroId: String(cobro.id), anulado: cuanto === 'anular' },
+    unicoPorMetadata: { campo: 'disputeId', valor: String(dispute.id) },
+  });
+  if (!hecho) {
+    // Ya descontado por este reclamo (otro intento): no se vuelve a descontar.
+    const { BalanceTransaction } = await import('../models/sql/BalanceTransaction.model.js');
+    const { conSistema } = await import('../db/contextoRls.js');
+    const ya = await conSistema(() => BalanceTransaction.count({ where: { userId: String(contract.doerId), type: 'adjustment', metadata: { disputeId: String(dispute.id) } } as any }));
+    if (!ya) throw new Error(`no se pudo descontar el cobro del trabajador (${descuento})`);
+  }
+}
+
 /**
  * Resuelve una disputa y mueve la plata segun el resultado.
  *
@@ -184,18 +260,17 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
       if (payment) {
         await payment.update({ status: 'completed', escrowReleasedAt: new Date() } as any);
       }
+      // Spec 009, T15: si el reclamo se abrió antes de que el cobro entrara al saldo, entra ahora, con la fecha de siempre (antes quedaba `released`
+      // sin acreditar). Si ya estaba, no se acredita de nuevo.
+      await acreditarLoQueLeQuedaAlTrabajador(contract, payment, 0);
       estadoDisputa = 'resolved_released';
       break;
     }
 
     case 'full_refund':
     case 'partial_refund': {
-      // Cuanto vuelve. En full_refund se devuelve el PRECIO del trabajo: la
-      // comision de la plataforma no se reembolsa (termino 7.5) y su IVA viaja
-      // con ella. Antes se hacia total - comision, que devolvia el IVA de una
-      // comision que se retenia. En partial_refund es lo que decidio quien
-      // resolvio. El reembolso sale por MP al medio de pago original; MP
-      // devuelve su tarifa en proporcion, asi que la pasarela no se descuenta.
+      // Cuánto vuelve. En full_refund se devuelve el PRECIO del trabajo: la comisión de la plataforma no se reembolsa (término 7.5) y su IVA viaja con
+      // ella. En partial_refund es lo que decidió quien resolvió.
       const yaDevuelto = Number((payment as any)?.refundedAmount) || 0;
       const disponible = Math.round((total - yaDevuelto) * 100) / 100;
 
@@ -211,27 +286,28 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
         return { ok: false, motivo: 'no queda nada por devolver en este pago' };
       }
 
-      const esMp = !!payment?.mercadopagoPaymentId;
-      if (!esMp && !p.devolucionManual) {
+      // Spec 009, T15: la devolución va al saldo del cliente, también la de un pago por transferencia. Ya no hay devolución «hecha por fuera».
+      if (p.devolucionManual) {
         return {
           ok: false,
-          // Lo lee la pantalla de administración para pedir la confirmación en vez de mostrar un error de API.
-          codigo: 'DEVOLUCION_MANUAL_REQUERIDA',
+          codigo: 'DEVOLUCION_AL_SALDO',
           motivo:
-            'El pago no se hizo por MercadoPago, así que la devolución no se puede ejecutar desde acá. ' +
-            'Hacela por fuera y confirmalo al resolver (casillero «La devolución se hizo por fuera», devolucionManual: true); hasta entonces la disputa sigue abierta.',
+            'Las devoluciones de un reclamo ya no se hacen por fuera de la app: vuelven al saldo del cliente, que después pide su retiro. ' +
+            'Resolvé sin marcar la devolución como hecha por fuera. Si la plata ya se le devolvió por otro medio, no resuelvas: avisá al owner para que lo revise.',
         };
       }
 
       if (payment) {
         const { executeFinancialAction } = await import('./paymentActions.js');
-        const mercadoPagoService = (await import('./mercadopago.js')).default;
+        // La fecha de T13 (el fin pactado más los días de reclamo, o la liberación del pago si es posterior), con el contrato todavía en disputa.
+        const { devolucionDisponibleDesde } = await import('./liberacionDeSaldo.js');
+        const disponibleDesde = devolucionDisponibleDesde({ contrato: contract as any, pago: payment as any });
 
         const r = await executeFinancialAction(
           {
             contractId: String(contract.id),
             paymentId: String(payment.id),
-            provider: esMp ? 'mercadopago' : 'transferencia_manual',
+            provider: 'saldo',
             actionType: devuelto >= total - 0.01 ? 'REFUND_TOTAL' : 'REFUND_PARTIAL',
             amount: devuelto,
             currency: String(payment.currency || 'ARS'),
@@ -240,19 +316,24 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
             requestPayload: { disputeId: dispute.id, tipo: p.tipo, actor: p.actor },
           },
           async () => {
-            // Devolución hecha por fuera de MercadoPago: queda asentada en el libro (quién, cuánto y cuándo),
-            // pero no hay nada que llamarle a un proveedor.
-            if (!esMp) return { ok: true, resourceId: 'devolucion-manual' };
             try {
-              const res = await mercadoPagoService.refundPayment(
-                payment.mercadopagoPaymentId!,
-                'mercadopago',
-                // Total solo si no hubo devolucion previa y se devuelve todo el
-                // pago; si no, parcial con monto explicito. MercadoPago no
-                // documenta que hace una total sobre un pago con parcial encima.
-                yaDevuelto <= 0.01 && devuelto >= total - 0.01 ? undefined : devuelto,
-              );
-              return { ok: true, resourceId: res.refundId };
+              // Primero el cobro del trabajador (si no alcanza, no se le devuelve nada al cliente y la disputa sigue abierta); después el cliente.
+              await ajustarElCobroDelTrabajador(contract, payment, dispute, p.tipo === 'full_refund' ? 'anular' : devuelto);
+              const { acreditarDevolucion } = await import('./quotePayment.js');
+              await acreditarDevolucion(String((contract as any).clientId), devuelto, `Devolución por el reclamo del trabajo «${await tituloDelTrabajo(contract)}»`, {
+                relatedModel: 'Dispute',
+                relatedId: String(dispute.id),
+                metadata: {
+                  reason: 'dispute_refund',
+                  disputeId: String(dispute.id),
+                  contractId: String(contract.id),
+                  jobId: (contract as any).jobId ? String((contract as any).jobId) : undefined,
+                  // No se llama `pagoId` ni `pagoOrigenId`: la liquidación frena lo que sale de un pago con reembolso, y este pago lo tiene justamente por esta devolución.
+                  pagoDelReclamo: String(payment.id),
+                  ...(disponibleDesde ? { disponibleDesde } : {}),
+                },
+              });
+              return { ok: true, resourceId: `saldo:${dispute.id}` };
             } catch (e: any) {
               return { ok: false, error: e.message };
             }

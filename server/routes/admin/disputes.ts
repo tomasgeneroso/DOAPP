@@ -12,10 +12,8 @@ import { condicionDeReclamosResueltos } from "../../services/disputeAnalytics.js
 import { body, validationResult } from "express-validator";
 import { logAudit } from "../../utils/auditLog.js";
 import emailService from "../../services/email.js";
-import mercadopagoService from "../../services/mercadopago.js";
 import { Op } from 'sequelize';
 import { uploadDisputeAttachments, getFileUrl } from "../../middleware/upload.js";
-import { ROLE_PERMISSIONS, PERMISSIONS } from "../../config/permissions.js";
 
 const router = Router();
 
@@ -292,22 +290,6 @@ router.post(
 );
 
 /**
- * Quién puede confirmar que una devolución "se hizo por fuera" (pago que no pasó por MercadoPago). Es cerrar una
- * disputa como reembolsada SIN que ningún sistema mueva la plata, así que es un permiso aparte
- * (`dispute:confirm_manual_refund`) que el owner concede o quita desde el panel de Roles. El owner siempre lo tiene.
- * Ningún rol lo trae por defecto: soporte puede ejecutar un acuerdo (que sale por MercadoPago) sin poder dar por
- * hecha una devolución a mano, salvo que se le conceda.
- */
-function puedeConfirmarDevolucionManual(req: AuthRequest): boolean {
-  const rol = String((req.user as any)?.adminRole || '');
-  if (rol === 'owner') return true;
-  const delRol = ((ROLE_PERMISSIONS as Record<string, readonly string[]>)[rol] || []) as readonly string[];
-  const propios = Array.isArray((req.user as any)?.permissions) ? ((req.user as any).permissions as string[]) : [];
-  const permisos = [...delRol, ...propios];
-  return permisos.includes('*') || permisos.includes(PERMISSIONS.DISPUTE_CONFIRM_MANUAL_REFUND);
-}
-
-/**
  * Ejecutar el acuerdo que las partes ya aceptaron.
  * POST /api/admin/disputes/:id/ejecutar-acuerdo
  *
@@ -323,13 +305,9 @@ router.post(
     try {
       const dispute = await Dispute.findByPk(req.params.id);
       if (!dispute) { res.status(404).json({ success: false, message: 'Disputa no encontrada' }); return; }
-      const pideManual = req.body?.devolucionManual === true;
-      if (pideManual && !puedeConfirmarDevolucionManual(req)) {
-        res.status(403).json({ success: false, message: 'No tenés permiso para confirmar que una devolución se hizo por fuera. Lo concede el owner desde Roles («Confirm a refund was made outside the app»).' });
-        return;
-      }
       const { ejecutarAcuerdo } = await import('../../services/reclamoDirecto.js');
-      const r = await ejecutarAcuerdo(dispute, String(req.user.id), { devolucionManual: pideManual });
+      // Spec 009, T15: la devolución va al saldo del cliente. Un pedido de «devolución hecha por fuera» lo rechaza el servicio (DEVOLUCION_AL_SALDO).
+      const r = await ejecutarAcuerdo(dispute, String(req.user.id), { devolucionManual: req.body?.devolucionManual === true });
       if (!r.ok) { res.status(400).json({ success: false, message: r.motivo, code: r.codigo }); return; }
       await logAudit({
         req,
@@ -419,12 +397,6 @@ router.post(
         return;
       }
 
-      const pideManual = req.body.devolucionManual === true;
-      if (pideManual && !puedeConfirmarDevolucionManual(req)) {
-        res.status(403).json({ success: false, message: 'No tenés permiso para confirmar que una devolución se hizo por fuera. Lo concede el owner desde Roles («Confirm a refund was made outside the app»).' });
-        return;
-      }
-
       const r = await resolverDisputa({
         disputeId: String(dispute.id),
         tipo: resolutionType,
@@ -432,6 +404,7 @@ router.post(
         montoDevolucion: monto,
         actor: `admin:${req.user.id}`,
         resueltoPor: String(req.user.id),
+        // Spec 009, T15: un pedido de «devolución hecha por fuera» lo rechaza el servicio (DEVOLUCION_AL_SALDO).
         devolucionManual: req.body.devolucionManual === true,
       });
       if (!r.ok) {
@@ -448,7 +421,7 @@ router.post(
         req, action: 'dispute.resolve', category: 'payment', severity: 'high',
         description: `Resolvió la disputa ${dispute.id} (${resolutionType})${refundAmount ? ` · reembolso $${Number(refundAmount).toLocaleString('es-AR')}` : ''}`,
         targetModel: 'Dispute', targetId: dispute.id,
-        metadata: { resolutionType, refundAmount: refundAmount || null, resolution, devolucionManual: req.body.devolucionManual === true },
+        metadata: { resolutionType, refundAmount: refundAmount || null, resolution },
       });
 
       // Avisos por mail y por socket: la plata ya se movió, así que un fallo acá NO puede responder 500.
