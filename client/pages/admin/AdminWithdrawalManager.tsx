@@ -30,6 +30,7 @@ import {
 import Button from '../../components/ui/Button';
 import Transicion from "../../components/ui/Transicion";
 import { useToast } from "../../components/ui/Toast";
+import HistorialDePagosATrabajadores from "../../components/admin/HistorialDePagosATrabajadores";
 
 export default function AdminWithdrawalManager() {
   const { t } = useTranslation();
@@ -563,6 +564,19 @@ export default function AdminWithdrawalManager() {
           </table>
         )}
       </div>
+
+      {/* Spec 009: lo que se les pagó a mano a los trabajadores antes de 009 es plata que salió: vive acá, de solo lectura. */}
+      <details className="mt-8 bg-white dark:bg-gray-800 rounded-lg shadow" data-testid="seccion-historial-pagos-a-trabajadores">
+        <summary className="cursor-pointer select-none p-4 font-semibold text-gray-900 dark:text-white">
+          Pagados a mano a trabajadores antes de 009 (historial)
+          <span className="block text-sm font-normal text-gray-500 dark:text-gray-400">
+            Solo lectura. Desde la spec 009 los cobros entran al saldo del trabajador y salen con un retiro, en la lista de arriba.
+          </span>
+        </summary>
+        <div className="p-4 pt-0">
+          <HistorialDePagosATrabajadores />
+        </div>
+      </details>
 
       {/* Details Modal */}
       {showDetailsModal && selectedWithdrawal && (

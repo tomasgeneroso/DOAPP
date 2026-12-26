@@ -26,13 +26,10 @@ import {
   FileText,
   Loader2,
   DollarSign,
-  Users,
-  CreditCard,
   RefreshCw,
   Undo2,
   Upload,
   Receipt,
-  Banknote,
   Clock,
   History,
   ExternalLink,
@@ -48,44 +45,15 @@ import { diaArgentino } from '../../../shared/fechas/zonaArgentina';
 import { useAuth } from '../../hooks/useAuth';
 import { puedeModerarPublicaciones, SIN_PERMISO_PARA_MODERAR } from '../../../shared/admin/rolesDeModeracion';
 
-interface CompletedPayment {
-  contractId: string;
-  rowNumber: number;
-  jobId: string;
-  jobTitle: string;
-  clientName: string;
-  clientEmail: string;
-  workerName: string;
-  workerEmail: string;
-  bankName: string;
-  cbu: string;
-  grossAmount: number;
-  commission: number;
-  netAmount: number;
-  paymentProofUrl?: string;
-  paymentAdminNotes?: string;
-  processedBy: string;
-  processedByEmail?: string;
-  processedAt: string;
-  completedAt: string;
-}
-
-interface CompletedSummary {
-  totalPayments: number;
-  totalGrossAmount: number;
-  totalCommission: number;
-  totalNetPaid: number;
-}
-
 export default function PendingPayments() {
   // H-07: aprobar o rechazar una publicación es de quien modera; los demás roles ven el estado sin el botón.
   const { user: quienMira } = useAuth();
   const puedeModerar = puedeModerarPublicaciones((quienMira as { adminRole?: string } | null)?.adminRole);
-  // Main tab state: "app" = Pagos a la App, "workers" = Pagos a Trabajadores
+  // Main tab state: "app" = Pagos a la App, "refunds" = Devoluciones. El historial de lo pagado a mano a los trabajadores está en Retiros (spec 009).
   // Si se llega desde otra pantalla con `?tab=` se abre esa pestaña (por ejemplo desde «Transacciones financieras»).
-  const [activeTab, setActiveTab] = useState<"app" | "workers" | "refunds">(() => {
+  const [activeTab, setActiveTab] = useState<"app" | "refunds">(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    return t === "workers" || t === "refunds" ? t : "app";
+    return t === "refunds" ? t : "app";
   });
   const [refunds, setRefunds] = useState<any[]>([]);
   const [refundsLoading, setRefundsLoading] = useState(false);
@@ -115,9 +83,6 @@ export default function PendingPayments() {
   // Pago que el servidor frenó porque el cliente todavía puede reclamar: se puede adelantar con un motivo escrito (queda en la auditoría).
 
   // Completed payments state
-  const [completedPayments, setCompletedPayments] = useState<CompletedPayment[]>([]);
-  const [completedSummary, setCompletedSummary] = useState<CompletedSummary | null>(null);
-  const [completedLoading, setCompletedLoading] = useState(false);
 
   // Verification payments state (client → platform payments pending admin approval)
   const [verificationPayments, setVerificationPayments] = useState<any[]>([]);
@@ -159,7 +124,6 @@ export default function PendingPayments() {
   // Liquidation form state
 
   // Advanced Filters
-  const [completedPeriod, setCompletedPeriod] = useState("monthly");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [minAmount, setMinAmount] = useState("");
@@ -192,29 +156,6 @@ export default function PendingPayments() {
   // Sorting
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-
-  const loadCompletedPayments = async () => {
-    try {
-      setCompletedLoading(true);
-      const token = localStorage.getItem("token");
-      const response = await fetch(
-        `/api/admin/pending-payments/completed/list?period=${completedPeriod}&sortBy=paymentProcessedAt&sortOrder=${sortOrder}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      );
-
-      const data = await response.json();
-      if (data.success) {
-        setCompletedPayments(data.data || []);
-        setCompletedSummary(data.summary || null);
-      }
-    } catch (error) {
-      console.error("Error loading completed payments:", error);
-    } finally {
-      setCompletedLoading(false);
-    }
-  };
 
   // La pestaña de «Pagos a la App» que está abierta AHORA (se actualiza en cada render): lo que llega de otra no se muestra.
   const filtroAbiertoRef = useRef(appSubFilter);
@@ -873,10 +814,8 @@ export default function PendingPayments() {
   const reloadActive = () => {
     if (activeTab === "app") {
       loadVerificationPayments();
-    } else if (activeTab === "refunds") {
-      loadRefunds();
     } else {
-      loadCompletedPayments();
+      loadRefunds();
     }
   };
 
@@ -900,7 +839,7 @@ export default function PendingPayments() {
   useEffect(() => {
     reloadActive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [completedPeriod, sortBy, sortOrder, activeTab, appSubFilter]);
+  }, [sortBy, sortOrder, activeTab, appSubFilter]);
 
   // Debounced reload for the amount/date filters — typing a min/max amount no
   // longer refetches (and collapses the panel) on every keystroke.
@@ -916,7 +855,7 @@ export default function PendingPayments() {
   }, [dateFrom, dateTo, minAmount, maxAmount]);
 
   // Advanced filters are shared UI, but shouldn't leak from one tab into the
-  // other — reset them when switching between "app" and "workers".
+  // other — reset them when switching tabs.
   const didMountTab = useRef(false);
   useEffect(() => {
     if (!didMountTab.current) {
@@ -956,8 +895,7 @@ export default function PendingPayments() {
   );
 
   // Initial loading state check - only show spinner if first load
-  const isInitialLoading = (activeTab === "app" && verificationLoading && verificationPayments.length === 0) ||
-                           (activeTab === "workers" && completedLoading && completedPayments.length === 0);
+  const isInitialLoading = activeTab === "app" && verificationLoading && verificationPayments.length === 0;
 
   if (isInitialLoading) {
     return (
@@ -981,8 +919,7 @@ export default function PendingPayments() {
           <button
             onClick={() => {
               if (activeTab === "app") loadVerificationPayments();
-              else if (activeTab === "refunds") loadRefunds();
-              else loadCompletedPayments();
+              else loadRefunds();
             }}
             className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition"
           >
@@ -999,7 +936,6 @@ export default function PendingPayments() {
         onCambiar={setActiveTab}
         opciones={[
           { id: "app" as const, texto: "Pagos a la App", icono: <DollarSign className="h-5 w-5" />, insignia: verificationPayments.length > 0 && appSubFilter === "pending" ? verificationPayments.length : undefined },
-          { id: "workers" as const, texto: "Pagados a trabajadores (historial)", icono: <Users className="h-5 w-5" /> },
           {
             id: "refunds" as const,
             texto: "Devoluciones",
@@ -1653,224 +1589,7 @@ export default function PendingPayments() {
         </>
       )}
 
-      {/* Spec 009, T10: lo que se les pagó a mano a los trabajadores antes de 009. Historial de solo lectura: los cobros nuevos van al saldo y salen por «Retiros». */}
-      {activeTab === "workers" && (
-        <>
-          {/* Filters for Completed */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Período
-                </label>
-                <select
-                  value={completedPeriod}
-                  onChange={(e) => setCompletedPeriod(e.target.value)}
-                  className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-white"
-                >
-                  <option value="daily">Hoy</option>
-                  <option value="weekly">Esta Semana</option>
-                  <option value="monthly">Este Mes</option>
-                  <option value="all">Todo el historial</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Orden
-                </label>
-                <select
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(e.target.value as "asc" | "desc")}
-                  className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-white"
-                >
-                  <option value="desc">Más reciente</option>
-                  <option value="asc">Más antiguo</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Completed Summary Stats */}
-          {completedSummary && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
-                    <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">Pagos Realizados</div>
-                    <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                      {completedSummary.totalPayments}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-                    <DollarSign className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">Total Bruto</div>
-                    <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                      ${completedSummary.totalGrossAmount.toLocaleString('es-AR')}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                    <CreditCard className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">Comisiones</div>
-                    <div className="text-2xl font-bold text-gray-900 dark:text-white">
-                      ${completedSummary.totalCommission.toLocaleString('es-AR')}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg">
-                    <Banknote className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-gray-600 dark:text-gray-400">Total Pagado</div>
-                    <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                      ${completedSummary.totalNetPaid.toLocaleString('es-AR')}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Completed Payments Table */}
-          {completedLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-12 w-12 animate-spin text-sky-500" />
-            </div>
-          ) : (
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50 dark:bg-gray-700">
-                    <tr>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        #
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Trabajo
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Trabajador
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Banco / CBU
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Monto
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Procesado por
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Fecha Pago
-                      </th>
-                      <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                        Comprobante
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                    {completedPayments.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                          No hay pagos completados en este período
-                        </td>
-                      </tr>
-                    ) : (
-                      completedPayments.filter(matchesQuery).map((payment) => (
-                        <tr key={payment.contractId} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                          <td className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                            {payment.rowNumber}
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-sm font-medium text-gray-900 dark:text-white">
-                              {payment.jobTitle}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {payment.clientName}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-sm text-gray-900 dark:text-white">
-                              {payment.workerName}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {payment.workerEmail}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-xs text-gray-900 dark:text-white">
-                              {payment.bankName}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 font-mono">
-                              {payment.cbu !== 'N/A' ? `…${payment.cbu.slice(-4)}` : 'N/A'}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-sm font-medium text-green-600 dark:text-green-400">
-                              ${payment.netAmount.toLocaleString('es-AR')}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              Com: ${payment.commission.toLocaleString('es-AR')}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-sm text-gray-900 dark:text-white">
-                              {payment.processedBy}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="text-sm text-gray-900 dark:text-white">
-                              {payment.processedAt ? new Date(payment.processedAt).toLocaleDateString("es-AR") : '-'}
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {payment.processedAt ? new Date(payment.processedAt).toLocaleTimeString("es-AR", { hour: '2-digit', minute: '2-digit' }) : ''}
-                            </div>
-                          </td>
-                          <td className="px-4 py-4">
-                            {payment.paymentProofUrl ? (
-                              <a
-                                href={getImageUrl(payment.paymentProofUrl)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-sm text-sky-600 hover:text-sky-700 dark:text-sky-400"
-                              >
-                                <ExternalLink className="h-4 w-4" />
-                                Ver
-                              </a>
-                            ) : (
-                              <span className="text-xs text-gray-400">Sin comprobante</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Devoluciones (refunds) */}
-      {activeTab === "refunds" && (
+      {/* Devoluciones (refunds) */}      {activeTab === "refunds" && (
         <div className="space-y-3">
           {/* Lo que pidieron los clientes sobre pagos por transferencia: se aprueba o se rechaza acá. */}
           <PedidosDeReembolso onContar={setPedidosDeReembolsoPendientes} />
