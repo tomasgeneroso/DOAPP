@@ -5,91 +5,10 @@ import { requireRole } from "../../middleware/permissions.js";
 import { Contract } from "../../models/sql/Contract.model.js";
 import { User } from "../../models/sql/User.model.js";
 import { Job } from "../../models/sql/Job.model.js";
-import { Payment } from "../../models/sql/Payment.model.js";
 import { Op } from 'sequelize';
-import { pagableDesde } from "../../services/liberacionDeSaldo.js";
-import { explicarPagoAlTrabajador } from "../../services/pagosAlTrabajador.js";
 import { cbuEnClaro, maskCBU } from "../../utils/encryption.js";
 
 const router = express.Router();
-
-interface WorkerPaymentInfo {
-  workerId: string;
-  workerName: string;
-  workerEmail: string;
-  workerDni: string | null;
-  workerPhone: string | null;
-  workerAddress: {
-    street: string | null;
-    city: string | null;
-    state: string | null;
-    postalCode: string | null;
-    country: string | null;
-  } | null;
-  bankingInfo: {
-    bankName: string | null;
-    accountHolder: string | null;
-    accountType: string | null;
-    cbu: string | null;
-    alias: string | null;
-  } | null;
-  hasBankingInfo: boolean;
-  amountToPay: number;
-  commission: number;
-  percentageOfBudget: number | null;
-}
-
-interface PaymentProofInfo {
-  id: string;
-  fileUrl: string;
-  status: string;
-  uploadedAt: Date;
-}
-
-interface ContractPaymentRow {
-  contractId: string;
-  contractNumber: number;
-  jobId: string;
-  jobTitle: string;
-  clientId: string;
-  clientName: string;
-  clientEmail: string;
-  totalContractAmount: number;
-  totalCommission: number;
-  completedAt: Date;
-  /** Desde cuando se puede transferir (fin del trabajo + plazo para disputar). */
-  pagableDesde: string;
-  /** Si todavia no se puede: el cliente puede reclamar. */
-  enRetencion: boolean;
-  paymentStatus: string;
-  escrowStatus: string;
-  contractStatus: string;
-  // Payment record status (for admin verification tracking)
-  paymentRecordStatus: string;
-  /** El pago de este contrato existe pero quedó suelto (sin `contract_id`): una cotización pagada antes del contrato. Se vincula desde «Gestión de contratos». */
-  pagoSinVincular: boolean;
-  commissionVerified: boolean;
-  workers: WorkerPaymentInfo[];
-  // Payment proof info (client's payment proof)
-  paymentId?: string;
-  proofs?: PaymentProofInfo[];
-  // Worker payment proof (admin's proof of transfer to worker)
-  workerPaymentProofUrl?: string | null;
-  /** Cuándo el trabajador pidió su cobro (solo se puede pedir con el pago ya liberado), o null. El equipo lo paga como siempre. */
-  cobroPedidoEl?: string | null;
-  /** Un trabajo con N trabajadores tiene N pagos (uno por contrato): cuál es éste y cuántos son. Un trabajo de un solo lugar: 1 de 1. */
-  pagoNumero?: number;
-  pagosDelTrabajo?: number;
-  /** Situación de punta a punta del trabajo (la misma cuenta que Publicaciones, Pagos y Contratos). */
-  situacion?: {
-    estadoFinal: { clave: string; rotulo: string };
-    contrato: { clave: string; rotulo: string };
-    pago: { clave: string; rotulo: string };
-    alerta: string | null;
-  } | null;
-}
-
-
 
 /**
  * Get completed payments history
@@ -105,7 +24,6 @@ router.get("/completed/list", protect, requireRole('admin', 'super_admin', 'owne
 
     // Calculate date range based on period
     let startDate = new Date();
-    const endDate = new Date();
 
     switch (period) {
       case 'daily':
@@ -219,27 +137,11 @@ router.get("/completed/list", protect, requireRole('admin', 'super_admin', 'owne
 });
 
 
-/**
- * «¿Por qué este contrato no está en Pagos a trabajadores?»
- * GET /api/admin/pending-payments/explicar/:texto  (el id completo del contrato o un pedazo)
- * Solo lee: dice si entra a la lista, por dónde, y si no, qué condición no se cumple.
- */
-router.get("/explicar/:texto", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const explicacion = await explicarPagoAlTrabajador(String(req.params.texto || ''));
-    res.json({ success: true, data: explicacion });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error?.message || 'No se pudo revisar ese contrato.' });
-  }
-});
-
-
-
-
 // Spec 009, T9 (R6): el pago a mano al trabajador ya no existe. Los cobros se acreditan en el saldo al terminar el contrato y se retiran desde
 // Retiros. Las rutas viejas responden 410 con cualquier rol (y aunque se pida forzar) y no tocan nada. Van al final: `/completed/list` (el
-// historial, de solo lectura) y `/explicar/:texto` se atienden antes que `/:contractId`.
+// historial, de solo lectura) se atiende antes que `/:contractId`. T11: también la consulta «¿por qué no está en Pagos a trabajadores?» (esa lista ya no existe).
 router.get("/", protect, caminoReemplazado);
+router.get("/explicar/:texto", protect, caminoReemplazado);
 router.get("/export/csv", protect, caminoReemplazado);
 router.post("/upload-proof", protect, caminoReemplazado);
 router.get("/:contractId", protect, caminoReemplazado);

@@ -43,6 +43,8 @@ export type ContractStatus =
   | 'disputed'
   | 'in_review';
 
+// `pending_payout` (spec 009, T11): «el cobro de quien trabajó todavía no entró al saldo». Lo ponen los cierres y lo saca acreditarElCobroAlTerminar;
+// si queda, lo reintenta reintentarCobrosSinAcreditar y, si sigue, aparece en los pendientes del equipo. Ya no significa «el equipo le tiene que pagar a mano».
 export type PaymentStatus = 'pending' | 'held' | 'released' | 'refunded' | 'completed' | 'escrow' | 'pending_payout';
 export type DeliveryStatus = 'pending' | 'in_progress' | 'completed' | 'approved' | 'rejected';
 

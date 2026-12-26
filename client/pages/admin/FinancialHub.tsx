@@ -8,7 +8,6 @@ interface FinancialData {
   // Bandeja de pendientes (counts)
   paymentsToVerify: number;
   withdrawalsToProcess: number;
-  workerPayoutsPending: number;
   openDisputes: number;
   // KPIs (amounts)
   totalRevenueARS: number;

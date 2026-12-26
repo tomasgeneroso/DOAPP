@@ -181,18 +181,6 @@ describe('pedidos del 2026-12-05 en el servidor', () => {
       expect(cancelado.motivos.join(' ')).toMatch(/cancelado/);
     });
 
-    it('acepta un pedazo del id y la ruta responde para el equipo; un id que no existe da un mensaje claro', async () => {
-      const { contrato } = await escenario();
-      const final = String(contrato.id).slice(-8);
-      const r = await request(app).get(`/api/admin/pending-payments/explicar/${final}`).set(como(owner));
-      expect(r.status).toBe(200);
-      expect(r.body.data.contratoId).toBe(contrato.id);
-      const noExiste = await request(app).get('/api/admin/pending-payments/explicar/ffffffff-ffff').set(como(owner));
-      expect(noExiste.status).toBe(400);
-      expect(noExiste.body.message).toMatch(/No hay ningún contrato/);
-      const persona = await request(app).get(`/api/admin/pending-payments/explicar/${final}`).set(como(cliente));
-      expect([401, 403]).toContain(persona.status);
-    });
 
   });
 

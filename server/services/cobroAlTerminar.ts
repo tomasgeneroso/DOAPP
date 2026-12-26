@@ -44,3 +44,45 @@ export async function acreditarElCobroAlTerminar(p: {
   p.contract.paymentStatus = 'completed';
   return resultado;
 }
+
+/** Cuánto espera un cierre antes de que el reintento lo tome: el cierre acredita en el mismo pedido, así que una marca más vieja que esto es un fallo. */
+export const MINUTOS_PARA_REINTENTAR_UN_COBRO = 10;
+
+/**
+ * Spec 009, T11: los contratos terminados que siguen con la marca `pending_payout` (el cierre no pudo acreditar el cobro) se vuelven a acreditar. Corre
+ * en cada vuelta de `autoConfirmContracts`. `anotarElCobroDelContrato` no acredita dos veces (si ya estaba, solo cierra la marca). Lo que no se pueda
+ * acreditar tampoco acá queda con la marca y aparece en los pendientes del equipo («Cobros que no entraron al saldo», pendientesDeAdmin.ts).
+ */
+export async function reintentarCobrosSinAcreditar(ahora: Date = new Date()): Promise<{ acreditados: number; fallidos: number }> {
+  const [{ Job }, { montoParaElTrabajador }, { logMoneyEvent }] = await Promise.all([
+    import('../models/sql/Job.model.js'),
+    import('./payoutAmount.js'),
+    import('../utils/auditLog.js'),
+  ]);
+  const limite = new Date(ahora.getTime() - MINUTOS_PARA_REINTENTAR_UN_COBRO * 60000);
+  const contratos: any[] = await conSistema(() =>
+    Contract.findAll({ where: { status: 'completed', paymentStatus: 'pending_payout', updatedAt: { [Op.lt]: limite } } as any, limit: 100 }),
+  );
+  let acreditados = 0;
+  let fallidos = 0;
+  for (const contract of contratos) {
+    try {
+      const [payment, job]: any[] = await conSistema(() =>
+        Promise.all([Payment.findOne({ where: { contractId: String(contract.id) } as any }), Job.findByPk(contract.jobId, { attributes: ['id', 'title', 'maxWorkers', 'price'] })]),
+      );
+      const monto = montoParaElTrabajador(contract, payment).neto;
+      const resultado = await acreditarElCobroAlTerminar({ contract, payment, job, monto });
+      acreditados++;
+      if (resultado === 'acreditado' || resultado === 'anotado') {
+        await logMoneyEvent({
+          action: 'CONTRACT_PAYOUT_RETRY_CREDITED', actor: 'job:reintentarCobrosSinAcreditar', severity: 'high',
+          description: 'Se acreditó en el reintento un cobro que el cierre del contrato no pudo acreditar', contractId: String(contract.id), userId: String(contract.doerId), monto, moneda: 'ARS',
+        });
+      }
+    } catch (e) {
+      fallidos++;
+      console.error(`[reintentarCobrosSinAcreditar] el contrato ${contract.id} sigue sin acreditar:`, (e as Error).message);
+    }
+  }
+  return { acreditados, fallidos };
+}

@@ -43,7 +43,7 @@ export const UMBRALES_DE_ESPERA: Record<string, Umbral> = {
   lugaresDelLanzamiento: { importante: 12, urgente: 72 },
   retiros: { importante: 24, urgente: 48 },
   pagosPorVerificar: { importante: 6, urgente: 24 },
-  pagosAlTrabajador: { importante: 24, urgente: 72 },
+  cobrosSinAcreditar: { importante: 1, urgente: 24 },
   publicaciones: { importante: 6, urgente: 24 },
   cancelaciones: { importante: 6, urgente: 24 },
   disputas: { importante: 24, urgente: 72 },

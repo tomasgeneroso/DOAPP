@@ -2,7 +2,7 @@ import { Op, literal, type WhereOptions } from 'sequelize';
 import { SQL_ES_UN_INTENTO_ANIDADO, SQL_SIN_SENAL_DE_DINERO } from '../../shared/pagos/intentosDePago.js';
 import { resumenPorTipoDePago } from '../../shared/pagos/tiposDePago.js';
 import { Payment, RESOLVED_PAYMENT_STATUSES } from '../models/sql/Payment.model.js';
-import { respaldadosPorLaPublicacion } from './pagosAlTrabajador.js';
+import { MINUTOS_PARA_REINTENTAR_UN_COBRO } from './cobroAlTerminar.js';
 import { WithdrawalRequest } from '../models/sql/WithdrawalRequest.model.js';
 import { Job } from '../models/sql/Job.model.js';
 import { Contract } from '../models/sql/Contract.model.js';
@@ -132,18 +132,14 @@ function fuentes(ahora: Date): Fuente[] {
       },
     },
     {
-      clave: 'pagosAlTrabajador',
+      clave: 'cobrosSinAcreditar',
       categoria: 'dinero',
-      titulo: 'Pagos a trabajadores por transferir',
-      unidad: { uno: 'pago', varios: 'pagos' },
-      ruta: '/admin/pending-payments?tab=workers',
-      // Los pagos con un pago propio «confirmado para pagar» MÁS los contratos terminados que respalda el pago de la publicación (services/pagosAlTrabajador.ts):
-      // el mismo criterio que la lista de «Pagos a trabajadores», o el número y la lista dirían cosas distintas.
-      leer: async () => {
-        const propios = await contar(Payment, { status: 'confirmed_for_payout' }, 'updatedAt');
-        const porPublicacion = await respaldadosPorLaPublicacion();
-        return { cantidad: propios.cantidad + porPublicacion.length, masViejaDesde: propios.masViejaDesde };
-      },
+      titulo: 'Cobros de trabajadores que no entraron al saldo',
+      unidad: { uno: 'contrato', varios: 'contratos' },
+      ruta: '/admin/contracts?paymentStatus=pending_payout',
+      // Spec 009, T11: un contrato terminado con la marca `pending_payout` es un cobro que el cierre no pudo acreditar y que el reintento de cada vuelta
+      // (reintentarCobrosSinAcreditar) tampoco: hay que mirar por qué. Los recién cerrados (la marca dura lo que tarda el cierre) no cuentan.
+      leer: () => contar(Contract, { status: 'completed', paymentStatus: 'pending_payout', updatedAt: { [Op.lt]: new Date(ahora.getTime() - MINUTOS_PARA_REINTENTAR_UN_COBRO * 60000) } } as any, 'updatedAt'),
     },
     {
       clave: 'publicaciones',

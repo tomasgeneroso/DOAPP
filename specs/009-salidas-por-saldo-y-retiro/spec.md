@@ -93,6 +93,7 @@ Hallazgos que se desprenden de esa tabla:
 
 ## Hallazgos fuera del alcance (artículo VIII)
 
+- 2026-12-26 · Dos textos del panel siguen hablando de «pagarle» al trabajador: la estadística «Terminados: falta pagar al trabajador» (`shared/admin/estadisticasDeTrabajos.ts`) y el resumen de la publicación (`faltaPagarleAlTrabajador`, `shared/admin/resumenDePublicacion.ts`). Desde T11 lo que cuentan es «cobro que no entró al saldo»: el texto va con el bloque G.
 - 2026-12-25 · Navegador B1 (`B-pagar-por-transferencia.spec.ts:61`) espera el monto sin formato («16172.14») en la fila del pago, y la pantalla muestra «$16.172,14». Falla igual con el código de antes de T10: no es de 009.
 - 2026-12-25 · El aviso «Pago en Escrow» al trabajador usa `plazosDeLaGarantia.proximo`, que habla del trabajador en tercera persona («se acredita en el saldo del trabajador»). Para quien trabaja debería decir «tu saldo»: va con el bloque G (fechas y avisos).
 - 2026-12-25 · Quedan del camino viejo, para T11: la ruta `GET /api/admin/pending-payments/explicar/:texto` (ya sin pantalla que la use), `explicarPagoAlTrabajador`, y la cuenta `workerPayoutsPending` de `hubs.ts` (su tarjeta del hub ya no se muestra).

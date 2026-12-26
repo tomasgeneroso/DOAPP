@@ -55,6 +55,7 @@ describe('009 T9 · las rutas viejas de pago al trabajador ya no existen', () =>
   const rutas = () => [
     ['get', '/api/admin/pending-payments'],
     ['get', '/api/admin/pending-payments/export/csv'],
+    ['get', `/api/admin/pending-payments/explicar/${String(contrato.id).slice(-8)}`],
     ['post', '/api/admin/pending-payments/upload-proof'],
     ['get', `/api/admin/pending-payments/${contrato.id}`],
     ['post', `/api/admin/pending-payments/${contrato.id}/request-banking-info`],

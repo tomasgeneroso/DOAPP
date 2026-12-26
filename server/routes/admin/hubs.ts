@@ -139,7 +139,6 @@ router.get('/financial/overview', async (_req: AuthRequest, res: Response): Prom
     const [
       paymentsToVerify,
       withdrawalsToProcess,
-      workerPayoutsPending,
       openDisputes,
       totalRevenue,
       todayRevenue,
@@ -157,8 +156,6 @@ router.get('/financial/overview', async (_req: AuthRequest, res: Response): Prom
       // Tampoco los intentos anidados bajo otro pago (se tocó «Pagar» varias veces): la lista no los muestra sueltos y acá contaban como pendientes.
       Payment.count({ where: { status: { [Op.notIn]: RESOLVED_PAYMENT_STATUSES }, [Op.and]: [literal(`NOT ${SQL_ES_UN_INTENTO_ANIDADO}`), literal(`NOT ${SQL_SIN_SENAL_DE_DINERO}`)] } as any }),
       WithdrawalRequest.count({ where: { status: { [Op.in]: ['pending', 'approved', 'processing'] } } }),
-      // Con un pago propio «confirmado para pagar» más los contratos que respalda el pago de la publicación (services/pagosAlTrabajador.ts): el mismo número que la lista.
-      (async () => (await Payment.count({ where: { status: 'confirmed_for_payout' } })) + (await (await import('../../services/pagosAlTrabajador.js')).respaldadosPorLaPublicacion()).length)(),
       Dispute ? Dispute.count({ where: { status: { [Op.in]: ['open', 'in_review', 'awaiting_info'] } } }) : Promise.resolve(0),
       Payment.sum('amount', { where: { status: 'completed' } }),
       Payment.sum('amount', { where: { status: 'completed', createdAt: { [Op.gte]: startOfToday } } }),
@@ -197,7 +194,6 @@ router.get('/financial/overview', async (_req: AuthRequest, res: Response): Prom
         // Bandeja de pendientes (counts)
         paymentsToVerify,
         withdrawalsToProcess,
-        workerPayoutsPending,
         openDisputes,
         // KPIs (amounts)
         totalRevenueARS: totalRevenue || 0,

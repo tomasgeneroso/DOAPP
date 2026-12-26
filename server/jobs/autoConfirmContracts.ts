@@ -113,7 +113,7 @@ export function startAutoConfirmContractsJob() {
             contract.doerConfirmedAt = contract.doerConfirmedAt || now;
             contract.status = 'completed';
             (contract as any).completedAt = now;
-            contract.paymentStatus = 'pending_payout'; // Pendiente de pago por admin (no automático)
+            contract.paymentStatus = 'pending_payout'; // Marca «cobro sin acreditar»: la cierra acreditarElCobroAlTerminar, más abajo (spec 009, T11)
             contract.escrowStatus = 'released';
             // Usar horas propuestas si existen, sino las originales
             contract.actualStartDate = contract.proposedStartTime || contract.startDate;
@@ -219,6 +219,11 @@ export function startAutoConfirmContractsJob() {
       }
 
       console.log(`🎯 [CRON] Proceso de auto-confirmación completado: ${contractsToAutoConfirm.length} contratos procesados`);
+
+      // Spec 009, T11: un cierre que no pudo acreditar el cobro (marca `pending_payout`) se vuelve a intentar en cada vuelta.
+      const { reintentarCobrosSinAcreditar } = await import('../services/cobroAlTerminar.js');
+      const reintento = await reintentarCobrosSinAcreditar(now);
+      if (reintento.acreditados + reintento.fallidos > 0) console.log(`💰 [CRON] Cobros sin acreditar: ${reintento.acreditados} acreditados, ${reintento.fallidos} siguen sin acreditar`);
     } catch (error) {
       fallaDeTarea('autoConfirmContracts', '❌ [CRON] Error en job de auto-confirmación:', error);
     }

@@ -99,7 +99,8 @@ export default function AdminContracts() {
   const [parametros] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(() => parametros.get("search") || parametros.get("id") || "");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [paymentFilter, setPaymentFilter] = useState("all");
+  // Desde los pendientes («Cobros que no entraron al saldo») se llega con ?paymentStatus=pending_payout.
+  const [paymentFilter, setPaymentFilter] = useState(() => parametros.get("paymentStatus") || "all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [sortField, setSortField] = useState<SortField | null>(null);
@@ -469,6 +470,7 @@ export default function AdminContracts() {
       released: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
       refunded: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
       completed: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+      pending_payout: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
     };
     return badges[paymentStatus] || badges.pending;
   };
@@ -607,6 +609,7 @@ export default function AdminContracts() {
               <option value="released">{t('admin.contracts.paymentStatuses.released', 'Released')}</option>
               <option value="refunded">{t('admin.contracts.paymentStatuses.refunded', 'Refunded')}</option>
               <option value="completed">{t('admin.contracts.paymentStatuses.completed', 'Completed')}</option>
+              <option value="pending_payout">Cobro sin acreditar al saldo</option>
             </select>
           </div>
 

@@ -2449,9 +2449,10 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       contract.paymentDate = new Date();
 
       // Determine the correct payment status based on contract state
-      if (contract.clientConfirmed && contract.doerConfirmed) {
-        // Both confirmed - ready for worker payout
-        contract.paymentStatus = 'pending_payout';
+      const terminadoPorLasDosPartes = contract.clientConfirmed && contract.doerConfirmed;
+      if (terminadoPorLasDosPartes) {
+        // Spec 009, T11: el trabajo ya terminó. El cobro va al saldo (más abajo, con acreditarElCobroAlTerminar, que no acredita dos veces). Antes acá se
+        // ponía `pending_payout`, que pisaba un contrato ya acreditado y lo volvía a mandar a «Pagos a trabajadores».
       } else if (contract.status === 'completed' || contract.status === 'awaiting_confirmation') {
         // Contract completed but waiting for confirmations
         contract.paymentStatus = 'escrow';
@@ -2462,6 +2463,12 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       }
 
       await contract.save();
+      if (terminadoPorLasDosPartes && String(contract.paymentStatus) !== 'refunded') {
+        const [{ acreditarElCobroAlTerminar }, { montoParaElTrabajador }] = await Promise.all([import('../../services/cobroAlTerminar.js'), import('../../services/payoutAmount.js')]);
+        const trabajo = await Job.findByPk(contract.jobId, { attributes: ['id', 'title', 'maxWorkers', 'price'] });
+        await acreditarElCobroAlTerminar({ contract, payment, job: trabajo as any, monto: montoParaElTrabajador(contract as any, payment as any).neto });
+        await payment.reload(); // acreditar lo cierra (`completed`) en la base: la respuesta dice lo que quedó
+      }
       // Si su hora de inicio ya pasó (la plata llegó tarde), no hace falta esperar a la próxima vuelta del reloj: lo empieza el ciclo ahora, con todos sus controles.
       // Si todavía no llegó, no hace nada. Un fallo acá no deshace la verificación: el reloj lo vuelve a intentar cada 5 minutos.
       if (['pending', 'ready', 'accepted'].includes(String(contract.status))) {
