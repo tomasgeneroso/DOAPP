@@ -39,7 +39,7 @@
 | # | Pregunta | Decisión |
 |---|---|---|
 | P1 | Fecha de una devolución de Mercado Pago que no viene de un trabajo terminado | **La recomendada:** la que sea posterior entre el fin pactado del trabajo más 7 días y la liberación de Mercado Pago. |
-| P2 | Comisión del retiro a una cuenta bancaria | **La tasa de Mercado Pago configurada** (`PAYMENT_PROCESSING_FEE_RATE`, que también puede cambiar el panel fiscal). De Mercado Pago a Mercado Pago, 0 % (C1). **Supuesto, a confirmar:** a Binance también se le aplica la tasa configurada, porque el dueño no la nombró. |
+| P2 | Comisión del retiro a una cuenta bancaria | **1,2 % fijo, por ahora** (decisión del dueño, 2026-12-26: «pone tasa 1,2% fija, por ahora»). Reemplaza la decisión anterior (la tasa `PAYMENT_PROCESSING_FEE_RATE`): Mercado Pago no publica el costo de transferir a otro banco ni lo da por API antes de transferir; 1,2 % es la alícuota del impuesto a los débitos y créditos para personas y empresas. Vive en una constante de `shared/` para cambiarla en un solo lugar. De Mercado Pago a Mercado Pago, 0 % (C1). A Binance, la comisión de la red consultada a Binance (R4). Pendiente del dueño: averiguar con Mercado Pago el costo real y si habilitan la API de Payouts. |
 | P3 | Texto legal | **Lo redacta Claude y lo revisa el dueño.** **Supuesto, a confirmar:** los usuarios actuales aceptan la versión nueva **antes de su próximo retiro o pago**, que es cuando les cambia algo. No se los bloquea al entrar. Ya existe la aceptación de una versión nueva de los términos (hay que verlo en el plan). |
 
 

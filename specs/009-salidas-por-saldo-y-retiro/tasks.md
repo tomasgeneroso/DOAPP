@@ -136,7 +136,7 @@ Comandos de verificación de uso común:
 ## Bloque F — El retiro, única salida
 
 - [ ] **T19 — Comisión del retiro en `shared/`** · alta · `shared/pagos/comisionDelRetiro.ts` (nuevo)
-  - Reglas: cuenta de Mercado Pago → 0; Binance → la comisión de la red que se le pase; otra cuenta → `PAYMENT_PROCESSING_FEE_RATE` (la tasa vigente del panel fiscal).
+  - Reglas: cuenta de Mercado Pago → 0; Binance → la comisión de la red que se le pase; otra cuenta bancaria → 1,2 % fijo (`COMISION_RETIRO_A_BANCO = 0.012`, P2 del 2026-12-26).
   - Devuelve `{monto, comision, neto}`.
   - **Verificación**: unitarias de los tres casos y los bordes (redondeo, monto chico).
   - **Riesgo de romper**: ninguno hasta T20.

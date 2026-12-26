@@ -36,7 +36,7 @@ En concreto:
    - **Se deja de llamar a la devolución de Mercado Pago** en los tres lugares donde se usa: cancelación, reclamo y devolución desde el panel.
    - **El reembolso de una transferencia ya no tiene destino «banco»**: solo saldo.
 4. **El retiro es la única salida**:
-   - **comisión:** la calcula el servidor al pedirlo: 0 % si la cuenta de destino es de Mercado Pago; a Binance, la comisión de la red elegida, que el servidor consulta **a Binance en el momento** (dato oficial y al día, R4). Si Binance no responde, el retiro a Binance no se ofrece en ese momento (no se adivina una comisión); y la tasa de Mercado Pago configurada en cualquier otro caso (C1 y P2). La pantalla muestra el monto, la comisión y lo que llega neto antes de confirmar;
+   - **comisión:** la calcula el servidor al pedirlo: 0 % si la cuenta de destino es de Mercado Pago; a Binance, la comisión de la red elegida, que el servidor consulta **a Binance en el momento** (dato oficial y al día, R4). Si Binance no responde, el retiro a Binance no se ofrece en ese momento (no se adivina una comisión); y 1,2 % fijo a cualquier otra cuenta bancaria (C1 y P2). La pantalla muestra el monto, la comisión y lo que llega neto antes de confirmar;
    - **sin mínimo** (C5);
    - **quién lo aprueba:** admin, owner, super_admin y support, nunca el propio interesado, con la marca de quién y cuándo (C6). El tope diario del equipo se mantiene;
    - **sin atajos:** no existe ningún parámetro que adelante la fecha.
@@ -92,7 +92,7 @@ Cada bloque es un commit por tarea, con su verificación antes y después. **Sta
 | La comisión del retiro se calcula distinto en la pantalla y en el servidor | Media | Medio | Una sola función en `shared/` para las dos. La pantalla muestra lo que devuelve el servidor al pedir el retiro. |
 | Un contracargo de Mercado Pago llega después de acreditar la devolución en el saldo | Baja | Medio | La devolución queda «a favor pendiente» hasta la fecha de C2. El contracargo antes de esa fecha cancela lo pendiente (ya lo dicen los términos 7.12 y existe en el código). |
 | El texto legal nuevo no acompaña lo implementado | Media | Alto (legal) | H va al final y describe lo verificado. El dueño revisa el texto. Producción no se activa sin la versión publicada. |
-| La tasa de Mercado Pago configurada no es la comisión real de una transferencia bancaria | Media | Bajo/medio | Es la decisión P2 del dueño. Queda nombrada en el texto legal y en la pantalla como «comisión de transferencia», y se puede cambiar desde el panel fiscal. |
+| El 1,2 % fijo no es la comisión real de una transferencia bancaria | Media | Bajo/medio | Es la decisión P2 del dueño: 1,2 % fijo por ahora, en una constante de `shared/`. Queda nombrada en el texto legal y en la pantalla como «comisión de transferencia»; si Mercado Pago informa otro costo, se cambia la constante. |
 
 ## Datos existentes
 
