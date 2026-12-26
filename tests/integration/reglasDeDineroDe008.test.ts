@@ -90,10 +90,13 @@ describe('008 · reglas de dinero (D2) sobre el código de hoy', () => {
     expect(r.status === 200 ? 'ok' : `${r.status}: ${r.body.message}`).toBe('ok');
     expect(r.body.saldoAFavor).toBe(2_000);
     expect(r.body.saldoAFavorPendiente).toBe(true);
-    // Se libera cuando la pasarela libera el pago original: hasta 10 días después de pagarlo (T&C 7.12).
+    // Spec 009, T14: se libera en la fecha de T13: el fin pactado del contrato más los días de reclamo, o la liberación del pago si es posterior.
     const desde = new Date(r.body.saldoAFavorDesde).getTime();
-    expect(desde).toBeGreaterThan(Date.now() + 9 * DIA);
-    expect(desde).toBeLessThan(Date.now() + 11 * DIA);
+    const { PAGO_TRABAJADOR_RETENCION_DIAS } = await import('../../shared/constants/policies.js');
+    const fin = Math.max(...(await Contract.findAll({ where: { jobId: trabajo.id } as any })).map((c: any) => new Date(c.endDate).getTime()), new Date((trabajo as any).endDate || 0).getTime());
+    const { liberaMpEl } = await import('../../server/services/liberacionDeSaldo.js');
+    const liberacion = liberaMpEl((await Payment.findByPk(pago.id)) as any)?.getTime() ?? 0;
+    expect(desde).toBe(Math.max(fin + PAGO_TRABAJADOR_RETENCION_DIAS * DIA, liberacion));
     // Pendiente no es saldo: no se puede usar ni retirar todavía.
     expect(await saldo()).toBe(antes);
     const asientos = (await BalanceTransaction.findAll({ where: { userId: cliente.id } as any })) as any[];

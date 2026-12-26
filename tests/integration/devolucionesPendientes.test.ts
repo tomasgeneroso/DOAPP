@@ -272,7 +272,10 @@ describe('devoluciones al cliente: a favor pendiente mientras Mercado Pago no li
     const aviso: any = await Notification.findOne({ where: { recipientId: cliente.id, title: 'El trabajador no puede realizar el trabajo' } as any });
     expect(aviso.message).toMatch(/PENDIENTES de liquidar/);
 
+    // Spec 009, T14: espera la fecha de T13 del contrato (su fin más los días de reclamo), que es posterior a la liberación de Mercado Pago.
     await pasanLosDiez();
+    expect(await saldo()).toBe(0);
+    await liquidarSaldosPendientes(dias(60));
     expect(await saldo()).toBe(5000);
   });
 
@@ -314,6 +317,9 @@ describe('devoluciones al cliente: a favor pendiente mientras Mercado Pago no li
     const delResto = filas.filter((f) => String(f.metadata?.reason || '').startsWith('job_cancelled_'));
     expect(delResto).toHaveLength(1);
     expect(String(delResto[0].metadata.pagoId)).toBe(String(pago.id));
+    // Spec 009, T14: aunque Mercado Pago ya liberó el pago, el resto espera el plazo de reclamo del contrato; pasado ese plazo entra al saldo.
+    expect(delResto[0].status).toBe('pending');
+    await liquidarSaldosPendientes(dias(60));
     expect(await saldo()).toBeGreaterThan(antes);
     // Lo devuelto por ESE pago (16.000 al bajar el precio + el resto al vencer) nunca supera lo que costó. Antes el resto contaba otra vez los 16.000 (en el «IVA» que
     // sobraba del total) y se devolvían $56.355,99 de un pago de $42.511,27.

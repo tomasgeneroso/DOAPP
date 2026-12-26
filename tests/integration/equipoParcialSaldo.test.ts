@@ -94,7 +94,8 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
   const asientos = async () => (await BalanceTransaction.findAll({ where: { userId: cliente.id } as any, order: [['createdAt', 'ASC']] })) as any[];
   const delTrabajo = async (trabajo: any) => (await asientos()).filter((m) => m.metadata?.jobId === String(trabajo.id));
   const retiros = () => WithdrawalRequest.count({ where: { userId: cliente.id } as any });
-  const despuesDeLaLiberacion = () => new Date(Date.now() + 11 * 86_400_000);
+  // Spec 009, T14: lo que vuelve espera la fecha de T13 (el fin pactado más los días de reclamo, o la liberación si es posterior), no solo a Mercado Pago.
+  const despuesDeLaLiberacion = () => new Date(Date.now() + 365 * 86_400_000); // cada caso corre su inicio 3 días (`dia += 3`)
   const devueltoDeMas = async (trabajo: any) => (await auditarSaldos()).hallazgos.filter((h) => h.invariante === 8 && h.jobId === String(trabajo.id));
   const avisosAlAdmin = (titulo: string) => Notification.count({ where: { recipientId: admin.id, title: titulo } as any });
 
@@ -247,17 +248,21 @@ describe('trabajo pagado para dos lugares: lo que sobra recién se devuelve cuan
     expect(await Notification.count({ where: { recipientId: cliente.id, title: 'Ya tenés tu saldo a favor' } as any })).toBe(1);
   });
 
-  it('si el pago original ya fue liberado por Mercado Pago (hace más de diez días), lo que sobra es saldo en el momento', async () => {
+  it('aunque Mercado Pago ya haya liberado el pago (hace más de diez días), lo que sobra espera el plazo de reclamo del trabajo (spec 009, T14)', async () => {
     const { trabajo, pa } = await armar([2500, 2500], 12);
     await aprobarBien(pa);
     await Contract.update({ status: 'accepted' } as any, { where: { jobId: trabajo.id } as any });
 
     const r = await empezarDevolviendo(trabajo);
 
-    expect([r.body.saldoAFavor, r.body.saldoAFavorPendiente, r.body.saldoAFavorDesde]).toEqual([2500, false, null]);
+    expect([r.body.saldoAFavor, r.body.saldoAFavorPendiente]).toEqual([2500, true]);
+    const { PAGO_TRABAJADOR_RETENCION_DIAS } = await import('../../shared/constants/policies.js');
+    const fines = (await Contract.findAll({ where: { jobId: trabajo.id } as any })).map((c: any) => new Date(c.endDate).getTime());
+    const fin = Math.max(new Date((trabajo as any).endDate || 0).getTime(), ...fines);
+    expect(new Date(String(r.body.saldoAFavorDesde)).getTime()).toBe(fin + PAGO_TRABAJADOR_RETENCION_DIAS * 86_400_000);
+    expect(await saldo()).toBe(0);
+    await liquidarSaldosPendientes(despuesDeLaLiberacion());
     expect(await saldo()).toBe(2500);
-    expect((await delTrabajo(trabajo))[0].status).toBe('completed');
-    expect((await miSaldo()).aFavorPendiente).toBe(0);
   });
 
   it('si el pago original se devolvió antes de liberarse, el pendiente NO pasa al saldo: queda bloqueado y se avisa a administración una sola vez', async () => {

@@ -7,9 +7,9 @@ import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.m
 import { crearUsuario } from '../helpers/fixtures.js';
 
 /**
- * Cancelar una publicación pagada mueve plata: acreditar saldo o devolver por Mercado Pago. Antes de moverla se comprueba el pago que la
- * justifica (confirmado solo o por un admin, del cliente, de esa publicación, con monto, moneda y fecha que cierren, y —si sale por Mercado
- * Pago— confirmado por Mercado Pago en ese momento). Estos tests lo prueban contra una base real; Mercado Pago se simula.
+ * Cancelar una publicación pagada mueve plata: la acredita al saldo del cliente (spec 009, T14: ya no vuelve al medio de pago). Antes de moverla
+ * se comprueba el pago que la justifica (confirmado solo o por un admin, del cliente, de esa publicación, con monto, moneda y fecha que cierren).
+ * Estos tests lo prueban contra una base real; Mercado Pago se simula (y no se le pide nada).
  */
 const mp = { getPayment: jest.fn<(...args: any[]) => Promise<any>>(), refundPayment: jest.fn<(...args: any[]) => Promise<any>>() };
 jest.mock('../../server/services/mercadopago.js', () => ({ __esModule: true, default: mp }));
@@ -143,79 +143,10 @@ describe('cancelación: comprobaciones antes de mover el dinero', () => {
     }
   });
 
-  it('pidió devolución al medio de pago pero el pago se confirmó a mano y no tiene número de operación: queda como saldo, informativo, sin alarmar a nadie', async () => {
-    const { job } = await publicacion({ mercadopagoStatus: null, approvedBy: String(admin.id), approvedAt: haceDoceDias() });
-    const antes = await saldo();
-    const r = await cancelar(job, 'devolucion');
-    expect(r.salida).toBe('saldo');
-    expect(r.plataMovida).toBe(true);
-    expect(r.problemas.map((p: any) => p.codigo)).toEqual(['DEV-SIN-ID-DE-PAGO']);
-    expect(await saldo()).toBeCloseTo(antes + 40356, 0);
-    expect(mp.refundPayment).not.toHaveBeenCalled();
-    expect((await avisosAAdmin('DEV-SIN-ID-DE-PAGO')).length).toBe(0); // gravedad baja: el dinero se movió bien
-  });
-
-  it('devolución por Mercado Pago con todo en orden: se consulta a Mercado Pago, sale por ahí, se anota en el pago y el saldo no se toca', async () => {
-    const { job, pago } = await publicacion({ mercadopagoPaymentId: `mp-${Date.now()}-a`, createdAt: new Date(Date.now() - 86_400_000) });
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: 42511.27, currency_id: 'ARS', transaction_amount_refunded: 0 });
-    mp.refundPayment.mockResolvedValue({ refundId: 'r-1', status: 'approved' });
-    const antes = await saldo();
-    const r = await cancelar(job, 'devolucion');
-    expect(mp.getPayment).toHaveBeenCalledWith(pago.mercadopagoPaymentId, 'mercadopago');
-    expect(mp.refundPayment).toHaveBeenCalledTimes(1);
-    expect(mp.refundPayment.mock.calls[0][0]).toBe(pago.mercadopagoPaymentId);
-    expect(r.salida).toBe('devolucion');
-    expect(r.plataMovida).toBe(true);
-    expect(r.problemas).toEqual([]);
-    expect(await saldo()).toBe(antes);
-    const actualizado: any = await Payment.findByPk(pago.id);
-    expect(Number(actualizado.refundedAmount)).toBeCloseTo(r.devueltoPorMp, 2);
-    expect(actualizado.status).toBe('refunded');
-  });
-
-  it('si Mercado Pago dice otro importe, NO devuelve por ahí: el dinero queda como saldo y se avisa al admin con lo esperado y lo encontrado', async () => {
-    const { job } = await publicacion({ mercadopagoPaymentId: `mp-${Date.now()}-b` });
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: 100, currency_id: 'ARS', transaction_amount_refunded: 0 });
-    const antes = await saldo();
-    const r = await cancelar(job, 'devolucion');
-    expect(mp.refundPayment).not.toHaveBeenCalled();
-    expect(r.salida).toBe('saldo');
-    expect(r.plataMovida).toBe(true);
-    expect(await saldo()).toBeCloseTo(antes + 40356, 0);
-    const p = r.problemas.find((x: any) => x.codigo === 'DEV-CONTROL-FALLIDO');
-    expect(p).toBeTruthy();
-    expect(p.detalle).toMatch(/Mercado Pago confirma el pago ahora mismo: esperaba approved, \$42\.511,27/);
-    expect((await avisosAAdmin('DEV-CONTROL-FALLIDO')).length).toBeGreaterThan(0);
-  });
-
-  it('si Mercado Pago rechaza la devolución, el cliente igual recupera su dinero como saldo', async () => {
-    const { job } = await publicacion({ mercadopagoPaymentId: `mp-${Date.now()}-c` });
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: 42511.27, currency_id: 'ARS', transaction_amount_refunded: 0 });
-    mp.refundPayment.mockRejectedValue(new Error('No se pudo procesar la devolución: payment too old'));
-    const antes = await saldo();
-    const r = await cancelar(job, 'devolucion');
-    expect(r.salida).toBe('saldo');
-    expect(r.plataMovida).toBe(true);
-    expect(await saldo()).toBeCloseTo(antes + 40356, 0);
-    const p = r.problemas.find((x: any) => x.codigo === 'DEV-MP-RECHAZADA');
-    expect(p.detalle).toMatch(/payment too old/);
-  });
-
-  it('un cliente con 3 devoluciones en 30 días pasa a revisión: el dinero queda como saldo y se avisa', async () => {
-    for (let i = 0; i < 3; i++) {
-      const { pago } = await publicacion({ status: 'refunded', refundedAmount: 1000, refundedAt: new Date(), mercadopagoPaymentId: `mp-${Date.now()}-r${i}` });
-      expect(pago.id).toBeTruthy();
-    }
-    const { job } = await publicacion({ mercadopagoPaymentId: `mp-${Date.now()}-d` });
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: 42511.27, currency_id: 'ARS', transaction_amount_refunded: 0 });
-    const r = await cancelar(job, 'devolucion');
-    expect(mp.refundPayment).not.toHaveBeenCalled();
-    expect(r.problemas.map((p: any) => p.codigo)).toContain('DEV-CONTROL-FALLIDO');
-    expect(r.controles.find((c: any) => c.id === 'ritmo_de_devoluciones').ok).toBe(false);
-  });
+  // Spec 009, T14: la devolución al medio de pago ya no existe; las cancelaciones vuelven al saldo (tests/integration/cancelacionesAlSaldo009.test.ts).
 });
 
-describe('cancelación: tope de devolución al medio de pago y fecha de liberación del saldo', () => {
+describe('cancelación: fecha de liberación del saldo', () => {
   let cliente: any;
   let liquidar: any;
   const creados = { jobs: [] as string[], pagos: [] as string[] };
@@ -254,28 +185,6 @@ describe('cancelación: tope de devolución al medio de pago y fecha de liberaci
   }
   const cancelar = (job: any, salida: 'saldo' | 'devolucion') =>
     liquidar(job, { aprobada: true, horasHastaInicio: 120, actor: { id: String(cliente.id), tipo: 'cliente' }, motivo: 'prueba', salida });
-
-  it('una devolución al medio de pago por MÁS de $200.000 no sale sola: el dinero queda como saldo (no sale de la plataforma) y se avisa', async () => {
-    const { job } = await publicacion(250_000);
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: 250_000 * 1.1 * 1.0 + 250_000 * 0.1 * 0.21, currency_id: 'ARS', transaction_amount_refunded: 0 });
-    const r = await cancelar(job, 'devolucion');
-    expect(mp.refundPayment).not.toHaveBeenCalled();
-    expect(r.salida).toBe('saldo');
-    expect(r.plataMovida).toBe(true);
-    const falla = r.controles.find((c: any) => c.id === 'monto_no_pide_al_dueno');
-    expect(falla.ok).toBe(false);
-    expect(r.problemas.map((p: any) => p.codigo)).toContain('DEV-CONTROL-FALLIDO');
-  });
-
-  it('hasta $200.000 sí sale por Mercado Pago', async () => {
-    mp.refundPayment.mockReset();
-    mp.refundPayment.mockResolvedValue({ refundId: 'r-ok', status: 'approved' });
-    const { job, pago } = await publicacion(100_000);
-    mp.getPayment.mockResolvedValue({ status: 'approved', transaction_amount: Number(pago.amount), currency_id: 'ARS', transaction_amount_refunded: 0 });
-    const r = await cancelar(job, 'devolucion');
-    expect(mp.refundPayment).toHaveBeenCalledTimes(1);
-    expect(r.salida).toBe('devolucion');
-  });
 
   it('mientras Mercado Pago no libere el pago original, lo que vuelve es a favor PENDIENTE (no suma al saldo) y lleva la fecha en que pasa a ser saldo', async () => {
     const libera = new Date(Date.now() + 6 * 86_400_000);

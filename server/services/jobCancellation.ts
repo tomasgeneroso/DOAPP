@@ -1,6 +1,4 @@
-import { Op } from 'sequelize';
 import { Job } from '../models/sql/Job.model.js';
-import { DONDE_ES_ADMIN } from '../utils/admins.js';
 import { User } from '../models/sql/User.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
 import { Notification } from '../models/sql/Notification.model.js';
@@ -10,7 +8,7 @@ import { logMoneyEvent } from '../utils/auditLog.js';
 import { acreditarSaldo, acreditarDevolucion } from './quotePayment.js';
 import { vincularCredito, pagadaConSaldoSegunElLibro } from './creditoDePublicacion.js';
 import { componentesDelPago } from './payoutAmount.js';
-import { disponibleDesdeDeUnaDevolucion } from './liberacionDeSaldo.js';
+import { liberacionDeLaPublicacion } from './liberacionDeSaldo.js';
 import { problemaDelCatalogo, type CodigoDeProblema, type ProblemaDeDinero } from '../../shared/errores/catalogoDeProblemas.js';
 import {
   acreditadoAlSaldoPorElPago,
@@ -19,7 +17,6 @@ import {
   problemaDesdeControles,
   textoDelProblema,
   type Control,
-  type MercadoPagoEnVivo,
 } from './controlesDeDinero.js';
 
 /**
@@ -32,21 +29,11 @@ import {
  *   un admin RECHAZA una publicacion pagada        → regla 9.1 tambien: el
  *                                                    cliente no hizo nada mal
  *
- * El cliente ELIGE por donde vuelve su plata (`salida`):
- *
- *   'saldo'      queda como saldo a favor, bruto, y republicar no cuesta. Si
- *                despues lo retira a un CBU, el retiro le descuenta lo que la
- *                liquidacion dejo anotado en `alRetirar` (parte de la comision
- *                si no hubo trabajador). Esa anotacion viaja en la metadata
- *                del credito: es lo que lee balance.ts.
- *   'devolucion' sale por Mercado Pago al mismo medio con que pago, ahora, ya
- *                neto de esa misma retencion. Es plata que se va de la
- *                plataforma, asi que paga lo mismo que pagaria al retirarse.
- *
- * La diferencia no es de trato sino de destino: mientras la plata se queda
- * adentro no cuesta nada, y cuando sale paga la revision que ya se hizo. Y a
- * DOAPP le conviene que lo que no se va a reusar salga por MP: deja de ser
- * dinero ajeno parado en la cuenta acumulando retenciones de Ingresos Brutos.
+ * La plata del cliente vuelve SIEMPRE a su saldo (spec 009, T14): queda como saldo a favor, bruto, y republicar no cuesta. Si despues lo
+ * retira, el retiro le descuenta lo que la liquidacion dejo anotado en `alRetirar` (parte de la comision si no hubo trabajador): esa anotacion
+ * viaja en la metadata del credito y la lee balance.ts. Se usa o se retira desde la fecha de T13 (el fin pactado mas los dias de reclamo, o la
+ * liberacion de Mercado Pago si es posterior): hasta entonces es a favor pendiente. Antes existia la salida `devolucion` (al medio de pago, ya
+ * neta de esa retencion); `salida: 'devolucion'` se acepta y se trata como saldo.
  *
  * El costo de procesamiento no entra en ningun lado: el cliente lo pago al
  * pagar y ya se fue a la pasarela.
@@ -147,26 +134,11 @@ export async function liquidarCancelacionDePublicacion(
     parteTrabajador: POLITICAS.CANCELACION_TARDIA_PARTE_TRABAJADOR,
   });
 
-  /**
-   * Lo que sale por Mercado Pago si el cliente eligio esa salida: lo que le
-   * toca, menos la parte de la comision que se retiene cuando la plata se va
-   * de la plataforma. Es la misma cuenta que haria el retiro desde el saldo.
-   */
-  const netoSiSale = round2(Math.max(0, liq.aCliente - liq.alRetirar.comision));
-  const mpPaymentId = (pagoReal as any)?.mercadopagoPaymentId;
-  const yaDevuelto = Number((pagoReal as any)?.refundedAmount) || 0;
-
-  // La devolucion por MP solo se ofrece si hay contra que devolver. Si el
-  // cliente la pidio y no se puede, se cae a saldo: nunca se queda sin nada.
-  let salida: SalidaDeLaPlata = opts.salida === 'devolucion' ? 'devolucion' : 'saldo';
-  if (salida === 'devolucion' && (!mpPaymentId || netoSiSale <= 0 || yaDevuelto > 0)) {
-    salida = 'saldo';
-    if (liq.aCliente > 0) {
-      if (!mpPaymentId) anotar('DEV-SIN-ID-DE-PAGO', 'el pago de la publicación no tiene número de operación de Mercado Pago (se confirmó a mano, o se pagó por otro medio)');
-      else if (yaDevuelto > 0) anotar('DEV-YA-DEVUELTO', `el pago ya tiene devuelto ${$(yaDevuelto)}`);
-      else anotar('DEV-SIN-MONTO', `el neto a devolver dio ${$(netoSiSale)} (le tocan ${$(liq.aCliente)} y se retienen ${$(liq.alRetirar.comision)})`);
-    }
-  }
+  // Spec 009, T14: la plata ya no vuelve al medio de pago. Lo que le toca al cliente vuelve a su saldo, con el mismo monto (la retención de
+  // `alRetirar` se aplica si después lo retira), y se usa o se retira desde la fecha de T13 (liberacionDeLaPublicacion). Si alguien pide
+  // `devolucion` (una pantalla vieja), se trata como saldo.
+  const salida: SalidaDeLaPlata = 'saldo';
+  const { disponibleDesde: desdeLaDevolucion } = await liberacionDeLaPublicacion(job as any);
 
   // ANTES de mover plata: el pago que la justifica tiene que estar confirmado, ser del cliente y de esta publicacion, y cerrar en monto,
   // moneda y fecha. Para devolver por Mercado Pago se le pregunta ademas a Mercado Pago, en este momento.
@@ -178,46 +150,16 @@ export async function liquidarCancelacionDePublicacion(
     publicationPaid: (job as any).publicationPaid === true,
   };
   const canceladoEl = (job as any).cancelledAt ? new Date((job as any).cancelledAt) : new Date();
-  let mpEnVivo: MercadoPagoEnVivo | null | undefined;
-  let devolucionesRecientes = 0;
-  if (salida === 'devolucion') {
-    try {
-      const mercadoPagoService = (await import('./mercadopago.js')).default;
-      mpEnVivo = (await mercadoPagoService.getPayment(String(mpPaymentId), 'mercadopago')) as MercadoPagoEnVivo;
-    } catch {
-      mpEnVivo = null;
-    }
-    try {
-      devolucionesRecientes = await Payment.count({
-        where: { payerId: job.clientId, paymentType: 'job_publication', refundedAmount: { [Op.gt]: 0 }, refundedAt: { [Op.gte]: new Date(Date.now() - 30 * 86_400_000) } } as any,
-      });
-    } catch {
-      /* sin el dato, el control de ritmo cuenta 0: no se inventa un bloqueo */
-    }
-  }
-
-  let control = controlarPagoOriginal({
+  const control = controlarPagoOriginal({
     job: jobParaControlar,
     pago: pagoReal as any,
-    monto: salida === 'devolucion' ? netoSiSale : liq.aCliente,
-    destino: salida === 'devolucion' ? 'medio' : 'saldo',
+    monto: liq.aCliente,
+    destino: 'saldo',
     canceladoEl,
-    mpEnVivo,
     acreditadoAlSaldoDelPago,
-    devolucionesRecientesDelCliente: devolucionesRecientes,
     pagadaConSaldo: pagoReal ? undefined : await pagadaConSaldoSegunElLibro(String(job.id)),
   });
   controles = control.controles;
-
-  // Un control de la devolucion por el medio de pago fallo, pero el dinero SI llego: no sale por Mercado Pago (lo revisa una persona), y el
-  // cliente lo recupera como saldo, que es lo que no depende de nadie de afuera.
-  if (salida === 'devolucion' && !control.aprobado && control.recibioElDinero) {
-    salida = 'saldo';
-    const p = problemaDesdeControles('DEV-CONTROL-FALLIDO', control, 'la devolución al medio de pago quedó para revisión y el dinero se acreditó como saldo');
-    anotar('DEV-CONTROL-FALLIDO', p.detalle, { controles: p.controles });
-    // Para el saldo alcanzan las comprobaciones de recepción. Se conservan en `controles` las de la primera pasada, que incluyen la que falló.
-    control = controlarPagoOriginal({ job: jobParaControlar, pago: pagoReal as any, monto: liq.aCliente, destino: 'saldo', canceladoEl, acreditadoAlSaldoDelPago });
-  }
 
   // El pago no esta confirmado, o no es de este cliente / esta publicacion, o no cierra: NO se acredita nada ni se devuelve nada. El trabajo
   // ya quedo cancelado; la plata la resuelve una persona con los numeros a la vista (si no, acreditar "a ciegas" le regalaria saldo a quien
@@ -228,58 +170,9 @@ export async function liquidarCancelacionDePublicacion(
     anotar('PAGO-SIN-CONFIRMAR', p.detalle, { controles: p.controles });
   }
 
-  let devueltoPorMp = 0;
+  const devueltoPorMp = 0;
   let acreditado = false;
   let pendienteHasta: string | null = null;
-
-  if (moverPlata && salida === 'devolucion') {
-    try {
-      const mercadoPagoService = (await import('./mercadopago.js')).default;
-      // refundPayment deriva su propia clave de idempotencia del pago y el
-      // monto, asi que un reintento no devuelve dos veces.
-      const r = await mercadoPagoService.refundPayment(String(mpPaymentId), 'mercadopago', netoSiSale);
-      devueltoPorMp = netoSiSale;
-
-      if (pagoReal) {
-        await pagoReal
-          .update({
-            refundedAmount: netoSiSale,
-            refundedAt: new Date(),
-            refundReason: `Cancelación de "${job.title}"`,
-            status: 'refunded',
-          } as any)
-          .catch((e: any) => {
-            // La plata SALIO. Que no se haya podido anotar es grave y tiene que
-            // verlo alguien, pero no se puede "deshacer" la devolucion.
-            anotar('DEV-REGISTRO-FALLIDO', `la devolución salió (${r.refundId}) pero no se pudo registrar en el pago: ${e?.message}`);
-          });
-      }
-
-      await Notification.create({
-        recipientId: job.clientId,
-        type: 'success',
-        category: 'payment',
-        title: 'Devolución en camino',
-        message:
-          `Se canceló "${job.title}" y se devolvieron ${$(netoSiSale)} al mismo medio con que pagaste. ` +
-          `Según el banco o la tarjeta puede tardar unos días en verse.` +
-          (liq.alRetirar.comision > 0 ? ` Se descontaron ${$(liq.alRetirar.comision)} de la comisión por la revisión que ya se hizo.` : '') +
-          (liq.procesamientoNoVuelve > 0
-            ? ` El costo de procesamiento del pago (${$(liq.procesamientoNoVuelve)}) no se devuelve: la pasarela ya lo cobró.`
-            : ''),
-        relatedModel: 'Job',
-        relatedId: job.id,
-        read: false,
-      } as any).catch(() => {
-        /* avisar es importante, pero la plata ya se movio */
-      });
-    } catch (e: any) {
-      // No salio por MP: se cae a saldo, que es el camino que no depende de
-      // nadie de afuera. El cliente recupera todo y decide despues.
-      salida = 'saldo';
-      anotar('DEV-MP-RECHAZADA', `Mercado Pago no pudo devolver el pago ${mpPaymentId}: ${e?.message}. Se acreditó como saldo a favor`);
-    }
-  }
 
   // Al cliente, como saldo a favor. acreditarSaldo bloquea la fila y escribe
   // el asiento en la misma transaccion: saldo y libro no pueden separarse.
@@ -307,8 +200,8 @@ export async function liquidarCancelacionDePublicacion(
           actor: opts.actor,
           // Que se comprobo del pago antes de acreditar: quien lo confirmo, monto y fecha. Es lo que se mira si despues hay un reclamo.
           comprobaciones: control.controles.map(({ id, ok, esperado, encontrado }) => ({ id, ok, esperado, encontrado })),
-          // Hasta cuándo espera a Mercado Pago (si esa fecha todavía no pasó, es a favor pendiente y no saldo).
-          disponibleDesde: disponibleDesdeDeUnaDevolucion(pagoReal as any),
+          // Spec 009, T14: hasta esa fecha (T13) es a favor pendiente: no se usa ni se retira.
+          disponibleDesde: desdeLaDevolucion,
           pagoId: (pagoReal as any)?.id ?? null,
           // Sin trabajador, esta devolución sirve para volver a publicar: se vincula a la publicación cuando pasa a ser saldo.
           ...(!hasWorker ? { vincularAlLiquidar: true } : {}),
@@ -359,7 +252,7 @@ export async function liquidarCancelacionDePublicacion(
           relatedId: job.id,
           tipo: 'payment',
           // La compensación sale de lo que pagó el cliente: no se retira antes de que Mercado Pago libere ese pago.
-          metadata: { reason: 'job_cancelled_late_compensation', jobId: job.id, jobPrice, disponibleDesde: disponibleDesdeDeUnaDevolucion(pagoReal as any) },
+          metadata: { reason: 'job_cancelled_late_compensation', jobId: job.id, jobPrice, disponibleDesde: desdeLaDevolucion },
         });
       } catch (e: any) {
         anotar('TRABAJADOR-COMPENSACION-FALLIDA', `no se pudo acreditar ${$(porTrabajador)} al trabajador ${workerId}: ${e?.message}`);
@@ -432,7 +325,6 @@ export async function liquidarCancelacionDePublicacion(
   return { liq, trabajadores: selectedWorkers, porTrabajador, salida, devueltoPorMp, errores, problemas, controles, plataMovida: devueltoPorMp > 0 || acreditado, pendienteHasta };
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * El mensaje para el cliente, con el desglose y sin eufemismos. Dice las dos

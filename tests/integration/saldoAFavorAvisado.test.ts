@@ -50,11 +50,16 @@ describe('aceptar una propuesta por menos de lo pagado: saldo a favor avisado', 
     expect(r.body.saldoAFavor).toBe(2000);
     expect(r.body.message).toContain('a favor');
 
-    const aviso: any = await Notification.findOne({ where: { recipientId: cliente.id, title: 'Te quedó saldo a favor' } });
+    // Spec 009, T14: la diferencia vuelve al saldo en la fecha de T13 (el fin pactado del contrato más los días de reclamo): hasta entonces es a favor
+    // PENDIENTE, y el aviso lo dice.
+    const aviso: any = await Notification.findOne({ where: { recipientId: cliente.id, title: 'Te quedó saldo a favor pendiente' } });
     expect(aviso).toBeTruthy();
     expect(aviso.message).toContain('2.000');
 
     const c: any = await User.findByPk(cliente.id);
-    expect(Number(c.balanceArs ?? c.balance ?? 0)).toBeGreaterThanOrEqual(2000);
+    expect(Number(c.balanceArs ?? c.balance ?? 0)).toBe(0);
+    const { liquidarSaldosPendientes } = await import('../../server/services/presupuestoDelTrabajo.js');
+    await liquidarSaldosPendientes(new Date(Date.now() + 60 * 86_400_000));
+    expect(Number(((await User.findByPk(cliente.id)) as any).balanceArs)).toBe(2000);
   });
 });

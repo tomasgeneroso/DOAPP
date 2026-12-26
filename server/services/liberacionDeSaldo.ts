@@ -354,41 +354,52 @@ export interface LiberacionDeUnPago {
 }
 
 const ATRIBUTOS_DE_LIBERACION = ['id', 'approvedAt', 'paidAt', 'createdAt', 'moneyReleaseDate', 'paymentMethod'];
+const ATRIBUTOS_DEL_FIN = ['id', 'jobId', 'status', 'endDate', 'clientConfirmedAt', 'updatedAt'];
 
-/** Liberación del pago de publicación de un trabajo (baja de precio, cancelación). */
-export async function liberacionDeLaPublicacion(job: { publicationPaymentId?: string | null }): Promise<LiberacionDeUnPago> {
-  if (!job?.publicationPaymentId) return {};
+/**
+ * Desde cuándo se usa y se retira una devolución que viene del pago de publicación de un trabajo (cancelación, baja de precio). Spec 009, T14: es la
+ * fecha de T13 (`devolucionDisponibleDesde`): el fin pactado más los días de reclamo, o la liberación de Mercado Pago si es posterior. El fin es el
+ * del contrato más tardío del trabajo (un aplazamiento lo mueve) o, sin contrato, el del trabajo publicado.
+ */
+export async function liberacionDeLaPublicacion(job: { id?: string | null; endDate?: Date | string | null; publicationPaymentId?: string | null }): Promise<LiberacionDeUnPago> {
   try {
     const { Payment } = await import('../models/sql/Payment.model.js');
-    const pago = await Payment.findByPk(job.publicationPaymentId, { attributes: ATRIBUTOS_DE_LIBERACION });
-    return { disponibleDesde: disponibleDesdeDeUnaDevolucion(pago as any), pagoId: pago ? String((pago as any).id) : undefined };
+    const { Contract } = await import('../models/sql/Contract.model.js');
+    const pago: any = job?.publicationPaymentId ? await Payment.findByPk(job.publicationPaymentId, { attributes: ATRIBUTOS_DE_LIBERACION }) : null;
+    const contratos: any[] = job?.id
+      ? await Contract.findAll({ where: { jobId: String(job.id) } as any, attributes: ATRIBUTOS_DEL_FIN, order: [['endDate', 'DESC']], limit: 1 })
+      : [];
+    const disponibleDesde = devolucionDisponibleDesde({ contrato: contratos[0] ?? null, trabajo: job, pago });
+    return { disponibleDesde, pagoId: pago ? String(pago.id) : undefined };
   } catch {
     return {}; // sin el dato no se inventa una espera
   }
 }
 
 /** `disponibleDesde` de una devolución que viene del pago de publicación de un trabajo (baja de precio, cancelación). */
-export async function disponibleDesdeDeLaPublicacion(job: { publicationPaymentId?: string | null }): Promise<string | undefined> {
+export async function disponibleDesdeDeLaPublicacion(job: { id?: string | null; endDate?: Date | string | null; publicationPaymentId?: string | null }): Promise<string | undefined> {
   return (await liberacionDeLaPublicacion(job)).disponibleDesde;
 }
 
 /**
- * Liberación del pago de un contrato (baja del precio de un contrato, cancelación aprobada, trabajador que no puede). Si el contrato no tiene un pago
- * propio —los trabajos de varios lugares y las cotizaciones se pagan con el pago de la publicación— se usa el de la publicación del trabajo: sin esto
- * esas devoluciones se tomaban por ya liberadas y entraban al saldo con la plata todavía en Mercado Pago.
+ * Desde cuándo se usa y se retira una devolución que viene del pago de un contrato (baja del precio, cancelación aprobada, trabajador que no puede).
+ * Spec 009, T14: la fecha de T13 con el fin del contrato. Si el contrato no tiene un pago propio —los trabajos de varios lugares y las cotizaciones se
+ * pagan con el pago de la publicación— se usa el de la publicación del trabajo: sin esto esas devoluciones se tomaban por ya liberadas y entraban al
+ * saldo con la plata todavía en Mercado Pago.
  */
 export async function liberacionDelPagoDelContrato(contractId: string): Promise<LiberacionDeUnPago> {
   try {
     const { Payment } = await import('../models/sql/Payment.model.js');
+    const { Contract } = await import('../models/sql/Contract.model.js');
+    const contrato: any = await Contract.findByPk(contractId, { attributes: ATRIBUTOS_DEL_FIN });
     let pago: any = await Payment.findOne({ where: { contractId }, attributes: ATRIBUTOS_DE_LIBERACION, order: [['createdAt', 'ASC']] });
-    if (!pago) {
-      const { Contract } = await import('../models/sql/Contract.model.js');
+    if (!pago && contrato?.jobId) {
       const { Job } = await import('../models/sql/Job.model.js');
-      const contrato: any = await Contract.findByPk(contractId, { attributes: ['id', 'jobId'] });
-      const trabajo: any = contrato?.jobId ? await Job.findByPk(contrato.jobId, { attributes: ['id', 'publicationPaymentId'] }) : null;
+      const trabajo: any = await Job.findByPk(contrato.jobId, { attributes: ['id', 'publicationPaymentId'] });
       if (trabajo?.publicationPaymentId) pago = await Payment.findByPk(trabajo.publicationPaymentId, { attributes: ATRIBUTOS_DE_LIBERACION });
     }
-    return pago ? { disponibleDesde: disponibleDesdeDeUnaDevolucion(pago), pagoId: String(pago.id) } : {};
+    if (!pago && !contrato) return {};
+    return { disponibleDesde: devolucionDisponibleDesde({ contrato, pago }), ...(pago ? { pagoId: String(pago.id) } : {}) };
   } catch {
     return {};
   }

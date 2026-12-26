@@ -35,6 +35,7 @@ jest.mock('node-cron', () => ({ __esModule: true, default: { schedule: () => und
 import { User } from '../../server/models/sql/User.model.js';
 import { Contract } from '../../server/models/sql/Contract.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
+import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
 import { Dispute } from '../../server/models/sql/Dispute.model.js';
 import { AppSetting } from '../../server/models/sql/AppSetting.model.js';
 import { WithdrawalRequest } from '../../server/models/sql/WithdrawalRequest.model.js';
@@ -77,6 +78,9 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
   const completar = (quien: any, pedido: any) => request(app).post(`/api/admin/withdrawals/${pedido.id}/complete`).set(con(quien)).send({ proofOfTransfer: '/uploads/payment-proofs/prueba.pdf' });
   const estadoDelRetiro = async (p: any) => ((await WithdrawalRequest.findByPk(p.id)) as any).status as string;
   const saldoDe = async (u: any) => Number(((await User.findByPk(u.id)) as any).balanceArs) || 0;
+  // Spec 009, T14: lo que vuelve de una cancelación puede quedar a favor PENDIENTE hasta la fecha de T13; acá se mide cuánto se repartió, no cuándo.
+  const aFavorDe = async (u: any) =>
+    (await saldoDe(u)) + (await BalanceTransaction.findAll({ where: { userId: u.id, status: 'pending' } as any })).reduce((t: number, f: any) => t + Number(f.amount), 0);
 
   const pagoPorTransferencia = async (monto: number) => {
     const cliente: any = await crearUsuario({ role: 'client' });
@@ -315,7 +319,7 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
       const owner = await delEquipo('owner');
       const caso = await pedidoDeCancelacion(30_000);
       const respuestas = await cruzados(() => [aprobarCancelacion(owner, caso.pedido), aprobarCancelacion(owner, caso.pedido)].map((p) => p.then((r) => r)));
-      expect(await saldoDe(caso.cliente)).toBe(30_000);
+      expect(await aFavorDe(caso.cliente)).toBe(30_000);
       expect(respuestas.filter((r) => r.status === 200)).toHaveLength(1);
       expect(await usado(owner)).toBe(30_000);
     });
@@ -330,7 +334,7 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
         ]);
         expect(respuestas.filter((r) => r.status === 200)).toHaveLength(1);
         const aprobado = (await estadoDelPedido(caso.pedido)) === 'approved';
-        expect(await saldoDe(caso.cliente)).toBe(aprobado ? 30_000 : 0);
+        expect(await aFavorDe(caso.cliente)).toBe(aprobado ? 30_000 : 0);
         expect(await estadoDelContrato(caso.contrato)).toBe(aprobado ? 'cancelled' : 'accepted');
       }
     });

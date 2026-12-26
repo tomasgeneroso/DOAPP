@@ -56,7 +56,6 @@ describe('009 T12 · no vuelve ningún camino viejo de la plata que sale', () =>
   it('refundPayment( solo en mercadopago.ts y en los lugares que el bloque E todavía tiene que pasar al saldo', () => {
     // Cada tarea del bloque E saca su lugar de esta lista cuando la devolución pasa al saldo.
     const PENDIENTES_DEL_BLOQUE_E: Record<string, string> = {
-      'server/services/jobCancellation.ts': 'T14 (cancelaciones)',
       'server/services/disputeResolution.ts': 'T15 (reclamos)',
       'server/routes/admin/payments.ts': 'T16 (devolución desde el panel)',
     };
