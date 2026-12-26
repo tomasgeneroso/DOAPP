@@ -131,6 +131,30 @@ export function disponibleDesdeDeUnCobro(
   return d.getTime() > ahora.getTime() ? d.toISOString() : undefined;
 }
 
+/**
+ * Spec 009, T13 (C2 y P1): desde cuándo se puede retirar una devolución que vuelve al saldo del cliente (cancelación, reclamo, devolución desde
+ * el panel). La plata ya no vuelve al medio de pago: queda en el saldo, y se protege igual que el cobro del trabajador, porque con Mercado Pago el
+ * cliente todavía puede reclamar desde su cuenta y convertirlo en un contracargo.
+ *   - Si el trabajo terminó: la misma fecha que tendría el cobro del trabajador (`disponibleDesdeDeUnCobro`, C2).
+ *   - Si no: la posterior entre el fin pactado (`endDate` del contrato o, sin contrato, del trabajo publicado) más los días de reclamo, y la
+ *     liberación de Mercado Pago (P1). Una transferencia o un pago con saldo no esperan ninguna liberación (`liberaMpEl` da null), sí el reclamo.
+ * Devuelve el ISO de esa fecha, o undefined si ya está disponible.
+ */
+export function devolucionDisponibleDesde(p: {
+  contrato?: (ContratoParaLiberar & { status?: string | null }) | null;
+  trabajo?: { endDate?: Date | string | null } | null;
+  pago: PagoParaLiberar | null | undefined;
+  ahora?: Date;
+}): string | undefined {
+  const ahora = p.ahora ?? new Date();
+  if (p.contrato && String(p.contrato.status) === 'completed') return disponibleDesdeDeUnCobro(p.contrato, p.pago, ahora);
+  const conFin = p.contrato?.endDate ? p.contrato : p.trabajo;
+  const venceElReclamo = vencePlazoDeReclamo(conFin, PAGO_TRABAJADOR_RETENCION_DIAS)?.getTime() ?? 0;
+  const liberaMp = liberaMpEl(p.pago)?.getTime() ?? 0;
+  const desde = Math.max(venceElReclamo, liberaMp);
+  return desde > ahora.getTime() ? new Date(desde).toISOString() : undefined;
+}
+
 export interface SaldoRetirable {
   /** Todo lo que figura en la cuenta. */
   total: number;
