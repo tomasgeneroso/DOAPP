@@ -55,25 +55,29 @@ describe('opciones de devolución', () => {
   });
 });
 
-describe('la devolución exige el comprobante y queda anotada', () => {
-  it('el servidor pide el comprobante antes de mover plata y guarda la regla, el medio y el archivo', () => {
+// Spec 009, T16: la devolución vuelve al saldo del cliente; ya no hay reembolso en Mercado Pago que respaldar, así que el comprobante pasó a opcional.
+describe('la devolución va al saldo y queda anotada', () => {
+  it('el servidor acepta un respaldo opcional (y rechaza uno que no se subió desde el panel) y guarda la regla, el medio y el archivo', () => {
     const s = leer('server/routes/admin/payments.ts');
-    expect(s).toContain("code: 'COMPROBANTE_REQUERIDO'");
+    expect(s).not.toContain("code: 'COMPROBANTE_REQUERIDO'");
+    expect(s).toContain("code: 'COMPROBANTE_INVALIDO'");
+    expect(s).toContain("medio: 'saldo'");
     expect(s).toContain('const entradaDeDevolucion = {');
     expect(s).toContain('comisionDescontada:');
     expect(s).toContain('devoluciones: [...(Array.isArray(bloqueado.metadata?.devoluciones)');
     expect(s).toContain('/:paymentId/refund-info');
-    // el comprobante se valida ANTES de llamar a Mercado Pago
-    expect(s.indexOf("code: 'COMPROBANTE_REQUERIDO'")).toBeLessThan(s.indexOf("actionType: tipoAccion"));
+    // el respaldo se valida ANTES de mover plata
+    expect(s.indexOf("code: 'COMPROBANTE_INVALIDO'")).toBeLessThan(s.indexOf("actionType: tipoAccion"));
   });
 
-  it('la ventana de devolver muestra las partes, lo devuelto por camino, las opciones y no deja devolver sin subir el comprobante', () => {
+  it('la ventana de devolver muestra las partes, lo devuelto por camino, las opciones, dice que va al saldo y no exige el comprobante', () => {
     const f = leer('client/components/admin/RefundModal.tsx');
     expect(f).toContain('data-testid="partes-del-pago"');
     expect(f).toContain('Ya acreditado al saldo del cliente');
     expect(f).toContain('opcion-${o.clave}');
-    expect(f).toContain("'Subí el comprobante'");
-    expect(f).toContain('comprobanteUrl: comprobante.url');
+    expect(f).not.toContain("'Subí el comprobante'");
+    expect(f).toContain('comprobanteUrl: comprobante?.url');
+    expect(f).toContain('data-testid="devolucion-al-saldo"');
   });
 
   it('Pagos tiene la clasificación «Devueltos» con el detalle de cada devolución', () => {

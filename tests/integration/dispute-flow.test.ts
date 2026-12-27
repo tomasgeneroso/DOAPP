@@ -249,7 +249,10 @@ describe('Dispute Flow - End to End Integration', () => {
 
       expect(updatedContract?.status).toBe('cancelled');
       expect(updatedContract?.paymentStatus).toBe('refunded');
-      expect(updatedPayment?.status).toBe('refunded');
+      // Spec 009, T16: la devolución fue al saldo del cliente; el pago no se marca `refunded` (eso queda para un reembolso real de Mercado Pago, que
+      // frena el pendiente) y queda cerrado al saldo.
+      expect(updatedPayment?.status).toBe('completed');
+      expect((updatedPayment as any)?.metadata?.cerradoAlSaldo).toBe(true);
     });
   });
 

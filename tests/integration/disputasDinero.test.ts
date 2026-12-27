@@ -91,7 +91,9 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     expect(mockReembolsar).not.toHaveBeenCalled();
     expect(await devueltoAlSaldo(e.cliente)).toEqual([[50000, 'pending']]);
     expect(await estadoDe(disputa.id)).toBe('resolved_refunded');
-    expect(Number((await pagoDe(pago.id)).refundedAmount)).toBe(50000);
+    // Spec 009, T16: lo devuelto está en el libro del cliente (con el pago), no en `refundedAmount`, que es lo que volvió por Mercado Pago.
+    const p = await pagoDe(pago.id);
+    expect([Number(p.refundedAmount) || 0, p.status, p.metadata?.cerradoAlSaldo]).toEqual([0, 'completed', true]);
   });
 
   it('una devolución parcial devuelve el monto pedido', async () => {
@@ -127,7 +129,7 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     const r = await resolver(admin, disputa.id, { resolutionType: 'full_refund' });
     expect(r.status).toBe(200);
     expect(await devueltoAlSaldo(e.cliente)).toEqual([[50000, 'pending']]);
-    expect((await pagoDe(pago.id)).status).toBe('refunded');
+    expect((await pagoDe(pago.id)).metadata?.cerradoAlSaldo).toBe(true);
     expect(mockReembolsar).not.toHaveBeenCalled();
   });
 

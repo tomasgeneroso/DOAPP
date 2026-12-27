@@ -162,7 +162,8 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
     // 'refunded' significa caso cerrado, no necesariamente saldo cero: una
     // cancelación cierra reteniendo el costo de pasarela. En los dos casos no
     // se devuelve nada más.
-    if (payment.status === 'refunded') {
+    // Spec 009, T16: un pago que se cerró devolviendo al saldo y reteniendo un resto queda con `metadata.cerradoAlSaldo` (no se marca `refunded`: ver abajo).
+    if (payment.status === 'refunded' || (payment as any).metadata?.cerradoAlSaldo === true) {
       res.status(400).json({
         success: false,
         message: "Este pago ya está cerrado: no admite más devoluciones.",
@@ -258,13 +259,14 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       return;
     }
 
-    // El comprobante va PRIMERO (pedido del dueño, 2026-11-20): no se devuelve plata sin el archivo que la respalda (la captura del reembolso en Mercado Pago, el
-    // comprobante del banco). Tiene que ser un archivo que se acaba de subir por /upload-proof: la dirección no puede apuntar a otro lado.
-    if (typeof comprobanteUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.-]+$/.test(comprobanteUrl)) {
+    // Spec 009, T16: el comprobante era la captura del reembolso en Mercado Pago (pedido del dueño, 2026-11-20). Ya no hay reembolso en Mercado Pago (la plata
+    // vuelve al saldo), así que no es obligatorio; si se adjunta un respaldo, tiene que ser un archivo recién subido por /upload-proof.
+    const hayComprobante = comprobanteUrl !== undefined && comprobanteUrl !== null && comprobanteUrl !== '';
+    if (hayComprobante && (typeof comprobanteUrl !== 'string' || !/^\/uploads\/payment-proofs\/[\w.-]+$/.test(comprobanteUrl))) {
       res.status(400).json({
         success: false,
-        code: 'COMPROBANTE_REQUERIDO',
-        message: 'Para devolver dinero primero subí el comprobante de la devolución (imagen o PDF).',
+        code: 'COMPROBANTE_INVALIDO',
+        message: 'El respaldo adjunto no es un archivo subido desde el panel (imagen o PDF).',
       });
       return;
     }
@@ -305,52 +307,47 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       return;
     }
 
-    /**
-     * Cuándo se usa el endpoint "total" de MercadoPago.
-     *
-     * Sólo cuando NO se devolvió nada antes y se está devolviendo todo. Si ya
-     * hubo una devolución parcial, se pide el remanente como otra parcial, con
-     * el monto explícito.
-     *
-     * La razón es que MercadoPago no documenta qué hace una devolución total
-     * sobre un pago que ya tiene una parcial encima: podría devolver sólo el
-     * resto, o podría intentar el total y fallar. Su propia recomendación es
-     * calcular el remanente y pedirlo como parcial. Ante una ambigüedad sobre
-     * plata, se toma el camino cuyo resultado es único.
-     */
-    const nadaDevueltoAun = yaDevuelto <= 0.01;
-    const usarTotal = nadaDevueltoAun && importe >= total - 0.01;
-    const tipoAccion = usarTotal ? 'REFUND_TOTAL' : 'REFUND_PARTIAL';
+    const tipoAccion = yaDevuelto <= 0.01 && importe >= total - 0.01 ? 'REFUND_TOTAL' : 'REFUND_PARTIAL';
+
+    // Spec 009, T16: la devolución vuelve al SALDO del cliente, pendiente hasta la fecha de T13 (el fin pactado más los días de reclamo, o la liberación
+    // del pago si es posterior). No se le pide nada a Mercado Pago. El asiento lleva el pago (`pagoOrigenId`): lo cuenta `acreditadoAlSaldoPorElPago`, y
+    // la liquidación mira ese pago, así que si después llega un reembolso o un contracargo de Mercado Pago el pendiente se frena.
+    const { devolucionDisponibleDesde } = await import("../../services/liberacionDeSaldo.js");
+    const contratoDeLaDevolucion: any = como.contratoId ? await Contract.findByPk(como.contratoId, { attributes: ['id', 'jobId', 'status', 'endDate', 'clientConfirmedAt', 'updatedAt'] }) : null;
+    const trabajoDelPago: any = !contratoDeLaDevolucion && (payment as any).jobId ? await Job.findByPk(String((payment as any).jobId), { attributes: ['id', 'endDate'] }) : null;
+    const disponibleDesde = devolucionDisponibleDesde({ contrato: contratoDeLaDevolucion, trabajo: trabajoDelPago, pago: payment as any });
 
     const { executeFinancialAction } = await import("../../services/paymentActions.js");
-    const mercadoPagoService = (await import("../../services/mercadopago.js")).default;
+    const { acreditarDevolucion } = await import("../../services/quotePayment.js");
 
     const resultado = await executeFinancialAction(
       {
         contractId: como.contratoId,
         paymentId: String(payment.id),
-        provider: 'mercadopago',
+        provider: 'saldo',
         actionType: tipoAccion,
         amount: importe,
         currency: String(payment.currency || 'ARS'),
         executedById: adminId,
         requestPayload: { motivo: String(motivo).trim(), montoSolicitado: importe },
       },
-      // La llamada al proveedor va fuera de la transacción: la reserva ya
-      // ocupó el lugar, así que si esto falla nadie más pudo colarse.
       async () => {
         try {
-          const r = await mercadoPagoService.refundPayment(
-            payment.mercadopagoPaymentId!,
-            'mercadopago',
-            usarTotal ? undefined : importe,
-          );
-          return { ok: true, resourceId: r.refundId };
+          await acreditarDevolucion(String(payment.payerId), importe, `Devolución del pago ${String(payment.id).slice(0, 8)}: ${String(motivo).trim()}`, {
+            relatedModel: 'Payment',
+            relatedId: String(payment.id),
+            metadata: {
+              pagoOrigenId: String(payment.id),
+              origen: 'devolucion_desde_el_panel',
+              motivo: String(motivo).trim(),
+              ...(como.contratoId ? { contractId: como.contratoId } : {}),
+              ...((payment as any).jobId ? { jobId: String((payment as any).jobId) } : {}),
+              ...(disponibleDesde ? { disponibleDesde } : {}),
+            },
+          });
+          return { ok: true, resourceId: `saldo:${payment.id}` };
         } catch (e: any) {
-          // Se devuelve el fallo en vez de lanzarlo: así la reserva queda
-          // marcada como FAILED y el contrato vuelve a estar disponible para
-          // otro intento. Una excepción dejaría la reserva colgada en CREATED
-          // y bloquearía cualquier movimiento futuro sobre ese contrato.
+          // Se devuelve el fallo en vez de lanzarlo: la reserva queda FAILED y el pago vuelve a estar disponible para otro intento.
           return { ok: false, error: e.message };
         }
       },
@@ -373,8 +370,8 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
     // El comprobante de la devolución queda guardado con el pago (se ve en «Detalles del pago (equipo)» como un comprobante del equipo) y la devolución anotada con todo
     // lo que la explica: qué regla se usó, si se descontó la comisión, el monto, el medio y el archivo. Es lo que muestra la clasificación «Devueltos» de Pagos.
     const referenciaDeLaDevolucion = String(referencia || '').trim().slice(0, 120);
-    const existentesDeComprobantes = await PaymentProof.count({ where: { paymentId: String(payment.id) } });
-    const comprobante: any = await PaymentProof.create({
+    const existentesDeComprobantes = hayComprobante ? await PaymentProof.count({ where: { paymentId: String(payment.id) } }) : 0;
+    const comprobante: any = !hayComprobante ? null : await PaymentProof.create({
       paymentId: String(payment.id),
       userId: adminId,
       kind: 'admin_verification',
@@ -406,9 +403,9 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       ivaComision: desglose.ivaComision,
       procesamientoRetenido: claveDeOpcion === 'cancelacion_a_tiempo' || claveDeOpcion === 'cancelacion_con_trabajador' ? Math.round((desglose.procesamiento + desglose.ivaProcesamiento) * 100) / 100 : null,
       cierraElPago: esFinal,
-      medio: 'mercadopago',
-      idDeLaDevolucionEnMercadoPago: (resultado.action as any)?.externalReference ?? null,
-      comprobanteUrl,
+      medio: 'saldo',
+      disponibleDesde: disponibleDesde ?? null,
+      comprobanteUrl: hayComprobante ? comprobanteUrl : null,
       comprobanteId: comprobante?.id ? String(comprobante.id) : null,
       referencia: referenciaDeLaDevolucion || null,
       motivo: String(motivo).trim(),
@@ -427,32 +424,19 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
         yaAnotada = true;
         return;
       }
-      const acumulado = Math.round(((Number(bloqueado.refundedAmount) || 0) + importe) * 100) / 100;
-      bloqueado.refundedAmount = acumulado;
+      // Spec 009, T16: la plata no salió por Mercado Pago, así que `refundedAmount` no cambia y el pago no se marca `refunded` (lo hace la conciliación si
+      // Mercado Pago lo devuelve de verdad, y eso es lo que frena el pendiente). Lo devuelto está en el libro del cliente con `pagoOrigenId`; si se
+      // devolvió todo, o la opción cierra el pago reteniendo un resto, queda `cerradoAlSaldo`.
       bloqueado.refundedAt = new Date();
       bloqueado.refundedBy = adminId;
-      bloqueado.metadata = { ...(bloqueado.metadata || {}), devoluciones: [...(Array.isArray(bloqueado.metadata?.devoluciones) ? bloqueado.metadata.devoluciones : []), entradaDeDevolucion] };
+      const alSaldo = Math.round((acreditadoAlSaldo + (Number(bloqueado.refundedAmount) || 0) + importe) * 100) / 100;
+      const seDevolvioTodo = alSaldo >= Number(bloqueado.amount) - 0.01;
+      bloqueado.metadata = {
+        ...(bloqueado.metadata || {}),
+        devoluciones: [...(Array.isArray(bloqueado.metadata?.devoluciones) ? bloqueado.metadata.devoluciones : []), entradaDeDevolucion],
+        ...(seDevolvioTodo || esFinal ? { cerradoAlSaldo: true } : {}),
+      };
       bloqueado.changed('metadata', true);
-
-      /**
-       * Cuándo el pago queda cerrado.
-       *
-       * Hay dos formas y las dos son válidas:
-       *
-       *   se devolvió todo    no queda saldo, no hay nada más que hacer.
-       *   se cerró el caso    queda un resto retenido a propósito -- el costo
-       *                       de pasarela en una cancelación, o la parte que
-       *                       corresponde al trabajador en una disputa
-       *                       resuelta a medias -- y no va a haber otra
-       *                       devolución.
-       *
-       * Sin la segunda, una cancelación quedaría abierta para siempre: para
-       * MercadoPago es una devolución parcial (no se devolvió el 100%), pero
-       * para el negocio está terminada. Dejarla abierta significa que alguien
-       * puede devolver el resto por error meses después.
-       */
-      const seDevolvioTodo = acumulado >= Number(bloqueado.amount) - 0.01;
-      if (seDevolvioTodo || esFinal) bloqueado.status = 'refunded';
       await bloqueado.save({ transaction: t });
     });
     if (yaAnotada) {
@@ -481,8 +465,10 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       metadata: {
         montoOriginal: total,
         opcion: claveDeOpcion,
-        comprobanteUrl,
-        parcial: !usarTotal,
+        comprobanteUrl: hayComprobante ? comprobanteUrl : null,
+        parcial: tipoAccion === 'REFUND_PARTIAL',
+        destino: 'saldo',
+        disponibleDesde: disponibleDesde ?? null,
         motivo: String(motivo).trim(),
         idDevolucion: (resultado.action as any)?.externalReference,
         topeDiario: tope.detalle,
@@ -500,8 +486,10 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       category: 'payment',
       title: 'Te devolvimos tu dinero',
       message:
-        `Se devolvieron $${importe.toLocaleString('es-AR')} a tu medio de pago original. ` +
-        'Según el banco, puede tardar unos días en aparecer en tu resumen.',
+        `Se acreditaron $${importe.toLocaleString('es-AR')} a tu saldo` +
+        (disponibleDesde && new Date(disponibleDesde).getTime() > Date.now()
+          ? `. Vas a poder usarlos o retirarlos desde el ${new Date(disponibleDesde).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}.`
+          : ', disponibles para usar o retirar.'),
       relatedModel: 'Payment',
       relatedId: payment.id,
       sentVia: ['in_app'],
@@ -509,8 +497,8 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
 
     res.json({
       success: true,
-      message: `Se devolvieron $${importe.toLocaleString('es-AR')}.`,
-      devolucion: { monto: importe, parcial: !usarTotal },
+      message: `Se acreditaron $${importe.toLocaleString('es-AR')} al saldo del cliente.`,
+      devolucion: { monto: importe, parcial: tipoAccion === 'REFUND_PARTIAL', destino: 'saldo', disponibleDesde: disponibleDesde ?? null },
     });
   } catch (error: any) {
     console.error("Error procesando la devolución:", error);
@@ -1040,7 +1028,7 @@ router.get("/pending", protect, requireRole('admin', 'super_admin', 'owner'), as
     } else if (status === 'devueltos') {
       // «Devueltos» (pedido del dueño, 2026-11-20): pagos con algo devuelto por Mercado Pago, cerrados como devueltos o con devoluciones anotadas (las nuevas traen la
       // regla usada, el monto, el medio y el comprobante).
-      condiciones.push(literal(`("Payment"."status" = 'refunded' OR COALESCE("Payment"."refunded_amount", 0) > 0 OR ("Payment"."metadata"->'devoluciones') IS NOT NULL)`));
+      condiciones.push(literal(`("Payment"."status" = 'refunded' OR COALESCE("Payment"."refunded_amount", 0) > 0 OR ("Payment"."metadata"->'devoluciones') IS NOT NULL OR ("Payment"."metadata"->>'cerradoAlSaldo') = 'true')`));
     } else if (status && status !== 'unverified') {
       where.status = status;
     } else {

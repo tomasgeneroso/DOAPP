@@ -271,7 +271,10 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
     case 'partial_refund': {
       // Cuánto vuelve. En full_refund se devuelve el PRECIO del trabajo: la comisión de la plataforma no se reembolsa (término 7.5) y su IVA viaja con
       // ella. En partial_refund es lo que decidió quien resolvió.
-      const yaDevuelto = Number((payment as any)?.refundedAmount) || 0;
+      // Spec 009, T16: lo devuelto cuenta en los dos lugares: lo que volvió por Mercado Pago (`refundedAmount`) y lo que ya se acreditó al saldo del
+      // cliente por este pago (el libro, con `pagoOrigenId`).
+      const { acreditadoAlSaldoPorElPago } = await import('./controlesDeDinero.js');
+      const yaDevuelto = (Number((payment as any)?.refundedAmount) || 0) + (payment ? await acreditadoAlSaldoPorElPago(String(payment.id)) : 0);
       const disponible = Math.round((total - yaDevuelto) * 100) / 100;
 
       const precioContrato = Number((contract as any).allocatedAmount || (contract as any).price) || 0;
@@ -328,8 +331,9 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
                   disputeId: String(dispute.id),
                   contractId: String(contract.id),
                   jobId: (contract as any).jobId ? String((contract as any).jobId) : undefined,
-                  // No se llama `pagoId` ni `pagoOrigenId`: la liquidación frena lo que sale de un pago con reembolso, y este pago lo tiene justamente por esta devolución.
-                  pagoDelReclamo: String(payment.id),
+                  // Spec 009, T16: lleva el pago como cualquier devolución al saldo. El pago no se marca `refunded` por esto (ver abajo), así que la liquidación
+                  // solo frena el pendiente si después llega un reembolso o un contracargo de Mercado Pago.
+                  pagoOrigenId: String(payment.id),
                   ...(disponibleDesde ? { disponibleDesde } : {}),
                 },
               });
@@ -344,15 +348,14 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
           return { ok: false, motivo: r.message || 'no se pudo procesar la devolucion', ...(r.reason === 'CAP_EXCEEDED' ? { codigo: 'CAP_EXCEEDED' } : {}) };
         }
 
-        const acumulado = Math.round((yaDevuelto + devuelto) * 100) / 100;
+        // La disputa cierra el pago aunque quede un resto: lo que no volvió al cliente es del trabajador o de la plataforma, y no se va a devolver
+        // después. Spec 009, T16: la plata no salió por Mercado Pago, así que `refundedAmount` no cambia y el pago no queda `refunded` (lo marca la
+        // conciliación si Mercado Pago lo devuelve de verdad); queda `completed` y cerrado al saldo.
         await payment.update({
-          refundedAmount: acumulado,
           refundedAt: new Date(),
           refundedBy: p.resueltoPor ?? null,
-          // La disputa cierra el pago aunque quede un resto: lo que no volvio
-          // al cliente es del trabajador o de la plataforma, y no se va a
-          // devolver despues.
-          status: 'refunded',
+          status: 'completed',
+          metadata: { ...((payment as any).metadata || {}), cerradoAlSaldo: true, devueltoAlSaldoPorReclamo: devuelto, disputeId: String(dispute.id) },
         } as any);
       }
 

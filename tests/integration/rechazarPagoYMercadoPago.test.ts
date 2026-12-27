@@ -192,16 +192,15 @@ describe('rechazar y aprobar un pago: DOAPP y Mercado Pago tienen que coincidir'
       expect(Number((await pagoDe(pago.id)).refundedAmount) || 0).toBe(0);
     });
 
-    it('sin el comprobante de la devolución no se devuelve (primero se sube el archivo) y no se toca nada', async () => {
+    // Spec 009, T16: la devolución va al saldo del cliente, así que el comprobante del reembolso en Mercado Pago ya no existe: es un respaldo opcional.
+    it('sin comprobante ya no se frena por eso; un respaldo que no salió de la subida sí se rechaza, antes de tocar nada', async () => {
       const { pago } = await publicacion({ status: 'completed', enMp: true });
       const r = await devolver(pago.id, { opcion: 'total' });
-      expect(r.status).toBe(400);
-      expect(r.body.code).toBe('COMPROBANTE_REQUERIDO');
-      expect(Number((await pagoDe(pago.id)).refundedAmount) || 0).toBe(0);
-      // una dirección que no salió de la subida tampoco vale
+      expect(r.body.code).not.toBe('COMPROBANTE_REQUERIDO');
       const r2 = await devolver(pago.id, { opcion: 'total', comprobanteUrl: 'https://ejemplo.com/comprobante.png' });
       expect(r2.status).toBe(400);
-      expect(r2.body.code).toBe('COMPROBANTE_REQUERIDO');
+      expect(r2.body.code).toBe('COMPROBANTE_INVALIDO');
+      expect(Number((await pagoDe(pago.id)).refundedAmount) || 0).toBe(0);
     });
 
     it('la información previa separa lo devuelto por Mercado Pago de lo acreditado al saldo y marca lo acreditado de más', async () => {

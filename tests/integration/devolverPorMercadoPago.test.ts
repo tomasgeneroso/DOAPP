@@ -12,9 +12,18 @@ import jwt from 'jsonwebtoken';
  *
  * La regla (dueño, 2026-12-01): la devolución queda atada a su contrato; se puede devolver cuando no hay nadie elegido, y entonces no hay
  * contrato: queda atada a la publicación y al pago.
+ *
+ * Spec 009, T16: la devolución ya no sale por Mercado Pago: vuelve al SALDO del cliente (pendiente hasta la fecha de T13). Las mismas reglas se
+ * miden sobre el libro: una sola devolución por contrato o pago, apretado dos veces acredita una vez, y si la acreditación falla no queda nada
+ * anotado y se puede reintentar. Que no se le pida nada a Mercado Pago se mira en cada caso.
  */
 const mockReembolsar = jest.fn<(...a: unknown[]) => Promise<unknown>>();
 jest.mock('../../server/services/mercadopago.js', () => ({ __esModule: true, default: { refundPayment: (...a: unknown[]) => mockReembolsar(...a), getPayment: async () => ({}) } }));
+const mockAcreditar = jest.fn<(...a: unknown[]) => Promise<unknown>>();
+jest.mock('../../server/services/quotePayment.js', () => {
+  const real: any = (jest as any).requireActual('../../server/services/quotePayment.js');
+  return { __esModule: true, ...real, acreditarDevolucion: (...a: unknown[]) => mockAcreditar(real, ...a) };
+});
 jest.mock('../../server/index.js', () => {
   const nada: any = new Proxy(function () {}, { get: () => nada, apply: () => nada });
   return { __esModule: true, socketService: nada };
@@ -23,6 +32,7 @@ jest.mock('../../server/index.js', () => {
 import { Payment } from '../../server/models/sql/Payment.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { PaymentAction } from '../../server/models/sql/PaymentAction.model.js';
+import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
 import { egresoDelDia } from '../../server/services/paymentSafeguards.js';
 import { crearUsuario, crearTrabajo, crearContrato, crearEscenario } from '../helpers/fixtures.js';
 
@@ -36,8 +46,9 @@ describe('Devolver por Mercado Pago', () => {
   const informacion = (id: string) => request(app).get(`/api/admin/payments/${id}/refund-info`).set(con(dueno));
   const pagoDe = async (id: string) => (await Payment.findByPk(id)) as any;
   const accionesDe = (paymentId: string) => PaymentAction.findAll({ where: { paymentId } }) as Promise<any[]>;
-  /** Lo que de verdad se le pidió devolver a Mercado Pago (sin monto = el pago entero). */
-  const pedidoAMp = (total: number) => mockReembolsar.mock.calls.reduce((suma, c) => suma + Number(c[2] ?? total), 0);
+  /** Lo que de verdad se acreditó al saldo del cliente por este pago. */
+  const alSaldo = async (pagoId: string) =>
+    ((await BalanceTransaction.findAll({ where: { type: 'refund' } as any })) as any[]).filter((f) => String(f.metadata?.pagoOrigenId) === String(pagoId)).map((f) => Number(f.amount));
 
   beforeAll(async () => {
     app = express();
@@ -48,6 +59,8 @@ describe('Devolver por Mercado Pago', () => {
   beforeEach(() => {
     mockReembolsar.mockReset();
     mockReembolsar.mockImplementation(async () => ({ refundId: `devolucion-${Date.now()}-${++serie}` }));
+    mockAcreditar.mockReset();
+    mockAcreditar.mockImplementation(async (real: any, ...a: unknown[]) => real.acreditarDevolucion(...a));
   });
 
   const pagoMp = (over: Record<string, unknown>) =>
@@ -78,9 +91,9 @@ describe('Devolver por Mercado Pago', () => {
       const r = await devolver(pago.id);
       expect(r.body.message ?? '').not.toMatch(/contrato no existe/);
       expect(r.status).toBe(200);
-      expect(mockReembolsar).toHaveBeenCalledTimes(1);
-      expect(mockReembolsar.mock.calls[0][0]).toBe(pago.mercadopagoPaymentId);
-      expect((await pagoDe(pago.id)).status).toBe('refunded');
+      expect(mockReembolsar).not.toHaveBeenCalled();
+      expect(await alSaldo(pago.id)).toEqual([10_000]);
+      expect((await pagoDe(pago.id)).metadata?.cerradoAlSaldo).toBe(true);
       const acciones = await accionesDe(pago.id);
       expect(acciones.map((a) => [a.contractId, a.status, Number(a.amount)])).toEqual([[null, 'SUCCEEDED', 10_000]]);
     });
@@ -121,20 +134,21 @@ describe('Devolver por Mercado Pago', () => {
       const repetido = await pagoMp({ payerId: cliente.id, jobId: trabajo.id });
 
       expect((await devolver(repetido.id)).status).toBe(200);
-      expect(mockReembolsar.mock.calls[0][0]).toBe(repetido.mercadopagoPaymentId);
+      expect(await alSaldo(repetido.id)).toEqual([10_000]);
+      expect(await alSaldo(pago.id)).toEqual([]);
       expect((await pagoDe(pago.id)).status).toBe('completed');
     });
 
-    it('apretado dos veces a la vez: Mercado Pago recibe un solo pedido', async () => {
+    it('apretado dos veces a la vez: se acredita al saldo una sola vez', async () => {
       const { pago } = await publicacion('cancelled');
-      mockReembolsar.mockImplementation(async () => {
+      mockAcreditar.mockImplementation(async (real: any, ...a: unknown[]) => {
         await new Promise((r) => setTimeout(r, 200));
-        return { refundId: `devolucion-${++serie}` };
+        return real.acreditarDevolucion(...a);
       });
       const respuestas = await Promise.all([devolver(pago.id), devolver(pago.id)]);
-      expect(mockReembolsar).toHaveBeenCalledTimes(1);
+      expect(mockAcreditar).toHaveBeenCalledTimes(1);
       expect(respuestas.filter((r) => r.status === 200)).toHaveLength(1);
-      expect(Number((await pagoDe(pago.id)).refundedAmount)).toBe(10_000);
+      expect(await alSaldo(pago.id)).toEqual([10_000]);
     });
 
     it('queda sumada en la cuenta del día de quien la hizo', async () => {
@@ -154,7 +168,7 @@ describe('Devolver por Mercado Pago', () => {
     });
   });
 
-  describe('nunca se anota como devuelto lo que no se le pidió a Mercado Pago', () => {
+  describe('nunca se anota como devuelto lo que no se acreditó', () => {
     it.each([['de otro monto', 500], ['del mismo monto', 1_000]])('una segunda devolución %s se rechaza, y lo anotado es lo que se pidió', async (_caso, monto) => {
       const pago = await pagoConContrato();
       expect((await devolver(pago.id, { opcion: 'personalizado', monto: 1_000 })).status).toBe(200);
@@ -162,25 +176,27 @@ describe('Devolver por Mercado Pago', () => {
       const segunda = await devolver(pago.id, { opcion: 'personalizado', monto });
       expect(segunda.status).toBe(409);
       expect(segunda.body.message).toMatch(/una sola devolución/);
-      expect(Number((await pagoDe(pago.id)).refundedAmount)).toBe(pedidoAMp(10_000));
+      expect(await alSaldo(pago.id)).toEqual([1_000]);
       expect((await pagoDe(pago.id)).metadata.devoluciones).toHaveLength(1);
       expect((await informacion(pago.id)).body.data.bloqueo.codigo).toBe('YA_HAY_UNA_DEVOLUCION');
     });
 
-    it.each([['con contrato', true], ['sin contrato', false]])('si Mercado Pago rechaza (%s), no se anota nada y se puede volver a intentar', async (_caso, conContrato) => {
+    it.each([['con contrato', true], ['sin contrato', false]])('si la acreditación falla (%s), no se anota nada y se puede volver a intentar', async (_caso, conContrato) => {
       const pago = conContrato ? await pagoConContrato() : (await publicacion('cancelled')).pago;
-      mockReembolsar.mockImplementationOnce(async () => {
-        throw new Error('Mercado Pago: sin saldo para devolver');
+      mockAcreditar.mockImplementationOnce(async () => {
+        throw new Error('la base no respondió');
       });
       const primera = await devolver(pago.id);
       expect(primera.status).toBe(409);
-      expect(Number((await pagoDe(pago.id)).refundedAmount || 0)).toBe(0);
+      expect(await alSaldo(pago.id)).toEqual([]);
+      expect((await pagoDe(pago.id)).metadata?.devoluciones ?? []).toHaveLength(0);
 
       const segunda = await devolver(pago.id);
       expect(segunda.body.message ?? '').not.toMatch(/adelanto/);
       expect(segunda.status).toBe(200);
-      expect(mockReembolsar).toHaveBeenCalledTimes(2);
-      expect(Number((await pagoDe(pago.id)).refundedAmount)).toBe(10_000);
+      expect(mockAcreditar).toHaveBeenCalledTimes(2);
+      expect(await alSaldo(pago.id)).toEqual([10_000]);
+      expect(mockReembolsar).not.toHaveBeenCalled();
     });
   });
 });

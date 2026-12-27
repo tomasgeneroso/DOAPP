@@ -55,9 +55,8 @@ describe('009 T12 · no vuelve ningún camino viejo de la plata que sale', () =>
 
   it('refundPayment( solo en mercadopago.ts y en los lugares que el bloque E todavía tiene que pasar al saldo', () => {
     // Cada tarea del bloque E saca su lugar de esta lista cuando la devolución pasa al saldo.
-    const PENDIENTES_DEL_BLOQUE_E: Record<string, string> = {
-      'server/routes/admin/payments.ts': 'T16 (devolución desde el panel)',
-    };
+    // T16 sacó el último (la devolución desde el panel): ya ningún lugar le pide un reembolso a Mercado Pago.
+    const PENDIENTES_DEL_BLOQUE_E: Record<string, string> = {};
     const conLlamada = [...codigo].filter(([f, t]) => f !== 'server/services/mercadopago.ts' && /\brefundPayment\s*\(/.test(t)).map(([f]) => f).sort();
     expect(conLlamada).toEqual(Object.keys(PENDIENTES_DEL_BLOQUE_E).sort());
   });

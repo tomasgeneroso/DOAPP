@@ -131,7 +131,9 @@ export async function comoSeDevuelvePorMercadoPago(pago: any): Promise<{ bloqueo
       return { bloqueo: { code: 'DEVOLUCION_SIN_RESPUESTA', message: `Hay una devolución de ${pesos(Number(previa.amount))} sin respuesta todavía. Mirá en Mercado Pago si salió antes de intentar otra cosa.` }, contratoId };
     }
     // La que salió y no llegó a anotarse en este pago se puede completar: es la misma y no se le vuelve a pedir a Mercado Pago.
-    const sinAnotar = String(previa.paymentId) === String(pago.id) && (Number(pago.refundedAmount) || 0) + 0.005 < Number(previa.amount);
+    // Spec 009, T16: una devolución al saldo no cambia `refundedAmount`; la que ya está en las devoluciones anotadas del pago (con el id de la acción) está anotada.
+    const anotada = (Array.isArray(pago.metadata?.devoluciones) ? pago.metadata.devoluciones : []).some((d: any) => String(d?.id) === String(previa.id));
+    const sinAnotar = String(previa.paymentId) === String(pago.id) && !anotada && (Number(pago.refundedAmount) || 0) + 0.005 < Number(previa.amount);
     if (!sinAnotar) return { bloqueo: { code: 'YA_HAY_UNA_DEVOLUCION', message: UNA_SOLA_DEVOLUCION(Number(previa.amount)) }, contratoId };
   }
   return { bloqueo: null, contratoId };

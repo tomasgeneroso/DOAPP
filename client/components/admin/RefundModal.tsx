@@ -17,8 +17,10 @@ import type { DesgloseDelPago, OpcionDeDevolucion, ClaveDeDevolucion } from '../
  * se deshace.
  *
  * Pedido del dueño, 2026-11-20: las partes del pago a la vista (precio, comisión, procesamiento, IVA), lo ya devuelto separado en «por Mercado Pago» y «al saldo del
- * cliente», las opciones de cancelación ya calculadas (a tiempo / con trabajador o fuera de plazo), devolución total y monto personalizado, y el COMPROBANTE primero:
- * no se puede devolver hasta subirlo.
+ * cliente», las opciones de cancelación ya calculadas (a tiempo / con trabajador o fuera de plazo), devolución total y monto personalizado.
+ *
+ * Spec 009, T16: lo devuelto vuelve al SALDO del cliente (no a su medio de pago) y queda pendiente hasta la fecha de liberación; después el cliente lo usa
+ * o pide su retiro. Ya no hay reembolso en Mercado Pago que respaldar, así que el comprobante es opcional.
  */
 
 interface Props {
@@ -108,7 +110,7 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
   const disponible = info?.disponible ?? 0;
   const importe = elegida?.clave === 'personalizado' ? Number(monto) : elegida?.monto ?? 0;
   const montoInvalido = elegida?.clave === 'personalizado' && monto.trim() !== '' && (!(importe > 0) || importe > disponible || Number.isNaN(importe));
-  const falta = !elegida ? 'Elegí qué devolver' : elegida.clave === 'personalizado' && !(importe > 0) ? 'Escribí el monto' : !comprobante ? 'Subí el comprobante' : motivo.trim().length < 10 ? 'Contá el motivo' : null;
+  const falta = !elegida ? 'Elegí qué devolver' : elegida.clave === 'personalizado' && !(importe > 0) ? 'Escribí el monto' : motivo.trim().length < 10 ? 'Contá el motivo' : null;
   const cierra = elegida ? (elegida.clave === 'personalizado' ? esFinal : elegida.cierraElPago) : false;
 
   const subirComprobante = async () => {
@@ -133,7 +135,7 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
   };
 
   const devolver = async () => {
-    if (falta || montoInvalido || !elegida || !comprobante) return;
+    if (falta || montoInvalido || !elegida) return;
 
     setEnviando(true);
     setError(null);
@@ -147,7 +149,7 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
           monto: elegida.clave === 'personalizado' ? importe : undefined,
           motivo: motivo.trim(),
           esFinal: elegida.clave === 'personalizado' ? esFinal : undefined,
-          comprobanteUrl: comprobante.url,
+          comprobanteUrl: comprobante?.url,
           referencia: referencia.trim() || undefined,
         }),
       });
@@ -305,9 +307,13 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
                 </div>
               )}
 
-              {/* El comprobante va primero: sin él no se devuelve. */}
+              <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:bg-sky-900/30 dark:text-sky-100" data-testid="devolucion-al-saldo">
+                Lo devuelto se acredita al <strong>saldo del cliente</strong>, no a su medio de pago. Queda pendiente hasta la fecha de liberación del pago (el fin del
+                trabajo más los días de reclamo); después lo puede usar en la app o pedir su retiro.
+              </p>
+
               <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3" data-testid="comprobante-de-devolucion">
-                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Comprobante de la devolución <span className="text-rose-600">*</span></p>
+                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">Respaldo de la devolución (opcional)</p>
                 {comprobante ? (
                   <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400" data-testid="comprobante-subido">
                     <CheckCircle className="h-4 w-4" /> {comprobante.nombre}
@@ -333,9 +339,9 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
                     </button>
                   </div>
                 )}
-                <label className="mb-1 mt-3 block text-xs font-medium text-slate-700 dark:text-slate-300" htmlFor="referencia-de-devolucion">N° de operación o de reembolso (opcional)</label>
+                <label className="mb-1 mt-3 block text-xs font-medium text-slate-700 dark:text-slate-300" htmlFor="referencia-de-devolucion">Referencia (opcional)</label>
                 <input id="referencia-de-devolucion" type="text" value={referencia} onChange={(e) => setReferencia(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Es el archivo que respalda la devolución (la captura del reembolso en Mercado Pago o el comprobante del banco). Queda guardado en el pago.</p>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Si hay un archivo que respalde la decisión (un mensaje, una captura), queda guardado en el pago.</p>
               </div>
 
               <div>
@@ -373,7 +379,7 @@ export default function RefundModal({ abierto, onCerrar, onListo, pago }: Props)
           {/* El monto final, grande y a la izquierda. Es el único número que
               importa en el momento de apretar. */}
           <div className="text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Se devuelven </span>
+            <span className="text-slate-500 dark:text-slate-400">Al saldo del cliente </span>
             <span className="font-bold text-lg text-slate-900 dark:text-white" data-testid="se-devuelven">{pesos(montoInvalido || !elegida ? 0 : importe)}</span>
           </div>
           <div className="flex gap-2">
