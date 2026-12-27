@@ -4,7 +4,8 @@ import express, { Express } from 'express';
 import jwt from 'jsonwebtoken';
 
 /**
- * Reembolso de pagos por TRANSFERENCIA (regla del dueño, 2026-11-09): el equipo devuelve el pago al saldo del cliente o a su banco, y el cliente puede pedirlo.
+ * Reembolso de pagos por TRANSFERENCIA (regla del dueño, 2026-11-09): el equipo devuelve el pago al saldo del cliente, y el cliente puede pedirlo. Spec 009, T17: ya no
+ * hay destino «banco» (da 410; lo prueba reembolsoTransferenciaAlSaldo009) y el pago queda `cerradoAlSaldo` en vez de `refunded`.
  *
  * Qué se comprueba: que la plata sale una sola vez (aunque dos personas aprieten juntas), que no se devuelve lo que sostiene una publicación o un contrato en marcha,
  * que nadie reembolsa un pago propio (salvo el dueño), que por encima del tope lo hace el dueño, y el circuito completo del pedido del cliente (crear, ver, retirar,
@@ -35,7 +36,6 @@ import { esPagoPorTransferencia, restanteReembolsable } from '../../server/servi
 import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 const MOTIVO = 'el cliente transfirió dos veces lo mismo';
-const COMPROBANTE = '/uploads/payment-proofs/admin-proof-prueba.pdf';
 
 describe('reembolsoPorTransferencia (las reglas solas)', () => {
   it('solo un pago por transferencia (sin id de pasarela) es reembolsable por acá', () => {
@@ -101,7 +101,7 @@ describe('reembolso de pagos por transferencia', () => {
   /* ---------------- el equipo reembolsa ---------------- */
 
   describe('POST /api/admin/payments/:id/refund-transfer', () => {
-    it('al SALDO: se acredita en el momento, el pago queda devuelto y el cliente recibe un aviso', async () => {
+    it('al SALDO: un pago sin trabajo que esperar se acredita en el momento, el pago queda cerrado al saldo y el cliente recibe un aviso', async () => {
       const p = await pagoDe(cliente.id);
       const antes = await saldoDe(cliente);
 
@@ -111,7 +111,7 @@ describe('reembolso de pagos por transferencia', () => {
       expect(r.body.data).toMatchObject({ monto: 5000, destino: 'saldo', completo: true, restante: 0 });
       expect(await saldoDe(cliente)).toBe(antes + 5000);
       const despues = await recargar(p.id);
-      expect(despues.status).toBe('refunded');
+      expect([despues.status, despues.metadata?.cerradoAlSaldo]).toEqual(['completed', true]);
       expect(despues.refundedBy).toBe(admin.id);
       const asiento: any = await BalanceTransaction.findOne({ where: { userId: cliente.id, type: 'refund' } as any, order: [['createdAt', 'DESC']] });
       expect(Number(asiento.amount)).toBe(5000);
@@ -129,7 +129,7 @@ describe('reembolso de pagos por transferencia', () => {
       expect(await saldoDe(cliente)).toBe(saldo);
     });
 
-    it('parcial al saldo y el resto al BANCO (con comprobante): cada centavo cuenta una vez', async () => {
+    it('parcial al saldo y después el resto: cada centavo cuenta una vez', async () => {
       const p = await pagoDe(cliente.id);
       const antes = await saldoDe(cliente);
 
@@ -139,21 +139,17 @@ describe('reembolso de pagos por transferencia', () => {
       expect((await recargar(p.id)).status).toBe('completed');
       expect(await restanteReembolsable(await recargar(p.id))).toBe(3000);
 
-      const demasiado = await reembolsar(admin, p.id, { destino: 'banco', monto: 3500, motivo: MOTIVO, comprobanteUrl: COMPROBANTE });
+      const demasiado = await reembolsar(admin, p.id, { monto: 3500, motivo: MOTIVO });
       expect(demasiado.status).toBe(400);
       expect(demasiado.body.code).toBe('REEMBOLSO_MONTO');
 
-      const sinComprobante = await reembolsar(admin, p.id, { destino: 'banco', motivo: MOTIVO });
-      expect(sinComprobante.status).toBe(400);
-      expect(sinComprobante.body.code).toBe('REEMBOLSO_SIN_COMPROBANTE');
-
-      const resto = await reembolsar(admin, p.id, { destino: 'banco', motivo: MOTIVO, comprobanteUrl: COMPROBANTE });
+      const resto = await reembolsar(admin, p.id, { motivo: MOTIVO });
       expect(resto.status).toBe(200);
-      expect(resto.body.data).toMatchObject({ monto: 3000, destino: 'banco', completo: true });
+      expect(resto.body.data).toMatchObject({ monto: 3000, destino: 'saldo', completo: true });
       const final = await recargar(p.id);
-      expect(final.status).toBe('refunded');
-      expect(Number(final.refundedAmount)).toBe(3000); // lo que salió al banco; lo del saldo está en el libro del cliente
-      expect(await saldoDe(cliente)).toBe(antes + 2000); // el banco no toca el saldo
+      expect([final.status, final.metadata?.cerradoAlSaldo, Number(final.refundedAmount) || 0]).toEqual(['completed', true, 0]);
+      expect(await saldoDe(cliente)).toBe(antes + 5000);
+      expect((await reembolsar(admin, p.id, { motivo: MOTIVO })).status).toBe(409);
     });
 
     it('dos personas que aprietan juntas: sale UNA vez', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, Loader2, AlertTriangle, Wallet, Landmark } from "lucide-react";
+import { X, Loader2, AlertTriangle, Wallet } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import Transicion from "../ui/Transicion";
 
@@ -7,7 +7,8 @@ import Transicion from "../ui/Transicion";
  * Reembolsar un pago hecho por TRANSFERENCIA (lo hace una persona del equipo).
  *
  * Sirve para dos cosas: devolver un pago por iniciativa propia, o aprobar el pedido que hizo el cliente (`pedido`). Un pago de Mercado Pago no pasa por acá (botón «Devolver»).
- * Sale por una de dos vías: al SALDO del cliente (en el momento, la plata ya está en DOAPP) o a su BANCO (se transfiere a mano desde la cuenta de DOAPP y se sube el comprobante).
+ * Va al SALDO del cliente (spec 009, T17: ya no se transfiere al banco a mano), pendiente hasta la fecha de toda devolución al saldo; después el cliente lo usa o
+ * pide el retiro.
  * Reglas y porqués: `server/services/reembolsoPorTransferencia.ts`.
  */
 
@@ -26,20 +27,16 @@ const pesos = (n: number) => `$${Number(n || 0).toLocaleString("es-AR")}`;
 
 export default function ReembolsoPorTransferenciaModal({ abierto, onCerrar, onListo, pago, pedido }: Props) {
   const { token } = useAuth();
-  const [destino, setDestino] = useState<"saldo" | "banco">("saldo");
   const [monto, setMonto] = useState("");
   const [texto, setTexto] = useState("");
-  const [archivo, setArchivo] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Se limpia al abrir: lo escrito para un reembolso anterior no puede quedar cargado en el siguiente (el texto es el que lo explica en el registro).
   useEffect(() => {
     if (abierto) {
-      setDestino("saldo");
       setMonto(pedido?.amount ? String(pedido.amount) : "");
       setTexto("");
-      setArchivo(null);
       setError(null);
     }
   }, [abierto, pago?.id, pedido?.id, pedido?.amount]);
@@ -51,27 +48,17 @@ export default function ReembolsoPorTransferenciaModal({ abierto, onCerrar, onLi
   const montoInvalido = monto.trim() !== "" && (Number.isNaN(importe) || !(importe > 0) || importe > maximo);
   const esPedido = !!pedido;
   const textoCorto = !esPedido && texto.trim().length < MINIMO_DEL_MOTIVO;
-  const faltaComprobante = destino === "banco" && !archivo;
-  const noSePuede = enviando || montoInvalido || textoCorto || faltaComprobante;
+  const noSePuede = enviando || montoInvalido || textoCorto;
 
   const confirmar = async () => {
     if (noSePuede) return;
     setEnviando(true);
     setError(null);
     try {
-      let comprobanteUrl: string | undefined;
-      if (destino === "banco" && archivo) {
-        const fd = new FormData();
-        fd.append("file", archivo);
-        const subida = await fetch("/api/admin/payments/upload-proof", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fd });
-        const datosSubida = await subida.json();
-        if (!datosSubida.success || !datosSubida.url) throw new Error(datosSubida.message || "No se pudo subir el comprobante.");
-        comprobanteUrl = datosSubida.url;
-      }
       const url = esPedido ? `/api/admin/refund-requests/${pedido!.id}/approve` : `/api/admin/payments/${pago.id}/refund-transfer`;
       const cuerpo = esPedido
-        ? { destino, monto: monto.trim() === "" ? undefined : importe, nota: texto.trim() || undefined, comprobanteUrl }
-        : { destino, monto: monto.trim() === "" ? undefined : importe, motivo: texto.trim(), comprobanteUrl };
+        ? { monto: monto.trim() === "" ? undefined : importe, nota: texto.trim() || undefined }
+        : { monto: monto.trim() === "" ? undefined : importe, motivo: texto.trim() };
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify(cuerpo) });
       const data = await res.json();
       if (!data.success) {
@@ -87,23 +74,6 @@ export default function ReembolsoPorTransferenciaModal({ abierto, onCerrar, onLi
       setEnviando(false);
     }
   };
-
-  const opcion = (valor: "saldo" | "banco", titulo: string, detalle: string, icono: JSX.Element) => (
-    <label
-      className={`flex gap-3 items-start rounded-lg border p-3 cursor-pointer transition-colors ${
-        destino === valor ? "border-sky-500 bg-sky-50 dark:bg-sky-900/20" : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/40"
-      }`}
-    >
-      <input type="radio" name="destino-reembolso" checked={destino === valor} onChange={() => setDestino(valor)} className="mt-1 text-sky-600" />
-      <span className="text-sm">
-        <span className="flex items-center gap-1.5 font-medium text-slate-900 dark:text-white">
-          {icono}
-          {titulo}
-        </span>
-        <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">{detalle}</span>
-      </span>
-    </label>
-  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="reembolso-transferencia-titulo">
@@ -142,27 +112,13 @@ export default function ReembolsoPorTransferenciaModal({ abierto, onCerrar, onLi
             </div>
           </div>
 
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">A dónde va</legend>
-            {opcion("saldo", "Al saldo del cliente", "Queda disponible en el momento en su cuenta de DOAPP. Después puede usarlo o pedir el retiro.", <Wallet className="h-4 w-4" />)}
-            {opcion("banco", "A su banco", "Hacés la transferencia a mano desde la cuenta de DOAPP y subís el comprobante acá.", <Landmark className="h-4 w-4" />)}
-          </fieldset>
-
-          <Transicion mostrar={destino === "banco"}>
-            <div>
-              <label htmlFor="reembolso-comprobante" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Comprobante de la transferencia
-              </label>
-              <input
-                id="reembolso-comprobante"
-                type="file"
-                accept="image/jpeg,image/png,image/gif,application/pdf"
-                onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
-                className="block w-full text-sm text-slate-700 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-2 file:text-sky-700 dark:file:bg-sky-900/30 dark:file:text-sky-300"
-              />
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Imagen o PDF, hasta 10 MB. Sin el comprobante no se registra la salida de plata.</p>
-            </div>
-          </Transicion>
+          <p className="flex gap-2 rounded-lg bg-sky-50 dark:bg-sky-900/20 p-3 text-sm text-sky-900 dark:text-sky-100" data-testid="reembolso-al-saldo">
+            <Wallet className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Va al <strong>saldo del cliente</strong> en DOAPP. Queda pendiente hasta el fin del trabajo más los días de reclamo (si el pago no tiene trabajo,
+              queda disponible en el momento); después lo puede usar o pedir el retiro.
+            </span>
+          </p>
 
           <div>
             <label htmlFor="reembolso-monto-admin" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">

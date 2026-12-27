@@ -17,17 +17,27 @@ import { logMoneyEvent } from '../utils/auditLog.js';
  * Un pago de Mercado Pago se devuelve con «Devolver» (la pasarela lo devuelve al medio de pago). Uno por transferencia entró a la cuenta bancaria de DOAPP: devolverlo es
  * mover plata de DOAPP, así que:
  *  - lo decide y lo ejecuta una persona del equipo (nadie reembolsa un pago propio: lo hace otra persona, salvo el dueño; lo vigila la ruta);
- *  - sale por UNA de dos vías: al SALDO del cliente (disponible en el momento: la plata ya está en DOAPP) o a su BANCO (DOAPP transfiere a mano y sube el comprobante);
+ *  - sale al SALDO del cliente. Spec 009, T17: el destino «banco» (DOAPP transfería a mano y subía el comprobante) quedó reemplazado; lo que vuelve al saldo
+ *    se retira con el flujo de retiros. Queda pendiente hasta la fecha de toda devolución al saldo (`devolucionDisponibleDesde`: el fin pactado más los días
+ *    de reclamo; decisión del dueño, 2026-12-26, también con transferencias);
  *  - se hace con el pago BLOQUEADO en la base: dos reembolsos simultáneos no devuelven dos veces;
- *  - lo devuelto se cuenta igual que en el resto del sistema: lo que volvió al banco va a `payments.refunded_amount` y lo que volvió al saldo queda en el libro del
- *    cliente con `metadata.pagoOrigenId` (`acreditadoAlSaldoPorElPago` lo suma). Restante = monto − refunded_amount − acreditado al saldo;
+ *  - lo devuelto se cuenta igual que en el resto del sistema: lo que volvió al saldo queda en el libro del cliente con `metadata.pagoOrigenId`
+ *    (`acreditadoAlSaldoPorElPago` lo suma); `payments.refunded_amount` guarda lo que salió al banco antes de T17. Restante = monto − refunded_amount −
+ *    acreditado al saldo. El pago no se marca `refunded` (la liquidación frenaría el pendiente): queda `metadata.cerradoAlSaldo` (convención de T16);
  *  - queda anotado quién, cuándo, cuánto y por qué.
  *
  * Qué NO se reembolsa por acá: lo que respalda algo en marcha. Si el pago sostiene una publicación activa o un contrato que no terminó, devolverlo deja el trabajo sin
  * plata: primero se cancela (y se liquida con la regla de los términos, 9.1 a 9.3). Esto es para lo excepcional: un pago duplicado, un monto equivocado, algo que no se usó.
  */
 
+/** 'banco' queda en el tipo solo para reconocer el pedido y rechazarlo (410): spec 009, T17. */
 export type DestinoDeReembolso = 'saldo' | 'banco';
+
+export const REEMBOLSO_AL_BANCO_REEMPLAZADO = {
+  status: 410,
+  code: 'REEMBOLSO_AL_BANCO_REEMPLAZADO',
+  message: 'Los reembolsos ya no se transfieren al banco del cliente: vuelven a su saldo, y desde ahí el cliente pide el retiro. Reembolsá al saldo.',
+} as const;
 
 /** Estados de un pago que significan «la plata ya está en DOAPP» y por eso se puede devolver. */
 export const PAGOS_REEMBOLSABLES = ['completed', 'approved', 'verified', 'held_escrow', 'confirmed_for_payout'];
@@ -64,7 +74,7 @@ export async function bloqueoDelReembolso(pago: any): Promise<Bloqueo | null> {
   if (!PAGOS_REEMBOLSABLES.includes(String(pago.status))) {
     return { code: 'REEMBOLSO_PAGO_SIN_PLATA', message: `Este pago está «${pago.status}»: todavía no tiene plata en DOAPP (o ya no la tiene), así que no hay nada para devolver.` };
   }
-  if ((await restanteReembolsable(pago)) <= 0) {
+  if (pago.metadata?.cerradoAlSaldo === true || (await restanteReembolsable(pago)) <= 0) {
     return { code: 'REEMBOLSO_YA_DEVUELTO', message: 'Este pago ya se devolvió por completo.' };
   }
 
@@ -167,11 +177,10 @@ export interface ArgumentosDelReembolso {
   pagoId: string;
   /** Vacío = todo lo que queda. */
   monto?: number | null;
-  destino: DestinoDeReembolso;
+  /** Vacío = al saldo. 'banco' se rechaza (410). */
+  destino?: DestinoDeReembolso | null;
   motivo: string;
   quien: string;
-  /** Obligatorio si sale por el banco: el comprobante de la transferencia que DOAPP le hizo al cliente. */
-  comprobanteUrl?: string | null;
   /** El dueño reembolsa un pago del que es parte: se permite, pero queda anotado (como en las aprobaciones). */
   aprobacionPropiaDelDueno?: boolean;
 }
@@ -205,15 +214,12 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
   if (motivo.length < MINIMO_DEL_MOTIVO_DE_REEMBOLSO) {
     return falla(400, 'REEMBOLSO_SIN_MOTIVO', `Escribí el motivo del reembolso (al menos ${MINIMO_DEL_MOTIVO_DE_REEMBOLSO} caracteres).`);
   }
-  if (a.destino !== 'saldo' && a.destino !== 'banco') {
-    return falla(400, 'REEMBOLSO_DESTINO', 'Elegí a dónde va el reembolso: al saldo del cliente o a su banco.');
-  }
-  if (a.destino === 'banco' && !(typeof a.comprobanteUrl === 'string' && a.comprobanteUrl.trim().startsWith('/uploads/'))) {
-    return falla(400, 'REEMBOLSO_SIN_COMPROBANTE', 'Para devolver al banco del cliente hay que subir el comprobante de la transferencia que hiciste.');
-  }
+  const destino = a.destino ?? 'saldo';
+  if (destino === 'banco') return falla(REEMBOLSO_AL_BANCO_REEMPLAZADO.status, REEMBOLSO_AL_BANCO_REEMPLAZADO.code, REEMBOLSO_AL_BANCO_REEMPLAZADO.message);
+  if (destino !== 'saldo') return falla(400, 'REEMBOLSO_DESTINO', 'Un reembolso solo puede ir al saldo del cliente.');
 
   const { sequelize } = await import('../config/database.js');
-  let hecho!: { pago: any; monto: number; completo: boolean; restante: number };
+  let hecho!: { pago: any; monto: number; completo: boolean; restante: number; disponibleDesde: string | undefined };
   let anotarRechazo: (() => Promise<void>) | undefined;
 
   const error = await sequelize.transaction(async (t): Promise<ResultadoDelReembolso | null> => {
@@ -239,23 +245,32 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
       return falla(403, 'CAP_EXCEEDED', cupo.motivo || 'Supera tu tope diario.');
     }
 
-    if (a.destino === 'saldo') {
-      // sin-espera: el pago fue por transferencia bancaria: la plata ya está en la cuenta de DOAPP, así que el saldo está disponible en el momento.
-      await acreditarDevolucion(String(pago.payerId), monto, `Reembolso del pago ${String(pago.id).slice(0, 8)}: ${motivo}`, {
-        relatedModel: 'Payment',
-        relatedId: String(pago.id),
-        metadata: { pagoOrigenId: String(pago.id), origen: 'reembolso_por_transferencia', motivo },
-      });
-    } else {
-      pago.refundedAmount = r2((Number(pago.refundedAmount) || 0) + monto);
+    // La misma fecha que cualquier devolución al saldo: el fin pactado del contrato (o, sin contrato, del trabajo) más los días de reclamo. Una
+    // transferencia no espera ninguna liberación de la pasarela. Sin trabajo ni contrato (un pago suelto) no hay fin que esperar.
+    const { devolucionDisponibleDesde } = await import('./liberacionDeSaldo.js');
+    const contrato: any = pago.contractId ? await Contract.findByPk(String(pago.contractId), { attributes: ['id', 'jobId', 'status', 'endDate', 'clientConfirmedAt', 'updatedAt'], transaction: t }) : null;
+    const trabajo: any = !contrato && pago.jobId ? await Job.findByPk(String(pago.jobId), { attributes: ['id', 'endDate'], transaction: t }) : null;
+    const disponibleDesde = devolucionDisponibleDesde({ contrato, trabajo, pago });
+    await acreditarDevolucion(String(pago.payerId), monto, `Reembolso del pago ${String(pago.id).slice(0, 8)}: ${motivo}`, {
+      relatedModel: 'Payment',
+      relatedId: String(pago.id),
+      metadata: {
+        pagoOrigenId: String(pago.id), origen: 'reembolso_por_transferencia', motivo,
+        ...(contrato ? { contractId: String(contrato.id) } : {}),
+        ...(pago.jobId ? { jobId: String(pago.jobId) } : {}),
+        ...(disponibleDesde ? { disponibleDesde } : {}),
+      },
+    });
+    if (completo) {
+      pago.metadata = { ...(pago.metadata || {}), cerradoAlSaldo: true };
+      pago.changed('metadata', true);
     }
-    if (completo) pago.status = 'refunded';
     pago.refundReason = motivo;
     pago.refundedAt = new Date();
     pago.refundedBy = a.quien;
     await pago.save({ transaction: t });
 
-    hecho = { pago, monto, completo, restante: r2(restante - monto) };
+    hecho = { pago, monto, completo, restante: r2(restante - monto), disponibleDesde };
     return null;
   });
   if (error) {
@@ -263,18 +278,18 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
     return error;
   }
 
-  const { pago, monto, completo, restante } = hecho;
+  const { pago, monto, completo, restante, disponibleDesde } = hecho;
   await logMoneyEvent({
     action: 'REFUND_TRANSFER',
     actor: `admin:${a.quien}`,
     severity: 'high',
-    description: `Reembolso de ${pesos(monto)} de un pago por transferencia, ${a.destino === 'saldo' ? 'al saldo del cliente' : 'al banco del cliente'}: ${motivo}`,
+    description: `Reembolso de ${pesos(monto)} de un pago por transferencia, al saldo del cliente: ${motivo}`,
     contractId: pago.contractId ? String(pago.contractId) : undefined,
     paymentId: String(pago.id),
     userId: String(pago.payerId),
     monto,
     moneda: String(pago.currency || 'ARS'),
-    metadata: { destino: a.destino, comprobanteUrl: a.comprobanteUrl ?? null, completo, restante, motivo, ...(a.aprobacionPropiaDelDueno ? { aprobacionPropiaDelDueno: true } : {}) },
+    metadata: { destino: 'saldo', disponibleDesde: disponibleDesde ?? null, completo, restante, motivo, ...(a.aprobacionPropiaDelDueno ? { aprobacionPropiaDelDueno: true } : {}) },
   }).catch(() => undefined);
 
   await Notification.create({
@@ -283,15 +298,15 @@ export async function reembolsarPagoPorTransferencia(a: ArgumentosDelReembolso):
     category: 'payment',
     title: 'Te devolvimos tu dinero',
     message:
-      a.destino === 'saldo'
-        ? `Se acreditaron ${pesos(monto)} a tu saldo, disponibles ya. Motivo: ${motivo}`
-        : `Te transferimos ${pesos(monto)} a tu banco. Según el banco, puede tardar hasta un día hábil en aparecer en tu cuenta. Motivo: ${motivo}`,
+      disponibleDesde
+        ? `Se acreditaron ${pesos(monto)} a tu saldo. Vas a poder usarlos o retirarlos desde el ${new Date(disponibleDesde).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}. Motivo: ${motivo}`
+        : `Se acreditaron ${pesos(monto)} a tu saldo, disponibles para usar o retirar. Motivo: ${motivo}`,
     relatedModel: 'Payment',
     relatedId: pago.id,
     sentVia: ['in_app'],
   } as any).catch(() => undefined);
 
-  return { ok: true, pagoId: String(pago.id), monto, destino: a.destino, completo, restante };
+  return { ok: true, pagoId: String(pago.id), monto, destino: 'saldo', completo, restante };
 }
 
 // ───────────────────────── Pedidos del cliente ─────────────────────────
@@ -345,14 +360,15 @@ export async function cancelarPedidoDeReembolso(a: { id: string; userId: string 
 export async function aprobarPedidoDeReembolso(a: {
   id: string;
   quien: string;
-  destino: DestinoDeReembolso;
+  destino?: DestinoDeReembolso | null;
   monto?: number | null;
   nota?: string | null;
-  comprobanteUrl?: string | null;
   aprobacionPropiaDelDueno?: boolean;
 }): Promise<{ ok: true; reembolso: Extract<ResultadoDelReembolso, { ok: true }>; pedido: any } | { ok: false; status: number; code: string; message: string }> {
   const pedido: any = await RefundRequest.findByPk(a.id);
   if (!pedido) return { ok: false, status: 404, code: 'REEMBOLSO_PEDIDO_NO_ENCONTRADO', message: 'No existe ese pedido.' };
+  // Spec 009, T17: antes de tocar el pedido, así sigue pendiente.
+  if ((a.destino ?? 'saldo') === 'banco') return { ok: false, ...REEMBOLSO_AL_BANCO_REEMPLAZADO };
   const nota = String(a.nota ?? '').trim();
   const [n] = await RefundRequest.update({ status: 'approved' } as any, { where: { id: a.id, status: 'pending' } as any });
   if (n === 0) return { ok: false, status: 409, code: 'REEMBOLSO_PEDIDO_NO_PENDIENTE', message: 'Ese pedido ya lo resolvió otra persona (o lo retiró el cliente). Actualizá la pantalla.' };
@@ -361,10 +377,9 @@ export async function aprobarPedidoDeReembolso(a: {
   const r = await reembolsarPagoPorTransferencia({
     pagoId: String(pedido.paymentId),
     monto: a.monto ?? (pedido.amount === null || pedido.amount === undefined ? null : Number(pedido.amount)),
-    destino: a.destino,
+    destino: 'saldo',
     motivo: `Pedido del cliente: ${String(pedido.reason)}${nota ? ` — Respuesta: ${nota}` : ''}`.slice(0, 900),
     quien: a.quien,
-    comprobanteUrl: a.comprobanteUrl,
     aprobacionPropiaDelDueno: a.aprobacionPropiaDelDueno,
   }).catch(async (e) => {
     await volverAPendiente();
@@ -375,7 +390,7 @@ export async function aprobarPedidoDeReembolso(a: {
     return { ok: false, status: r.status, code: r.code, message: r.message };
   }
   await RefundRequest.update(
-    { destination: a.destino, resolvedAmount: r.monto, resolvedBy: a.quien, resolvedAt: new Date(), resolutionNote: nota || null, proofUrl: a.comprobanteUrl ?? null } as any,
+    { destination: 'saldo', resolvedAmount: r.monto, resolvedBy: a.quien, resolvedAt: new Date(), resolutionNote: nota || null } as any,
     { where: { id: a.id } as any },
   );
   return { ok: true, reembolso: r, pedido: await RefundRequest.findByPk(a.id) };

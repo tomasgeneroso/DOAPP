@@ -13,6 +13,7 @@ import {
   rechazarPedidoDeReembolso,
   restanteReembolsable,
   type DestinoDeReembolso,
+  REEMBOLSO_AL_BANCO_REEMPLAZADO,
 } from "../../services/reembolsoPorTransferencia.js";
 
 /**
@@ -78,14 +79,18 @@ router.get("/", protect, requireRole(...ROLES), async (req: AuthRequest, res: Re
   }
 });
 
-/** POST /api/admin/refund-requests/:id/approve  { destino: 'saldo'|'banco', monto?, nota?, comprobanteUrl? } */
+/** POST /api/admin/refund-requests/:id/approve  { monto?, nota? } — al saldo del cliente (spec 009, T17: el destino «banco» da 410). */
 router.post("/:id/approve", protect, requireRole(...ROLES), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!isValidUUID(req.params.id)) {
       res.status(400).json({ success: false, message: "Pedido inválido" });
       return;
     }
-    const { destino, monto, nota, comprobanteUrl } = req.body || {};
+    const { destino, monto, nota } = req.body || {};
+    if (destino === "banco") {
+      res.status(REEMBOLSO_AL_BANCO_REEMPLAZADO.status).json({ success: false, code: REEMBOLSO_AL_BANCO_REEMPLAZADO.code, message: REEMBOLSO_AL_BANCO_REEMPLAZADO.message });
+      return;
+    }
     const pedido: any = await RefundRequest.findByPk(req.params.id);
     if (!pedido) {
       res.status(404).json({ success: false, message: "No existe ese pedido." });
@@ -116,10 +121,9 @@ router.post("/:id/approve", protect, requireRole(...ROLES), async (req: AuthRequ
     const r = await aprobarPedidoDeReembolso({
       id: String(pedido.id),
       quien: String(req.user.id),
-      destino: destino as DestinoDeReembolso,
+      destino: (destino ?? null) as DestinoDeReembolso | null,
       monto: monto === undefined || monto === null || monto === "" ? null : Number(monto),
       nota: typeof nota === "string" ? nota : null,
-      comprobanteUrl: typeof comprobanteUrl === "string" ? comprobanteUrl : null,
       aprobacionPropiaDelDueno: esAprobacionPropiaDelDueno(pago, req.user),
     });
     if (r.ok === false) {
@@ -128,7 +132,7 @@ router.post("/:id/approve", protect, requireRole(...ROLES), async (req: AuthRequ
     }
     res.json({
       success: true,
-      message: r.reembolso.destino === "saldo" ? "Aprobado: se acreditó al saldo del cliente." : "Aprobado: quedó registrada la transferencia al banco del cliente.",
+      message: "Aprobado: se acreditó al saldo del cliente.",
       data: { monto: r.reembolso.monto, destino: r.reembolso.destino, completo: r.reembolso.completo },
     });
   } catch (error: any) {

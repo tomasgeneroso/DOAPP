@@ -81,6 +81,15 @@ describe('009 T12 · no vuelve ningún camino viejo de la plata que sale', () =>
     expect(conConfirmado).toEqual([]);
   });
 
+  it('el reembolso de una transferencia no ofrece el banco: ni la pantalla lo manda ni el servicio lo acepta (spec 009, T17)', () => {
+    const pantalla = readFileSync('client/components/admin/ReembolsoPorTransferenciaModal.tsx', 'utf8');
+    expect(pantalla).not.toMatch(/["']banco["']/);
+    expect(pantalla).not.toMatch(/comprobanteUrl/);
+    const servicio = codigo.get('server/services/reembolsoPorTransferencia.ts') ?? '';
+    expect(servicio).toContain("if (destino === 'banco') return falla(REEMBOLSO_AL_BANCO_REEMPLAZADO.status");
+    expect(servicio).not.toMatch(/refundedAmount\s*=\s*r2\(/);
+  });
+
   it('las rutas viejas responden con caminoReemplazado; solo el historial sigue vivo', () => {
     const pendientes = codigo.get('server/routes/admin/pendingPayments.ts')!;
     const rutas = [...pendientes.matchAll(/router\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]([^)]*)\)/g)].map((m) => ({ ruta: `${m[1]} ${m[2]}`, args: m[3] }));

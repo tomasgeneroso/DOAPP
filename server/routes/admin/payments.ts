@@ -34,6 +34,7 @@ import {
   reembolsarPagoPorTransferencia,
   restanteReembolsable,
   type DestinoDeReembolso,
+  REEMBOLSO_AL_BANCO_REEMPLAZADO,
 } from "../../services/reembolsoPorTransferencia.js";
 import multer from "multer";
 import path from "path";
@@ -574,9 +575,10 @@ router.get("/:paymentId/refund-info", protect, requireRole('admin', 'super_admin
 });
 
 /**
- * Reembolsar un pago hecho por TRANSFERENCIA (regla del dueño, 2026-11-09). Va al saldo del cliente (en el momento) o a su banco (con el comprobante de la transferencia
- * que hizo DOAPP). Nadie reembolsa un pago propio (otra persona del equipo, o el dueño con rastro). Lógica y reglas: `services/reembolsoPorTransferencia.ts`.
- * POST /api/admin/payments/:paymentId/refund-transfer   { destino: 'saldo'|'banco', monto?, motivo, comprobanteUrl? }
+ * Reembolsar un pago hecho por TRANSFERENCIA (regla del dueño, 2026-11-09). Va al saldo del cliente (spec 009, T17: el destino «banco» da 410), pendiente
+ * hasta la fecha de toda devolución al saldo. Nadie reembolsa un pago propio (otra persona del equipo, o el dueño con rastro). Lógica y reglas:
+ * `services/reembolsoPorTransferencia.ts`.
+ * POST /api/admin/payments/:paymentId/refund-transfer   { monto?, motivo }
  */
 router.post("/:paymentId/refund-transfer", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -584,7 +586,11 @@ router.post("/:paymentId/refund-transfer", protect, requireRole('admin', 'super_
       res.status(400).json({ success: false, message: "Pago inválido" });
       return;
     }
-    const { monto, motivo, destino, comprobanteUrl } = req.body || {};
+    const { monto, motivo, destino } = req.body || {};
+    if (destino === 'banco') {
+      res.status(REEMBOLSO_AL_BANCO_REEMPLAZADO.status).json({ success: false, code: REEMBOLSO_AL_BANCO_REEMPLAZADO.code, message: REEMBOLSO_AL_BANCO_REEMPLAZADO.message });
+      return;
+    }
     const pago: any = await Payment.findByPk(req.params.paymentId);
     if (!pago) {
       res.status(404).json({ success: false, message: "Pago no encontrado" });
@@ -619,10 +625,9 @@ router.post("/:paymentId/refund-transfer", protect, requireRole('admin', 'super_
     const r = await reembolsarPagoPorTransferencia({
       pagoId: String(pago.id),
       monto: monto === undefined || monto === null || monto === '' ? null : Number(monto),
-      destino: destino as DestinoDeReembolso,
+      destino: (destino ?? null) as DestinoDeReembolso | null,
       motivo: String(motivo ?? ''),
       quien: String(req.user.id),
-      comprobanteUrl: typeof comprobanteUrl === 'string' ? comprobanteUrl : null,
       aprobacionPropiaDelDueno: esAprobacionPropiaDelDueno(pago, req.user),
     });
     if (r.ok === false) {
@@ -631,7 +636,7 @@ router.post("/:paymentId/refund-transfer", protect, requireRole('admin', 'super_
     }
     res.json({
       success: true,
-      message: r.destino === 'saldo' ? `Se acreditaron $${r.monto.toLocaleString('es-AR')} al saldo del cliente.` : `Quedó registrada la transferencia de $${r.monto.toLocaleString('es-AR')} al banco del cliente.`,
+      message: `Se acreditaron $${r.monto.toLocaleString('es-AR')} al saldo del cliente.`,
       data: { monto: r.monto, destino: r.destino, completo: r.completo, restante: r.restante },
     });
   } catch (error: any) {
