@@ -329,15 +329,16 @@ export async function liquidarCancelacionDePublicacion(
 /**
  * El mensaje para el cliente, con el desglose y sin eufemismos. Dice las dos
  * cosas que importan: cuanto tiene ahora como saldo (y que usarlo no cuesta),
- * y cuanto le quedaria si lo retira a efectivo. Si el pago original sigue en
- * Mercado Pago (`pendienteHasta`), lo que le toca es a favor PENDIENTE: todavia
- * no es suyo, y el mensaje lo dice con la fecha.
+ * y cuanto le quedaria si lo retira a efectivo. Si todavia no se puede usar
+ * (`pendienteHasta`: el fin pactado mas los dias de reclamo, o la liberacion de
+ * Mercado Pago si es posterior), lo que le toca es a favor PENDIENTE, y el
+ * mensaje lo dice con la fecha (spec 009, T18).
  */
 export function mensajeDeCancelacion(liq: LiquidacionCancelacion, titulo?: string, pendienteHasta?: string | null): string {
-  const hasta = pendienteHasta ? new Date(pendienteHasta).toLocaleDateString('es-AR') : null;
+  const hasta = pendienteHasta ? new Date(pendienteHasta).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : null;
   const aFavor = (detalle: string, conVolver: boolean) =>
     hasta
-      ? `Te quedan ${$(liq.aCliente)} a favor ${detalle}, pendientes de liquidar: pasan a tu saldo el ${hasta}, cuando Mercado Pago libera el pago original (hasta entonces no los podés usar ni retirar).${conVolver ? ' Cuando estén en tu saldo podés volver a publicar sin pagar de nuevo.' : ''}`
+      ? `Te quedan ${$(liq.aCliente)} a favor ${detalle}, pendientes de liquidar: vuelven a tu saldo y los podés usar o retirar desde el ${hasta} (hasta entonces no los podés usar ni retirar).${conVolver ? ' Cuando estén en tu saldo podés volver a publicar sin pagar de nuevo.' : ''}`
       : `Tenés ${$(liq.aCliente)} de saldo a favor ${detalle}${conVolver ? ': podés volver a publicar sin pagar de nuevo.' : '.'}`;
   const h = POLITICAS.CANCELACION_CLIENTE_HORAS_ANTES;
   const que = titulo ? `"${titulo}"` : 'la publicación';
@@ -353,7 +354,7 @@ export function mensajeDeCancelacion(liq: LiquidacionCancelacion, titulo?: strin
     antes_de_aprobar: `Se canceló ${que} antes de aprobarse. ${aFavor('(precio y comisión)', true)}${retiro}${proc}`,
     sin_trabajador: `Se canceló ${que} sin trabajador seleccionado. ${aFavor('(precio y comisión)', true)}${retiro}${proc}`,
     con_tiempo: `Se canceló ${que}. ${aFavor('(el precio del trabajo; la comisión de publicación no se devuelve porque ya había un trabajador seleccionado)', false)}${retiro}${proc}`,
-    tardia_con_trabajador: `Se canceló ${que} con menos de ${h} horas. La mitad del precio es para el trabajador que reservó el día (${$(liq.aTrabajador)}); la otra mitad, ${$(liq.aCliente)}, ${hasta ? `queda a tu favor, pendiente de liquidar: pasa a tu saldo el ${hasta}, cuando Mercado Pago libera el pago original` : 'es tu saldo a favor'}. La comisión de publicación no se devuelve.${retiro}${proc}`,
+    tardia_con_trabajador: `Se canceló ${que} con menos de ${h} horas. La mitad del precio es para el trabajador que reservó el día (${$(liq.aTrabajador)}); la otra mitad, ${$(liq.aCliente)}, ${hasta ? `queda a tu favor, pendiente de liquidar: vuelve a tu saldo y la podés usar o retirar desde el ${hasta}` : 'es tu saldo a favor'}. La comisión de publicación no se devuelve.${retiro}${proc}`,
   };
   return m[liq.regla];
 }

@@ -90,6 +90,27 @@ describe('009 T12 · no vuelve ningún camino viejo de la plata que sale', () =>
     expect(servicio).not.toMatch(/refundedAmount\s*=\s*r2\(/);
   });
 
+  it('los textos de devolución dicen «vuelve a tu saldo», no el medio de pago ni «cuando Mercado Pago libera el pago original» (spec 009, T18)', () => {
+    const archivos = [
+      'client/components/jobDetail/CancelJobModal.tsx',
+      'client/components/jobDetail/CancelacionResultadoModal.tsx',
+      'client/pages/WithdrawalRequestPage.tsx',
+      'server/services/jobCancellation.ts',
+      'server/services/quotePayment.ts',
+      'server/services/presupuestoDelTrabajo.ts',
+      'server/services/disputeResolution.ts',
+      'server/routes/jobs.ts',
+      'server/routes/admin/jobs.ts',
+      'server/routes/admin/contracts.ts',
+    ];
+    const prohibidas = [/medio con que pag/i, /libera el pago original/i, /Mercado Pago liber[oó] el pago/i, /Devolvérmelo/i, /Devuelto a tu medio de pago/i, /Vuelve a tu tarjeta/i];
+    for (const f of archivos) {
+      const t = readFileSync(f, 'utf8');
+      expect([f, prohibidas.filter((p) => p.test(t)).map(String)]).toEqual([f, []]);
+    }
+    expect(readFileSync('client/components/jobDetail/CancelJobModal.tsx', 'utf8')).toContain('data-testid="cancelacion-al-saldo"');
+  });
+
   it('las rutas viejas responden con caminoReemplazado; solo el historial sigue vivo', () => {
     const pendientes = codigo.get('server/routes/admin/pendingPayments.ts')!;
     const rutas = [...pendientes.matchAll(/router\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)["'`]([^)]*)\)/g)].map((m) => ({ ruta: `${m[1]} ${m[2]}`, args: m[3] }));

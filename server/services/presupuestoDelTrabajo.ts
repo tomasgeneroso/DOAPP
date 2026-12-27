@@ -265,7 +265,7 @@ export async function devolverPresupuestoSinUsar(jobId: string, opciones: { luga
         ? `Los trabajadores contratados en${titulo} suman ${$(contratado)}, menos de lo que pagaste por la publicación (${$(pagado)})`
         : `El precio acordado en${titulo} (${$(contratado)}) es menor a lo que pagaste por la publicación (${$(pagado)})`;
     const aviso = disponibleDesde
-      ? `${queda}: te quedan ${$(sobrante)} a favor, PENDIENTES de liquidar. Pasan a tu saldo el ${dia(disponibleDesde)}, cuando Mercado Pago libera el pago original; hasta entonces todavía no son tuyos.`
+      ? `${queda}: te quedan ${$(sobrante)} a favor, PENDIENTES de liquidar. Pasan a tu saldo el ${dia(disponibleDesde)}: desde ese día los podés usar o retirar; hasta entonces todavía no son tuyos.`
       : `${queda}: te quedaron ${$(sobrante)} a favor en tu saldo.`;
     let notificacion: PresupuestoDevuelto['notificacion'];
     try {
@@ -356,7 +356,7 @@ export async function liquidarSaldosPendientes(ahora: Date = new Date()): Promis
           type: 'success',
           category: 'payment',
           title: 'Ya tenés tu saldo a favor',
-          message: `Mercado Pago liberó el pago original: ${$(r.monto)} pasaron a tu saldo. Los podés usar en la app o pedir su retiro desde Balance (el retiro lo pedís vos; no se hace solo).`,
+          message: `Llegó la fecha: ${$(r.monto)} pasaron a tu saldo. Los podés usar en la app o pedir su retiro desde Balance (el retiro lo pedís vos; no se hace solo).`,
           relatedModel: 'BalanceTransaction',
           relatedId: id,
           actionText: 'Ver balance',

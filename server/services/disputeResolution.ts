@@ -247,6 +247,8 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
   const total = Number(payment?.amount) || 0;
   let estadoDisputa: string;
   let devuelto = 0;
+  // Spec 009, T18: el aviso del reclamo dice adónde fue la plata y desde cuándo se usa o se retira.
+  let devueltoDisponibleDesde: string | undefined;
 
   switch (p.tipo) {
     case 'full_release': {
@@ -305,6 +307,7 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
         // La fecha de T13 (el fin pactado más los días de reclamo, o la liberación del pago si es posterior), con el contrato todavía en disputa.
         const { devolucionDisponibleDesde } = await import('./liberacionDeSaldo.js');
         const disponibleDesde = devolucionDisponibleDesde({ contrato: contract as any, pago: payment as any });
+        devueltoDisponibleDesde = disponibleDesde;
 
         const r = await executeFinancialAction(
           {
@@ -418,13 +421,24 @@ export async function resolverDisputa(p: ResolucionParams): Promise<{ ok: boolea
     metadata: { tipo: p.tipo, devuelto, total, resueltoPor: p.resueltoPor ?? null },
   });
 
+  const fechaAR = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const montoAR = (n: number) => `$${Number(n).toLocaleString('es-AR')}`;
+  const plataDelAviso = (esCliente: boolean): string => {
+    if (!(devuelto > 0) || (p.tipo !== 'full_refund' && p.tipo !== 'partial_refund')) return '';
+    if (esCliente) {
+      return devueltoDisponibleDesde
+        ? ` Te devolvimos ${montoAR(devuelto)} a tu saldo de DOAPP: los podés usar o retirar desde el ${fechaAR(devueltoDisponibleDesde)}.`
+        : ` Te devolvimos ${montoAR(devuelto)} a tu saldo de DOAPP: ya los podés usar o retirar.`;
+    }
+    return p.tipo === 'full_refund' ? ' El cobro de este trabajo se anuló: se le devolvió a quien contrató.' : ` A tu cobro de este trabajo se le descontaron ${montoAR(devuelto)}, lo que se le devolvió a quien contrató.`;
+  };
   for (const destinatario of [(contract as any).clientId, (contract as any).doerId]) {
     await Notification.create({
       recipientId: destinatario,
       type: 'info',
       category: 'disputes',
       title: 'Disputa resuelta',
-      message: p.resolucion,
+      message: `${p.resolucion}${plataDelAviso(String(destinatario) === String((contract as any).clientId))}`,
       relatedModel: 'Dispute',
       relatedId: dispute.id,
       sentVia: ['in_app'],

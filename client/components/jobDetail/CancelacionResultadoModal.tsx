@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Clock, Wallet, Undo2, AlertTriangle, Info, Landmark } from "lucide-react";
+import { CheckCircle2, Clock, Wallet, AlertTriangle, Info, Landmark } from "lucide-react";
 import Modal from "../ui/Modal";
 
 export interface AvisoDeDinero {
@@ -50,10 +50,10 @@ export default function CancelacionResultadoModal({ resultado: actual, onClose }
 
   const { refund, avisos } = resultado;
   const enRevision = resultado.plataMovida === false && (refund?.toClient ?? 0) > 0;
-  const porMp = resultado.salida === "devolucion" && !enRevision;
-  // A favor pero todavía no es saldo: no se puede usar ni retirar hasta que Mercado Pago libere el pago original.
-  const pendienteHasta = !enRevision && !porMp ? resultado.pendienteHasta ?? null : null;
-  const fechaPendiente = pendienteHasta ? new Date(pendienteHasta).toLocaleDateString("es-AR") : "";
+  // Spec 009: la plata de una cancelación vuelve siempre al saldo (ya no hay «devolución al medio de pago»). A favor pero todavía no es saldo: no se
+  // puede usar ni retirar hasta su fecha (el fin pactado más los días de reclamo, o la liberación de Mercado Pago si es posterior).
+  const pendienteHasta = !enRevision ? resultado.pendienteHasta ?? null : null;
+  const fechaPendiente = pendienteHasta ? new Date(pendienteHasta).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }) : "";
 
   const estado = enRevision
     ? {
@@ -72,16 +72,9 @@ export default function CancelacionResultadoModal({ resultado: actual, onClose }
           titulo: t("jobs.cancelResult.pendingTitle", "Saldo a favor pendiente"),
           texto: t(
             "jobs.cancelResult.pendingText",
-            "Tu dinero está a tu favor, pero todavía no es saldo: el pago original sigue en Mercado Pago. Pasa a tu saldo el {{fecha}}; recién ahí lo podés usar para volver a publicar sin pagar de nuevo o retirarlo a tu banco.",
+            "Tu dinero vuelve a tu saldo de DOAPP. Lo podés usar o retirar desde el {{fecha}}: hasta entonces queda a tu favor, pendiente. Después lo usás para volver a publicar sin pagar de nuevo o lo retirás.",
             { fecha: fechaPendiente },
           ),
-        }
-    : porMp
-      ? {
-          icono: <Undo2 className="h-6 w-6 text-sky-400" aria-hidden="true" />,
-          caja: "border-sky-600/50 bg-sky-900/20",
-          titulo: t("jobs.cancelResult.refundTitle", "Devolución en camino"),
-          texto: t("jobs.cancelResult.refundText", "Te devolvemos el dinero al medio con que pagaste. Según el banco o la tarjeta puede tardar unos días en verse."),
         }
       : {
           icono: <CheckCircle2 className="h-6 w-6 text-emerald-400" aria-hidden="true" />,
@@ -93,9 +86,7 @@ export default function CancelacionResultadoModal({ resultado: actual, onClose }
   const retencionAlRetirar = refund?.onWithdrawal?.comision ?? 0;
   const filas: Array<{ etiqueta: string; valor: string; destacada?: boolean; nota?: string }> = [];
   if (refund && !enRevision) {
-    if (porMp) {
-      filas.push({ etiqueta: t("jobs.cancelResult.rowRefunded", "Devuelto a tu medio de pago"), valor: pesos(resultado.devueltoPorMp ?? 0), destacada: true });
-    } else if (refund.toClient > 0) {
+    if (refund.toClient > 0) {
       filas.push({
         etiqueta: pendienteHasta ? t("jobs.cancelResult.rowPending", "A favor pendiente") : t("jobs.cancelResult.rowCredit", "Saldo a favor"),
         valor: pesos(refund.toClient),
@@ -122,7 +113,7 @@ export default function CancelacionResultadoModal({ resultado: actual, onClose }
     }
   }
 
-  const alRetirar = !porMp && !enRevision && !pendienteHasta && refund && retencionAlRetirar > 0 ? Math.max(0, refund.toClient - retencionAlRetirar) : null;
+  const alRetirar = !enRevision && !pendienteHasta && refund && retencionAlRetirar > 0 ? Math.max(0, refund.toClient - retencionAlRetirar) : null;
 
   return (
     <Modal

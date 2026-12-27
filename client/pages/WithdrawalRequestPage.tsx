@@ -409,7 +409,7 @@ export default function WithdrawalRequestPage() {
             <div className="mt-2 text-xs text-sky-100">
               <p>
                 + ${aFavorPendiente.toLocaleString('es-AR')} a favor pendientes de liquidar: todavía no son tuyos, no los podés usar ni retirar. Pasan a tu saldo
-                {aFavorDetalle.length <= 1 && proximaLiquidacion ? ` el ${fechaDeLiquidacion(proximaLiquidacion)}` : ''}, cuando Mercado Pago libera el pago original.
+                {aFavorDetalle.length <= 1 && proximaLiquidacion ? ` el ${fechaDeLiquidacion(proximaLiquidacion)}` : ''}: desde ese día los podés usar o retirar.
               </p>
               {aFavorDetalle.length >= 1 && (
                 <ul className="mt-1 space-y-0.5" data-testid="detalle-del-a-favor">

@@ -736,8 +736,6 @@ router.put(
             ? ''
             : resultadoLiquidacion?.plataMovida === false && liquidacion.aCliente > 0
               ? ' Todavía no pudimos acreditar tu dinero: administración lo está revisando y te avisamos apenas esté.'
-              : resultadoLiquidacion?.salida === 'devolucion'
-              ? ` Se devolvieron $${Number(resultadoLiquidacion.devueltoPorMp).toLocaleString('es-AR')} al medio con que pagaste; según el banco puede tardar unos días.`
               : ` ${mensajeDeCancelacion(liquidacion, undefined, resultadoLiquidacion?.pendienteHasta)}`;
           return status === 'rejected'
             ? `Tu publicación "${job.title}" fue rechazada y quedó cancelada. Motivo: ${rejectedReason}.${plata}`
@@ -760,7 +758,7 @@ router.put(
           ? revisionDelFin.suspendida
             ? 'Publicación aprobada, pero se canceló sola en el momento: no tiene fecha de fin y el plazo para cargarla ya venció.'
             : 'Publicación aprobada'
-          : `${status === 'rejected' ? 'Publicación rechazada' : 'Cancelación aprobada'} y ${resultadoLiquidacion?.pendienteHasta ? 'devolución a favor del cliente, pendiente de liquidar hasta que Mercado Pago libere el pago' : 'saldo devuelto al cliente'}`,
+          : `${status === 'rejected' ? 'Publicación rechazada' : 'Cancelación aprobada'} y ${resultadoLiquidacion?.pendienteHasta ? 'devolución al saldo del cliente, pendiente hasta su fecha (fin pactado + días de reclamo)' : 'saldo devuelto al cliente'}`,
         data: updatedJob,
         liquidacion,
         ...(resultadoLiquidacion || {}),

@@ -1217,7 +1217,7 @@ export default function JobDetail() {
     }
   };
 
-  const handleCancelJob = async (salida: "saldo" | "devolucion" = "saldo") => {
+  const handleCancelJob = async (salida: "saldo" = "saldo") => {
     if (!job || !token) return;
 
     setActionLoading(true);

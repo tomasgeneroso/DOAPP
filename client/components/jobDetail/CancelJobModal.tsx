@@ -1,10 +1,11 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { XCircle, Clock, Loader2, Wallet, Undo2 } from "lucide-react";
+import { XCircle, Clock, Loader2, Wallet } from "lucide-react";
 import Modal from "../ui/Modal";
 import { avisoDeCancelacion } from "../../../shared/jobs/avisoDeCancelacion";
+import { PAGO_TRABAJADOR_RETENCION_DIAS } from "../../../shared/constants/policies";
 
-export type SalidaDeLaPlata = "saldo" | "devolucion";
+/** Spec 009: la plata de una cancelación vuelve siempre al saldo. */
+export type SalidaDeLaPlata = "saldo";
 
 interface CancelJobModalProps {
   open: boolean;
@@ -20,7 +21,6 @@ interface CancelJobModalProps {
   onReasonChange: (value: string) => void;
   publicationAmount?: number;
   loading: boolean;
-  /** Recibe por dónde eligió el cliente que vuelva su plata. */
   onConfirm: (salida: SalidaDeLaPlata) => void;
   onClose: () => void;
 }
@@ -41,12 +41,6 @@ export default function CancelJobModal({
   onClose,
 }: CancelJobModalProps) {
   const { t } = useTranslation();
-  /**
-   * Por dónde vuelve la plata. Arranca en "saldo" porque es lo que no cuesta
-   * nada y lo que sirve para republicar, que es lo que la mayoría hace después
-   * de cancelar. Quien quiere la plata de vuelta lo dice explícitamente.
-   */
-  const [salida, setSalida] = useState<SalidaDeLaPlata>("saldo");
 
   return (
     <Modal
@@ -72,7 +66,7 @@ export default function CancelJobModal({
             {t("jobs.keepPublished", "No, keep published")}
           </button>
           <button
-            onClick={() => onConfirm(salida)}
+            onClick={() => onConfirm("saldo")}
             disabled={loading}
             className="flex-1 rounded-xl bg-gradient-to-r from-red-500 to-red-600 px-4 py-3 font-semibold text-white shadow-lg transition-all hover:from-red-600 hover:to-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -97,7 +91,7 @@ export default function CancelJobModal({
               <p className="text-sm text-emerald-200">
                 {t(
                   "jobs.cancelNoWorker",
-                  "Todavía no hay un trabajador seleccionado, así que el precio y la comisión quedan a tu favor. Si Mercado Pago ya liberó el pago original (unos 10 días después de pagar) pasan a tu saldo en el momento; si todavía no, quedan «a favor pendientes» y pasan a tu saldo cuando se libere. Con ese saldo podés volver a publicar sin pagar de nuevo. Si en cambio lo retirás a tu banco, se descuenta la mitad de la comisión por la revisión ya hecha. El costo de procesamiento del pago no se devuelve: la pasarela ya lo cobró.",
+                  "Todavía no hay un trabajador seleccionado, así que el precio y la comisión vuelven a tu saldo. Con ese saldo podés volver a publicar sin pagar de nuevo. Si en cambio lo retirás, se descuenta la mitad de la comisión por la revisión ya hecha.",
                 )}
               </p>
             </div>
@@ -123,81 +117,21 @@ export default function CancelJobModal({
           ) : null}
 
           {/*
-            Por dónde vuelve la plata. Las dos opciones son legítimas y cuestan
-            distinto, así que se muestran las dos con su consecuencia escrita en
-            vez de decidir por el cliente: dejarla adentro no cuesta nada;
-            sacarla paga la revisión que ya se hizo, igual que un retiro.
+            Adónde va la plata (spec 009): siempre al saldo del cliente. Ya no se elige «devolver al medio de pago».
           */}
-          <fieldset>
-            <legend className="block text-sm font-medium text-slate-300 mb-2">
-              {t("jobs.refundRouteTitle", "¿Qué hacemos con tu dinero?")}
-            </legend>
-            <div className="grid gap-2">
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
-                  salida === "saldo"
-                    ? "border-emerald-500 bg-emerald-900/30"
-                    : "border-slate-600 bg-slate-800 hover:bg-slate-700"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="salida"
-                  value="saldo"
-                  checked={salida === "saldo"}
-                  onChange={() => setSalida("saldo")}
-                  className="mt-1 accent-emerald-500"
-                />
-                <span>
-                  <span className="flex items-center gap-1.5 font-semibold text-white">
-                    <Wallet className="h-4 w-4" aria-hidden="true" />
-                    {t("jobs.refundRouteBalance", "Dejarlo como saldo a favor")}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-slate-300">
-                    {t(
-                      "jobs.refundRouteBalanceHelp",
-                      "Queda a tu favor en DOAPP, sin descuentos. Si Mercado Pago todavía no liberó el pago original (unos 10 días desde que pagaste), figura como «a favor pendiente»: no lo podés usar ni retirar hasta esa fecha. Cuando pasa a tu saldo, lo usás para volver a publicar sin pagar de nuevo o lo retirás al banco.",
-                    )}
-                  </span>
-                </span>
-              </label>
-
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
-                  salida === "devolucion"
-                    ? "border-sky-500 bg-sky-900/30"
-                    : "border-slate-600 bg-slate-800 hover:bg-slate-700"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="salida"
-                  value="devolucion"
-                  checked={salida === "devolucion"}
-                  onChange={() => setSalida("devolucion")}
-                  className="mt-1 accent-sky-500"
-                />
-                <span>
-                  <span className="flex items-center gap-1.5 font-semibold text-white">
-                    <Undo2 className="h-4 w-4" aria-hidden="true" />
-                    {t("jobs.refundRouteGateway", "Devolvérmelo al medio con que pagué")}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-slate-300">
-                    {t(
-                      "jobs.refundRouteGatewayHelp",
-                      "Vuelve a tu tarjeta o cuenta de Mercado Pago; según el banco puede tardar unos días. Como el dinero sale de la plataforma, se descuenta la mitad de la comisión por la revisión que ya se hizo.",
-                    )}
-                  </span>
-                </span>
-              </label>
-            </div>
-            <p className="mt-2 text-xs text-slate-400">
+          <div className="rounded-xl border border-slate-600 bg-slate-800 p-3" data-testid="cancelacion-al-saldo">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+              <Wallet className="h-4 w-4" aria-hidden="true" />
+              {t("jobs.refundToBalanceTitle", "Lo que te corresponde vuelve a tu saldo")}
+            </p>
+            <p className="mt-1 text-xs text-slate-300">
               {t(
-                "jobs.refundRouteProcessingNote",
-                "En los dos casos, el costo de procesamiento del pago no se devuelve: la pasarela ya lo cobró.",
+                "jobs.refundToBalanceHelp",
+                "Queda en tu saldo de DOAPP y lo podés usar o retirar cuando pasan los {{dias}} días de reclamo desde la fecha de fin del trabajo (o cuando Mercado Pago libera el pago, si es después); al cancelar te decimos el día. Usarlo para volver a publicar no cuesta nada. El costo de procesamiento del pago no se devuelve: la pasarela ya lo cobró.",
+                { dias: PAGO_TRABAJADOR_RETENCION_DIAS },
               )}
             </p>
-          </fieldset>
+          </div>
 
           {/* Reason textarea */}
           <div>

@@ -1473,7 +1473,7 @@ router.post(
               : '')
           : suMonto > 0
             ? esCliente
-              ? ` Tenés ${$(suMonto)} ${clientePendienteHasta ? `a favor, pendientes de liquidar (pasan a tu saldo el ${new Date(clientePendienteHasta).toLocaleDateString('es-AR')}, cuando Mercado Pago libera el pago; hasta entonces no los podés usar ni retirar)` : 'de saldo a favor'}${liquidacion.retieneApp > 0 ? ' (la comisión de publicación no se devuelve: ya había un trabajador seleccionado)' : ' (precio y comisión)'}. Usarlo en tu próxima publicación no cuesta nada.${retencion > 0 ? ` Si lo retirás a tu cuenta se descuentan ${$(retencion)} de la comisión por la revisión ya hecha: recibirías ${$(Math.max(0, suMonto - retencion))}.` : ' Retirarlo a tu cuenta tampoco tiene costo.'}${proc}`
+              ? ` Tenés ${$(suMonto)} ${clientePendienteHasta ? `a favor, pendientes de liquidar (vuelven a tu saldo y los podés usar o retirar desde el ${new Date(clientePendienteHasta).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}; hasta entonces no)` : 'de saldo a favor'}${liquidacion.retieneApp > 0 ? ' (la comisión de publicación no se devuelve: ya había un trabajador seleccionado)' : ' (precio y comisión)'}. Usarlo en tu próxima publicación no cuesta nada.${retencion > 0 ? ` Si lo retirás a tu cuenta se descuentan ${$(retencion)} de la comisión por la revisión ya hecha: recibirías ${$(Math.max(0, suMonto - retencion))}.` : ' Retirarlo a tu cuenta tampoco tiene costo.'}${proc}`
               : ` Por el día que reservaste se acreditaron ${$(suMonto)} a tu saldo. Podés pedir la transferencia desde Balance.`
             : esCliente
               ? ' No hay saldo a devolver en este caso.'

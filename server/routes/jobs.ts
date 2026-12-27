@@ -2854,12 +2854,10 @@ const cancelarPublicacion = async (req: AuthRequest, res: Response): Promise<voi
 
     const { reason } = req.body;
     /**
-     * Por dónde quiere el cliente su plata: 'saldo' (queda en la app, se usa
-     * sin costo) o 'devolucion' (sale por Mercado Pago al medio con que pagó,
-     * descontando lo que corresponda). Cualquier otra cosa es 'saldo': ante un
-     * valor que no se entiende, el camino que no depende de un tercero.
+     * Spec 009: la plata de una cancelación vuelve siempre al saldo del cliente (T14); ya no se elige. Un `salida: 'devolucion'` de una
+     * pantalla vieja (la app del celular hasta T28) se trata como saldo.
      */
-    const salida: 'saldo' | 'devolucion' = req.body?.salida === 'devolucion' ? 'devolucion' : 'saldo';
+    const salida = 'saldo' as const;
     const { Notification } = await import('../models/sql/Notification.model.js');
 
     /**
@@ -2889,9 +2887,8 @@ const cancelarPublicacion = async (req: AuthRequest, res: Response): Promise<voi
           category: 'admin',
           title: 'Pedido de cancelación antes de aprobar',
           message:
-            `El cliente pidió cancelar "${job.title}" mientras esperaba aprobación y eligió ` +
-            `${salida === 'devolucion' ? 'que se le devuelva al medio con que pagó' : 'que quede como saldo a favor'}. ` +
-            `Si aprobás la cancelación: precio y comisión vuelven (T&C 9.1); si la plata sale de la plataforma se retiene media comisión. El costo de procesamiento no vuelve.`,
+            `El cliente pidió cancelar "${job.title}" mientras esperaba aprobación. ` +
+            `Si aprobás la cancelación: precio y comisión vuelven a su saldo (T&C 9.1); si después lo retira, se retiene media comisión. El costo de procesamiento no vuelve.`,
           relatedModel: 'Job',
           relatedId: job.id,
           actionText: 'Revisar',
@@ -2903,7 +2900,7 @@ const cancelarPublicacion = async (req: AuthRequest, res: Response): Promise<voi
       res.json({
         success: true,
         message:
-          "Tu pedido de cancelación quedó en revisión. Cuando un administrador lo apruebe vas a poder elegir si el dinero queda como saldo a favor o se devuelve al medio con que pagaste. El costo de procesamiento del pago no vuelve: la pasarela ya lo cobró.",
+          "Tu pedido de cancelación quedó en revisión. Cuando un administrador lo apruebe, el dinero vuelve a tu saldo de DOAPP y te avisamos desde qué día lo podés usar o retirar. El costo de procesamiento del pago no vuelve: la pasarela ya lo cobró.",
         pendingReview: true,
         job,
       });
@@ -2948,14 +2945,10 @@ const cancelarPublicacion = async (req: AuthRequest, res: Response): Promise<voi
 
     res.json({
       success: true,
-      // Si pidió devolución y salió por MP, el mensaje es otro: la plata no
-      // está en su saldo, está volviendo a su tarjeta.
       message:
         !r.plataMovida && liq.aCliente > 0
           ? `Se canceló "${job.title}". Todavía no pudimos acreditar tu dinero: administración lo está revisando y te avisamos apenas esté.`
-          : r.salida === 'devolucion'
-            ? `Se canceló "${job.title}" y se devolvieron $${r.devueltoPorMp.toLocaleString('es-AR')} al medio con que pagaste. Según el banco puede tardar unos días.`
-            : mensajeDeCancelacion(liq, job.title, r.pendienteHasta),
+          : mensajeDeCancelacion(liq, job.title, r.pendienteHasta),
       plataMovida: r.plataMovida,
       // Si el pago original sigue en Mercado Pago, lo que le toca queda a favor PENDIENTE (no es saldo, no se usa ni se retira) hasta esta fecha.
       pendienteHasta: r.pendienteHasta,

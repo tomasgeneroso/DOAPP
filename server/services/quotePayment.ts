@@ -458,11 +458,11 @@ export async function acreditarDevolucion(
   return { pendiente: false };
 }
 
-/** Cómo se le dice al cliente lo que quedó a su favor: saldo ya, o pendiente hasta que Mercado Pago libere el pago. */
+/** Cómo se le dice al cliente lo que quedó a su favor: saldo ya, o pendiente hasta su fecha (spec 009: fin pactado + días de reclamo, o la liberación de Mercado Pago si es posterior). */
 export function fraseDelAFavor(monto: number, r: ResultadoDeLaDevolucion): string {
   const m = `$${Number(monto || 0).toLocaleString('es-AR')}`;
   return r.pendiente && r.disponibleDesde
-    ? `Quedaron ${m} a tu favor, PENDIENTES de liquidar: todavía no son tuyos. Pasan a tu saldo el ${new Date(r.disponibleDesde).toLocaleDateString('es-AR')}, cuando Mercado Pago libera el pago original; recién ahí los podés usar en la app o retirar.`
+    ? `Quedaron ${m} a tu favor, PENDIENTES de liquidar: todavía no son tuyos. Pasan a tu saldo el ${new Date(r.disponibleDesde).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}: recién ahí los podés usar en la app o retirar.`
     : `Se acreditaron ${m} a tu saldo.`;
 }
 
