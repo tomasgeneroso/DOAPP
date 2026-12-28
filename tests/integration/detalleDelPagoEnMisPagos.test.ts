@@ -14,7 +14,7 @@ jest.mock('../../server/services/email.js', () => ({ __esModule: true, default: 
 import { User } from '../../server/models/sql/User.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { Payment } from '../../server/models/sql/Payment.model.js';
-import { crearUsuario, crearTrabajo } from '../helpers/fixtures.js';
+import { crearUsuario, crearTrabajo, crearContrato } from '../helpers/fixtures.js';
 
 describe('detalle del pago en «Mis pagos»', () => {
   let app: Express;
@@ -80,6 +80,36 @@ describe('detalle del pago en «Mis pagos»', () => {
 
   it('el equipo también lo ve', async () => {
     expect((await request(app).get(`/api/payments/${pago.id}/detalle`).set(con(admin))).status).toBe(200);
+  });
+
+  it('009 T25: con el cobro ya en el saldo (pago cerrado), el detalle dice desde cuándo se puede retirar; a quien trabaja, en segunda persona', async () => {
+    const trabajador = await crearUsuario({ role: 'worker' });
+    const t2: any = await crearTrabajo(cliente.id, { status: 'completed', title: 'Pintar la reja' });
+    const fin = new Date(Date.now() - 2 * 86_400_000);
+    const c: any = await crearContrato({ jobId: t2.id, clientId: cliente.id, doerId: trabajador.id }, { status: 'pending', price: 8000 });
+    const { Contract } = await import('../../server/models/sql/Contract.model.js');
+    const { sequelize } = await import('../../server/config/database.js');
+    await sequelize.query(`UPDATE contracts SET status = 'completed', start_date = :i, end_date = :f, client_confirmed_at = :f WHERE id = :id`, {
+      replacements: { i: new Date(fin.getTime() - 4 * 3_600_000), f: fin, id: c.id },
+    });
+    const p2: any = await Payment.create({
+      contractId: c.id, payerId: cliente.id, recipientId: trabajador.id, amount: 8000, currency: 'ARS', status: 'completed',
+      paymentType: 'contract_payment', paymentMethod: 'bank_transfer', isEscrow: true, platformFee: 0, platformFeePercentage: 0,
+    } as any);
+    try {
+      const alTrabajador = (await request(app).get(`/api/payments/${p2.id}/detalle`).set(con(trabajador))).body.data;
+      expect(alTrabajador.plazos).toMatchObject({ etapa: 'terminado', estimada: false });
+      expect(alTrabajador.plazos.seLibera).toBeTruthy();
+      expect(alTrabajador.plazos.proximo).toMatch(/^Acreditado en tu saldo — se liquida el \d+\/\d+\/\d{4}\. Desde ese día lo podés retirar, si no hay reclamos\.$/);
+      const alCliente = (await request(app).get(`/api/payments/${p2.id}/detalle`).set(con(cliente))).body.data;
+      expect(alCliente.plazos.proximo).toMatch(/^Acreditado en el saldo del trabajador — se liquida el /);
+      expect(alCliente.plazos.seLibera).toBe(alTrabajador.plazos.seLibera);
+    } finally {
+      await Payment.destroy({ where: { id: p2.id }, force: true } as any);
+      await Contract.destroy({ where: { id: c.id }, force: true } as any);
+      await Job.destroy({ where: { id: t2.id }, force: true });
+      await User.destroy({ where: { id: trabajador.id }, force: true });
+    }
   });
 
   it('cualquier otro recibe 404, igual que un pago que no existe', async () => {

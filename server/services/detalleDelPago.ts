@@ -65,9 +65,11 @@ export async function detalleDelPago(paymentId: string, quien: { id: string; rol
     contrato: contrato ? { id: String(contrato.id) } : null,
     publicacion,
     cambioDeMonto: cambioDeMontoDelPago(pago, contrato ? null : trabajo),
-    // Lo que sigue con la plata del contrato, con fechas (dueño, 2026-12-24). Solo en pagos de contrato que están en DOAPP.
-    plazos: contrato && ['held_escrow', 'confirmed_for_payout', 'verified', 'pending_verification'].includes(String(pago.status))
-      ? await plazosDelContrato(contrato, pago)
+    // Lo que sigue con la plata del contrato, con fechas (dueño, 2026-12-24). Solo en pagos de contrato que están en DOAPP. Spec 009, T25: también
+    // con el pago cerrado (`completed`: el cobro ya entró al saldo), que es cuando importa desde cuándo se puede retirar; y a quien trabaja, en
+    // segunda persona («tu saldo»).
+    plazos: contrato && ['held_escrow', 'confirmed_for_payout', 'verified', 'pending_verification', 'completed'].includes(String(pago.status))
+      ? await plazosDelContrato(contrato, pago, { paraElTrabajador: !!pago.recipientId && String(pago.recipientId) === String(quien.id) })
       : null,
     puedeSubirComprobante: String(pago.payerId) === String(quien.id) && pagoAdmiteComprobante(pago.paymentMethod, pago.status),
   });
