@@ -137,6 +137,40 @@ describe('009 T24a · avisos de plata con fecha, una vez por hito', () => {
     });
   });
 
+  it('T24b · «Empezó el trabajo»: termina el … y se liquida el …, al trabajador en segunda persona, una sola vez', async () => {
+    const trabajador = await crearUsuario({ role: 'worker' });
+    const fin = new Date(Date.now() + 5 * HORA);
+    const job = await crearTrabajo(cliente.id, { title: 'Cortar el pasto', status: 'in_progress', publicationPaid: true, selectedWorkers: [trabajador.id], maxWorkers: 1, price: 5000 } as any);
+    const contrato: any = await crearContrato({ jobId: job.id, clientId: cliente.id, doerId: trabajador.id }, {
+      startDate: new Date(Date.now() + HORA), endDate: fin, status: 'pending', price: 5000, commission: 0, paymentStatus: 'pending',
+    } as any);
+    // Una fecha pasada no pasa la validación al crear: se mueve después, directo en la base (como en cicloDelContrato.test.ts).
+    const { sequelize } = await import('../../server/config/database.js');
+    await sequelize.query(`UPDATE contracts SET start_date = now() - interval '1 hour' WHERE id = :id`, { replacements: { id: contrato.id } });
+    await Payment.create({
+      contractId: contrato.id, payerId: cliente.id, recipientId: trabajador.id, amount: 5000, currency: 'ARS', status: 'held_escrow',
+      paymentType: 'contract_payment', paymentMethod: 'bank_transfer', isEscrow: true, platformFee: 0, platformFeePercentage: 0,
+    } as any);
+    const { iniciarContratosQueLlegaronASuHora } = await import('../../server/services/cicloDelContrato.js');
+    const { conSistema } = await import('../../server/db/contextoRls.js');
+    await conSistema(() => iniciarContratosQueLlegaronASuHora(new Date(), String(contrato.id)));
+    await conSistema(() => iniciarContratosQueLlegaronASuHora(new Date(), String(contrato.id)));
+    const { Contract } = await import('../../server/models/sql/Contract.model.js');
+    expect(String(((await Contract.findByPk(contrato.id)) as any).status)).toBe('in_progress');
+
+    const termina = fechaArgentinaCorta(fin);
+    const deEmpezo = async (userId: string) => (await avisosDe(userId)).filter((a: any) => a.title === 'Empezó el trabajo');
+    const alTrabajador = await deEmpezo(trabajador.id);
+    expect(alTrabajador).toHaveLength(1);
+    expect(alTrabajador[0].message).toContain(`El trabajo está en curso y termina el ${termina}.`);
+    expect(alTrabajador[0].message).toMatch(/al terminar, el cobro se acredita en tu saldo y se liquida el \d+\/\d+\/\d{4} si no hay reclamos\./);
+    expect(alTrabajador[0].message).toContain('tocá «Completé el trabajo»');
+    const alCliente = (await deEmpezo(cliente.id)).filter((a: any) => String(a.relatedId) === String(contrato.id));
+    expect(alCliente).toHaveLength(1);
+    expect(alCliente[0].message).toContain('se acredita en el saldo del trabajador');
+    expect(correo.mock.calls.filter((c) => c[1] === 'Empezó el trabajo').map((c) => c[0]).sort()).toEqual([String(cliente.id), String(trabajador.id)].sort());
+  });
+
   it('los avisos de plata no cuentan en el tope semanal de las sugerencias', async () => {
     const { PREFIJOS_DE_AVISOS_CON_CONTEXTO } = await import('../../shared/momentos/momentos.js');
     const { PREFIJOS_DE_AVISOS_DEL_COBRO } = await import('../../server/services/avisosDelCobro.js');

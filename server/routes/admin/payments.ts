@@ -2476,6 +2476,8 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       // Los avisos dicen las fechas de lo que sigue (pedido del dueño, 2026-12-24): cuándo empieza, cuándo termina y desde cuándo se le paga al trabajador.
       const { plazosDelContrato } = await import('../../services/liberacionDeSaldo.js');
       const plazos = await plazosDelContrato(contract, payment as any);
+      // Al trabajador se le habla a él: «tu saldo», «lo podés retirar» (spec 009, T24b).
+      const plazosDelTrabajador = await plazosDelContrato(contract, payment as any, { paraElTrabajador: true });
       // Determine notification message based on contract state
       let clientMessage: string;
       let workerMessage: string;
@@ -2492,7 +2494,7 @@ router.post("/:paymentId/verify-escrow", protect, requireRole('admin', 'super_ad
       }
 
       clientMessage = `${clientMessage} ${plazos.proximo}`;
-      workerMessage = `${workerMessage} ${plazos.proximo}`;
+      workerMessage = `${workerMessage} ${plazosDelTrabajador.proximo}`;
 
       // Notify both parties
       await Promise.all([

@@ -32,6 +32,20 @@ describe('plazos de la garantía', () => {
     const despues = plazosDeLaGarantia(c, { diasDeReclamo: 3, ahora: new Date('2027-01-20T12:00:00Z') });
     expect(despues.proximo).toBe('Acreditado en el saldo del trabajador — se liquidó el 13/1/2027: ya lo puede retirar.');
   });
+  it('009 T24b: al trabajador se le habla a él («tu saldo», «lo podés retirar»), en cada etapa', () => {
+    const t = { diasDeReclamo: 3, paraElTrabajador: true, ahora: new Date('2027-01-11T12:00:00Z') };
+    expect(plazosDeLaGarantia({ status: 'ready', startDate: '2027-01-08T12:00:00Z', endDate: '2027-01-10T21:00:00Z' }, t).proximo).toBe(
+      'La plata queda en garantía. El trabajo empieza el 8/1/2027 09:00 y termina el 10/1/2027 18:00; al terminar, el cobro se acredita en tu saldo y se liquida el 13/1/2027 si no hay reclamos.',
+    );
+    expect(plazosDeLaGarantia({ status: 'in_progress', startDate: '2027-01-08T12:00:00Z', endDate: '2027-01-10T21:00:00Z' }, t).proximo).toBe(
+      'El trabajo está en curso y termina el 10/1/2027 18:00. La plata sigue en garantía; al terminar, el cobro se acredita en tu saldo y se liquida el 13/1/2027 si no hay reclamos.',
+    );
+    const terminado = { status: 'completed', endDate: '2027-01-10T21:00:00Z', completedAt: '2027-01-10T21:00:00Z' };
+    expect(plazosDeLaGarantia(terminado, t).proximo).toBe('Acreditado en tu saldo — se liquida el 13/1/2027. Desde ese día lo podés retirar, si no hay reclamos.');
+    expect(plazosDeLaGarantia(terminado, { ...t, ahora: new Date('2027-01-20T12:00:00Z') }).proximo).toBe('Acreditado en tu saldo — se liquidó el 13/1/2027: ya lo podés retirar.');
+    expect(plazosDeLaGarantia({ status: 'cancelled', endDate: '2027-01-10T21:00:00Z' }, t).proximo).toBe('El contrato se canceló: esta plata no se te paga.');
+    expect(plazosDeLaGarantia(terminado, { ...t, pagadoAlTrabajador: true }).proximo).toBe('Ya se te pagó.');
+  });
   it('009 T10: en curso, dice que el cobro irá al saldo, no que se le paga', () => {
     const p = plazosDeLaGarantia({ status: 'in_progress', startDate: '2027-01-08T12:00:00Z', endDate: '2027-01-10T21:00:00Z' }, opc);
     expect(p.proximo).toBe('El trabajo está en curso y termina el 10/1/2027 18:00. La plata sigue en garantía; al terminar, el cobro se acredita en el saldo del trabajador y se liquida el 13/1/2027 si no hay reclamos.');

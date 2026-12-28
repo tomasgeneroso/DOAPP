@@ -411,11 +411,12 @@ export async function disponibleDesdeDelPagoDelContrato(contractId: string): Pro
 }
 
 /** Las fechas de lo que sigue con la plata de un contrato (inicio, fin y desde cuándo se le paga al trabajador), con las reglas de arriba. */
-export async function plazosDelContrato(contrato: any, pago: PagoParaLiberar | null | undefined) {
+export async function plazosDelContrato(contrato: any, pago: PagoParaLiberar | null | undefined, opciones: { paraElTrabajador?: boolean } = {}) {
   const { plazosDeLaGarantia } = await import('../../shared/pagos/plazosDeLaGarantia.js');
   return plazosDeLaGarantia(contrato, {
     diasDeReclamo: PAGO_TRABAJADOR_RETENCION_DIAS,
     liberaMercadoPagoEl: liberaMpEl(pago),
     pagadoAlTrabajador: String(contrato?.paymentStatus) === 'paid',
+    paraElTrabajador: opciones.paraElTrabajador,
   });
 }

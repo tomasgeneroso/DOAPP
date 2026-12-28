@@ -1065,13 +1065,17 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
     // La contratación también queda en el chat del trabajo (además de la notificación de abajo).
     await avisarEnElChat({ ...avisos.elegido((contract as any).price ?? proposal.proposedPrice, String(contract.id)), jobId: String(proposal.jobId), deId: String(req.user.id), paraId: String(proposal.freelancerId) });
 
+    // Las fechas de lo que sigue, dichas a quien trabaja: empieza, termina y desde cuándo podrá retirar lo que cobre (spec 009, T24b).
+    const { plazosDelContrato } = await import('../services/liberacionDeSaldo.js');
+    const fechasDelContrato = (await plazosDelContrato(contract, null, { paraElTrabajador: true })).proximo;
+
     // Create persistent notification for the freelancer
     const notification = await Notification.create({
       recipientId: proposal.freelancerId,
       type: "success",
       category: "contract",
       title: "¡Has sido seleccionado!",
-      message: `Felicitaciones! Fuiste elegido para el trabajo "${job?.title}". Revisa los detalles del contrato. Recordá: cuando termines tocá «Completé el trabajo»; si no lo hacés, se confirma solo ${POLITICAS.AUTO_CONFIRMACION_HORAS} horas después de la hora de fin, salvo que quien contrató se oponga.`,
+      message: `Felicitaciones! Fuiste elegido para el trabajo "${job?.title}". ${fechasDelContrato} Recordá: cuando termines tocá «Completé el trabajo»; si no lo hacés, se confirma solo ${POLITICAS.AUTO_CONFIRMACION_HORAS} horas después de la hora de fin, salvo que quien contrató se oponga.`,
       relatedModel: 'Contract',
       relatedId: contract.id,
       actionText: 'Ver contrato',
@@ -1091,7 +1095,7 @@ export const approveProposalHandler = async (req: AuthRequest, res: Response): P
       void Promise.resolve(emailService.sendEmail({
         to: correoDelElegido,
         subject: `¡Te eligieron! - ${job.title}`,
-        html: `<h2>¡Te eligieron para un trabajo!</h2><p>Quien publicó «${escaparHtml(job.title)}» aceptó tu postulación.</p><p><a href="${process.env.CLIENT_URL}/contracts/${contract.id}">Ver el contrato</a></p>`,
+        html: `<h2>¡Te eligieron para un trabajo!</h2><p>Quien publicó «${escaparHtml(job.title)}» aceptó tu postulación.</p><p>${escaparHtml(fechasDelContrato)}</p><p><a href="${process.env.CLIENT_URL}/contracts/${contract.id}">Ver el contrato</a></p>`,
       })).catch((e: unknown) => console.error('No se pudo mandar el correo de aceptación:', (e as Error)?.message));
     }
 

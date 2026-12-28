@@ -11,7 +11,7 @@ import { conSistema } from '../db/contextoRls.js';
 import { reservarElAviso } from './avisosConContexto.js';
 import { avisoDeCobroLiquidado, type TextoDeAviso } from '../../shared/pagos/avisosDelCobro.js';
 
-export const PREFIJOS_DE_AVISOS_DEL_COBRO = ['cobro_terminado:', 'cobro_liquidado:'] as const;
+export const PREFIJOS_DE_AVISOS_DEL_COBRO = ['cobro_terminado:', 'cobro_liquidado:', 'contrato_empezo:'] as const;
 export type PrefijoDeAvisoDelCobro = (typeof PREFIJOS_DE_AVISOS_DEL_COBRO)[number];
 
 export interface AvisoDelCobro {
@@ -21,6 +21,9 @@ export interface AvisoDelCobro {
   de: string;
   texto: TextoDeAviso;
   relatedModel?: 'Contract' | 'BalanceTransaction';
+  /** `payment` (por defecto) o `contract` para los avisos del contrato con fecha (empezó). */
+  categoria?: 'payment' | 'contract';
+  tipo?: 'success' | 'info';
   relatedId?: string;
   datos?: Record<string, unknown>;
 }
@@ -36,8 +39,8 @@ export async function avisarDelCobro(a: AvisoDelCobro): Promise<boolean> {
   await conSistema(() =>
     Notification.create({
       recipientId: a.userId,
-      type: 'success',
-      category: 'payment',
+      type: a.tipo ?? 'success',
+      category: a.categoria ?? 'payment',
       title: a.texto.titulo,
       message: a.texto.mensaje,
       relatedModel: a.relatedModel,

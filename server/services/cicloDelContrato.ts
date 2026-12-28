@@ -171,9 +171,28 @@ export async function iniciarContratosQueLlegaronASuHora(ahora: Date = new Date(
       void avisarContratoAlChatDelEquipo(String(contrato.id), (n) => `▶️ Empezó el trabajo de ${n}.`, 'contrato_empezo');
 
       const titulo = trabajo.title || 'el trabajo';
-      await avisar(String(contrato.clientId), String(contrato.id), 'Empezó el trabajo', `Llegó la hora de inicio de "${titulo}": el contrato está en progreso. Si hay algún problema durante el trabajo, tocá «Hubo problemas durante el trabajo» en el contrato.`);
+      // Spec 009, T24b: el aviso dice cuándo termina y desde cuándo se podrá retirar el cobro; sale en la app, push y correo, una vez por contrato.
+      const { plazosDelContrato } = await import('./liberacionDeSaldo.js');
+      const { avisarDelCobro } = await import('./avisosDelCobro.js');
+      const { default: Payment } = await import('../models/sql/Payment.model.js');
+      const pago: any = await Payment.findOne({ where: { contractId: String(contrato.id) } as never }).catch(() => null);
+      const enCurso = { ...(typeof contrato.get === 'function' ? contrato.get({ plain: true }) : contrato), status: 'in_progress' };
+      const [paraElCliente, paraElTrabajador] = await Promise.all([plazosDelContrato(enCurso, pago), plazosDelContrato(enCurso, pago, { paraElTrabajador: true })]);
+      const empezo = (userId: string, mensaje: string) =>
+        avisarDelCobro({
+          userId,
+          prefijo: 'contrato_empezo:',
+          de: String(contrato.id),
+          categoria: 'contract',
+          tipo: 'info',
+          texto: { titulo: 'Empezó el trabajo', mensaje, enlace: `/contracts/${contrato.id}`, textoDelEnlace: 'Ver contrato' },
+          relatedModel: 'Contract',
+          relatedId: String(contrato.id),
+          datos: { contractId: String(contrato.id), automatico: true, termina: paraElCliente.termina, seLibera: paraElCliente.seLibera },
+        }).catch((e: unknown) => console.error('[ciclo del contrato] no se pudo avisar:', (e as Error).message));
+      await empezo(String(contrato.clientId), `Llegó la hora de inicio de "${titulo}": el contrato está en progreso. ${paraElCliente.proximo} Si hay algún problema durante el trabajo, tocá «Hubo problemas durante el trabajo» en el contrato.`);
       // Recordatorio al trabajador (pedido del dueño, 2026-11-21): al terminar tiene que tocar «Completé el trabajo»; si no, se confirma solo.
-      await avisar(String(contrato.doerId), String(contrato.id), 'Empezó el trabajo', `Llegó la hora de inicio de "${titulo}": el contrato está en progreso. Cuando termines, tocá «Completé el trabajo»: si no lo hacés, se confirma solo ${POLITICAS.AUTO_CONFIRMACION_HORAS} horas después de la hora de fin, salvo que quien contrató se oponga.`);
+      await empezo(String(contrato.doerId), `Llegó la hora de inicio de "${titulo}": el contrato está en progreso. ${paraElTrabajador.proximo} Cuando termines, tocá «Completé el trabajo»: si no lo hacés, se confirma solo ${POLITICAS.AUTO_CONFIRMACION_HORAS} horas después de la hora de fin, salvo que quien contrató se oponga.`);
     } catch (e) {
       console.error(`[ciclo del contrato] no se pudo iniciar el contrato ${contrato.id}:`, (e as Error).message);
     }

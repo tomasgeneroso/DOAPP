@@ -66,6 +66,11 @@ describe('aceptar una postulación', () => {
     expect([tarjeta.proposalStatus, tarjeta.aceptadaPor, typeof tarjeta.aceptadaEl]).toEqual(['approved', 'cliente', 'string']);
     expect(await conSistema(() => Notification.count({ where: { recipientId: trabajador.id, title: '¡Has sido seleccionado!' } as any }))).toBe(1);
     expect(correos.filter((c) => c.to === trabajador.email)).toHaveLength(1);
+    // Spec 009, T24b: el aviso y el correo dicen empieza, termina y desde cuándo se liquida el cobro, en su saldo.
+    const elegido: any = await conSistema(() => Notification.findOne({ where: { recipientId: trabajador.id, title: '¡Has sido seleccionado!' } as any }));
+    const fechas = /El trabajo empieza el \d+\/\d+\/\d{4} \d{2}:\d{2} y termina el \d+\/\d+\/\d{4} \d{2}:\d{2}; al terminar, el cobro se acredita en tu saldo y se liquida el \d+\/\d+\/\d{4}/;
+    expect(elegido.message).toMatch(fechas);
+    expect(String(correos.find((c) => c.to === trabajador.email)?.html)).toMatch(fechas);
 
     const visto = await request(app).get(`/api/contracts/by-job/${trabajo.id}`).set(con(trabajador)).expect(200);
     expect(visto.body.contract.aceptacion).toEqual({ como: 'cliente', cuando: expect.any(String) });
@@ -99,6 +104,8 @@ describe('aceptar una postulación', () => {
     const tarjeta = await tarjetaDe(propuesta, trabajador);
     expect([tarjeta.proposalStatus, tarjeta.aceptadaPor]).toEqual(['approved', 'automatica']);
     expect(await conSistema(() => Notification.count({ where: { recipientId: trabajador.id, title: '¡Has sido seleccionado automáticamente!' } as any }))).toBe(1);
+    const auto: any = await conSistema(() => Notification.findOne({ where: { recipientId: trabajador.id, title: '¡Has sido seleccionado automáticamente!' } as any }));
+    expect(auto.message).toMatch(/El trabajo empieza el \d+\/\d+\/\d{4} \d{2}:\d{2} y termina el .*se acredita en tu saldo y se liquida el \d+\/\d+\/\d{4}/);
   });
 
   it('la selección automática no contrata por encima de lo que se pagó', async () => {

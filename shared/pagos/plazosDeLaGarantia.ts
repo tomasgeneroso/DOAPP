@@ -50,7 +50,11 @@ export function fechaArgentinaCorta(v: string | Date | null | undefined, conHora
 
 export function plazosDeLaGarantia(
   contrato: ContratoParaLosPlazos | null | undefined,
-  opciones: { diasDeReclamo: number; liberaMercadoPagoEl?: string | Date | null; pagadoAlTrabajador?: boolean; ahora?: Date },
+  opciones: {
+    diasDeReclamo: number; liberaMercadoPagoEl?: string | Date | null; pagadoAlTrabajador?: boolean; ahora?: Date;
+    /** Spec 009, T24b: el texto le habla a quien trabaja («tu saldo», «lo podés retirar») en vez de hablar de él. */
+    paraElTrabajador?: boolean;
+  },
 ): PlazosDeLaGarantia {
   if (!contrato) {
     return {
@@ -72,26 +76,29 @@ export function plazosDeLaGarantia(
     estimada: !terminado,
   };
   // Spec 009, T10: al terminar, el cobro entra al saldo del trabajador y se liquida en esta fecha; desde ahí lo retira. Nadie le transfiere a mano.
+  const yo = opciones.paraElTrabajador === true;
+  const suSaldo = yo ? 'tu saldo' : 'el saldo del trabajador';
+  const puede = yo ? 'podés' : 'puede';
   const alTerminar = seLibera
-    ? `al terminar, el cobro se acredita en el saldo del trabajador y se liquida el ${fechaArgentinaCorta(seLibera, false)}`
-    : 'al terminar, el cobro se acredita en el saldo del trabajador';
+    ? `al terminar, el cobro se acredita en ${suSaldo} y se liquida el ${fechaArgentinaCorta(seLibera, false)}`
+    : `al terminar, el cobro se acredita en ${suSaldo}`;
 
   if (['cancelled', 'rejected'].includes(String(contrato.status))) {
-    return { ...base, etapa: 'cancelado', seLibera: null, proximo: 'El contrato se canceló: la plata no se le paga al trabajador.' };
+    return { ...base, etapa: 'cancelado', seLibera: null, proximo: yo ? 'El contrato se canceló: esta plata no se te paga.' : 'El contrato se canceló: la plata no se le paga al trabajador.' };
   }
   if (opciones.pagadoAlTrabajador) {
     // Pagado a mano por transferencia (antes de 009): queda como historial.
-    return { ...base, etapa: 'pagado', estimada: false, proximo: 'Ya se le pagó al trabajador.' };
+    return { ...base, etapa: 'pagado', estimada: false, proximo: yo ? 'Ya se te pagó.' : 'Ya se le pagó al trabajador.' };
   }
   if (terminado) {
-    if (!seLibera) return { ...base, etapa: 'terminado', proximo: 'Acreditado en el saldo del trabajador.' };
+    if (!seLibera) return { ...base, etapa: 'terminado', proximo: `Acreditado en ${suSaldo}.` };
     const dia = fechaArgentinaCorta(seLibera, false);
     const yaPaso = seLibera.getTime() <= (opciones.ahora ?? new Date()).getTime();
     return {
       ...base, etapa: 'terminado',
       proximo: yaPaso
-        ? `Acreditado en el saldo del trabajador — se liquidó el ${dia}: ya lo puede retirar.`
-        : `Acreditado en el saldo del trabajador — se liquida el ${dia}. Desde ese día lo puede retirar, si no hay reclamos.`,
+        ? `Acreditado en ${suSaldo} — se liquidó el ${dia}: ya lo ${puede} retirar.`
+        : `Acreditado en ${suSaldo} — se liquida el ${dia}. Desde ese día lo ${puede} retirar, si no hay reclamos.`,
     };
   }
   if (['in_progress', 'awaiting_confirmation'].includes(String(contrato.status))) {

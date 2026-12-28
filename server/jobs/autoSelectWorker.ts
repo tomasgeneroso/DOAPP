@@ -154,6 +154,9 @@ export async function autoSeleccionar(): Promise<void> {
           const contract = contratacion.contratos[indice];
 
           const freelancer = proposal.freelancer as any;
+          // Empieza, termina y desde cuándo podrá retirar lo que cobre (spec 009, T24b).
+          const { plazosDelContrato } = await import('../services/liberacionDeSaldo.js');
+          const fechasDelContrato = (await plazosDelContrato(contract, null, { paraElTrabajador: true })).proximo;
 
           // Notificación al trabajador seleccionado
           await Notification.create({
@@ -161,7 +164,7 @@ export async function autoSeleccionar(): Promise<void> {
             type: 'success',
             category: 'contract',
             title: '¡Has sido seleccionado automáticamente!',
-            message: `Fuiste elegido automáticamente para el trabajo "${job.title}" ya que el cliente no seleccionó un trabajador antes del límite de 24 horas.`,
+            message: `Fuiste elegido automáticamente para el trabajo "${job.title}" ya que el cliente no seleccionó un trabajador antes del límite de 24 horas. ${fechasDelContrato}`,
             relatedModel: 'Contract',
             relatedId: contract.id,
             actionText: 'Ver contrato',
@@ -182,6 +185,7 @@ export async function autoSeleccionar(): Promise<void> {
                 <h2>¡Felicitaciones ${freelancer.name}!</h2>
                 <p>Has sido seleccionado automáticamente para el trabajo <strong>"${job.title}"</strong>.</p>
                 <p>El cliente no seleccionó un trabajador antes del límite de 24 horas previas al inicio del trabajo, por lo que fuiste elegido automáticamente.</p>
+                <p>${fechasDelContrato}</p>
                 <p>Por favor, revisa los detalles del contrato lo antes posible.</p>
                 <p>
                   <a href="${process.env.CLIENT_URL}/contracts/${contract.id}"
