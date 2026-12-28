@@ -159,10 +159,11 @@ describe('resolver una disputa: la plata sale por el servicio, no por una copia 
     expect(await estadoDe(disputa.id)).toBe('resolved_released');
   });
 
-  it('el permiso viejo sigue en la lista del panel de Roles (se revisa en el bloque G); ya no habilita nada', () => {
+  it('009 T25b: el permiso viejo salió del panel de Roles y del catálogo; guardado en una ficha (como lo tiene `soporteConPermiso`) no habilita nada', () => {
     const roles = readFileSync(join(process.cwd(), 'server/routes/admin/roles.ts'), 'utf8');
-    expect(roles).toContain('PERMISSIONS.DISPUTE_CONFIRM_MANUAL_REFUND');
-    expect(readFileSync(join(process.cwd(), 'server/routes/admin/disputes.ts'), 'utf8')).not.toContain('DISPUTE_CONFIRM_MANUAL_REFUND');
+    expect(roles).not.toContain('DISPUTE_CONFIRM_MANUAL_REFUND');
+    expect(readFileSync(join(process.cwd(), 'server/config/permissions.ts'), 'utf8')).not.toContain('DISPUTE_CONFIRM_MANUAL_REFUND');
+    expect(readFileSync(join(process.cwd(), 'server/routes/admin/disputes.ts'), 'utf8')).not.toContain('confirm_manual_refund');
   });
 
   describe('ejecutar un acuerdo aceptado por las partes', () => {

@@ -246,12 +246,17 @@ describe('errores de dinero con código', () => {
 
   it('el aviso al usuario sale del catálogo, sin repetir y sin números internos', () => {
     const avisos = avisosParaElUsuario([
-      { codigo: 'DEV-SIN-ID-DE-PAGO', detalle: 'pago 7f3a… sin id de operación' },
-      { codigo: 'DEV-SIN-ID-DE-PAGO', detalle: 'otra vez' },
-      { codigo: 'DEV-MP-RECHAZADA', detalle: 'cuenta sin saldo disponible' },
+      { codigo: 'SALDO-ACREDITACION-FALLIDA', detalle: 'pago 7f3a… sin id de operación' },
+      { codigo: 'SALDO-ACREDITACION-FALLIDA', detalle: 'otra vez' },
+      { codigo: 'TRABAJADOR-COMPENSACION-FALLIDA', detalle: 'cuenta sin saldo disponible' },
     ]);
-    expect(avisos.map((a) => a.codigo)).toEqual(['DEV-SIN-ID-DE-PAGO', 'DEV-MP-RECHAZADA']);
+    expect(avisos.map((a) => a.codigo)).toEqual(['SALDO-ACREDITACION-FALLIDA', 'TRABAJADOR-COMPENSACION-FALLIDA']);
     for (const a of avisos) expect(a.mensaje).not.toMatch(/7f3a|sin id de operación|cuenta sin saldo/);
+  });
+
+  it('009 T25b: ya no quedan los problemas de la devolución por Mercado Pago (toda devolución vuelve al saldo)', () => {
+    expect(Object.keys(CATALOGO_DE_PROBLEMAS).filter((c) => c.startsWith('DEV-'))).toEqual([]);
+    expect(JSON.stringify(CATALOGO_DE_PROBLEMAS)).not.toMatch(/a tu medio de pago/);
   });
 });
 

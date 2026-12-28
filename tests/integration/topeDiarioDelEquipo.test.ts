@@ -59,7 +59,7 @@ describe('tope diario del equipo: todo lo que sale por su mano suma, y ninguna p
 
   /** Cada caso usa una persona nueva: su cuenta del día empieza en cero. */
   const delEquipo = (adminRole: 'admin' | 'super_admin' | 'owner') =>
-    crearUsuario({ role: 'admin', adminRole, permissions: ['dispute:confirm_manual_refund'] });
+    crearUsuario({ role: 'admin', adminRole });
   const usado = async (u: any, cuando?: Date) => (await egresoDelDia(u.id, cuando)).total;
 
   const retiroAprobado = async (monto: number, saldo = monto) => {

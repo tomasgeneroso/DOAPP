@@ -124,95 +124,9 @@ export const CATALOGO_DE_PROBLEMAS = {
     gravedad: 'alta',
   },
 
-  'DEV-SIN-ID-DE-PAGO': {
-    codigo: 'DEV-SIN-ID-DE-PAGO',
-    titulo: 'No hay un pago de Mercado Pago registrado contra el cual devolver',
-    paraElUsuario: 'No pudimos devolver el dinero a tu medio de pago, así que lo dejamos como saldo a favor en tu cuenta: sin descuentos, podés republicar sin pagar de nuevo o retirarlo a tu banco.',
-    queSignifica:
-      'Para devolver por Mercado Pago hace falta el número de operación de ese pago. Si el pago está confirmado pero no tiene ese número, la devolución automática no se puede hacer; el dinero se acredita como saldo y queda registrado.',
-    causas: [
-      'El pago lo confirmó un administrador a mano (sin que llegara el aviso automático de Mercado Pago) y no se cargó el número de operación.',
-      'El pago fue por transferencia bancaria o con saldo, no por Mercado Pago.',
-    ],
-    queHacer: [
-      { texto: 'No hace falta hacer nada si al usuario le sirve el saldo a favor. Si pidió el dinero en su tarjeta, devolvelo desde el panel de Mercado Pago y registralo.' },
-      { texto: 'Para que no se repita: al confirmar a mano un pago de Mercado Pago, cargá su número de operación.', ruta: '/admin/pending-payments' },
-    ],
-    gravedad: 'baja',
-  },
-
-  'DEV-YA-DEVUELTO': {
-    codigo: 'DEV-YA-DEVUELTO',
-    titulo: 'Ese pago ya tuvo una devolución',
-    paraElUsuario: 'Ese pago ya había sido devuelto antes, así que lo que corresponde quedó como saldo a favor en tu cuenta.',
-    queSignifica: 'El pago ya tiene un monto devuelto. Devolver otra vez podría pagar dos veces lo mismo, así que se acredita como saldo.',
-    causas: ['Una disputa o una cancelación anterior ya devolvió parte o todo.', 'Un reintento de una devolución que ya había salido.'],
-    queHacer: [
-      { texto: 'Mirá el pago y su historial: confirmá que lo devuelto y lo acreditado como saldo no superen lo que pagó el cliente.', ruta: '/admin/financial-transactions' },
-    ],
-    gravedad: 'media',
-  },
-
-  'DEV-SIN-MONTO': {
-    codigo: 'DEV-SIN-MONTO',
-    titulo: 'No quedaba monto para devolver al medio de pago',
-    paraElUsuario: 'Después de los descuentos que corresponden no quedaba un monto para devolver a tu medio de pago, así que lo que haya quedó como saldo a favor.',
-    queSignifica: 'El neto a devolver (lo que le toca al cliente menos la retención) dio cero o menos.',
-    causas: ['La liquidación de la cancelación dejó todo para el trabajador o para la plataforma (cancelación tardía).'],
-    queHacer: [{ texto: 'Revisá la liquidación de la cancelación en el libro de dinero; si cierra con las reglas del punto 9 de los términos, no hay nada que hacer.', ruta: '/admin/audit-logs' }],
-    gravedad: 'baja',
-  },
-
-  'DEV-MP-RECHAZADA': {
-    codigo: 'DEV-MP-RECHAZADA',
-    titulo: 'Mercado Pago rechazó la devolución',
-    paraElUsuario: 'No pudimos devolver el dinero a tu medio de pago, así que lo dejamos como saldo a favor en tu cuenta: sin descuentos, podés republicar sin pagar de nuevo o retirarlo a tu banco.',
-    queSignifica: 'Mercado Pago contestó con error al pedirle la devolución. El mensaje trae lo que respondió. El cliente no perdió plata: se acreditó como saldo.',
-    causas: [
-      'El pago es demasiado viejo (Mercado Pago limita el plazo para devolver).',
-      'La cuenta de Mercado Pago no tiene saldo disponible para devolver.',
-      'El pago estaba en disputa o contracargo.',
-      'Credenciales de Mercado Pago vencidas o mal cargadas.',
-    ],
-    queHacer: [
-      { texto: 'Leé el motivo exacto que trae el mensaje y buscalo en el panel de Mercado Pago, en la actividad de ese pago.' },
-      { texto: 'Si el usuario insiste en su tarjeta, hacé la devolución desde el panel de Mercado Pago y anotala en el pago; después descontá el saldo acreditado con un asiento de ajuste para no pagar dos veces.', ruta: '/admin/financial-transactions' },
-    ],
-    gravedad: 'media',
-  },
-
-  'DEV-CONTROL-FALLIDO': {
-    codigo: 'DEV-CONTROL-FALLIDO',
-    titulo: 'Una comprobación de seguridad frenó la devolución al medio de pago',
-    paraElUsuario: 'Por seguridad la devolución a tu medio de pago pasa por una revisión. Mientras tanto, el dinero quedó como saldo a favor en tu cuenta (sin descuentos). Administración ya fue avisada.',
-    queSignifica:
-      'Antes de devolver plata a un medio de pago se comprueba que el pago sea del cliente y de esa publicación, que esté confirmado, que el monto y la fecha cierren, y que Mercado Pago lo confirme. Una de esas comprobaciones falló: el mensaje dice cuál, qué se esperaba y qué se encontró.',
-    causas: [
-      'El monto del pago no coincide con el desglose (precio + comisión + IVA + procesamiento).',
-      'El pago tiene más de 180 días (fuera del plazo de devolución de Mercado Pago).',
-      'Mercado Pago informa otro estado o importe que el que tenemos guardado.',
-      'La devolución supera $200.000: por encima de ese monto la aprueba el dueño (mientras tanto queda como saldo, que no sale de la plataforma).',
-      'El cliente ya tuvo varias devoluciones en los últimos 30 días: se frena para que lo mire una persona.',
-    ],
-    queHacer: [
-      { texto: 'Mirá la comprobación que falló y compará «esperado» con «encontrado».' },
-      { texto: 'Si es un falso positivo (por ejemplo, un cliente legítimo con varias cancelaciones), hacé la devolución a mano desde Mercado Pago y registrala.', ruta: '/admin/financial-transactions' },
-      { texto: 'Si los datos no cierran, no devuelvas nada: abrí el pago y escalá al equipo técnico con el código.', ruta: '/admin/auditoria-saldos' },
-    ],
-    gravedad: 'alta',
-  },
-
-  'DEV-REGISTRO-FALLIDO': {
-    codigo: 'DEV-REGISTRO-FALLIDO',
-    titulo: 'La devolución salió pero no se pudo anotar en el pago',
-    paraElUsuario: 'Te devolvimos el dinero a tu medio de pago. Según el banco puede tardar unos días en verse.',
-    queSignifica: 'Mercado Pago devolvió la plata, pero falló guardar ese dato en nuestro pago. Hay que anotarlo a mano para que no se devuelva dos veces.',
-    causas: ['Falló la base de datos justo después de la devolución.'],
-    queHacer: [
-      { texto: 'Abrí el pago, cargá el monto devuelto y el motivo con el número de devolución que trae el mensaje.', ruta: '/admin/financial-transactions' },
-    ],
-    gravedad: 'alta',
-  },
+  // Spec 009, T25b: acá estaban los problemas de la devolución por Mercado Pago (DEV-SIN-ID-DE-PAGO, DEV-YA-DEVUELTO, DEV-SIN-MONTO, DEV-MP-RECHAZADA,
+  // DEV-CONTROL-FALLIDO, DEV-REGISTRO-FALLIDO). Desde el bloque E toda devolución vuelve al saldo y ningún camino los emite. Un ticket viejo que los
+  // nombre conserva su texto; su enlace a la guía abre la guía sin posicionarse.
 
   'RETIRO-REQUIERE-DUENO': {
     codigo: 'RETIRO-REQUIERE-DUENO',

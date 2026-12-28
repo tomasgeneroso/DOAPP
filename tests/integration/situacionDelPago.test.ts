@@ -57,7 +57,7 @@ describe('situación de cada pago en la lista de Pagos', () => {
     }
   });
 
-  it('publicación pagada con el contrato terminado y sin pagarle al trabajador: «falta pagar al trabajador»; al pagarle, «terminada y pagada»', async () => {
+  it('publicación pagada con el contrato terminado y sin el cobro en el saldo: «cobro sin acreditar» (009 T25b; antes «falta pagar al trabajador»); al acreditarlo, «terminada y pagada»', async () => {
     const pago: any = await Payment.create({
       payerId: cliente.id, recipientId: null, amount: 5280.49, amountArs: 5280.49, currency: 'ARS',
       status: 'completed', paymentType: 'job_publication', paymentMethod: 'bank_transfer', platformFee: 0, platformFeePercentage: 0,
@@ -69,7 +69,7 @@ describe('situación de cada pago en la lista de Pagos', () => {
     creados.contratos.push(contrato.id);
 
     const antes = await fila(pago.id);
-    expect(antes.situacion.estadoFinal).toEqual({ clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador' });
+    expect(antes.situacion.estadoFinal).toEqual({ clave: 'terminada_falta_pagar', rotulo: 'Terminada: cobro sin acreditar' });
     expect(antes.situacion.pago.clave).toBe('falta_pagar_trabajador');
     expect(antes.situacion.contrato.clave).toBe('terminado');
     expect(antes.situacion.trabajoId).toBe(trabajo.id);
@@ -112,7 +112,7 @@ describe('situación de cada pago en la lista de Pagos', () => {
     expect(deContratos.status).toBe(200);
     const c = (deContratos.body.data as any[]).find((x) => x.id === contrato.id);
     const deLosPagos = await fila(pago.id);
-    expect(c.situacion.estadoFinal).toEqual({ clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador' });
+    expect(c.situacion.estadoFinal).toEqual({ clave: 'terminada_falta_pagar', rotulo: 'Terminada: cobro sin acreditar' });
     expect(c.situacion).toEqual(expect.objectContaining({ estadoFinal: deLosPagos.situacion.estadoFinal, pago: deLosPagos.situacion.pago }));
   });
 

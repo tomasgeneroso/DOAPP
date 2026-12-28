@@ -112,7 +112,7 @@ export function estadoDelPago(
   const terminadosSinPagar = v.filter(faltaPagarleAlTrabajador);
   const terminadosPagados = v.filter((c) => c.status === 'completed' && c.paymentStatus === 'completed');
   if (terminadosSinPagar.length > 0) {
-    return { clave: 'falta_pagar_trabajador', rotulo: 'Falta pagar al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
+    return { clave: 'falta_pagar_trabajador', rotulo: 'Cobro sin acreditar en el saldo', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
   }
   if (terminadosPagados.length > 0 && terminadosPagados.length === v.length) {
     return { clave: 'pagado_trabajador', rotulo: 'Pagado al trabajador', detalle: publicacion.rotulo, deLaPublicacion: { clave: publicacion.clave, rotulo: publicacion.rotulo }, pagoId: publicacion.pagoId };
@@ -146,7 +146,7 @@ export function estadoFinal(trabajo: TrabajoParaResumir, contratos: ContratoPara
   if (v.length > 0 && v.every((c) => c.status === 'completed')) {
     if (v.every((c) => c.paymentStatus === 'completed')) return { clave: 'terminada_pagada', rotulo: 'Terminada y pagada' };
     if (v.every(cobroResuelto)) return { clave: 'terminada_cobro_en_saldo', rotulo: 'Terminada: cobro en el saldo del trabajador' };
-    return { clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador' };
+    return { clave: 'terminada_falta_pagar', rotulo: 'Terminada: cobro sin acreditar' };
   }
   if (v.some((c) => c.status === 'awaiting_confirmation')) return { clave: 'esperando_confirmacion', rotulo: 'Esperando confirmación' };
   if (v.some((c) => c.status === 'in_progress')) return { clave: 'contrato_en_proceso', rotulo: 'Contrato en proceso' };
@@ -209,7 +209,7 @@ export type TonoDeEstado = 'atender' | 'espera' | 'marcha' | 'fin' | 'cancelada'
 export const ESTADOS_FINALES: ReadonlyArray<{ clave: string; rotulo: string; tono: TonoDeEstado }> = [
   { clave: 'en_disputa', rotulo: 'En disputa', tono: 'atender' },
   { clave: 'cancelacion_pedida', rotulo: 'Pidió cancelar', tono: 'atender' },
-  { clave: 'terminada_falta_pagar', rotulo: 'Terminada: falta pagar al trabajador', tono: 'atender' },
+  { clave: 'terminada_falta_pagar', rotulo: 'Terminada: cobro sin acreditar', tono: 'atender' },
   { clave: 'en_curso_sin_contrato', rotulo: 'En curso, sin contrato', tono: 'atender' },
   { clave: 'esperando_pago', rotulo: 'Esperando pago', tono: 'espera' },
   { clave: 'sin_publicar', rotulo: 'Sin publicar', tono: 'espera' },

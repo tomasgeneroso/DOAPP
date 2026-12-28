@@ -295,14 +295,30 @@ describe('auditoría de seguridad del 24 de noviembre', () => {
       expect(((await User.findByPk(otro.id)) as any).adminRole).toBe('support');
     });
 
-    it('nadie reparte lo que no tiene: un super_admin no le da a un subordinado la confirmación de devoluciones a mano', async () => {
+    it('nadie reparte lo que no tiene: un super_admin no le da a un subordinado el mantenimiento del sistema (reservado al owner)', async () => {
       const subordinado: any = await crearUsuario({ role: 'client', adminRole: 'admin', permissions: [] });
       usuarios.push(subordinado.id);
-      const r = await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(superUno)).send({ permissions: ['dispute:confirm_manual_refund'] });
+      const r = await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(superUno)).send({ permissions: ['system:maintenance'] });
       expect([r.status, r.body.code]).toEqual([403, 'PERMISO_QUE_NO_TENES']);
       // el owner sí puede, y después un super_admin guarda la ficha sin que lo ya dado lo frene
-      expect((await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(dueno)).send({ permissions: ['dispute:confirm_manual_refund'] })).status).toBe(200);
-      expect((await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(superUno)).send({ permissions: ['dispute:confirm_manual_refund', 'tickets:update'] })).status).toBe(200);
+      expect((await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(dueno)).send({ permissions: ['system:maintenance'] })).status).toBe(200);
+      expect((await request(app).put(`/api/admin/roles/users/${subordinado.id}/permissions`).set(como(superUno)).send({ permissions: ['system:maintenance', 'tickets:update'] })).status).toBe(200);
+    });
+
+    it('009 T25b: quien tiene guardado el permiso retirado se sigue editando: la ficha no lo muestra, se descarta al guardar y no vuelve', async () => {
+      // Como las personas reales que lo recibieron antes de T15: el dato queda en la ficha (no se migra), pero ya no existe en el catálogo.
+      const conElViejo: any = await crearUsuario({ role: 'client', adminRole: 'support', permissions: ['dispute:confirm_manual_refund', 'tickets:update'] });
+      usuarios.push(conElViejo.id);
+      const lista = await request(app).get(`/api/admin/roles/users?limit=200&search=${encodeURIComponent(conElViejo.email)}`).set(como(dueno));
+      const fila = (lista.body.data?.users ?? []).find((u: any) => String(u.id) === String(conElViejo.id));
+      expect(fila?.permissions).toEqual(['tickets:update']);
+      // La ficha tal como la mandaría una pantalla vieja, con el permiso retirado: se guarda, sin «Hay permisos que no existen».
+      const r = await request(app).put(`/api/admin/roles/users/${conElViejo.id}/permissions`).set(como(superUno)).send({ permissions: ['dispute:confirm_manual_refund', 'tickets:update'] });
+      expect(r.status).toBe(200);
+      expect(((await User.findByPk(conElViejo.id)) as any).permissions).toEqual(['tickets:update']);
+      // Y el catálogo de Roles ya no lo ofrece.
+      const catalogo = await request(app).get('/api/admin/roles/permissions').set(como(dueno));
+      expect(JSON.stringify(catalogo.body)).not.toContain('confirm_manual_refund');
     });
 
     it('un admin entra a la pantalla de roles, solo puede dar support o marketing y no toca permisos', async () => {

@@ -92,7 +92,7 @@ export function armarEstadisticasDeTrabajos(crudo: Partial<ConteosDeTrabajos>): 
         { clave: 'contratos_en_proceso', rotulo: 'Contratos en proceso', cantidad: c.contratosEnProceso, tono: 'marcha', explicacion: 'El trabajo se está haciendo.' },
         { clave: 'contratos_esperando_confirmacion', rotulo: 'Esperando confirmación', cantidad: c.contratosEsperandoConfirmacion, tono: 'marcha', explicacion: 'Una parte avisó que terminó y falta la otra (a las 24 h se da por terminado solo).' },
         { clave: 'contratos_en_disputa', rotulo: 'En disputa', cantidad: c.contratosEnDisputa, tono: 'atender', explicacion: 'Alguien reclamó y lo resuelve el equipo.' },
-        { clave: 'contratos_terminados_falta_pagar', rotulo: 'Terminados: falta pagar al trabajador', cantidad: c.contratosTerminadosFaltaPagar, tono: 'atender', explicacion: 'El trabajo está hecho y el cobro del trabajador todavía no se transfirió.' },
+        { clave: 'contratos_terminados_falta_pagar', rotulo: 'Terminados: cobro sin acreditar', cantidad: c.contratosTerminadosFaltaPagar, tono: 'atender', explicacion: 'El trabajo está hecho y el cobro del trabajador todavía no se transfirió.' },
         { clave: 'contratos_terminados_pagados', rotulo: 'Terminados y pagados', cantidad: c.contratosTerminadosPagados, tono: 'fin', explicacion: 'Hechos y con el trabajador ya cobrado.' },
       ],
     },

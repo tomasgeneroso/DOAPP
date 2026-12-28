@@ -5,7 +5,7 @@ import { User } from "../../models/sql/User.model.js";
 import { protect } from "../../middleware/auth.js";
 import { requireRole, ROLE_PERMISSIONS as PERMISOS_DEL_MIDDLEWARE } from "../../middleware/permissions.js";
 import type { AuthRequest } from "../../types/index.js";
-import { ROLE_PERMISSIONS, PERMISSIONS, ROLE_LEVELS } from "../../config/permissions.js";
+import { ROLE_PERMISSIONS, PERMISSIONS, ROLE_LEVELS, PERMISOS_RETIRADOS, sinPermisosRetirados } from "../../config/permissions.js";
 import { logAudit } from "../../utils/auditLog.js";
 import {
   verifyRolePassword,
@@ -122,7 +122,6 @@ router.get("/permissions", async (req: AuthRequest, res: Response) => {
           { id: PERMISSIONS.DISPUTE_ASSIGN, category: "Disputes", description: "Assign disputes" },
           { id: PERMISSIONS.DISPUTE_RESOLVE, category: "Disputes", description: "Resolve disputes" },
           { id: PERMISSIONS.DISPUTE_DELETE, category: "Disputes", description: "Delete disputes" },
-          { id: PERMISSIONS.DISPUTE_CONFIRM_MANUAL_REFUND, category: "Disputes", description: "Confirm a refund was made outside the app (manual refund)" },
 
           // Admin Permissions
           { id: PERMISSIONS.ADMIN_DASHBOARD, category: "Admin", description: "Access admin dashboard" },
@@ -207,7 +206,8 @@ router.get("/users", async (req: AuthRequest, res: Response) => {
       success: true,
       data: {
         // `sePuedeCambiar`: si quien mira puede cambiarle el rol (nunca al owner; los demás, solo de un nivel más bajo y nunca a sí mismos).
-        users: users.map((u) => ({ ...u.toJSON(), sePuedeCambiar: u.adminRole !== "owner" && puedeTocarA(req.user as any, u) })),
+        // Sin los permisos retirados (spec 009, T25b): la ficha no los muestra ni los vuelve a mandar al guardar.
+        users: users.map((u) => ({ ...u.toJSON(), permissions: sinPermisosRetirados(u.permissions), sePuedeCambiar: u.adminRole !== "owner" && puedeTocarA(req.user as any, u) })),
         pagination: {
           page: Number(page),
           limit: Number(limit),
@@ -455,7 +455,8 @@ router.put(
         });
       }
       // Solo permisos que existen (antes valía cualquier texto) y «*» (todo) solo si lo da el owner.
-      const pedidos: unknown[] = Array.isArray(permissions) ? permissions : [];
+      // Un permiso retirado se descarta en vez de rechazar la ficha: quien lo tiene guardado de antes se tiene que poder seguir editando (spec 009, T25b).
+      const pedidos: unknown[] = (Array.isArray(permissions) ? permissions : []).filter((p) => !(typeof p === "string" && PERMISOS_RETIRADOS.includes(p)));
       const desconocidos = pedidos.filter((p) => typeof p !== "string" || !PERMISOS_CONOCIDOS.has(p));
       if (desconocidos.length > 0) {
         return res.status(400).json({ success: false, message: "Hay permisos que no existen" });
@@ -464,7 +465,7 @@ router.put(
         return res.status(403).json({ success: false, message: "Solo el owner puede dar el permiso de todo" });
       }
 
-      const previousPermissions = [...user.permissions];
+      const previousPermissions = sinPermisosRetirados(user.permissions);
       if (permisosQueNoPuedeDar(adminUser, pedidos as string[], previousPermissions).length > 0) {
         return res.status(403).json({ success: false, code: "PERMISO_QUE_NO_TENES", message: "Solo podés dar permisos que vos también tenés" });
       }
@@ -580,7 +581,7 @@ router.put(
       }
 
       // Solo permisos que existen, y «*» (todo) solo si lo da el owner (antes un super_admin podía darle «*» a todo un rol). Auditoría 2026-11-24.
-      const pedidosDelRol: unknown[] = Array.isArray(permissions) ? permissions : [];
+      const pedidosDelRol: unknown[] = (Array.isArray(permissions) ? permissions : []).filter((p) => !(typeof p === "string" && PERMISOS_RETIRADOS.includes(p)));
       if (pedidosDelRol.some((p) => typeof p !== "string" || !PERMISOS_CONOCIDOS.has(p))) {
         return res.status(400).json({ success: false, message: "Hay permisos que no existen" });
       }

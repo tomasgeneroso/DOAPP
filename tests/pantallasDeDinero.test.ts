@@ -142,7 +142,7 @@ describe('app: resultado de la cancelación y modal sin cortes', () => {
       salida: 'saldo',
       plataMovida: true,
       refund: { toClient: 40356, toWorker: 0, commissionWithheld: 0, processingNotRefunded: 2155.28, onWithdrawal: { comision: 1800 } },
-      avisos: [{ codigo: 'DEV-SIN-ID-DE-PAGO', mensaje: 'No pudimos devolver el dinero a tu medio de pago, así que lo dejamos como saldo a favor.', gravedad: 'baja' }],
+      avisos: [{ codigo: 'SALDO-PENDIENTE-BLOQUEADO', mensaje: 'Tu saldo a favor pendiente está en revisión.', gravedad: 'baja' }],
     });
     expect(r.titulo).toBe('Cancelaste «Arreglo de canilla»');
     expect(r.paraRevisar).toBe(false); // un aviso informativo no alarma
@@ -151,7 +151,7 @@ describe('app: resultado de la cancelación y modal sin cortes', () => {
     expect(r.cuerpo).toContain('• Costo de procesamiento (no se devuelve, la pasarela ya lo cobró): $2.155,28');
     expect(r.cuerpo).toContain('• Si lo retirás a tu banco recibís: $38.556 (se descuentan $1.800');
     expect(r.cuerpo).toContain('QUÉ PASÓ');
-    expect(r.cuerpo).toContain('Referencia: DEV-SIN-ID-DE-PAGO');
+    expect(r.cuerpo).toContain('Referencia: SALDO-PENDIENTE-BLOQUEADO');
     expect(r.cuerpo).not.toMatch(/Hubo un problema al mover el dinero/);
   });
 

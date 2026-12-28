@@ -4,6 +4,15 @@
  */
 
 // Available permissions in the system
+/**
+ * Permisos que existieron y ya no habilitan nada. Spec 009, T25b: «Confirmar una devolución hecha por fuera de la app»
+ * (`dispute:confirm_manual_refund`) dejó de servir en T15 (toda devolución de un reclamo vuelve al saldo). Puede seguir guardado en la ficha de
+ * personas reales: no se borra de los datos; la ficha de Roles no lo muestra y lo descarta al guardar, así esas personas se siguen pudiendo editar.
+ */
+export const PERMISOS_RETIRADOS: readonly string[] = ["dispute:confirm_manual_refund"];
+export const sinPermisosRetirados = (lista: unknown): string[] =>
+  (Array.isArray(lista) ? lista : []).filter((p): p is string => typeof p === "string" && !PERMISOS_RETIRADOS.includes(p));
+
 export const PERMISSIONS = {
   // User permissions
   USER_VIEW: "user:view",
@@ -46,10 +55,6 @@ export const PERMISSIONS = {
   DISPUTE_ASSIGN: "dispute:assign",
   DISPUTE_RESOLVE: "dispute:resolve",
   DISPUTE_DELETE: "dispute:delete",
-  // Dar por hecha una devolución "por fuera" (pago que no pasó por MercadoPago): cierra la disputa como reembolsada
-  // sin que ningún sistema mueva la plata. NO está en los permisos por defecto de ningún rol: lo tiene el owner
-  // (comodín) y se concede a quien corresponda desde el panel de Roles.
-  DISPUTE_CONFIRM_MANUAL_REFUND: "dispute:confirm_manual_refund",
 
   // Admin permissions
   ADMIN_DASHBOARD: "admin:dashboard",

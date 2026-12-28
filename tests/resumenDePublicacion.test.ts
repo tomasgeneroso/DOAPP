@@ -44,7 +44,7 @@ describe('estado del contrato', () => {
 describe('estado del pago de punta a punta', () => {
   it('con un contrato terminado manda lo que falta con el trabajador, y conserva el de la publicación como detalle', () => {
     const r = estadoDelPago(trabajo(), [contrato('a', 'completed', 'pending_payout')], [pagoPub()]);
-    expect(r).toMatchObject({ clave: 'falta_pagar_trabajador', rotulo: 'Falta pagar al trabajador', detalle: 'Pago verificado' });
+    expect(r).toMatchObject({ clave: 'falta_pagar_trabajador', rotulo: 'Cobro sin acreditar en el saldo', detalle: 'Pago verificado' });
   });
   it('terminado y pagado', () => {
     expect(estadoDelPago(trabajo(), [contrato('a', 'completed', 'completed')], [pagoPub()]).clave).toBe('pagado_trabajador');
