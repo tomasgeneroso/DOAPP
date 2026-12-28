@@ -28,12 +28,15 @@ const ROL_DE_LA_APP = 'doapp_app';
  *  - `mia`: la condición de una fila propia. Las columnas con mayúsculas van entre comillas dobles.
  *  - `equipo`: `'soporte'` = soporte también LEE (no escribe); `'equipo'` = todo el equipo de atención lee Y escribe (tickets, disputas).
  *    Sin esto solo administración, el sistema y el dueño de la fila.
+ *  - `soporteActualiza`: soporte, además de leer (`equipo: 'soporte'`), ACTUALIZA filas (los retiros: los aprueba y rechaza, spec 009 C6).
+ *    Insertar y borrar no cambian.
  *  - `borra`: `'mia'` = el dueño de la fila también la borra (sus sesiones, sus dispositivos, sus chats). Sin esto, borrar es solo del sistema.
  */
 const TABLAS = {
   // — Dinero —
   balance_transactions: { tanda: 'dinero', mia: 'user_id = app_usuario()' },
-  withdrawal_requests: { tanda: 'dinero', mia: 'user_id = app_usuario()' },
+  // Soporte también aprueba y rechaza retiros (spec 009, C6): los lee y los actualiza. Mover la plata lo frena el tope diario de su rol ($0).
+  withdrawal_requests: { tanda: 'dinero', mia: 'user_id = app_usuario()', equipo: 'soporte', soporteActualiza: true },
   // En un pago participan dos: quien paga y quien cobra.
   payments: { tanda: 'dinero', mia: '(payer_id = app_usuario() OR recipient_id = app_usuario())', equipo: 'soporte' },
 
@@ -147,11 +150,12 @@ function sqlDelRol() {
 
 /** Las sentencias que habilitan RLS y crean las políticas de una tabla (si la tabla existe). */
 function sqlDeLaTabla(tabla) {
-  const { mia, equipo, borra } = TABLAS[tabla];
+  const { mia, equipo, borra, soporteActualiza } = TABLAS[tabla];
   const quien = equipo === 'equipo' ? 'app_es_equipo()' : 'app_es_admin()';
   const duenoOSistema = `app_sistema() OR ${quien} OR ${mia}`;
   const lectura = equipo === 'soporte' ? `app_sistema() OR app_es_soporte() OR ${mia}` : duenoOSistema;
   // Borrar es del sistema; solo en las tablas marcadas con `borra: 'mia'` también el dueño de la fila.
+  const actualiza = soporteActualiza ? `app_sistema() OR app_es_soporte() OR ${mia}` : duenoOSistema;
   const borrado = borra === 'mia' ? `app_sistema() OR ${mia}` : 'app_sistema()';
   return [
     `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
@@ -161,7 +165,7 @@ function sqlDeLaTabla(tabla) {
     `DROP POLICY IF EXISTS ${tabla}_delete ON ${tabla}`,
     `CREATE POLICY ${tabla}_select ON ${tabla} FOR SELECT USING (${lectura})`,
     `CREATE POLICY ${tabla}_insert ON ${tabla} FOR INSERT WITH CHECK (${duenoOSistema})`,
-    `CREATE POLICY ${tabla}_update ON ${tabla} FOR UPDATE USING (${duenoOSistema}) WITH CHECK (${duenoOSistema})`,
+    `CREATE POLICY ${tabla}_update ON ${tabla} FOR UPDATE USING (${actualiza}) WITH CHECK (${actualiza})`,
     // Los asientos de dinero no los borra ni un usuario ni un admin desde la app: solo el sistema.
     `CREATE POLICY ${tabla}_delete ON ${tabla} FOR DELETE USING (${borrado})`,
   ];

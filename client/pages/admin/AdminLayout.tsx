@@ -261,13 +261,13 @@ export default function AdminLayout() {
     {
       label: "finance",
       icon: DollarSign,
-      roles: ["owner", "super_admin", "admin"],
+      roles: ["owner", "super_admin", "admin", "support"],
       items: [
         // Va primero en Finanzas y con contador: es lo único de esta sección
         // que vence. Un pago por verificar espera; un contracargo, no.
         { path: "/admin/chargebacks", icon: AlertTriangle, label: t('admin.sidebar.chargebacks', 'Contracargos'), roles: ["owner", "super_admin", "admin"], badge: urgentes > 0 ? String(urgentes) : undefined },
         { path: "/admin/pending-payments", icon: CreditCard, label: t('admin.sidebar.pendingPayments', 'Pagos'), roles: ["owner", "super_admin", "admin"] },
-        { path: "/admin/withdrawals", icon: ArrowDownLeft, label: t('admin.sidebar.withdrawals', 'Withdrawals'), roles: ["owner", "super_admin", "admin"] },
+        { path: "/admin/withdrawals", icon: ArrowDownLeft, label: t('admin.sidebar.withdrawals', 'Withdrawals'), roles: ["owner", "super_admin", "admin", "support"] },  // support aprueba y rechaza retiros (spec 009, C6)
         { path: "/admin/financial-transactions", icon: TrendingUp, label: t('admin.sidebar.transactions', 'Transactions'), roles: ["owner", "super_admin", "admin"] },
         { path: "/admin/auditoria-saldos", icon: Scale, label: t('admin.sidebar.balanceAudit', 'Auditoría de saldos'), roles: ["owner", "super_admin", "admin"] },
         { path: "/admin/business-plan", icon: Calculator, label: t('admin.sidebar.businessPlan', 'Proyección de gastos'), roles: ["owner"] },

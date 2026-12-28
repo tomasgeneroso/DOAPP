@@ -71,6 +71,36 @@ async function reclamarEstado(id: string, desde: string[], cambios: Record<strin
   return n > 0;
 }
 
+/**
+ * Nadie del equipo aprueba, procesa, completa ni rechaza su propio retiro (spec 009, C6: como en el resto del panel). Devuelve true si frenó el
+ * pedido (y ya contestó).
+ */
+function frenarSiEsPropio(withdrawal: any, req: AuthRequest, res: Response): boolean {
+  const duenoDelRetiro = String(withdrawal.userId ?? (typeof withdrawal.user === 'object' ? withdrawal.user?.id : withdrawal.user) ?? '');
+  if (!duenoDelRetiro || duenoDelRetiro !== String(req.user.id)) return false;
+  res.status(403).json({ success: false, code: 'RETIRO_PROPIO', message: 'Es tu propio retiro: lo tiene que aprobar y transferir otra persona del equipo.' });
+  return true;
+}
+
+type PasoDelRetiro = 'aprobado' | 'procesado' | 'completado' | 'rechazado';
+
+/**
+ * Deja en el retiro la marca de quién hizo el paso, con qué rol y cuándo (`metadata.marcas.<paso>`), sin pisar las de los pasos anteriores:
+ * `processedBy` es una sola columna y cada paso la sobrescribía, así que de un retiro completado no se sabía quién lo había aprobado. Se escribe
+ * en la base de una vez (sin leer y volver a guardar el resto del metadata).
+ */
+async function anotarMarca(id: string, paso: PasoDelRetiro, req: AuthRequest): Promise<void> {
+  const marca = { por: String(req.user.id), rol: String((req.user as any).adminRole || req.user.role || ''), el: new Date().toISOString() };
+  const { sequelize } = await import('../../config/database.js');
+  await (sequelize as any).query(
+    `UPDATE withdrawal_requests
+        SET metadata = COALESCE(metadata, '{}'::jsonb)
+                       || jsonb_build_object('marcas', COALESCE(metadata->'marcas', '{}'::jsonb) || jsonb_build_object(CAST(:paso AS text), CAST(:marca AS jsonb)))
+      WHERE id = :id`,
+    { replacements: { id, paso, marca: JSON.stringify(marca) } },
+  );
+}
+
 const YA_PROCESADO = {
   success: false,
   code: 'WITHDRAWAL_ALREADY_PROCESSED',
@@ -81,7 +111,7 @@ const YA_PROCESADO = {
  * Get all withdrawal requests (admin)
  * GET /api/admin/withdrawals
  */
-router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/", protect, requireRole('admin', 'super_admin', 'owner', 'support'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { limit = 50, offset = 0, status, search } = req.query;
 
@@ -191,7 +221,7 @@ router.get("/", protect, requireRole('admin', 'super_admin', 'owner'), async (re
  * Approve withdrawal request
  * POST /api/admin/withdrawals/:id/approve
  */
-router.post("/:id/approve", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/approve", protect, requireRole('admin', 'super_admin', 'owner', 'support'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { adminNotes } = req.body;
@@ -206,6 +236,8 @@ router.post("/:id/approve", protect, requireRole('admin', 'super_admin', 'owner'
       return;
     }
 
+    if (frenarSiEsPropio(withdrawal, req, res)) return;
+
     if (withdrawal.status !== 'pending') {
       res.status(409).json({ ...YA_PROCESADO, message: `Solo se aprueban solicitudes pendientes: este retiro ya está "${withdrawal.status}". Actualizá la lista.` });
       return;
@@ -219,12 +251,13 @@ router.post("/:id/approve", protect, requireRole('admin', 'super_admin', 'owner'
       res.status(409).json(YA_PROCESADO);
       return;
     }
+    await anotarMarca(String(withdrawal.id), 'aprobado', req);
     await withdrawal.reload();
 
     void logAudit({
       req, action: 'withdrawal.approve', category: 'payment', severity: 'high',
       description: `Aprobó el retiro ${withdrawal.id} por $${Number(withdrawal.amount).toLocaleString('es-AR')}`,
-      targetModel: 'WithdrawalRequest', targetId: withdrawal.id, metadata: { amount: Number(withdrawal.amount) || null },
+      targetModel: 'WithdrawalRequest', targetId: withdrawal.id, metadata: { amount: Number(withdrawal.amount) || null, marca: (withdrawal as any).metadata?.marcas?.aprobado ?? null },
     });
 
     // Send email notification
@@ -298,6 +331,8 @@ router.post("/:id/processing", protect, requireRole('admin', 'super_admin', 'own
       return;
     }
 
+    if (frenarSiEsPropio(withdrawal, req, res)) return;
+
     if (withdrawal.status !== 'approved') {
       res.status(409).json({ ...YA_PROCESADO, message: `Solo se procesan retiros aprobados: este retiro está "${withdrawal.status}". Actualizá la lista.` });
       return;
@@ -319,6 +354,7 @@ router.post("/:id/processing", protect, requireRole('admin', 'super_admin', 'own
       res.status(409).json(YA_PROCESADO);
       return;
     }
+    await anotarMarca(String(withdrawal.id), 'procesado', req);
     await withdrawal.reload();
 
     void logAudit({
@@ -368,6 +404,8 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
       res.status(404).json({ success: false, message: "Solicitud no encontrada" });
       return;
     }
+
+    if (frenarSiEsPropio(withdrawal, req, res)) return;
 
     if (!['approved', 'processing'].includes(withdrawal.status)) {
       res.status(409).json({ ...YA_PROCESADO, message: `Solo se completan retiros aprobados o en proceso: este retiro está "${withdrawal.status}". Actualizá la lista.` });
@@ -519,6 +557,7 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
       return;
     }
     await asegurarEgresoAnotado(egreso);
+    await anotarMarca(String(withdrawal.id), 'completado', req);
     await withdrawal.reload();
 
     // Además del audit log de admin, queda el asiento de dinero con las
@@ -599,7 +638,7 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
  * Reject withdrawal request
  * POST /api/admin/withdrawals/:id/reject
  */
-router.post("/:id/reject", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post("/:id/reject", protect, requireRole('admin', 'super_admin', 'owner', 'support'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const { rejectionReason } = req.body;
@@ -622,6 +661,8 @@ router.post("/:id/reject", protect, requireRole('admin', 'super_admin', 'owner')
       return;
     }
 
+    if (frenarSiEsPropio(withdrawal, req, res)) return;
+
     if (!['pending', 'approved'].includes(withdrawal.status)) {
       res.status(409).json({ ...YA_PROCESADO, message: `No se rechazan retiros en proceso, completados ni ya rechazados: este retiro está "${withdrawal.status}". Actualizá la lista.` });
       return;
@@ -631,6 +672,7 @@ router.post("/:id/reject", protect, requireRole('admin', 'super_admin', 'owner')
       res.status(409).json(YA_PROCESADO);
       return;
     }
+    await anotarMarca(String(withdrawal.id), 'rechazado', req);
     await withdrawal.reload();
 
     void logAudit({
@@ -670,7 +712,7 @@ router.post("/:id/reject", protect, requireRole('admin', 'super_admin', 'owner')
  * Get withdrawal statistics
  * GET /api/admin/withdrawals/stats
  */
-router.get("/stats", protect, requireRole('admin', 'super_admin', 'owner'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.get("/stats", protect, requireRole('admin', 'super_admin', 'owner', 'support'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { days = 30 } = req.query;
     const startDate = new Date();

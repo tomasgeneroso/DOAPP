@@ -135,13 +135,23 @@ describe('RLS: cada usuario ve solo sus filas de dinero', () => {
     expect(await conSistema(() => BalanceTransaction.count({ where: { userId: A.id } }))).toBe(antes);
   });
 
-  it('un administrador ve todo; soporte ve los pagos pero NO el libro ni los retiros de nadie', async () => {
+  it('un administrador ve todo; soporte ve los pagos y los retiros (los aprueba, spec 009 C6) pero NO el libro de nadie', async () => {
     const libroAdmin = await comoUsuario(admin.id, 'admin', () => BalanceTransaction.findAll({ attributes: ['userId'] }));
     expect(new Set(libroAdmin.map((x: any) => x.userId)).size).toBeGreaterThanOrEqual(2);
     expect((await comoUsuario(admin.id, 'admin', () => WithdrawalRequest.count()))).toBe(2);
     expect((await comoUsuario(soporte.id, 'support', () => Payment.count({ where: { id: [pagoAB.id, pagoBC.id] } as any })))).toBe(2);
     expect(await comoUsuario(soporte.id, 'support', () => BalanceTransaction.count())).toBe(0);
-    expect(await comoUsuario(soporte.id, 'support', () => WithdrawalRequest.count())).toBe(0);
+    expect(await comoUsuario(soporte.id, 'support', () => WithdrawalRequest.count())).toBe(2);
+  });
+
+  it('soporte actualiza un retiro (aprobar o rechazar) pero no lo borra; el libro sigue cerrado para él', async () => {
+    const [w]: any[] = await comoUsuario(soporte.id, 'support', () => WithdrawalRequest.findAll({ limit: 1 }));
+    const [n] = await comoUsuario(soporte.id, 'support', () => WithdrawalRequest.update({ adminNotes: 'visto por soporte' } as any, { where: { id: w.id } as any }));
+    expect(n).toBe(1);
+    expect(await comoUsuario(soporte.id, 'support', () => WithdrawalRequest.destroy({ where: { id: w.id } as any }))).toBe(0);
+    expect(await WithdrawalRequest.count({ where: { id: w.id } as any })).toBe(1);
+    const [m] = await comoUsuario(soporte.id, 'support', () => BalanceTransaction.update({ description: 'tocado' } as any, { where: { userId: [A.id, B.id] } as any }));
+    expect(m).toBe(0);
   });
 
   it('sin pedido de usuario (cron, webhooks, arranque) la app corre como sistema y ve todo, como antes', async () => {
