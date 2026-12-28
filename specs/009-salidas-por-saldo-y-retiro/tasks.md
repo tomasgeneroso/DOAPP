@@ -326,6 +326,11 @@ Comandos de verificación de uso común:
     | `B1`, `H25b` y `volver-de-mercado-pago` | 3 fallas | pasan en escritorio y celular |
     | Navegador completo | 159/162 | 162/162, en escritorio y celular |
 
+- [x] **T27c — Prueba que a veces falla en el CI: el registro de códigos de familia en masa** · `tests/integration/codigosDeFamiliaEnMasa.test.ts`
+  - Apareció al subir T27b, en la parte 4 de la integración del CI de staging, y frenó el despliegue. No viene de T27b, que no toca nada de la integración.
+  - La ruta escribe el registro de acciones sin esperarlo (`void logAudit`, para no demorar la respuesta), y la prueba tomaba «el último» del mismo dueño. A veces ese todavía era el del pedido anterior. Ahora espera el registro que nombra el código recién creado, hasta 5 s. No cambia código de la app.
+  - **Resultado (2026-12-28)**: la prueba pasa 3 de 3 veces en local, y el CI de staging se vuelve a correr con esto.
+
 ## Bloque J — App del celular
 
 - [ ] **T28 — App: saldo, retiro y términos** · alta · `mobile/app/balance.tsx`, `mobile/services/balance.ts`, `mobile/app/admin/withdrawals.tsx`, `mobile/app/contracts/[id].tsx`, `mobile/app/(tabs)/profile.tsx`, `mobile/app/dashboard.tsx`, `mobile/app/proposals/*`

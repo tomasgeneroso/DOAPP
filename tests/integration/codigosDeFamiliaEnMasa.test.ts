@@ -110,7 +110,15 @@ describe('POST /api/admin/family-codes/bulk', () => {
   it('el registro de acciones guarda cuántos y cuáles códigos, pero NO los nombres', async () => {
     const r = await masa(dueno, { nombres: nombre('Fabi') });
     recordar(r);
-    const asiento: any = await AuditLog.findOne({ where: { performedBy: dueno.id, action: 'family_code.bulk_create' } as any, order: [['createdAt', 'DESC']] });
+    // La ruta escribe el registro sin esperarlo (`void logAudit`): se espera el que nombra ESTE código. Tomar «el último» a veces leía el del pedido
+    // anterior del mismo dueño, que todavía era el último (falló así en el CI de staging, 009 T27c).
+    const id = r.body.data.creados[0].id as string;
+    let asiento: any = null;
+    for (let i = 0; i < 50 && !asiento; i++) {
+      const filas: any[] = await AuditLog.findAll({ where: { performedBy: dueno.id, action: 'family_code.bulk_create' } as any, order: [['createdAt', 'DESC']], limit: 5 });
+      asiento = filas.find((f) => JSON.stringify(f.metadata).includes(id)) || null;
+      if (!asiento) await new Promise((listo) => setTimeout(listo, 100));
+    }
     expect(asiento).toBeTruthy();
     expect(JSON.stringify([asiento.description, asiento.metadata])).not.toContain('Fabi');
     expect(JSON.stringify(asiento.metadata)).toContain(r.body.data.creados[0].id);
