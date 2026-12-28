@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { avisoDeCobroAlTerminar, avisoDeCobroLiquidado } from '../shared/pagos/avisosDelCobro';
+import { avisoDeCobroAlTerminar, avisoDeCobroLiquidado, avisoDeCobroCongelado, avisoDeDevolucionAlSaldo } from '../shared/pagos/avisosDelCobro';
 
 /** Spec 009, T24a: cada aviso de plata dice la fecha en hora de Argentina, y nunca «pronto» ni «se transfiere». */
 describe('009 T24a · textos de los avisos de plata', () => {
@@ -43,5 +43,23 @@ describe('009 T24a · textos de los avisos de plata', () => {
       avisoDeCobroLiquidado({ titulo: 'x', monto: 1 }),
     ];
     for (const t of textos) expect(`${t.titulo} ${t.mensaje}`).not.toMatch(/transfer|pronto|cuenta bancaria/i);
+  });
+
+  it('T24c · congelado por un reclamo: con el cobro en el saldo dice qué fecha se frena; sin él, que queda congelado', () => {
+    const con = avisoDeCobroCongelado({ titulo: 'Pintar', monto: 4000, seIbaALiquidarEl: '2027-01-04T01:30:00.000Z', contratoId: 'c1' });
+    expect(con.titulo).toBe('Tu cobro de $4.000 quedó congelado por un reclamo');
+    expect(con.mensaje).toContain('tus $4.000 ya no se liquidan el 3/1/2027. Quedan congelados hasta que se resuelva');
+    expect(con.enlace).toBe('/contracts/c1');
+    const sin = avisoDeCobroCongelado({ titulo: null, monto: null, contratoId: 'c1' });
+    expect(sin.titulo).toBe('Lo que cobrás quedó congelado por un reclamo');
+    expect(sin.mensaje).toBe('Se abrió un reclamo por «tu trabajo»: lo que cobrás por este trabajo queda congelado hasta que se resuelva, y no se puede retirar mientras tanto.');
+  });
+
+  it('T24c · devolución al saldo: pendiente con la fecha, o ya disponible, con el motivo', () => {
+    const pendiente = avisoDeDevolucionAlSaldo({ monto: 10000, disponibleDesde: '2027-01-04T01:30:00.000Z', motivo: ' no  se hizo ', ahora });
+    expect(pendiente.titulo).toBe('Te devolvimos $10.000 a tu saldo');
+    expect(pendiente.mensaje).toBe('Se acreditaron $10.000 a tu saldo, pendientes de liquidar: los podés usar en la app o retirar desde el 3/1/2027. Motivo: no se hizo');
+    expect(avisoDeDevolucionAlSaldo({ monto: 10000, disponibleDesde: null, ahora }).mensaje).toBe('Se acreditaron $10.000 a tu saldo: ya los podés usar en la app o retirar.');
+    for (const t of [pendiente, avisoDeCobroCongelado({ monto: 1, contratoId: 'x' })]) expect(`${t.titulo} ${t.mensaje}`).not.toMatch(/transfer|pronto|cuenta bancaria/i);
   });
 });

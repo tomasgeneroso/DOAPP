@@ -364,6 +364,20 @@ router.post("/:paymentId/refund", protect, requireRole('admin', 'super_admin', '
       return;
     }
 
+    // Spec 009, T24c: a quien pagó, que la plata volvió a su saldo y desde cuándo la puede usar o retirar (antes esta devolución no le avisaba nada). Una
+    // vez por acción: una acción repetida no vuelve a avisar.
+    if (!resultado.repetida) {
+      const [{ avisarDelCobro }, { avisoDeDevolucionAlSaldo }] = await Promise.all([import('../../services/avisosDelCobro.js'), import('../../../shared/pagos/avisosDelCobro.js')]);
+      await avisarDelCobro({
+        userId: String(payment.payerId),
+        prefijo: 'devolucion:',
+        de: String(resultado.action?.id ?? payment.id),
+        texto: avisoDeDevolucionAlSaldo({ monto: importe, disponibleDesde, motivo: String(motivo).trim() }),
+        relatedModel: 'BalanceTransaction',
+        datos: { paymentId: String(payment.id), amount: importe, disponibleDesde: disponibleDesde ?? null },
+      }).catch((e) => console.error('[admin/payments] no se pudo avisar la devolución', payment.id, e));
+    }
+
     // El acumulado se actualiza bajo bloqueo, igual que se leyó. Entre la
     // lectura de arriba y esto pasó la llamada a MercadoPago, así que el valor
     // pudo cambiar: se relee dentro de la transacción en vez de confiar en el

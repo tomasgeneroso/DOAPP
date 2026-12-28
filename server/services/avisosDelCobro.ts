@@ -11,7 +11,7 @@ import { conSistema } from '../db/contextoRls.js';
 import { reservarElAviso } from './avisosConContexto.js';
 import { avisoDeCobroLiquidado, type TextoDeAviso } from '../../shared/pagos/avisosDelCobro.js';
 
-export const PREFIJOS_DE_AVISOS_DEL_COBRO = ['cobro_terminado:', 'cobro_liquidado:', 'contrato_empezo:'] as const;
+export const PREFIJOS_DE_AVISOS_DEL_COBRO = ['cobro_terminado:', 'cobro_liquidado:', 'contrato_empezo:', 'cobro_congelado:', 'devolucion:'] as const;
 export type PrefijoDeAvisoDelCobro = (typeof PREFIJOS_DE_AVISOS_DEL_COBRO)[number];
 
 export interface AvisoDelCobro {
@@ -23,7 +23,9 @@ export interface AvisoDelCobro {
   relatedModel?: 'Contract' | 'BalanceTransaction';
   /** `payment` (por defecto) o `contract` para los avisos del contrato con fecha (empezó). */
   categoria?: 'payment' | 'contract';
-  tipo?: 'success' | 'info';
+  tipo?: 'success' | 'info' | 'warning';
+  /** Sin correo: cuando ese momento ya tiene el suyo (al abrirse un reclamo, las dos partes reciben «Disputa abierta»). */
+  sinCorreo?: boolean;
   relatedId?: string;
   datos?: Record<string, unknown>;
 }
@@ -57,9 +59,11 @@ export async function avisarDelCobro(a: AvisoDelCobro): Promise<boolean> {
     fcmService
       .sendToUser({ userId: a.userId, title: a.texto.titulo, body: a.texto.mensaje, data: { url: a.texto.enlace, hito: a.prefijo.replace(/:$/, '') } })
       .catch((e: unknown) => console.error('[avisosDelCobro] push', a.prefijo, a.de, e)),
-    emailService
-      .sendAvisoDeCobro(a.userId, a.texto.titulo, a.texto.mensaje, a.texto.enlace, a.texto.textoDelEnlace)
-      .catch((e: unknown) => console.error('[avisosDelCobro] correo', a.prefijo, a.de, e)),
+    a.sinCorreo
+      ? Promise.resolve(false)
+      : emailService
+          .sendAvisoDeCobro(a.userId, a.texto.titulo, a.texto.mensaje, a.texto.enlace, a.texto.textoDelEnlace)
+          .catch((e: unknown) => console.error('[avisosDelCobro] correo', a.prefijo, a.de, e)),
   ]);
   return true;
 }

@@ -56,6 +56,32 @@ describe('009 T3 · reclamo desde el fin, liquidación como estaba', () => {
     expect(r.status).toBe(201);
   });
 
+  it('T24c: al abrirse el reclamo, a quien trabaja le llega que su cobro quedó congelado y qué fecha se frena (en la app, sin un segundo correo)', async () => {
+    const c: any = await terminado(2, 2);
+    const desde = new Date(Date.now() + 5 * DIA);
+    const { BalanceTransaction } = await import('../../server/models/sql/BalanceTransaction.model.js');
+    await BalanceTransaction.create({
+      userId: trabajador.id, type: 'payment', amount: 4000, balanceBefore: 0, balanceAfter: 4000, description: 'Cobro por el trabajo', status: 'completed',
+      relatedContractId: c.id, metadata: { disponibleDesde: desde.toISOString() },
+    } as any);
+    const r = await reclamar(c);
+    expect(r.status).toBe(201);
+    const { Notification } = await import('../../server/models/sql/Notification.model.js');
+    const avisos: any[] = await Notification.findAll({ where: { recipientId: trabajador.id, relatedId: c.id, title: 'Tu cobro de $4.000 quedó congelado por un reclamo' } as any });
+    expect(avisos).toHaveLength(1);
+    const { fechaArgentinaCorta } = await import('../../shared/pagos/plazosDeLaGarantia.js');
+    expect(avisos[0].message).toContain(`tus $4.000 ya no se liquidan el ${fechaArgentinaCorta(desde, false)}. Quedan congelados hasta que se resuelva`);
+    expect([avisos[0].type, avisos[0].actionUrl]).toEqual(['warning', `/contracts/${c.id}`]);
+  });
+
+  it('T24c: sin el cobro en el saldo todavía, el aviso dice que lo que cobra queda congelado, sin fecha ni monto', async () => {
+    const c: any = await terminado(3, 3);
+    expect((await reclamar(c)).status).toBe(201);
+    const { Notification } = await import('../../server/models/sql/Notification.model.js');
+    const aviso: any = await Notification.findOne({ where: { recipientId: trabajador.id, relatedId: c.id, title: 'Lo que cobrás quedó congelado por un reclamo' } as any });
+    expect(aviso?.message).toMatch(/queda congelado hasta que se resuelva, y no se puede retirar mientras tanto\.$/);
+  });
+
   it('liquidación: con la confirmación después del fin, la regla vieja (confirmación + 7)', () => {
     const fin = new Date('2027-01-10T21:00:00Z');
     const confirmado = new Date('2027-01-13T21:00:00Z');

@@ -251,6 +251,39 @@ router.post(
         sentVia: ['in_app'],
       } as any);
 
+      // Spec 009, T24c: a quien trabaja, que su cobro queda congelado (y, si ya estaba en su saldo, qué fecha se frena). En la app y push: el correo de este
+      // momento es «Disputa abierta», que les llega a las dos partes. Un aviso que falla no frena el reclamo.
+      try {
+        const { BalanceTransaction } = await import('../models/sql/BalanceTransaction.model.js');
+        // Con permisos de sistema: quien reclama no ve el saldo de la otra parte (RLS), y solo se lee para armar el aviso a su dueño.
+        const { conSistema } = await import('../db/contextoRls.js');
+        const cobro: any = await conSistema(() =>
+          BalanceTransaction.findOne({ where: { relatedContractId: String(contract.id), userId: String(contract.doerId), type: 'payment', status: 'completed' } as any }),
+        );
+        const desde = cobro?.metadata?.disponibleDesde;
+        const { avisarDelCobro } = await import('../services/avisosDelCobro.js');
+        const { avisoDeCobroCongelado } = await import('../../shared/pagos/avisosDelCobro.js');
+        await avisarDelCobro({
+          userId: String(contract.doerId),
+          prefijo: 'cobro_congelado:',
+          de: String(dispute.id),
+          tipo: 'warning',
+          categoria: 'contract',
+          sinCorreo: true,
+          texto: avisoDeCobroCongelado({
+            titulo: job?.title,
+            monto: cobro ? Number(cobro.amount) : null,
+            seIbaALiquidarEl: desde && new Date(desde).getTime() > Date.now() ? desde : null,
+            contratoId: String(contract.id),
+          }),
+          relatedModel: 'Contract',
+          relatedId: String(contract.id),
+          datos: { contractId: String(contract.id), disputeId: String(dispute.id) },
+        });
+      } catch (e) {
+        console.error('[disputes] no se pudo avisar el cobro congelado', dispute.id, e);
+      }
+
       // Send email notifications
       await emailService.sendDisputeCreatedEmail(
         userId.toString(),

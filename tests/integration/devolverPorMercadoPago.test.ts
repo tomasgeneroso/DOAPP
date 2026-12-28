@@ -33,6 +33,7 @@ import { Payment } from '../../server/models/sql/Payment.model.js';
 import { Job } from '../../server/models/sql/Job.model.js';
 import { PaymentAction } from '../../server/models/sql/PaymentAction.model.js';
 import { BalanceTransaction } from '../../server/models/sql/BalanceTransaction.model.js';
+import { Notification } from '../../server/models/sql/Notification.model.js';
 import { egresoDelDia } from '../../server/services/paymentSafeguards.js';
 import { crearUsuario, crearTrabajo, crearContrato, crearEscenario } from '../helpers/fixtures.js';
 
@@ -96,6 +97,11 @@ describe('Devolver por Mercado Pago', () => {
       expect((await pagoDe(pago.id)).metadata?.cerradoAlSaldo).toBe(true);
       const acciones = await accionesDe(pago.id);
       expect(acciones.map((a) => [a.contractId, a.status, Number(a.amount)])).toEqual([[null, 'SUCCEEDED', 10_000]]);
+      // Spec 009, T24c: a quien pagó le llega que la plata volvió a su saldo y desde cuándo la puede usar o retirar (antes, nada).
+      const avisos: any[] = await Notification.findAll({ where: { recipientId: String(pago.payerId), title: 'Te devolvimos $10.000 a tu saldo' } as any });
+      expect(avisos).toHaveLength(1);
+      expect(avisos[0].message).toMatch(/^Se acreditaron \$10\.000 a tu saldo(: ya los podés usar en la app o retirar\.|, pendientes de liquidar: los podés usar en la app o retirar desde el \d+\/\d+\/\d{4}\.) Motivo: devolución de prueba de este pago$/);
+      expect(avisos[0].actionUrl).toBe('/withdrawals');
     });
 
     it('hubo un contrato y se canceló: la devolución queda atada a ESE contrato', async () => {
@@ -149,6 +155,7 @@ describe('Devolver por Mercado Pago', () => {
       expect(mockAcreditar).toHaveBeenCalledTimes(1);
       expect(respuestas.filter((r) => r.status === 200)).toHaveLength(1);
       expect(await alSaldo(pago.id)).toEqual([10_000]);
+      expect(await Notification.count({ where: { recipientId: String(pago.payerId), title: 'Te devolvimos $10.000 a tu saldo' } as any })).toBe(1);
     });
 
     it('queda sumada en la cuenta del día de quien la hizo', async () => {

@@ -45,3 +45,31 @@ export function avisoDeCobroLiquidado(p: { titulo?: string | null; monto: number
     textoDelEnlace: 'Retirar',
   };
 }
+
+/** Spec 009, T24c: a quien trabaja, cuando se abre un reclamo sobre su contrato. Con el cobro ya en el saldo, dice qué fecha se frena. */
+export function avisoDeCobroCongelado(p: { titulo?: string | null; monto?: number | null; seIbaALiquidarEl?: string | Date | null; contratoId: string }): TextoDeAviso {
+  const conMonto = Number(p.monto) > 0;
+  return {
+    titulo: conMonto ? `Tu cobro de ${pesos(p.monto as number)} quedó congelado por un reclamo` : 'Lo que cobrás quedó congelado por un reclamo',
+    mensaje: conMonto && p.seIbaALiquidarEl
+      ? `Se abrió un reclamo por ${nombre(p.titulo)}: tus ${pesos(p.monto as number)} ya no se liquidan el ${dia(p.seIbaALiquidarEl)}. Quedan congelados hasta que se resuelva; si el reclamo se cierra sin devolución, se liquidan en cuanto se resuelve (o en esa fecha, si todavía no llegó).`
+      : `Se abrió un reclamo por ${nombre(p.titulo)}: lo que cobrás por este trabajo queda congelado hasta que se resuelva, y no se puede retirar mientras tanto.`,
+    enlace: `/contracts/${p.contratoId}`,
+    textoDelEnlace: 'Ver contrato',
+  };
+}
+
+/** Spec 009, T24c: a quien pagó, cuando el equipo le devuelve plata desde el panel. Dice desde cuándo la puede usar o retirar. */
+export function avisoDeDevolucionAlSaldo(p: { monto: number; disponibleDesde?: string | Date | null; motivo?: string | null; ahora?: Date }): TextoDeAviso {
+  const ahora = p.ahora ?? new Date();
+  const motivo = String(p.motivo || '').replace(/\s+/g, ' ').trim();
+  const fin = motivo ? ` Motivo: ${motivo}` : '';
+  return {
+    titulo: `Te devolvimos ${pesos(p.monto)} a tu saldo`,
+    mensaje: yaLlego(p.disponibleDesde, ahora)
+      ? `Se acreditaron ${pesos(p.monto)} a tu saldo: ya los podés usar en la app o retirar.${fin}`
+      : `Se acreditaron ${pesos(p.monto)} a tu saldo, pendientes de liquidar: los podés usar en la app o retirar desde el ${dia(p.disponibleDesde as string | Date)}.${fin}`,
+    enlace: '/withdrawals',
+    textoDelEnlace: 'Ver mi saldo',
+  };
+}
