@@ -245,6 +245,14 @@ Comandos de verificación de uso común:
     - El panel no aprueba ni completa el retiro con el freno.
     - Lección 28.
     - **Queda para T28:** la app del teléfono no muestra el motivo, aunque el servidor ya lo frena igual.
+- [ ] **T25d — Frenar solo por estafa, mal trabajo o problema de contrato (R14)** · alta · `shared/tickets/reportes.ts` (motivo del reporte, guardado como etiqueta `motivo:<x>`, sin migración), `server/services/conductaDelUsuario.ts`, `server/services/reportesDeSoporte.ts`, `client/components/user/ReportProfileModal.tsx`, `client/pages/CreateTicket.tsx`, `mobile/app/tickets/new.tsx` y el detalle del ticket en el panel
+  - **Qué**:
+    - el reporte de un problema lleva su motivo: estafa, mal trabajo, problema con el contrato u otro;
+    - el freno cuenta solo los reportes abiertos con uno de los tres primeros, y las disputas igual que en T25c;
+    - el panel muestra el motivo y avisa que ese reporte frena el saldo de la persona reportada.
+  - **Espera** la respuesta del dueño: ¿quién marca el motivo?
+  - **Verificación**: unitarias del motivo; integración (un reporte por «otro», o uno viejo sin motivo, no frena; uno por «estafa» sí); navegador de los dos formularios y del panel.
+  - **Riesgo de romper**: los formularios de reporte de la web y de la app (lección 25).
 
 ## Bloque H — Términos con versión, aceptados al entrar
 

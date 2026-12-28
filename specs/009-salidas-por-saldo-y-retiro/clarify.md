@@ -92,4 +92,9 @@
   - **Riesgo que dejo anotado para que decidas, no lo cambio:** cualquier persona puede abrir un reporte sobre otra. Con esta regla, un reporte infundado congela el saldo de quien lo recibe hasta que el equipo lo cierre. Hay dos mitigaciones posibles, que no apliqué:
     1. que cuente solo un reporte que alguien del equipo ya tomó (`assigned`, `in_progress` o `waiting_user`);
     2. un tiempo máximo de revisión.
+- **R14 — Qué frena (dueño, 2026-12-28, ajusta R13):** «El saldo también puede quedarse simplemente en saldo. Se frena por denuncias o casos abiertos relacionados a estafas, malos trabajos o problemas de contrato.»
+  - Nadie está obligado a retirar: el saldo puede quedar en la cuenta sin plazo. Va al 7.9 o al 7.12 de los términos (T26).
+  - Una **disputa** abierta en su contra frena siempre, porque toda disputa es un problema de contrato.
+  - Un **reporte** frena solo si su motivo es **estafa**, **mal trabajo** o **problema con el contrato**. Hoy el reporte no guarda un motivo, así que hay que agregarlo (T25d). Los reportes viejos, sin motivo, no frenan: así no se congela el saldo de personas reales por reportes que nadie clasificó.
+  - **Pendiente:** ¿quién marca el motivo, quien reporta o el equipo al revisarlo?
 
