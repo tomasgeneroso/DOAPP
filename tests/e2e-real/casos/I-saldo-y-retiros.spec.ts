@@ -38,11 +38,22 @@ async function cargarCuenta(page: Page, opciones: { banco: string; titular?: str
   if (opciones.guardar === false) await guardar.uncheck();
 }
 
+/**
+ * Manda el pedido. A una cuenta que no es de Mercado Pago, el retiro cuesta el 1,2 % (spec 009, P2) y se confirma con lo que llega:
+ * de $5.000, $4.940.
+ */
+async function pedirRetiro(page: Page, recibirias = '4.940') {
+  await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+  const ventana = page.getByRole('dialog').filter({ hasText: 'Tu retiro tiene un costo' });
+  await expect(ventana).toContainText(`Recibirías $${recibirias}`);
+  await ventana.getByRole('button', { name: `Retirar $${recibirias}` }).click();
+}
+
 test.describe('I · Saldo y retiros', () => {
   test('I1 · retirar el saldo completo: el aviso sale abajo a la derecha y se cierra, el monto y la cuenta se leen bien, y dice qué sigue', async ({ page }) => {
     await personaConSaldo(page, 5000);
     await cargarCuenta(page, { banco: 'Banco Galicia', cbu: CBU_GALICIA });
-    await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    await pedirRetiro(page);
 
     // El aviso de éxito: abajo a la derecha de lo que se ve, y con una X para cerrarlo. La primera cuenta que se carga también espera (es lo mismo que antes
     // pedía guardarla en el perfil y esperar), y el aviso lo dice.
@@ -80,7 +91,7 @@ test.describe('I · Saldo y retiros', () => {
   test('I7 · cancelar un retiro pendiente: el aviso también sale abajo a la derecha', async ({ page }) => {
     await personaConSaldo(page, 3000);
     await cargarCuenta(page, { banco: 'Banco Galicia', cbu: CBU_GALICIA });
-    await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    await pedirRetiro(page, '2.964');
     await page.getByRole('status').filter({ hasText: 'Solicitud de retiro enviada' }).getByRole('button', { name: 'Cerrar aviso' }).click();
 
     await page.getByRole('button', { name: 'Cancelar' }).first().click();
@@ -98,7 +109,7 @@ test.describe('I · Saldo y retiros', () => {
     await expect(page.getByText('Para cobrar en Lemon cargá tu $lemontag, tu alias o tu CVU.')).toBeVisible();
 
     await page.getByPlaceholder('$tunombre').fill('Lemon.Prueba');
-    await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    await pedirRetiro(page, '3.952');
     await expect(page.getByRole('status').filter({ hasText: 'Solicitud de retiro enviada' })).toBeVisible();
     await expect(page.getByText('$lemon.prueba')).toBeVisible();
     const [fila] = await consulta<{ banking_info: any }>(`SELECT banking_info FROM withdrawal_requests ORDER BY created_at DESC LIMIT 1`);
@@ -107,10 +118,10 @@ test.describe('I · Saldo y retiros', () => {
   });
 
   test('I17 · retirar a OTRA cuenta distinta de la del perfil: se puede, pero por seguridad espera 24 horas y la persona lo lee', async ({ page }) => {
-    await personaConSaldo(page, 6000);
+    const persona = await personaConSaldo(page, 6000);
     // Primero deja una cuenta en el perfil con un retiro, lo cancela, y después pide a otra cuenta.
     await cargarCuenta(page, { banco: 'Banco Galicia', cbu: CBU_GALICIA });
-    await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    await pedirRetiro(page, '5.928');
     await page.getByRole('status').filter({ hasText: 'Solicitud de retiro enviada' }).getByRole('button', { name: 'Cerrar aviso' }).click();
     await page.getByRole('button', { name: 'Cancelar' }).first().click();
     await page.getByRole('button', { name: /Sí, cancelar/ }).click();
@@ -127,12 +138,12 @@ test.describe('I · Saldo y retiros', () => {
     await page.locator('input.font-mono').fill('0110012330001234567890');
     await page.getByRole('checkbox', { name: /Guardar esta cuenta en mi perfil/ }).uncheck();
     await expect(page.getByText(/se procesa recién pasadas 24 horas/)).toBeVisible();
-    await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    await pedirRetiro(page, '5.928');
 
     await expect(page.getByRole('status').filter({ hasText: 'pasadas 24 horas' })).toBeVisible();
     await expect(page.getByText(/Es una cuenta nueva: por seguridad se procesa a partir del/)).toBeVisible();
     // No se guardó en el perfil.
-    const [perfil] = await consulta<{ banking_info: any }>(`SELECT banking_info FROM users WHERE balance_ars = 6000`);
+    const [perfil] = await consulta<{ banking_info: any }>(`SELECT banking_info FROM users WHERE lower(email) = lower($1)`, [persona.correo]);
     expect(perfil.banking_info.bankName).toBe('Banco Galicia');
   });
 
