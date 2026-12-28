@@ -230,7 +230,12 @@ describe('adónde va una publicación pagada (T11)', () => {
 
       expect([r.status, r.body.code]).toEqual([409, 'PAYMENT_UNDER_REVIEW']);
       expect(r.body.message).toMatch(/cuotas/);
-      expect(await Notification.count({ where: { recipientId: admin.id, title: 'Pago en cuotas o con cupón' } })).toBe(1);
+      // El aviso de Mercado Pago crea el aviso a administración unos pasos DESPUÉS de pasar el pago a revisión: se espera a que llegue (en CI, más
+      // lento, contarlo enseguida daba 0) y después se mira que la vuelta no sumó otro.
+      const avisosAAdministracion = () => Notification.count({ where: { recipientId: admin.id, relatedId: pago.id, title: 'Pago en cuotas o con cupón' } as any });
+      expect(await esperar(async () => (await avisosAAdministracion()) >= 1)).toBe(true);
+      await new Promise((listo) => setTimeout(listo, 300));
+      expect(await avisosAAdministracion()).toBe(1);
       expect((await trabajoDe(trabajo.id)).status).toBe('pending_payment');
     });
 
@@ -271,7 +276,8 @@ describe('adónde va una publicación pagada (T11)', () => {
       await avisoDeMp(mp);
       await new Promise((res) => setTimeout(res, 600));
 
-      expect(await Notification.count({ where: { recipientId: admin.id, title: 'Pago en cuotas o con cupón' } })).toBe(1);
+      // Contados por SU pago: un aviso tardío de otro caso no se mezcla.
+      expect(await Notification.count({ where: { recipientId: admin.id, relatedId: pago.id, title: 'Pago en cuotas o con cupón' } as any })).toBe(1);
     });
 
     it('una publicación ya cancelada no se reabre aunque llegue el aviso', async () => {
