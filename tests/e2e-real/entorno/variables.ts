@@ -109,6 +109,10 @@ export function variablesDelServidor(raiz: string): Record<string, string> {
     // Binance de DOAPP para pagar una publicación con Binance (de mentira, spec 008 T18f)
     BINANCE_ID: '555000111',
     BINANCE_NICKNAME: 'doapp_pruebas',
+    // Retiros a Binance (spec 009 T22): la API de Binance es el gemelo de terceros, con una clave de mentira.
+    BINANCE_API_URL: URL_TERCEROS,
+    BINANCE_API_KEY: 'clave-de-pruebas',
+    BINANCE_API_SECRET: 'secreto-de-pruebas',
     // Los terceros de internet se redirigen a los gemelos (ver `precarga-terceros.cjs`)
     E2E_URL_MP: URL_MP,
     E2E_URL_TERCEROS: URL_TERCEROS,

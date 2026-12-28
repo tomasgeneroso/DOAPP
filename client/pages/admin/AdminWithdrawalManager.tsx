@@ -31,9 +31,21 @@ import Button from '../../components/ui/Button';
 import Transicion from "../../components/ui/Transicion";
 import { useToast } from "../../components/ui/Toast";
 import HistorialDePagosATrabajadores from "../../components/admin/HistorialDePagosATrabajadores";
+import { useAuth } from "../../hooks/useAuth";
+
+const PASOS_DEL_RETIRO = [
+  ['aprobado', 'Aprobó'],
+  ['procesado', 'Pasó a «en proceso»'],
+  ['completado', 'Completó'],
+  ['rechazado', 'Rechazó'],
+] as const;
+const ROLES = { owner: 'dueño', super_admin: 'super admin', admin: 'admin', support: 'soporte' } as Record<string, string>;
 
 export default function AdminWithdrawalManager() {
   const { t } = useTranslation();
+  // Spec 009, C6: soporte aprueba y rechaza, pero no transfiere (su tope diario es $0): no ve «Procesar» ni «Completar».
+  const { user: quienMira } = useAuth() as any;
+  const puedeTransferir = ['owner', 'super_admin', 'admin'].includes(String(quienMira?.adminRole || ''));
   const { isConnected, registerAdminWithdrawalCreatedHandler, registerAdminWithdrawalUpdatedHandler } = useSocket();
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -504,7 +516,9 @@ export default function AdminWithdrawalManager() {
                     <td className="px-4 py-3">
                       <div className="text-gray-900 dark:text-white">{withdrawal.bankingInfo?.accountHolder || '—'}</div>
                       <div className="font-mono text-xs text-gray-500 dark:text-gray-400 break-all">
-                        {[withdrawal.bankingInfo?.lemonTag, withdrawal.bankingInfo?.alias, withdrawal.bankingInfo?.cbu].filter(Boolean).join(' · ') || '—'}
+                        {withdrawal.bankingInfo?.binance
+                          ? <span data-testid="destino-binance-panel">USDT · {withdrawal.metadata?.binance?.nombreDeLaRed || withdrawal.bankingInfo.binance.red} · {withdrawal.bankingInfo.binance.direccion}</span>
+                          : [withdrawal.bankingInfo?.lemonTag, withdrawal.bankingInfo?.alias, withdrawal.bankingInfo?.cbu].filter(Boolean).join(' · ') || '—'}
                       </div>
                       {withdrawal.metadata?.destinoNuevo && (
                         <div className="text-xs text-amber-600 dark:text-amber-400">
@@ -518,6 +532,12 @@ export default function AdminWithdrawalManager() {
                     <td className="px-4 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{withdrawal.bankingInfo?.bankName || '—'}</td>
                     <td className="px-4 py-3 whitespace-nowrap font-bold text-gray-900 dark:text-white">
                       ${Number(withdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                      {Number(withdrawal.metadata?.comisionTransferencia) > 0 && (
+                        <div className="text-xs font-normal text-gray-500 dark:text-gray-400">comisión ${Number(withdrawal.metadata?.comisionTransferencia).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</div>
+                      )}
+                      {withdrawal.metadata?.binance?.netoUsdt !== undefined && (
+                        <div className="text-xs font-normal text-gray-500 dark:text-gray-400">mandar {withdrawal.metadata.binance.netoUsdt} USDT</div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {getStatusBadge(withdrawal.status)}
@@ -550,7 +570,7 @@ export default function AdminWithdrawalManager() {
                             <CheckCircle className="w-5 h-5" />
                           </button>
                         )}
-                        {withdrawal.status === 'approved' && (
+                        {withdrawal.status === 'approved' && puedeTransferir && (
                           <button onClick={() => handleProcessing(withdrawal.id)} disabled={processing === withdrawal.id} className="text-blue-600 hover:text-blue-800 disabled:opacity-50" title={t('common.process', 'Process')}>
                             <Loader2 className="w-5 h-5" />
                           </button>
@@ -649,7 +669,38 @@ export default function AdminWithdrawalManager() {
                 </div>
               )}
 
-              {(selectedWithdrawal.status === 'processing' || selectedWithdrawal.status === 'approved') && (
+              {/* Monto, comisión y lo que se transfiere (spec 009, T23). */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 text-sm" data-testid="desglose-del-retiro">
+                <div className="flex justify-between"><span>Sale del saldo</span><span>${Number(selectedWithdrawal.metadata?.saldoDebitado ?? selectedWithdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span></div>
+                {Number(selectedWithdrawal.metadata?.retencion) > 0 && <div className="flex justify-between"><span>Retención (T&C 9.1)</span><span>−${Number(selectedWithdrawal.metadata?.retencion).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span></div>}
+                <div className="flex justify-between"><span>Comisión de transferencia</span><span>−${Number(selectedWithdrawal.metadata?.comisionTransferencia || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span></div>
+                <div className="mt-1 flex justify-between border-t border-slate-200 dark:border-slate-700 pt-1 font-semibold">
+                  <span>A transferir</span>
+                  <span>${Number(selectedWithdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}{selectedWithdrawal.metadata?.binance?.netoUsdt !== undefined ? ` = ${selectedWithdrawal.metadata.binance.netoUsdt} USDT` : ''}</span>
+                </div>
+                {selectedWithdrawal.bankingInfo?.binance && (
+                  <p className="mt-2 break-all text-xs text-gray-600 dark:text-gray-400">
+                    Mandá {selectedWithdrawal.metadata?.binance?.netoUsdt} USDT por la red {selectedWithdrawal.metadata?.binance?.nombreDeLaRed || selectedWithdrawal.bankingInfo.binance.red} a <span className="font-mono">{selectedWithdrawal.bankingInfo.binance.direccion}</span>
+                    {selectedWithdrawal.metadata?.binance?.cotizacion ? ` (cotización al pedirlo: $${Number(selectedWithdrawal.metadata.binance.cotizacion).toLocaleString('es-AR')} por USDT; la comisión de la red la paga esta cuenta)` : ''}.
+                  </p>
+                )}
+              </div>
+
+              {/* Quién hizo cada paso (spec 009, C6). */}
+              {selectedWithdrawal.metadata?.marcas && (
+                <ul className="space-y-1 text-sm" data-testid="marcas-del-retiro">
+                  {PASOS_DEL_RETIRO.filter(([paso]) => selectedWithdrawal.metadata?.marcas?.[paso]).map(([paso, verbo]) => {
+                    const m = selectedWithdrawal.metadata!.marcas![paso]!;
+                    return (
+                      <li key={paso} className="text-gray-700 dark:text-gray-300">
+                        {verbo}: {ROLES[m.rol] || m.rol} <span className="font-mono text-xs">{String(m.por).slice(0, 8)}</span> · {new Date(m.el).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {puedeTransferir && (selectedWithdrawal.status === 'processing' || selectedWithdrawal.status === 'approved') && (
                 <div>
                   <p className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-900/20 dark:text-sky-100">
                     Primero hacé la transferencia a mano desde Mercado Pago a la cuenta de la persona. Después subí acá el comprobante y marcá el retiro como completado: recién ahí se descuenta el saldo.

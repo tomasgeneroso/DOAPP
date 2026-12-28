@@ -44,11 +44,17 @@ function retiroParaElUsuario(w: any) {
       cbu: cbuClaro ? enmascararCbu(cbuClaro) : undefined,
       alias: bi.alias,
       lemonTag: bi.lemonTag,
+      // Un retiro a Binance: la red y la dirección corta (spec 009, R4).
+      ...(bi.binance ? { binance: { red: bi.binance.red, moneda: bi.binance.moneda, direccion: enmascararDireccion(bi.binance.direccion) } } : {}),
     },
     // De la metadata, solo lo que le sirve a la persona: la IP y el navegador son del sistema.
     metadata: {
       retencion: m.retencion,
       saldoDebitado: m.saldoDebitado,
+      // Spec 009: la comisión de la transferencia y, a Binance, cuántos USDT llegan.
+      comisionTransferencia: m.comisionTransferencia,
+      medioDelRetiro: m.medioDelRetiro,
+      ...(m.binance ? { binance: { red: m.binance.red, nombreDeLaRed: m.binance.nombreDeLaRed, netoUsdt: m.binance.netoUsdt, comisionUsdt: m.binance.comisionUsdt, cotizacion: m.binance.cotizacion } } : {}),
       destinoNuevo: m.destinoNuevo === true,
       noSeProcesaAntesDe: m.noSeProcesaAntesDe,
       requiereDueno: m.requiereDueno === true,

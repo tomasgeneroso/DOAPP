@@ -452,6 +452,8 @@ export interface WithdrawalRequest {
     accountHolder: string;
     bankName: string;
     accountType: 'savings' | 'checking';
+    /** Spec 009: un retiro a Binance. Al usuario le llega la dirección corta; al panel, completa (es la que hay que copiar). */
+    binance?: { red: string; direccion: string; moneda: string };
     /** Para quien lo pidió llega enmascarado (****1234); administración lo ve entero. Falta en un retiro a Lemon por $lemontag o alias. */
     cbu?: string;
     alias?: string;
@@ -459,7 +461,12 @@ export interface WithdrawalRequest {
     lemonTag?: string;
   };
   /** Lo que le sirve a la persona del pedido: la retención, y si va a una cuenta nueva, desde cuándo se puede procesar. */
-  metadata?: { retencion?: number; saldoDebitado?: number; comisionTransferencia?: number; medioDelRetiro?: 'mercado_pago' | 'banco' | 'binance'; destinoNuevo?: boolean; noSeProcesaAntesDe?: string; requiereDueno?: boolean };
+  metadata?: {
+    retencion?: number; saldoDebitado?: number; comisionTransferencia?: number; medioDelRetiro?: 'mercado_pago' | 'banco' | 'binance';
+    binance?: { red: string; nombreDeLaRed?: string; netoUsdt?: number; comisionUsdt?: number; cotizacion?: number };
+    marcas?: Partial<Record<'aprobado' | 'procesado' | 'completado' | 'rechazado', { por: string; rol: string; el: string }>>;
+    destinoNuevo?: boolean; noSeProcesaAntesDe?: string; requiereDueno?: boolean;
+  };
   status: 'pending' | 'approved' | 'processing' | 'completed' | 'rejected' | 'cancelled';
   balanceBeforeWithdrawal: number;
   balanceAfterWithdrawal: number;

@@ -26,7 +26,8 @@ import SelectorDeBanco from "../components/ui/SelectorDeBanco";
 import { etiquetaDelAFavor, fechaDeLiquidacion, type AFavorPendienteItem, type CobroPendiente } from "../../shared/pagos/aFavorPendiente";
 import CobrosPendientes from "../components/CobrosPendientes";
 import { useToast } from "../components/ui/Toast";
-import { esLemon } from "../../shared/pagos/destinoDeRetiro";
+import { esLemon, REDES_DE_BINANCE, validarDestinoBinance } from "../../shared/pagos/destinoDeRetiro";
+import { comisionDelRetiro, medioDelDestino, COMISION_RETIRO_A_BANCO } from "../../shared/pagos/comisionDelRetiro";
 import { diasQueFaltan, RECORDATORIO_DE_LIBERACION } from "../../shared/pagos/cobroEnEspera";
 import { sinEnviarConEnter } from "../utils/senalarCampo";
 
@@ -59,7 +60,12 @@ export default function WithdrawalRequestPage() {
   const [cuentaDelPerfil, setCuentaDelPerfil] = useState<{ etiqueta: string; accountHolder: string; bankName: string } | null>(null);
   const [enfriamientoDelPerfil, setEnfriamientoDelPerfil] = useState<{ motivo?: string; horasFaltantes?: number } | null>(null);
   const [horasDeEnfriamiento, setHorasDeEnfriamiento] = useState(24);
-  const [modoDeCuenta, setModoDeCuenta] = useState<'perfil' | 'otra'>('otra');
+  const [modoDeCuenta, setModoDeCuenta] = useState<'perfil' | 'otra' | 'binance'>('otra');
+  // Retiro a Binance (spec 009, R4): la red, la dirección y la comisión de cada red consultada a Binance ahora.
+  const [redBinance, setRedBinance] = useState<string>('TRX');
+  const [direccionBinance, setDireccionBinance] = useState('');
+  const [cotizacionBinance, setCotizacionBinance] = useState<Array<{ red: string; nombre: string; comisionUsdt: number; comisionArs: number; minimoUsdt: number; habilitada: boolean; cotizacion: number }> | null>(null);
+  const [errorBinance, setErrorBinance] = useState<string | null>(null);
   const [lemonTag, setLemonTag] = useState('');
   const [guardarEnPerfil, setGuardarEnPerfil] = useState(true);
   const primeraCarga = useRef(true);
@@ -124,6 +130,52 @@ export default function WithdrawalRequestPage() {
     }
   };
 
+  useEffect(() => {
+    if (modoDeCuenta !== 'binance' || cotizacionBinance) return;
+    let vigente = true;
+    (async () => {
+      try {
+        setErrorBinance(null);
+        const r = await fetch('/api/balance/withdraw/binance', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+        const datos = await r.json();
+        if (!vigente) return;
+        if (r.ok && datos.success) setCotizacionBinance(datos.redes);
+        else setErrorBinance(datos.message || 'No pudimos consultar la comisión de Binance; probá en unos minutos.');
+      } catch {
+        if (vigente) setErrorBinance('No pudimos consultar la comisión de Binance; probá en unos minutos.');
+      }
+    })();
+    return () => { vigente = false; };
+  }, [modoDeCuenta, cotizacionBinance]);
+
+  /**
+   * Monto, comisión y lo que llega, antes de confirmar (spec 009, T23). Se calcula con la MISMA función que usa el servidor (shared). Si parte del
+   * saldo es una devolución que retiene comisión (T&C 9.1), el servidor lo suma al confirmar: esos números son los que valen.
+   */
+  const resumenDelRetiro = (() => {
+    const redElegida = cotizacionBinance?.find((r) => r.red === redBinance);
+    const medio = modoDeCuenta === 'binance' ? 'binance' : medioDelDestino({ bankName: modoDeCuenta === 'perfil' ? cuentaDelPerfil?.bankName : bankName });
+    if (balance <= 0) return null;
+    if (medio === 'binance' && !redElegida) return null;
+    try {
+      const r = comisionDelRetiro(balance, medio === 'binance' ? { medio, comisionDeRed: redElegida!.comisionArs } : { medio });
+      return {
+        ...r,
+        medio,
+        detalle:
+          medio === 'mercado_pago'
+            ? 'A una cuenta de Mercado Pago no tiene costo.'
+            : medio === 'banco'
+            ? `Comisión de transferencia del ${(COMISION_RETIRO_A_BANCO * 100).toLocaleString('es-AR')} % (a una cuenta de Mercado Pago no tiene costo).`
+            : `Binance cobra ${redElegida!.comisionUsdt} USDT por la red ${redElegida!.nombre}, a $${redElegida!.cotizacion.toLocaleString('es-AR')} por USDT.`,
+        usdt: medio === 'binance' ? Math.floor((r.neto / redElegida!.cotizacion) * 100) / 100 : null,
+        noAlcanza: false,
+      };
+    } catch {
+      return { monto: balance, comision: 0, neto: 0, medio, detalle: 'Lo que tenés disponible no alcanza para cubrir la comisión de esta red.', usdt: null, noAlcanza: true };
+    }
+  })();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -139,6 +191,14 @@ export default function WithdrawalRequestPage() {
     if (modoDeCuenta === 'perfil' && enfriamientoDelPerfil) {
       setError(enfriamientoDelPerfil.motivo || 'Cambiaste tu cuenta hace poco: por seguridad el retiro se habilita unas horas después.');
       return;
+    }
+
+    if (modoDeCuenta === 'binance') {
+      const v = validarDestinoBinance({ red: redBinance, direccion: direccionBinance });
+      if ('message' in v) {
+        setError(v.message);
+        return;
+      }
     }
 
     if (modoDeCuenta === 'otra') {
@@ -192,6 +252,7 @@ export default function WithdrawalRequestPage() {
           amount: amountNum,
           aceptaCostoPasarela,
           // Sin cuenta en el pedido, el servidor usa la del perfil. Una cuenta nueva se puede guardar en el perfil.
+          ...(modoDeCuenta === 'binance' ? { destinoBinance: { red: redBinance, direccion: direccionBinance.trim() } } : {}),
           ...(modoDeCuenta === 'otra'
             ? {
                 guardarEnPerfil,
@@ -216,7 +277,9 @@ export default function WithdrawalRequestPage() {
           tone: 'warning',
           title: data.detalle ? 'Tu retiro tiene un costo' : 'Vas a retirar saldo de una publicación',
           message: data.message,
-          confirmLabel: data.detalle ? `Retirar $${Number(data.detalle.recibirias || 0).toLocaleString('es-AR')}` : 'Retirar igual',
+          confirmLabel: data.detalle?.binance
+            ? `Retirar ${Number(data.detalle.binance.netoUsdt || 0).toLocaleString('es-AR')} USDT`
+            : data.detalle ? `Retirar $${Number(data.detalle.recibirias || 0).toLocaleString('es-AR')}` : 'Retirar igual',
           onConfirm: () => { void enviarRetiro(amountNum, true); },
         });
         return;
@@ -519,6 +582,13 @@ export default function WithdrawalRequestPage() {
                     <span className="block text-gray-600 dark:text-gray-400">Banco, billetera o Lemon.</span>
                   </span>
                 </label>
+                <label className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer ${modoDeCuenta === 'binance' ? 'border-sky-500 bg-sky-50 dark:bg-sky-900/20' : 'border-slate-300 dark:border-slate-600'}`}>
+                  <input type="radio" name="modoDeCuenta" className="mt-1" checked={modoDeCuenta === 'binance'} onChange={() => setModoDeCuenta('binance')} data-testid="destino-binance" />
+                  <span className="text-sm text-gray-800 dark:text-gray-100">
+                    <strong>Binance</strong>
+                    <span className="block text-gray-600 dark:text-gray-400">USDT a tu dirección, por la red que elijas.</span>
+                  </span>
+                </label>
                 {modoDeCuenta === 'perfil' && enfriamientoDelPerfil && (
                   <p className="text-xs text-amber-700 dark:text-amber-300">{enfriamientoDelPerfil.motivo}</p>
                 )}
@@ -644,6 +714,61 @@ export default function WithdrawalRequestPage() {
               )}
               </>)}
 
+              {modoDeCuenta === 'binance' && (
+                <div className="space-y-3" data-testid="campos-binance">
+                  {errorBinance && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" role="alert">{errorBinance}</p>}
+                  <div>
+                    <label htmlFor="red-binance" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Red</label>
+                    <select
+                      id="red-binance"
+                      value={redBinance}
+                      onChange={(e) => setRedBinance(e.target.value)}
+                      className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-4 py-2 text-gray-900 dark:text-white"
+                    >
+                      {REDES_DE_BINANCE.map((r) => {
+                        const c = cotizacionBinance?.find((x) => x.red === r.red);
+                        return (
+                          <option key={r.red} value={r.red} disabled={!!cotizacionBinance && !c?.habilitada}>
+                            {r.nombre}{c ? (c.habilitada ? ` · comisión ${c.comisionUsdt} USDT ($${c.comisionArs.toLocaleString('es-AR')})` : ' · suspendida por Binance') : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="direccion-binance" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Tu dirección de Binance (USDT)</label>
+                    <input
+                      id="direccion-binance"
+                      type="text"
+                      value={direccionBinance}
+                      onChange={(e) => setDireccionBinance(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-4 py-2 font-mono text-sm text-gray-900 dark:text-white"
+                    />
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">En Binance: Depositar → USDT → la misma red que elegiste acá. Una dirección de otra red es plata perdida.</p>
+                  </div>
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    Por seguridad, un retiro a una dirección nueva se procesa recién pasadas {horasDeEnfriamiento} horas, y te avisamos para que lo frenes si no fuiste vos.
+                  </p>
+                </div>
+              )}
+
+              {resumenDelRetiro && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 text-sm" data-testid="resumen-del-retiro">
+                  <div className="flex justify-between text-gray-700 dark:text-gray-300"><span>Monto</span><span data-testid="resumen-monto">${resumenDelRetiro.monto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span></div>
+                  <div className="flex justify-between text-gray-700 dark:text-gray-300"><span>Comisión de transferencia</span><span data-testid="resumen-comision">−${resumenDelRetiro.comision.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span></div>
+                  <div className="mt-2 flex justify-between border-t border-slate-200 dark:border-slate-700 pt-2 font-semibold text-gray-900 dark:text-white">
+                    <span>Te llega</span>
+                    <span data-testid="resumen-neto">
+                      ${resumenDelRetiro.neto.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                      {resumenDelRetiro.usdt !== null && ` (${resumenDelRetiro.usdt.toLocaleString('es-AR')} USDT)`}
+                    </span>
+                  </div>
+                  <p className={`mt-2 text-xs ${resumenDelRetiro.noAlcanza ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}`}>{resumenDelRetiro.detalle}</p>
+                </div>
+              )}
+
               <Button
                 type="submit"
                 variant="primary"
@@ -751,7 +876,7 @@ export default function WithdrawalRequestPage() {
                                     ? `se descuentan $${Number(withdrawal.metadata?.comisionTransferencia).toLocaleString('es-AR', { minimumFractionDigits: 2 })} de comisión de transferencia`
                                     : '',
                                 ].filter(Boolean).join(' y ')}
-                                : recibís ${Number(withdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}.
+                                : recibís ${Number(withdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}{withdrawal.metadata?.binance?.netoUsdt ? ` (${withdrawal.metadata.binance.netoUsdt} USDT por ${withdrawal.metadata.binance.nombreDeLaRed || withdrawal.metadata.binance.red})` : ''}.
                               </p>
                             )}
                             {withdrawal.metadata?.destinoNuevo && withdrawal.metadata?.noSeProcesaAntesDe && new Date(withdrawal.metadata.noSeProcesaAntesDe).getTime() > Date.now() && (
