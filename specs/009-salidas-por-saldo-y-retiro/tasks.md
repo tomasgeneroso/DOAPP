@@ -310,12 +310,21 @@ Comandos de verificación de uso común:
       - Hasta T28, la app del celular publicada recibe 428 con el mensaje legible para toda cuenta vieja, sin pantalla para aceptar. Esa persona puede aceptar en la web.
     - **En producción:** cada usuario real ve la pantalla una vez, en su próxima entrada (R5).
 
-- [ ] **T27b — Dos casos de navegador que fallan desde antes de T27** · `tests/e2e-real/casos/B-pagar-por-transferencia.spec.ts`, `tests/e2e-real/casos/regresion-006-parte-2.spec.ts` y las pantallas que miran
+- [x] **T27b — Dos casos de navegador que fallan desde antes de T27** · `tests/e2e-real/casos/B-pagar-por-transferencia.spec.ts`, `tests/e2e-real/casos/regresion-006-parte-2.spec.ts` y las pantallas que miran
   - Aparecieron en la corrida completa del navegador al cerrar T27, y fallan igual con el código de antes de T27. Entre T10 y T26 se corrieron solo grupos de casos (lección 31).
   - `B1` (escritorio): en «Pendiente Verificación» del panel, la fila muestra el monto con formato (`$16.172,14`) y la prueba busca `16172.14`.
   - `H25b` (escritorio): en `/balance` no aparece `$4.000` (lo que sobra de un equipo contratado por menos). Hay que ver si es una prueba que afirma lo de antes de la spec 009 (hoy esa plata queda «a liquidar») o un error real. La pantalla muestra «Transacciones 0» y «Devuelto en total $0», aunque el movimiento existe en la base.
   - Por cada uno, antes de tocarlo: si la pantalla está bien, se corrige la prueba; si está mal, se corrige la pantalla.
   - **Verificación**: los dos casos en escritorio y celular, y el navegador completo.
+  - **Resultado (2026-12-28)**: las dos pantallas estaban bien, y las dos pruebas afirmaban algo que ya no corresponde. No cambia código de la app.
+    - `B1`: antes de T18q (spec 008), el panel sumaba el monto como texto (`"16172.14" + comisión`), y la prueba buscaba ese número crudo, que aparecía solo por ese error. T18q lo arregló: la fila muestra `$16.172,14`. La prueba ahora espera el total con formato de pesos.
+    - `H25b`: con la spec 009, lo que sobra de un equipo contratado por menos queda «A favor pendiente · pasa a tu saldo el …» hasta su fecha (7.12), y el saldo disponible no lo suma. La prueba ahora mira esa fila (`+$4.000` y la fecha). «Transacciones 0» y «Devuelto en total $0» son a propósito: el resumen cuenta solo lo que ya se movió, y el código lo dice.
+    - `volver-de-mercado-pago`: falló por mi configuración de Playwright del scratchpad, que no definía `E2E_CHROMIUM` como la del repositorio. No es del código.
+
+    | Verificación | Antes | Después |
+    |---|---|---|
+    | `B1`, `H25b` y `volver-de-mercado-pago` | 3 fallas | pasan en escritorio y celular |
+    | Navegador completo | 159/162 | 162/162, en escritorio y celular |
 
 ## Bloque J — App del celular
 

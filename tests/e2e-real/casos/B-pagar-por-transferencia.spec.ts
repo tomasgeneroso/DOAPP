@@ -58,7 +58,8 @@ test.describe('B · publicar pagando por transferencia bancaria', () => {
     await administradorEn(admin);
     const fila = await filaDelPagoPendiente(admin, trabajo.datos.titulo);
     await expect(fila).toContainText(cliente.correo);
-    await expect(fila).toContainText('16172.14');
+    // El total con formato de pesos (009 T27b): antes de T18q el panel sumaba el monto como texto y la prueba buscaba ese número crudo («16172.14»).
+    await expect(fila).toContainText(`$${trabajo.totalEnDoapp.toLocaleString('es-AR')}`);
     await expect(fila.getByText('Ver', { exact: true })).toBeVisible();
 
     // Lo aprueba (comprobante propio, referencia, monto y fecha) y confirma la garantía.
