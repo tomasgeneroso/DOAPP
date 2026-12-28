@@ -4,13 +4,15 @@
  *
  * Frena TODO el saldo de la persona (usar dentro de la app y retirar), no solo el crédito del contrato en disputa:
  *  - una disputa abierta en la que es la reclamada (`against`), en un estado que todavía no se resolvió;
- *  - un ticket sin cerrar que la nombra como usuario relacionado (`relatedUser`) y que creó OTRA persona. Uno propio (un pedido de ayuda, o el que el
- *    equipo le abre a su nombre con `createdBy` = ella) no cuenta.
+ *  - un ticket sin cerrar que la nombra como usuario relacionado (`relatedUser`), que creó OTRA persona y al que el equipo, al revisarlo, le confirmó
+ *    un motivo que frena: estafa, mal trabajo o problema con el contrato (T25d, R14: «Lo confirma el equipo»; `shared/tickets/motivoDeConducta.ts`).
+ *    Uno propio, uno sin motivo confirmado (todos los reportes viejos) o uno por otra cosa no cuenta.
  *
  * Se lee con permisos de sistema (lección 26): la persona no ve los reportes que otros hicieron sobre ella, y la cuenta se usa solo para frenar su propio saldo.
  * No se devuelve quién reclamó ni qué dice: solo cuántos hay de cada tipo.
  */
 import { QueryTypes } from 'sequelize';
+import { ETIQUETAS_QUE_FRENAN } from '../../shared/tickets/motivoDeConducta.js';
 
 /** Los estados de una disputa que todavía no se resolvió (los mismos que `Dispute.estaAbierta`). */
 export const ESTADOS_DE_DISPUTA_ABIERTA = ['negotiation', 'open', 'in_review', 'awaiting_info'] as const;
@@ -39,9 +41,10 @@ export async function frenoPorConducta(userId: string, opciones: { transaction?:
          (SELECT COUNT(*)::int FROM disputes
            WHERE against = :userId AND status IN (:disputaAbierta)) AS disputas,
          (SELECT COUNT(*)::int FROM tickets
-           WHERE related_user = :userId AND created_by <> :userId AND status NOT IN (:ticketCerrado)) AS reportes`,
+           WHERE related_user = :userId AND created_by <> :userId AND status NOT IN (:ticketCerrado)
+             AND tags && ARRAY[:etiquetasQueFrenan]::varchar[]) AS reportes`,
       {
-        replacements: { userId, disputaAbierta: [...ESTADOS_DE_DISPUTA_ABIERTA], ticketCerrado: [...ESTADOS_DE_TICKET_CERRADO] },
+        replacements: { userId, disputaAbierta: [...ESTADOS_DE_DISPUTA_ABIERTA], ticketCerrado: [...ESTADOS_DE_TICKET_CERRADO], etiquetasQueFrenan: [...ETIQUETAS_QUE_FRENAN] },
         type: QueryTypes.SELECT,
         transaction: opciones.transaction as any,
       },

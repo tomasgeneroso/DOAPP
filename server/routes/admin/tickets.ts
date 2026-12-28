@@ -516,6 +516,48 @@ router.put(
   }
 );
 
+// @route   PUT /api/admin/tickets/:id/motivo-de-conducta
+// @desc    Spec 009, T25d (R14): el equipo confirma que un reporte es por estafa, mal trabajo o un problema con el contrato. Mientras siga abierto, frena el
+//          saldo de la persona reportada (usar y retirar). `motivo: null` lo saca.
+// @access  quien puede actualizar tickets
+router.put("/:id/motivo-de-conducta", requirePermission("tickets:update"), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { esMotivoQueFrena, conMotivoDeConducta, motivoDeConductaDe } = await import('../../../shared/tickets/motivoDeConducta.js');
+    const motivo = req.body?.motivo ?? null;
+    if (motivo !== null && !esMotivoQueFrena(motivo)) {
+      res.status(400).json({ success: false, code: 'MOTIVO_NO_VALIDO', message: 'El motivo tiene que ser estafa, mal trabajo o problema con el contrato.' });
+      return;
+    }
+    const ticket: any = await Ticket.findByPk(req.params.id);
+    if (!ticket) {
+      res.status(404).json({ success: false, message: "Ticket no encontrado" });
+      return;
+    }
+    if (!ticket.relatedUser || String(ticket.relatedUser) === String(ticket.createdBy)) {
+      res.status(400).json({ success: false, code: 'SIN_PERSONA_REPORTADA', message: 'Este ticket no es un reporte sobre otra persona: no frena ningún saldo.' });
+      return;
+    }
+    const antes = motivoDeConductaDe(ticket.tags);
+    await ticket.update({ tags: conMotivoDeConducta(ticket.tags, motivo) });
+    await logAudit({
+      req,
+      action: "update_ticket_conduct_reason",
+      category: "ticket",
+      severity: "medium",
+      description: motivo
+        ? `Reporte ${ticket.ticketNumber}: motivo confirmado «${motivo}». Frena el saldo de la persona reportada mientras siga abierto.`
+        : `Reporte ${ticket.ticketNumber}: se sacó el motivo «${antes ?? 'ninguno'}». Ya no frena el saldo.`,
+      targetModel: "Ticket",
+      targetId: String(ticket.id),
+      targetIdentifier: ticket.ticketNumber,
+      metadata: { antes, despues: motivo, personaReportada: String(ticket.relatedUser) },
+    });
+    res.json({ success: true, data: { motivo, tags: ticket.tags } });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Error del servidor" });
+  }
+});
+
 // @route   PUT /api/admin/tickets/:id/reopen
 // @desc    Reabrir un ticket cerrado o resuelto (pedido del dueño, 2026-11-26)
 // @access  owner, super_admin, support

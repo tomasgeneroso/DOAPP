@@ -245,14 +245,23 @@ Comandos de verificación de uso común:
     - El panel no aprueba ni completa el retiro con el freno.
     - Lección 28.
     - **Queda para T28:** la app del teléfono no muestra el motivo, aunque el servidor ya lo frena igual.
-- [ ] **T25d — Frenar solo por estafa, mal trabajo o problema de contrato (R14)** · alta · `shared/tickets/reportes.ts` (motivo del reporte, guardado como etiqueta `motivo:<x>`, sin migración), `server/services/conductaDelUsuario.ts`, `server/services/reportesDeSoporte.ts`, `client/components/user/ReportProfileModal.tsx`, `client/pages/CreateTicket.tsx`, `mobile/app/tickets/new.tsx` y el detalle del ticket en el panel
+- [x] **T25d — Frenar solo por estafa, mal trabajo o problema de contrato, confirmado por el equipo (R14)** · alta · `shared/tickets/motivoDeConducta.ts` (nuevo), `server/services/conductaDelUsuario.ts`, `server/routes/admin/tickets.ts` (`PUT /:id/motivo-de-conducta`), `server/routes/tickets.ts`, `client/pages/admin/TicketDetail.tsx`
   - **Qué**:
-    - el reporte de un problema lleva su motivo: estafa, mal trabajo, problema con el contrato u otro;
-    - el freno cuenta solo los reportes abiertos con uno de los tres primeros, y las disputas igual que en T25c;
-    - el panel muestra el motivo y avisa que ese reporte frena el saldo de la persona reportada.
-  - **Espera** la respuesta del dueño: ¿quién marca el motivo?
-  - **Verificación**: unitarias del motivo; integración (un reporte por «otro», o uno viejo sin motivo, no frena; uno por «estafa» sí); navegador de los dos formularios y del panel.
-  - **Riesgo de romper**: los formularios de reporte de la web y de la app (lección 25).
+    - el reporte frena solo si el equipo le confirmó un motivo: estafa, mal trabajo o problema con el contrato. Se guarda como etiqueta `conducta:<motivo>`, sin migración;
+    - las disputas en contra frenan igual que en T25c;
+    - el alta de un ticket descarta cualquier etiqueta `conducta:*`, en cualquier forma (lista, JSON o texto, sin importar mayúsculas): quien reporta no la puede colar;
+    - la ruta del equipo pide el permiso `tickets:update`, valida el motivo y que el ticket sea sobre otra persona, y deja registro en la auditoría;
+    - en el panel, el detalle del ticket tiene el selector «Motivo confirmado por el equipo» y dice qué efecto tiene;
+    - los formularios de reporte de la web y de la app no cambian (el dueño eligió que lo confirme el equipo), y los reportes viejos, sin motivo, no frenan.
+  - **Resultado (2026-12-28)**:
+
+    | Verificación | Antes | Después |
+    |---|---|---|
+    | Integración completa | 2654/2654 | 2655/2655 (la prueba de reportes de T25c pasó a dos: confirmado por el equipo, y que quien reporta no puede colar la marca) |
+    | Unitarias | 2870 | 2873 (+3 de `motivoDeConducta009`) |
+    | Modelos | 203/203 | 203/203 |
+    | Tipos y lint | limpios | limpios (0 errores) |
+    | Navegador | — | `conducta-limpia-009` (soporte confirma el motivo en el panel y la persona queda frenada), `retiro-con-comision-009` e `I-saldo-y-retiros`: 12/12 en escritorio y celular, y `conducta-limpia-009` dos veces más. Lección 29. |
 
 ## Bloque H — Términos con versión, aceptados al entrar
 

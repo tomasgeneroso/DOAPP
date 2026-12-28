@@ -96,5 +96,5 @@
   - Nadie está obligado a retirar: el saldo puede quedar en la cuenta sin plazo. Va al 7.9 o al 7.12 de los términos (T26).
   - Una **disputa** abierta en su contra frena siempre, porque toda disputa es un problema de contrato.
   - Un **reporte** frena solo si su motivo es **estafa**, **mal trabajo** o **problema con el contrato**. Hoy el reporte no guarda un motivo, así que hay que agregarlo (T25d). Los reportes viejos, sin motivo, no frenan: así no se congela el saldo de personas reales por reportes que nadie clasificó.
-  - **Pendiente:** ¿quién marca el motivo, quien reporta o el equipo al revisarlo?
+  - **Quién marca el motivo (dueño, 2026-12-28):** «Lo confirma el equipo». Quien reporta no lo elige. Frena desde que alguien del equipo lo confirma en el panel, y mientras el reporte siga abierto.
 

@@ -207,7 +207,8 @@ router.post(
         priority: priority || "medium",
         createdBy: req.user.id,
         ...relaciones,
-        tags: tags || [],
+        // Spec 009, T25d (R14): la marca que frena el saldo (`conducta:*`) la pone solo el equipo, con su propia ruta; si llega en el pedido, se descarta.
+        tags: (await import('../../shared/tickets/motivoDeConducta.js')).sinEtiquetasDeConducta(tags),
         attachments,
         messages: [
           {

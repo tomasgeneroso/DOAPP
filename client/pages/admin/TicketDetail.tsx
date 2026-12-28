@@ -1,4 +1,5 @@
 import { CATEGORIAS, PRIORIDADES, ESTADOS, rotuloTicket } from "../../../shared/tickets/rotulos";
+import { MOTIVOS_QUE_FRENAN, ROTULOS_DE_MOTIVO, motivoDeConductaDe, type MotivoQueFrena } from "../../../shared/tickets/motivoDeConducta";
 import { useCambiosDeAdministracion } from "../../hooks/useSocket";
 import Pestanas from "../../components/ui/Pestanas";
 import PanelDelProblema from "../../components/contracts/PanelDelProblema";
@@ -149,6 +150,28 @@ export default function TicketDetail() {
       alert("Error al actualizar el estado");
     } finally {
       setUpdatingStatus(false);
+    }
+  };
+
+  // Spec 009, T25d (R14): el equipo confirma si el reporte es por estafa, mal trabajo o un problema con el contrato; mientras siga abierto, frena el saldo.
+  const [guardandoMotivo, setGuardandoMotivo] = useState(false);
+  const guardarMotivo = async (motivo: MotivoQueFrena | null) => {
+    if (!id) return;
+    setGuardandoMotivo(true);
+    try {
+      const r = await fetch(`/api/admin/tickets/${id}/motivo-de-conducta`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token")}` },
+        body: JSON.stringify({ motivo }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!d?.success) alert(d?.message || "No se pudo guardar el motivo");
+      await loadTicket();
+    } catch {
+      alert("No se pudo guardar el motivo");
+    } finally {
+      setGuardandoMotivo(false);
     }
   };
 
@@ -692,6 +715,36 @@ export default function TicketDetail() {
                     Ver a {ticket.related?.name || "la persona reportada"}{ticket.related?.email ? ` · ${ticket.related.email}` : ""}
                   </a>
                 )}
+                {ticket.relatedUser && ticket.relatedUser !== ticket.createdBy && (() => {
+                  const motivo = motivoDeConductaDe(ticket.tags);
+                  const abierto = !["resolved", "closed"].includes(ticket.status);
+                  return (
+                    <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-700" data-testid="motivo-de-conducta">
+                      <label htmlFor="motivo-de-conducta" className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Motivo confirmado por el equipo
+                      </label>
+                      <select
+                        id="motivo-de-conducta"
+                        value={motivo ?? ""}
+                        disabled={guardandoMotivo}
+                        onChange={(e) => { void guardarMotivo((e.target.value || null) as MotivoQueFrena | null); }}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900"
+                      >
+                        <option value="">Sin confirmar: no frena el saldo</option>
+                        {MOTIVOS_QUE_FRENAN.map((m) => (
+                          <option key={m} value={m}>{ROTULOS_DE_MOTIVO[m]}</option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="efecto-del-motivo">
+                        {motivo
+                          ? abierto
+                            ? `Mientras este reporte siga abierto, ${ticket.related?.name || "la persona reportada"} no puede usar ni retirar su saldo.`
+                            : "El reporte está cerrado: ya no frena el saldo."
+                          : "Si confirmás que es por estafa, mal trabajo o un problema con el contrato, frena el saldo de la persona reportada mientras siga abierto."}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
