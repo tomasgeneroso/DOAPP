@@ -86,6 +86,7 @@ const PaymentCancel = lazy(() => import("./pages/PaymentCancel"));
 const MembershipPaymentSuccess = lazy(() => import("./pages/MembershipPaymentSuccess"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const BannedUserScreen = lazy(() => import("./pages/BannedUserScreen"));
+const AceptarTerminos = lazy(() => import("./pages/legal/AceptarTerminos"));
 
 // Admin pages (lazy — only loaded for admin users)
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
@@ -618,6 +619,7 @@ export default function App() {
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/register" element={<LoginScreen />} />
             <Route path="/banned" element={<BannedUserScreen />} />
+            <Route path="/aceptar-terminos" element={<AceptarTerminos />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/data-deletion" element={<DataDeletionStatus />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />

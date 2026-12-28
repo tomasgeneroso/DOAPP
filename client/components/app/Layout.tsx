@@ -1,5 +1,6 @@
 import { Outlet, useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { useTranslation } from 'react-i18next';
+import { EVENTO_TERMINOS_NUEVOS, RUTA_DE_ACEPTACION, pantallaLibreSinTerminos } from "../../../shared/legal/aceptacionDeTerminos";
 import { useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import Header from "./Header";
@@ -57,10 +58,21 @@ export default function Layout() {
     return () => document.removeEventListener("click", alTocar);
   }, []);
 
+  // Spec 009, T27: con los Términos nuevos sin aceptar, se aceptan antes de seguir. Lo dice /me al entrar, o un 428 de cualquier pedido después.
+  useEffect(() => {
+    const irAAceptar = () => {
+      if (pantallaLibreSinTerminos(location.pathname)) return;
+      navigate(`${RUTA_DE_ACEPTACION}?volver=${encodeURIComponent(location.pathname + location.search)}`, { replace: true });
+    };
+    if (isAuthenticated && (user as any)?.debeAceptarTerminos) irAAceptar();
+    window.addEventListener(EVENTO_TERMINOS_NUEVOS, irAAceptar);
+    return () => window.removeEventListener(EVENTO_TERMINOS_NUEVOS, irAAceptar);
+  }, [user, isAuthenticated, navigate, location.pathname, location.search]);
+
   // Registro en pasos: mientras falte verificar la identidad y completar los datos, la persona sigue ese recorrido (en vez de entrar a la app
   // a medio registrar). Se dejan abiertas las pantallas del propio recorrido, los textos legales y la ayuda.
   useEffect(() => {
-    if (!isAuthenticated || !(user as any)?.registrationPending) return;
+    if (!isAuthenticated || !(user as any)?.registrationPending || (user as any)?.debeAceptarTerminos) return;
     const libres = ['/complete-registration', '/kyc/callback', '/verify-email', '/legal', '/terms', '/privacy', '/contact', '/help', '/banned', '/login', '/register', '/baja-de-correos', '/encuesta'];
     if (libres.some((r) => location.pathname === r || location.pathname.startsWith(`${r}/`))) return;
     navigate('/complete-registration', { replace: true });

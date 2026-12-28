@@ -1,3 +1,4 @@
+import { EVENTO_TERMINOS_NUEVOS } from '../../shared/legal/aceptacionDeTerminos';
 import { conTopeDeEspera, errorDeRedLegible, normalizarRespuestaDeError } from "./respuestasDeError";
 import { clientPerformanceMonitor } from '../hooks/usePerformance';
 
@@ -64,6 +65,9 @@ export function setupFetchInterceptor() {
           window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
         }
       }
+
+      // Spec 009, T27: faltan aceptar los Términos nuevos. Layout escucha el aviso y manda a la pantalla de aceptación, venga de donde venga el pedido.
+      if (response.status === 428) window.dispatchEvent(new CustomEvent(EVENTO_TERMINOS_NUEVOS));
 
       // Una respuesta de error siempre vuelve con un `message` legible (nginx/Cloudflare devuelven HTML, algunas rutas no traen motivo).
       return normalizarRespuestaDeError(response);

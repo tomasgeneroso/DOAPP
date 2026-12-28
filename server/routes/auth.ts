@@ -43,6 +43,8 @@ import { canjearCodigoDeApp, emitirCodigoDeApp, esDesafioValido, estadoDeLaApp, 
 import { emitirCodigoDeClave, verificarCodigoDeClave } from "../services/codigoDeCambioDeClave.js";
 import { COOKIE_DE_VINCULO, canjearVinculoPendiente, emitirVinculo, emitirVinculoDeApp, esProveedorVinculable, guardarVinculoPendiente, leerVinculo, leerVinculoDeApp, vincularCuenta } from "../services/vincularCuentaSocial.js";
 import { motivoDeClaveDebil } from "../../shared/seguridad/clave.js";
+import { debeAceptarTerminos } from "../../shared/legal/aceptacionDeTerminos.js";
+import { VERSION_DE_LOS_TERMINOS } from "../../shared/legal/version.js";
 import { cuilCoincideConDni, cuilValido, dniValido, explicarCuilInvalido, formatearCuil, motivoDeDniImposible, normalizarDni } from "../../shared/identidad/documentos.js";
 import { MENSAJE_TELEFONO_EN_BETA, telefonoCuentaParaLaCredibilidad, telefonoSePuedeVerificar } from "../services/verificacionDeTelefono.js";
 import { isDiditConfigured, diditEnUso, verificacionConDiditActiva, diditConfigProblem, createDiditSession, getDiditDecision, verifyDiditWebhook, applyKycStatus, isManualKycUnlocked, getKycMaxAttempts } from "../services/didit.js";
@@ -572,6 +574,7 @@ router.post(
         adminRole: user.adminRole,
         permissions: user.permissions,
         isVerified: user.isVerified,
+        debeAceptarTerminos: debeAceptarTerminos((user as any).termsVersion),
         onboardingCompleted: user.onboardingCompleted,
         interests: user.interests,
         workCategories: user.workCategories,
@@ -656,6 +659,38 @@ router.post(
   }
 );
 
+// @route   POST /api/auth/aceptar-terminos
+// @desc    Spec 009, T27 (R5): acepta la versión vigente de los Términos. Tiene que mandar esa versión: si cambió mientras la leía, 409.
+// @access  Private (libre aunque falte aceptar)
+router.post("/aceptar-terminos", protect, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const version = typeof req.body?.version === 'string' ? req.body.version : '';
+    if (version !== VERSION_DE_LOS_TERMINOS) {
+      res.status(409).json({
+        success: false,
+        code: 'VERSION_DISTINTA',
+        version: VERSION_DE_LOS_TERMINOS,
+        message: 'Los Términos cambiaron mientras los leías. Volvé a cargar la página para ver la versión vigente.',
+      });
+      return;
+    }
+    const ahora = new Date();
+    await User.update({ termsVersion: VERSION_DE_LOS_TERMINOS, termsAccepted: true, termsAcceptedAt: ahora } as any, { where: { id: req.user.id } });
+    // Quien acepta ya leyó el cambio: el cartel de ese cambio no se le muestra después.
+    try {
+      const { cambioVigente, claveDelCambio } = await import('../../shared/legal/cambiosDePoliticas.js');
+      const { marcarVisto } = await import('../services/momentos.js');
+      await marcarVisto(String(req.user.id), claveDelCambio(cambioVigente().version), ahora);
+    } catch (e: any) {
+      console.warn('[aceptar-terminos] no se marcó el cartel como visto:', e?.message);
+    }
+    res.json({ success: true, data: { version: VERSION_DE_LOS_TERMINOS, aceptadoEl: ahora.toISOString() } });
+  } catch (error: any) {
+    console.error('[aceptar-terminos]', error?.message);
+    res.status(500).json({ success: false, message: 'No pudimos guardar tu aceptación. Probá de nuevo en un momento.' });
+  }
+});
+
 // @route   GET /api/auth/me
 // @desc    Obtener usuario actual
 // @access  Private
@@ -693,6 +728,8 @@ router.get("/me", protect, async (req: AuthRequest, res: Response): Promise<void
         adminRole: user?.adminRole,
         permissions: user?.permissions,
         isVerified: user?.isVerified,
+        termsVersion: (user as any)?.termsVersion ?? null,
+        debeAceptarTerminos: debeAceptarTerminos((user as any)?.termsVersion),
         interests: user?.interests,
         workCategories: user?.workCategories,
         workAnyCategory: user?.workAnyCategory,

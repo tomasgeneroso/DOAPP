@@ -54,6 +54,8 @@ export default function FirstContractGuide() {
 
   // En el panel de administración la guía de inicio no corresponde (y tapaba la esquina de las pantallas de trabajo).
   if (location.pathname.startsWith("/admin")) return null;
+  // Spec 009, T27: en la pantalla de aceptar los Términos nuevos tapaba el botón «Aceptar y seguir» en el celular.
+  if (location.pathname.startsWith("/aceptar-terminos")) return null;
 
   // Quien ya completó un contrato no la necesita.
   if ((user.completedJobs ?? 0) > 0) return null;

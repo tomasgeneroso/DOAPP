@@ -411,6 +411,8 @@ export const STATEMENTS: Array<{ label: string; sql: string }> = [
   { label: 'users.doer_reviews_count', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS doer_reviews_count INTEGER NOT NULL DEFAULT 0` },
   { label: 'users.client_reviews_count', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS client_reviews_count INTEGER NOT NULL DEFAULT 0` },
   { label: 'users.rating_breakdown', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS rating_breakdown JSONB NOT NULL DEFAULT '{}'::jsonb` },
+  // Versión de los Términos aceptada (migracion 20261228120000, spec 009 T27). Sin valor por defecto: las cuentas que ya existían la aceptan al entrar.
+  { label: 'users.terms_version', sql: `ALTER TABLE users ADD COLUMN IF NOT EXISTS terms_version VARCHAR(20)` },
 
   // Puntuacion post-trabajo (migracion 20260820120000).
   { label: 'reviews.reviewed_role', sql: `ALTER TABLE reviews ADD COLUMN IF NOT EXISTS reviewed_role VARCHAR(10)` },

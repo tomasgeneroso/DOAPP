@@ -7,6 +7,8 @@ import { entrarComoUsuario } from "../db/contextoRls.js";
 import { sesionVigente } from "../services/vigenciaDeSesion.js";
 import { CODIGO_FALTA_LA_CLAVE, cerrarPoderesDeEquipo, tienePoderesDeEquipo } from "../services/claveDePanel.js";
 import { bloqueoParaOperar, correoConfirmado, MENSAJE_CORREO_SIN_CONFIRMAR } from "../services/identidadDeclarada.js";
+import { CODIGO_TERMINOS_NUEVOS, MENSAJE_TERMINOS_NUEVOS, RUTA_DE_ACEPTACION, debeAceptarTerminos, rutaLibreSinTerminos } from "../../shared/legal/aceptacionDeTerminos.js";
+import { VERSION_DE_LOS_TERMINOS } from "../../shared/legal/version.js";
 
 export type { AuthRequest };
 
@@ -160,6 +162,19 @@ export const protect = async (
             ? `Tu cuenta ha sido suspendida: ${(req.user as any).banReason}`
             : 'Tu cuenta ha sido suspendida',
           banExpiresAt: (req.user as any).banExpiresAt ?? null,
+        });
+        return;
+      }
+
+      // Spec 009, T27 (R5): con otra versión de los Términos (o ninguna), solo se puede leerlos, aceptarlos, cerrar sesión, hablar con soporte o usar el panel.
+      if (debeAceptarTerminos((req.user as any).termsVersion) && !rutaLibreSinTerminos(req.method, rutaDe(req))) {
+        res.status(428).json({
+          success: false,
+          code: CODIGO_TERMINOS_NUEVOS,
+          version: VERSION_DE_LOS_TERMINOS,
+          pantalla: RUTA_DE_ACEPTACION,
+          enlace: '/legal/terminos-y-condiciones',
+          message: MENSAJE_TERMINOS_NUEVOS,
         });
         return;
       }

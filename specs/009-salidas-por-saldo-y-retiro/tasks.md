@@ -283,11 +283,39 @@ Comandos de verificación de uso común:
     | Navegador | — | `terminos-008` (la página con el 7.9 y el 7.12 nuevos), `terminos-009` (nuevo: una cuenta que ya existía ve el cartel una vez y lo cierra), `K-cuenta-y-acceso` y `conducta-limpia-009`: 9/9 en escritorio y celular. Lecciones 30 (y la 27, rota otra vez). |
 
     - **Pendiente para producción (puntos 10 y 11):** la revisión legal de un abogado.
-- [ ] **T27 — Aceptar la versión nueva al entrar** (R5) · alta · migración `users.termsVersion` (admite nulos, con `down`), `server/middleware/` (si la versión no es la vigente, 428 `TERMINOS_NUEVOS`, salvo en las rutas de leer y aceptar los términos, cerrar sesión y salud), `client/` (pantalla de aceptación bloqueante)
+- [x] **T27 — Aceptar la versión nueva al entrar** (R5) · alta · migración `users.termsVersion` (admite nulos, con `down`), `server/middleware/` (si la versión no es la vigente, 428 `TERMINOS_NUEVOS`, salvo en las rutas de leer y aceptar los términos, cerrar sesión y salud), `client/` (pantalla de aceptación bloqueante)
   - **Verificación**:
     - integración: un usuario sin la versión recibe 428 en cualquier ruta; acepta y sigue; la migración sube y baja;
     - navegador: entrar con una cuenta vieja muestra la pantalla.
   - **Riesgo de romper**: bloquear todo, incluidos los procesos automáticos y el panel. Mitigación: el middleware aplica solo a las sesiones de usuarios, nunca a los jobs, y la prueba cubre el panel.
+  - **Resultado (2026-12-28)**:
+    - **Datos:** la migración `20261228120000-version-de-los-terminos.cjs` agrega `users.terms_version`, que admite nulos y tiene `down`; su espejo está en `ensureSchema.ts`. Las cuentas que ya existían quedan en nulo. Las nuevas nacen con la vigente (valor por defecto del modelo), porque registrarse exige aceptar.
+    - **La regla:** está en `shared/legal/aceptacionDeTerminos.ts`, la misma para el servidor y la web.
+    - **El servidor:** `protect` responde 428 `TERMINOS_NUEVOS` con otra versión o ninguna. Quedan libres ver la sesión (`/me`, que devuelve `debeAceptarTerminos`), aceptar (`POST /api/auth/aceptar-terminos`, que pide la versión vigente o responde 409 `VERSION_DISTINTA`), cerrar sesión, soporte y el panel. Los procesos automáticos y los webhooks no pasan por `protect`.
+    - **Al aceptar:** se guardan la versión y la fecha, y el cartel del cambio queda visto.
+    - **La web:** el interceptor de `fetch` avisa de cualquier 428. `Layout` manda a `/aceptar-terminos?volver=…`, una pantalla fuera de `Layout` (como `/banned`) con los puntos del cambio, el enlace al texto completo, la casilla y «Cerrar sesión». Los textos legales y la ayuda quedan libres.
+
+    | Verificación | Antes | Después |
+    |---|---|---|
+    | Integración nueva (`terminosNuevos009`) | — | 5/5: 428 en rutas de usuario, `/me`, una versión vieja cuenta como ninguna, soporte y cierre de sesión libres, 409 con otra versión, aceptar y seguir, panel con la clave sin frenarse, migración que baja, sube y se repite |
+    | Integración completa | 2655/2655 | 2660/2660 |
+    | Unitarias | 2881 | 2881 |
+    | Modelos | 203/203 | 203/203 |
+    | Tipos (web y servidor) y lint | limpios | limpios (0 errores, 20 avisos de antes) |
+    | Navegador | — | Caso nuevo `aceptar-terminos-009` (una cuenta sin versión va a la pantalla, lee el texto completo sin que la devuelva, acepta y vuelve a donde iba, sin el cartel después) y el grupo de términos, cuenta y conducta: 9/9 en escritorio y celular. Navegador completo: 159/162. Las 3 fallas son de escritorio y no vienen de T27: `volver-de-mercado-pago` no arrancó porque al entorno le falta el navegador «headless shell»; `B1` y `H25b` fallan igual con el código de antes de T27 (comprobado guardando los cambios aparte) y quedan como T27b. |
+
+    - **Observaciones (artículo VIII, no se tocan acá):**
+      - Las cuentas creadas con Facebook o Twitter ya nacían con `termsAccepted: true` sin ver los términos. Ahora nacen también con la versión vigente, por el valor por defecto. Es lo de antes, pero queda anotado.
+      - La guía de inicio flotante («Tu guía de inicio») tapaba el botón «Aceptar y seguir» en el celular: no se muestra en `/aceptar-terminos`. Probablemente pase lo mismo en `/banned`, que no se tocó.
+      - Hasta T28, la app del celular publicada recibe 428 con el mensaje legible para toda cuenta vieja, sin pantalla para aceptar. Esa persona puede aceptar en la web.
+    - **En producción:** cada usuario real ve la pantalla una vez, en su próxima entrada (R5).
+
+- [ ] **T27b — Dos casos de navegador que fallan desde antes de T27** · `tests/e2e-real/casos/B-pagar-por-transferencia.spec.ts`, `tests/e2e-real/casos/regresion-006-parte-2.spec.ts` y las pantallas que miran
+  - Aparecieron en la corrida completa del navegador al cerrar T27, y fallan igual con el código de antes de T27. Entre T10 y T26 se corrieron solo grupos de casos (lección 31).
+  - `B1` (escritorio): en «Pendiente Verificación» del panel, la fila muestra el monto con formato (`$16.172,14`) y la prueba busca `16172.14`.
+  - `H25b` (escritorio): en `/balance` no aparece `$4.000` (lo que sobra de un equipo contratado por menos). Hay que ver si es una prueba que afirma lo de antes de la spec 009 (hoy esa plata queda «a liquidar») o un error real. La pantalla muestra «Transacciones 0» y «Devuelto en total $0», aunque el movimiento existe en la base.
+  - Por cada uno, antes de tocarlo: si la pantalla está bien, se corrige la prueba; si está mal, se corrige la pantalla.
+  - **Verificación**: los dos casos en escritorio y celular, y el navegador completo.
 
 ## Bloque J — App del celular
 

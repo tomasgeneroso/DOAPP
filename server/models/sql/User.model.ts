@@ -1,4 +1,5 @@
 ﻿import 'reflect-metadata';
+import { VERSION_DE_LOS_TERMINOS } from '../../../shared/legal/version.js';
 import { Op } from 'sequelize';
 import {
   Table,
@@ -472,6 +473,14 @@ export class User extends Model {
 
   @Column(DataType.DATE)
   termsAcceptedAt?: Date;
+
+  /**
+   * Spec 009, T27: la versión de los Términos que aceptó (`shared/legal/version.ts`). Una cuenta nueva nace con la vigente, porque registrarse exige
+   * aceptarlos. En la base no hay valor por defecto: las que ya existían quedan en nulo y la aceptan al entrar.
+   */
+  @Default(VERSION_DE_LOS_TERMINOS)
+  @Column(DataType.STRING(20))
+  termsVersion?: string | null;
 
   @Default('user')
   @AllowNull(false)
