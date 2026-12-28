@@ -6,7 +6,6 @@ import { Notification } from '../models/sql/Notification.model.js';
 import { Payment } from '../models/sql/Payment.model.js';
 import emailService from '../services/email.js';
 import { montoParaElTrabajador } from '../services/payoutAmount.js';
-import { pagableDesde } from '../services/liberacionDeSaldo.js';
 import { completarTrabajoSiTerminaron } from '../services/trabajoTerminado.js';
 import { confirmacionDetenidaPorProblema } from '../services/problemasDelTrabajo.js';
 import { avisarContratoAlChatDelEquipo } from '../services/chatDelEquipo.js';
@@ -153,26 +152,7 @@ export function startAutoConfirmContractsJob() {
               read: false,
             });
 
-            // Notificación al trabajador
-            await Notification.create({
-              recipientId: contract.doerId,
-              type: 'info',
-              category: 'contracts',
-              title: 'Trabajo confirmado, pago en retención',
-              // Decirle "se acredita pronto" y transferirle a los 7 días es la
-              // forma más rápida de que escriba a soporte enojado. Se le dice
-              // la fecha.
-              message: `El contrato para "${job?.title || 'trabajo'}" ${lasDosPartesConfirmaron ? 'quedó terminado: las dos partes ya habían confirmado.' : 'se confirmó automáticamente.'} Tu pago de $${workerPaymentAmount?.toLocaleString('es-AR')} se transfiere a partir del ${pagableDesde({ completedAt: now }, (pagoDelCliente as any)?.approvedAt || (pagoDelCliente as any)?.createdAt, (pagoDelCliente as any)?.moneyReleaseDate).toLocaleDateString('es-AR')}, cuando vence el plazo del cliente para reclamar y Mercado Pago libera el pago.`,
-              relatedModel: 'Contract',
-              relatedId: contract.id,
-              actionText: 'Ver contrato',
-              data: {
-                contractId: contract.id,
-                amount: workerPaymentAmount,
-                autoConfirmed: !lasDosPartesConfirmaron,
-              },
-              read: false,
-            });
+            // Al trabajador le avisa su cobro acreditarElCobroAlTerminar, más arriba: en la app, push y correo, con la fecha desde la que lo puede retirar (spec 009, T24a).
 
             // Email al cliente
             if (client?.email) {
@@ -185,25 +165,6 @@ export function startAutoConfirmContractsJob() {
                   <p>El pago de <strong>$${workerPaymentAmount?.toLocaleString('es-AR')} ARS</strong> queda retenido y se transfiere al trabajador cuando vence el plazo para reclamar.</p>
                   <p style="color: #666; font-size: 12px;">
                     Si algo no salió bien con el trabajo, podés abrir un reclamo hasta ${POLITICAS.DIAS_PARA_DISPUTAR} días después de terminado. Mientras el reclamo esté abierto, el pago no se transfiere.
-                  </p>
-                `,
-              });
-            }
-
-            // Email al trabajador
-            if (doer?.email) {
-              await emailService.sendEmail({
-                to: doer.email,
-                subject: `⏳ Pago en proceso: ${job?.title || 'Trabajo'}`,
-                html: `
-                  <h2>Tu pago está siendo procesado</h2>
-                  <p>El contrato para <strong>"${job?.title || 'trabajo'}"</strong> ha sido confirmado automáticamente.</p>
-                  <p>Tu pago de <strong>$${workerPaymentAmount?.toLocaleString('es-AR')} ARS</strong> está siendo procesado y se acreditará a tu cuenta bancaria pronto.</p>
-                  <p>
-                    <a href="${process.env.CLIENT_URL}/contracts/${contract.id}"
-                       style="display: inline-block; padding: 12px 24px; background-color: #0284c7; color: white; text-decoration: none; border-radius: 8px; font-weight: bold;">
-                      Ver contrato
-                    </a>
                   </p>
                 `,
               });

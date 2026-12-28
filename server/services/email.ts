@@ -932,27 +932,10 @@ ${ctaBlock}
     await this.sendEmail({ to, subject: `Confirmación pendiente: ${jobTitle}`, html });
   }
 
-  async sendContractCompletedEmail(clientId: string, doerId: string, contractId: string, jobTitle: string, workerAmount: number, currency = 'ARS'): Promise<void> {
+  async sendContractCompletedEmail(clientId: string, contractId: string, jobTitle: string): Promise<void> {
     const url = `${config.clientUrl}/contracts/${contractId}`;
-    const doer = await destinatario(doerId);
+    // Solo al cliente: al trabajador le escribe el aviso de su cobro, con la fecha desde la que lo puede retirar (sendAvisoDeCobro, spec 009 T24a).
     const client = await destinatario(clientId);
-
-    if (doer?.email) {
-      const html = this.tpl({
-        eyebrow: 'Trabajo completado',
-        accent: 'green',
-        preheader: 'El trabajo se cerró y tu pago ya está en tu balance.',
-        title: '¡Cobraste tu trabajo!',
-        body: `
-          <p>Buen trabajo, <strong>${doer.name}</strong>. El trabajo "<strong>${jobTitle}</strong>" fue confirmado y tu pago ya se acreditó a tu balance.</p>
-          ${this.callout('success', '¡Excelente!', 'El dinero ya está disponible en tu balance para retirarlo a tu CBU cuando quieras.')}
-        `,
-        amount: `${currency} $${workerAmount.toLocaleString('es-AR')}`,
-        amountLabel: 'Monto acreditado',
-        cta: { label: 'Ver mi balance', url: `${config.clientUrl}/balance` },
-      });
-      await this.sendEmail({ to: doer.email, subject: `Trabajo completado: ${jobTitle}`, html });
-    }
     if (client?.email) {
       const html = this.tpl({
         eyebrow: 'Trabajo completado',
@@ -967,6 +950,24 @@ ${ctaBlock}
       });
       await this.sendEmail({ to: client.email, subject: `Trabajo completado: ${jobTitle}`, html });
     }
+  }
+
+  /**
+   * Spec 009, T24a: el correo de un aviso de plata (cobro, liquidación, devolución). `titulo` y `message` llevan el título del trabajo, que escribió una
+   * persona: se escapan solos por el nombre del parámetro (utils/escaparHtml.ts). El texto lo arma `shared/pagos/avisosDelCobro.ts`.
+   */
+  async sendAvisoDeCobro(userId: string, titulo: string, message: string, enlace: string, textoDelEnlace: string): Promise<boolean> {
+    const persona = await destinatario(userId);
+    if (!persona?.email) return false;
+    const html = this.tpl({
+      eyebrow: 'Tu saldo',
+      accent: 'green',
+      preheader: message,
+      title: titulo,
+      body: `<p>${message}</p>`,
+      cta: { label: textoDelEnlace, url: `${config.clientUrl}${enlace}` },
+    });
+    return this.sendEmail({ to: persona.email, subject: titulo, html });
   }
 
   async sendDisputeCreatedEmail(clientId: string, doerId: string, disputeId: string, contractTitle: string, reason: string): Promise<void> {

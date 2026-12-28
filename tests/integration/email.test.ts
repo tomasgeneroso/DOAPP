@@ -106,14 +106,7 @@ describe('Email Service', () => {
 
     it('should send contract completed email', async () => {
       await expect(
-        emailService.sendContractCompletedEmail(
-          String(clientUser.id),
-          String(doerUser.id),
-          'contract123',
-          'Test Job',
-          10000,
-          'ARS',
-        ),
+        emailService.sendContractCompletedEmail(String(clientUser.id), 'contract123', 'Test Job'),
       ).resolves.not.toThrow();
     });
   });

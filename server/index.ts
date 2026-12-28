@@ -56,6 +56,7 @@ import { startCampanasDeCorreoJob } from "./jobs/campanasDeCorreo.js";
 import { startAutoConfirmContractsJob } from "./jobs/autoConfirmContracts.js";
 import { startCicloDelContratoJob } from "./jobs/cicloDelContrato.js";
 import { startDevolucionDePresupuestoJob } from "./jobs/devolucionDePresupuesto.js";
+import { startAvisarCobrosLiquidadosJob } from "./jobs/avisarCobrosLiquidados.js";
 import { startChatsDelEquipoJob } from "./jobs/chatsDelEquipo.js";
 import { startAprobarAumentosDePrecioJob } from "./jobs/aprobarAumentosDePrecio.js";
 import { startConfirmationReminderJob } from "./jobs/sendConfirmationReminders.js";
@@ -630,6 +631,7 @@ startCicloDelContratoJob();
 startChequeosDeSalud();
 if (avisosAlDuenoActivos()) void import('./services/avisoAlDueno.js').then((x) => x.recordarALosDuenos()).catch(() => undefined);
 startDevolucionDePresupuestoJob();
+startAvisarCobrosLiquidadosJob();
 startChatsDelEquipoJob();
 startAprobarAumentosDePrecioJob();
 

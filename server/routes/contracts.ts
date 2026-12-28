@@ -1462,14 +1462,8 @@ router.post("/:id/confirm", protect, contratoAbierto, async (req: AuthRequest, r
     // Email de completado
     const emailService = (await import('../services/email.js')).default;
     const job = await Job.findByPk(contract.jobId);
-    await emailService.sendContractCompletedEmail(
-      contract.clientId.toString(),
-      contract.doerId.toString(),
-      contract.id.toString(),
-      job?.title || 'Contrato',
-      paymentAmount,
-      'ARS'
-    );
+    // Al cliente; al trabajador le avisa su cobro acreditarElCobroAlTerminar, más abajo, con la fecha desde la que lo puede retirar (spec 009, T24a).
+    await emailService.sendContractCompletedEmail(contract.clientId.toString(), contract.id.toString(), job?.title || 'Contrato');
 
     // Balance y job completion
     if (job) {

@@ -4,6 +4,8 @@ import Payment from '../models/sql/Payment.model.js';
 import { conSistema } from '../db/contextoRls.js';
 import { anotarElCobroDelContrato, type ResultadoDelCobro } from './quotePayment.js';
 import { disponibleDesdeDeUnCobro } from './liberacionDeSaldo.js';
+import { avisarDelCobro } from './avisosDelCobro.js';
+import { avisoDeCobroAlTerminar } from '../../shared/pagos/avisosDelCobro.js';
 
 /**
  * Spec 009, T6: al terminar un contrato, lo que cobra quien trabajó se acredita en SU SALDO, sea de un lugar o de varios, con la fecha desde la que
@@ -42,6 +44,19 @@ export async function acreditarElCobroAlTerminar(p: {
     await Payment.update({ status: 'completed' } as any, { where: { contractId: String(p.contract.id), status: { [Op.in]: ['held_escrow', 'confirmed_for_payout'] } } as any });
   });
   p.contract.paymentStatus = 'completed';
+  // Spec 009, T24a: «terminó: se liquida el …», una sola vez por contrato (un reintento o un segundo cierre no lo repiten). Un aviso que falla no deshace el cobro.
+  if (resultado === 'acreditado' || resultado === 'ya_estaba') {
+    const disponibleDesde = disponibleDesdeDeUnCobro(p.contract, p.payment);
+    await avisarDelCobro({
+      userId: String(p.contract.doerId),
+      prefijo: 'cobro_terminado:',
+      de: String(p.contract.id),
+      texto: avisoDeCobroAlTerminar({ titulo: p.job?.title, monto: p.monto, disponibleDesde }),
+      relatedModel: 'Contract',
+      relatedId: String(p.contract.id),
+      datos: { contractId: String(p.contract.id), amount: p.monto, disponibleDesde: disponibleDesde ?? null },
+    }).catch((e) => console.error('[cobroAlTerminar] no se pudo avisar el cobro', p.contract.id, e));
+  }
   return resultado;
 }
 
