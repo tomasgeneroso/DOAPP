@@ -4,7 +4,6 @@ import { comoUsuario, conSistema } from '../../server/db/contextoRls.js';
 import { WithdrawalRequest } from '../../server/models/sql/WithdrawalRequest.model.js';
 import { User } from '../../server/models/sql/User.model.js';
 import { crearUsuario } from '../helpers/fixtures.js';
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const migracion = require('../../migrations/20261228100000-soporte-aprueba-retiros.cjs');
 
 /**

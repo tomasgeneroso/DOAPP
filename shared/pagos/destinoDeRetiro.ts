@@ -140,3 +140,55 @@ export function etiquetaDelDestino(d: Partial<DestinoDeRetiro>): string {
   const partes = [d.bankName || 'Cuenta', d.cbu ? `CBU ${enmascararCbu(d.cbu)}` : '', d.alias ? `alias ${d.alias}` : ''].filter(Boolean);
   return partes.join(' · ');
 }
+
+// ============================================================================================================================================
+// Retiro a Binance (spec 009, R4): USDT a una dirección propia, por una red. La comisión la cobra la red y se consulta a Binance en el momento
+// (server/services/binanceComisiones.ts); acá solo qué redes se aceptan y cómo es una dirección válida en cada una.
+// ============================================================================================================================================
+
+/** La moneda que se manda: el USDT es el que DOAPP ya usa con Binance y el que cotiza contra el peso. */
+export const MONEDA_DEL_RETIRO_A_BINANCE = 'USDT';
+
+/**
+ * Las redes que se ofrecen, con el código que usa la API de Binance, el nombre que conoce la persona y cómo es una dirección. Una lista cerrada:
+ * una red que Binance agregue no aparece sola, porque hay que saber validar sus direcciones (una dirección mal puesta es plata perdida).
+ */
+export const REDES_DE_BINANCE = [
+  { red: 'TRX', nombre: 'Tron (TRC20)', direccion: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ },
+  { red: 'BSC', nombre: 'BNB Smart Chain (BEP20)', direccion: /^0x[0-9a-fA-F]{40}$/ },
+  { red: 'ETH', nombre: 'Ethereum (ERC20)', direccion: /^0x[0-9a-fA-F]{40}$/ },
+  { red: 'SOL', nombre: 'Solana', direccion: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/ },
+  { red: 'ARBITRUM', nombre: 'Arbitrum One', direccion: /^0x[0-9a-fA-F]{40}$/ },
+  { red: 'MATIC', nombre: 'Polygon', direccion: /^0x[0-9a-fA-F]{40}$/ },
+] as const;
+
+export type RedDeBinance = (typeof REDES_DE_BINANCE)[number]['red'];
+
+export interface DestinoBinance {
+  red: RedDeBinance;
+  direccion: string;
+}
+
+export type ResultadoDeValidarBinance = { ok: true; destino: DestinoBinance } | { ok: false; message: string };
+
+export const redDeBinance = (red: unknown) => REDES_DE_BINANCE.find((r) => r.red === String(red ?? '').trim().toUpperCase());
+
+/** Comprueba la red y la dirección (sin espacios). No consulta a Binance: eso lo hace el servidor al cotizar, con la regla de la propia Binance. */
+export function validarDestinoBinance(entrada: unknown): ResultadoDeValidarBinance {
+  if (!entrada || typeof entrada !== 'object' || Array.isArray(entrada)) return { ok: false, message: 'Elegí la red y cargá tu dirección de Binance.' };
+  const e = entrada as Record<string, unknown>;
+  const red = redDeBinance(e.red);
+  if (!red) return { ok: false, message: `Elegí una de estas redes: ${REDES_DE_BINANCE.map((r) => r.nombre).join(', ')}.` };
+  const direccion = typeof e.direccion === 'string' ? e.direccion.trim() : '';
+  if (!direccion) return { ok: false, message: 'Cargá tu dirección de Binance.' };
+  if (!red.direccion.test(direccion)) {
+    return { ok: false, message: `Esa dirección no es de la red ${red.nombre}. Copiala de nuevo desde Binance (Depositar → USDT → ${red.nombre}).` };
+  }
+  return { ok: true, destino: { red: red.red, direccion } };
+}
+
+/** La dirección corta para mostrar: alcanza para reconocerla. */
+export const enmascararDireccion = (d: unknown): string => {
+  const s = String(d ?? '');
+  return s.length > 12 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s;
+};

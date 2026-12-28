@@ -1,6 +1,8 @@
 import express, { Response } from "express";
 import { protect, requireKyc, AuthRequest } from "../middleware/auth.js";
 import { comisionDelRetiro, medioDelDestino, COMISION_RETIRO_A_BANCO, RetiroQueNoCubreLaComision } from "../../shared/pagos/comisionDelRetiro.js";
+import { validarDestinoBinance, enmascararDireccion, type DestinoBinance } from "../../shared/pagos/destinoDeRetiro.js";
+import { comisionDeLaRed, comisionesDeBinance, cumpleLaReglaDeBinance, BinanceNoDisponible, type ComisionDeRed } from "../services/binanceComisiones.js";
 import { BalanceTransaction } from "../models/sql/BalanceTransaction.model.js";
 import { sinCobrosRepetidos } from "../../shared/pagos/cobroEnEspera.js";
 import { User } from "../models/sql/User.model.js";
@@ -383,7 +385,9 @@ router.get("/summary", protect, async (req: AuthRequest, res: Response): Promise
 router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user.id;
-    const { bankingInfo, guardarEnPerfil } = req.body ?? {};
+    const { bankingInfo, destinoBinance } = req.body ?? {};
+    // Una dirección de Binance nunca se guarda como la cuenta del perfil (el perfil guarda un CBU, un alias o un $lemontag).
+    const guardarEnPerfil = destinoBinance === undefined ? req.body?.guardarEnPerfil : false;
 
     const user = await User.findByPk(userId);
     if (!user) {
@@ -412,7 +416,37 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       String((user as any).name || ''),
     );
     let destino: DestinoDeRetiro;
-    if (bankingInfo === undefined) {
+    // Retiro a Binance (spec 009, R4): la red y la dirección se validan y la comisión de esa red se pide a Binance ahora. Si Binance no
+    // contesta, no hay retiro a Binance: nunca se inventa una comisión.
+    let binance: { destino: DestinoBinance; comision: ComisionDeRed } | null = null;
+    if (destinoBinance !== undefined) {
+      const v = validarDestinoBinance(destinoBinance);
+      if ('message' in v) {
+        res.status(400).json({ success: false, code: 'DESTINO_BINANCE_INVALIDO', message: v.message });
+        return;
+      }
+      let comision: ComisionDeRed;
+      try {
+        comision = await comisionDeLaRed(v.destino.red);
+      } catch (e) {
+        if (e instanceof BinanceNoDisponible) {
+          console.warn(`[retiro a Binance] no se pudo consultar la comisión: ${e.causa}`);
+          res.status(503).json({ success: false, code: e.code, message: e.message });
+          return;
+        }
+        throw e;
+      }
+      if (!comision.habilitada) {
+        res.status(400).json({ success: false, code: 'BINANCE_RED_SUSPENDIDA', message: `Binance tiene suspendidos los envíos por la red ${comision.nombre}. Elegí otra red.` });
+        return;
+      }
+      if (!cumpleLaReglaDeBinance(v.destino.direccion, comision.reglaDeDireccion)) {
+        res.status(400).json({ success: false, code: 'DESTINO_BINANCE_INVALIDO', message: `Binance no reconoce esa dirección para la red ${comision.nombre}. Copiala de nuevo desde Binance.` });
+        return;
+      }
+      binance = { destino: v.destino, comision };
+      destino = { accountHolder: String((user as any).name || 'Titular de Binance').slice(0, 120), bankName: 'Binance', accountType: 'savings' };
+    } else if (bankingInfo === undefined) {
       if (!destinoDelPerfil) {
         res.status(400).json({
           success: false,
@@ -430,7 +464,7 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       }
       destino = v.destino;
     }
-    const esDelPerfil = !!destinoDelPerfil && huellaDelDestino(destino) === huellaDelDestino(destinoDelPerfil);
+    const esDelPerfil = !binance && !!destinoDelPerfil && huellaDelDestino(destino) === huellaDelDestino(destinoDelPerfil);
 
     // La cuenta del perfil pasa por el enfriamiento de siempre (se mide desde que se cambió); una cuenta nueva espera ella misma.
     const salvaguardas = await import('../services/paymentSafeguards.js');
@@ -557,10 +591,13 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
 
     // La comisión de la transferencia (spec 009, C1 y P2): se cobra sobre lo que de verdad se transfiere, es decir después de la retención de 9.1
     // (esa parte DOAPP no la manda, así que no tiene costo de transferencia). A Mercado Pago es 0; a otro banco o billetera, 1,2 %.
-    const medioDelRetiro = medioDelDestino(destino);
+    const medioDelRetiro = binance ? ('binance' as const) : medioDelDestino(destino);
     let cuenta;
     try {
-      cuenta = comisionDelRetiro(Math.round((amount - retencion) * 100) / 100, { medio: medioDelRetiro });
+      cuenta = comisionDelRetiro(
+        Math.round((amount - retencion) * 100) / 100,
+        binance ? { medio: 'binance', comisionDeRed: binance.comision.comisionArs } : { medio: medioDelRetiro as 'mercado_pago' | 'banco' },
+      );
     } catch (e) {
       if (e instanceof RangeError || e instanceof RetiroQueNoCubreLaComision) {
         res.status(400).json({ success: false, code: 'RETIRO_NO_CUBRE_LA_COMISION', message: 'Lo que tenés disponible no alcanza para cubrir los costos del retiro.' });
@@ -571,12 +608,25 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
     const comisionTransferencia = cuenta.comision;
     const montoATransferir = cuenta.neto;
     const tasaTransferencia = medioDelRetiro === 'banco' ? COMISION_RETIRO_A_BANCO : 0;
-    const textoDeLaComision = comisionTransferencia > 0
+    // A Binance se mandan USDT: lo que llega se pasa con la misma cotización, hacia abajo al centavo de USDT (nunca se manda de más).
+    const netoUsdt = binance ? Math.floor((montoATransferir / binance.comision.cotizacion) * 100) / 100 : null;
+    if (binance && netoUsdt !== null && netoUsdt < binance.comision.minimoUsdt) {
+      res.status(400).json({
+        success: false,
+        code: 'BINANCE_MENOS_DEL_MINIMO',
+        message: `Binance no deja mandar menos de ${binance.comision.minimoUsdt} USDT por la red ${binance.comision.nombre}: con lo que tenés disponible llegarían ${netoUsdt} USDT. Probá con otra red o retirá a tu cuenta.`,
+      });
+      return;
+    }
+    const pesos = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+    const textoDeLaComision = binance
+      ? `Binance cobra ${binance.comision.comisionUsdt} USDT por mandar por la red ${binance.comision.nombre}: $${pesos(comisionTransferencia)} a $${pesos(binance.comision.cotizacion)} por USDT (cotización de Binance de este momento). Recibirías ${netoUsdt} USDT ($${pesos(montoATransferir)}) en ${enmascararDireccion(binance.destino.direccion)}.`
+      : comisionTransferencia > 0
       ? `La transferencia a ${destino.bankName} tiene una comisión de transferencia de $${comisionTransferencia.toLocaleString('es-AR')} (${(tasaTransferencia * 100).toLocaleString('es-AR')} %; a una cuenta de Mercado Pago no tiene costo). Recibirías $${montoATransferir.toLocaleString('es-AR')}.`
       : '';
 
     // Lo que se descuenta (retención o comisión) y el saldo vinculado a publicaciones se muestran antes, y la persona confirma.
-    if ((retencion > 0 || comisionTransferencia > 0 || avisoVinculado) && req.body.aceptaCostoPasarela !== true) {
+    if ((retencion > 0 || comisionTransferencia > 0 || binance || avisoVinculado) && req.body.aceptaCostoPasarela !== true) {
       res.status(409).json({
         success: false,
         requiereConfirmacion: true,
@@ -602,6 +652,7 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
           tasaTransferencia,
           comisionTransferencia,
           recibirias: montoATransferir,
+          ...(binance ? { binance: { ...binance.comision, netoUsdt, direccion: binance.destino.direccion } } : {}),
         },
       });
       return;
@@ -647,6 +698,7 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
         cbu: destino.cbu,
         alias: destino.alias,
         ...(destino.lemonTag ? { lemonTag: destino.lemonTag } : {}),
+        ...(binance ? { binance: { red: binance.destino.red, direccion: binance.destino.direccion, moneda: binance.comision.moneda } } : {}),
       },
       status: 'pending',
       balanceBeforeWithdrawal: user.balanceArs,
@@ -668,6 +720,20 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
         medioDelRetiro,
         tasaTransferencia,
         comisionTransferencia,
+        ...(binance
+          ? {
+              binance: {
+                red: binance.destino.red,
+                nombreDeLaRed: binance.comision.nombre,
+                moneda: binance.comision.moneda,
+                comisionUsdt: binance.comision.comisionUsdt,
+                minimoUsdt: binance.comision.minimoUsdt,
+                cotizacion: binance.comision.cotizacion,
+                consultadoEl: binance.comision.consultadoEl,
+                netoUsdt,
+              },
+            }
+          : {}),
         destinoNuevo: !esDelPerfil,
         ...(noSeProcesaAntesDe ? { noSeProcesaAntesDe: noSeProcesaAntesDe.toISOString() } : {}),
         guardadaEnPerfil: !esDelPerfil && guardarEnPerfil === true,
@@ -770,6 +836,25 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       success: false,
       message: error.message || "Error al crear solicitud de retiro"
     });
+  }
+});
+
+/**
+ * Las redes para retirar a Binance, con la comisión de cada una en USDT y en pesos, consultadas a Binance ahora (spec 009, R4).
+ * GET /api/balance/withdraw/binance
+ */
+router.get("/withdraw/binance", protect, async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const redes = await comisionesDeBinance();
+    res.json({ success: true, redes, cotizacion: redes[0]?.cotizacion ?? null, consultadoEl: redes[0]?.consultadoEl ?? null });
+  } catch (e: any) {
+    if (e instanceof BinanceNoDisponible) {
+      console.warn(`[retiro a Binance] no se pudo cotizar: ${e.causa}`);
+      res.status(503).json({ success: false, code: e.code, message: e.message });
+      return;
+    }
+    console.error('Error cotizando el retiro a Binance:', e);
+    res.status(500).json({ success: false, message: 'No pudimos cotizar el retiro a Binance.' });
   }
 });
 

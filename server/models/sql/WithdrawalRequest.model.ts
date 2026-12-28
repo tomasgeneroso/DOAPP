@@ -53,6 +53,8 @@ export interface IBankingInfo {
   alias?: string;
   /** Solo Lemon: el $lemontag. */
   lemonTag?: string;
+  /** Solo un retiro a Binance (spec 009, R4): la red, la dirección y la moneda que se manda. */
+  binance?: { red: string; direccion: string; moneda: string };
 }
 
 export interface IWithdrawalMetadata {
