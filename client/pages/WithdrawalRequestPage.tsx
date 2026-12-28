@@ -538,6 +538,11 @@ export default function WithdrawalRequestPage() {
                 <p className="font-semibold mb-1">Ya tenés un retiro en curso</p>
                 <p>Cuando se complete o lo canceles vas a poder pedir otro. Lo ves a la derecha, en «Mis solicitudes de retiro».</p>
               </div>
+            ) : frenadoPorConducta ? (
+              <div data-testid="retiro-frenado-por-conducta" className="flex flex-col items-center justify-center py-8 text-center">
+                <p className="text-lg font-semibold text-slate-700 dark:text-slate-300 mb-2">No podés pedir un retiro por ahora</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{frenadoPorConducta}</p>
+              </div>
             ) : balance <= 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <div className="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mb-4">

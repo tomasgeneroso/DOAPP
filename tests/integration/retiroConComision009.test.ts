@@ -150,6 +150,7 @@ describe('retiro con comisión, sin mínimo y sin atajos (009 T20)', () => {
     // Con el reclamo ya abierto, un pedido nuevo tampoco sale.
     await conSistema(() => WithdrawalRequest.update({ status: 'cancelled' } as any, { where: { id: w.id } as any }));
     const otro = await retirar(u, { bankingInfo: mp, forzar: true });
-    expect(otro.status).toBe(400);
+    // 009 T25c (R13): el reclamo es en su contra, así que lo frena la conducta limpia antes que la regla del crédito.
+    expect([otro.status, otro.body.code]).toEqual([409, 'SALDO_FRENADO_POR_CONDUCTA']);
   });
 });

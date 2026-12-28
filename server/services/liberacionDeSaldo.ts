@@ -330,11 +330,9 @@ export async function cobrosPendientes(userId: string, ahora: Date = new Date())
     const m = f.metadata || {};
     const aFavor = f.status === 'pending';
     const retiro = estadoDe.get(String(f.id));
-    // Lo que quedó a favor por bajar un presupuesto (o porque sobró) además espera a que el trabajo termine para poder retirarse.
-    const concepto = conceptoDelCredito('refund', m);
-    const trasLiberarse = aFavor && (concepto === 'baja_de_presupuesto' || concepto === 'sobrante_de_presupuesto') ? 'Para retirarlo, además tiene que terminar el trabajo.' : undefined;
     // Si lo que frena no es la fecha, se dice qué es.
-    const frena = retiro?.espera && retiro.espera.motivo !== 'liberacion' ? retiro.espera.texto : trasLiberarse;
+    // Spec 009, T25c (R12): lo liquidado se usa o se retira sin esperar al trabajo; solo se agrega texto si lo que frena no es la fecha.
+    const frena = retiro?.espera && retiro.espera.motivo !== 'liberacion' ? retiro.espera.texto : undefined;
     const trabajoId = refs[i].trabajoId ?? (refs[i].contratoId ? contratos.get(refs[i].contratoId!)?.jobId ?? null : null);
     const referencia = (id: string | null): ReferenciaDelCobro | null => (id ? { id, titulo: titulos.get(trabajoId ?? '') || 'Trabajo' } : null);
     return {

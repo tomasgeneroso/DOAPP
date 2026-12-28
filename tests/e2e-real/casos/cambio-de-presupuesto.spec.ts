@@ -4,8 +4,8 @@ import { administradorEn } from '../ayudas/flujos';
 
 /**
  * Reglas del dueño (2026-11-27), recorridas en un navegador real con las dos partes:
- *  1. con alguien elegido, quien publica ve lo que va a pasar y lo PIDE; la persona elegida lo acepta; recién ahí cambia, y lo que queda a favor no se puede retirar
- *     hasta que el trabajo termine;
+ *  1. con alguien elegido, quien publica ve lo que va a pasar y lo PIDE; la persona elegida lo acepta; recién ahí cambia, y lo que queda a favor espera a su fecha
+ *     de liquidación (009 T25c, R12: ya no espera además a que el trabajo termine);
  *  2. si una acción falla y la pantalla no dice nada, aparece el aviso.
  */
 const idDe = async (correo: string) => (await consulta<{ id: string }>('SELECT id FROM users WHERE lower(email) = lower($1)', [correo]))[0].id;
@@ -27,7 +27,7 @@ async function trabajoPagado(cliente: string, titulo: string): Promise<string> {
   return jobId;
 }
 
-test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que queda a favor espera a que el trabajo termine', async ({ page, otraPersona }, info) => {
+test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que queda a favor espera a su fecha de liquidación', async ({ page, otraPersona }, info) => {
   const publica = await administradorEn(page, 'admin');
   const otra = await otraPersona();
   const trabaja = await administradorEn(otra, 'support');
@@ -71,9 +71,10 @@ test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que
   const [fila] = await consulta<{ precio: string; contrato: string }>('SELECT j.price AS precio, c.price AS contrato FROM jobs j JOIN contracts c ON c.job_id = j.id WHERE j.id = $1', [jobId]);
   expect([Number(fila.precio), Number(fila.contrato)]).toEqual([32000, 32000]);
 
-  // ── Lo que quedó a favor figura, y dice qué falta para retirarlo ──
+  // ── Lo que quedó a favor figura con su fecha; desde ahí se usa o se retira (009 T25c, R12: no espera a que el trabajo termine) ──
   await page.goto('/withdrawals');
-  await expect(page.getByTestId('que-falta-para-retirar').first()).toContainText(/trabajo termine/i);
+  await expect(page.getByText(/Pasa a tu saldo el .*desde ahí lo podés usar o retirar/).first()).toBeVisible();
+  await expect(page.getByTestId('que-falta-para-retirar')).toHaveCount(0);
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('3-retiros.png'), fullPage: true });
 

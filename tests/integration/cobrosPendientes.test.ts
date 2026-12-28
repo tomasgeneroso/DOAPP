@@ -119,10 +119,11 @@ describe('GET /api/balance → cobrosPendientes', () => {
     });
   });
 
-  it('un cobro de un contrato sin terminar sigue pendiente aunque la fecha haya pasado, y dice qué falta; terminado, deja de serlo', async () => {
-    // El contrato de estas pruebas está en curso: los retiros se atan al contrato (regla del dueño, 2026-11-27).
+  it('009 T25c (R12): un cobro de un contrato en curso espera solo su fecha de liquidación, no que el contrato termine', async () => {
     const enCurso = await balance(trabajador);
-    expect(enCurso.cobrosPendientes[0].esperando).toMatch(/contrato termine/i);
+    // Lo único que lo frena es la fecha (que ya trae la tarjeta): no se agrega ningún «qué falta».
+    expect(enCurso.cobrosPendientes[0].disponibleDesde).toBeTruthy();
+    expect(enCurso.cobrosPendientes[0].esperando).toBeUndefined();
     await Contract.update({ status: 'completed' } as any, { where: { id: contrato.id } });
   });
 

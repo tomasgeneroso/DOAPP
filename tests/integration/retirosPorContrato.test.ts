@@ -50,16 +50,12 @@ describe('retiros atados a su trabajo y contrato', () => {
   const saldo = (u: any) => request(app).get('/api/balance').set(con(u));
   const retirar = (u: any) => request(app).post('/api/balance/withdraw').set(con(u)).send({ bankingInfo: cuenta, aceptaCostoPasarela: true });
 
-  it('con el contrato sin terminar no figura como disponible, dice qué falta y no se puede pedir', async () => {
-    const { quien, contrato, trabajo } = await conUnCobro('awaiting_confirmation');
+  it('009 T25c (R12): lo ya liquidado se retira aunque el contrato no haya terminado', async () => {
+    const { quien, contrato } = await conUnCobro('awaiting_confirmation');
     const r = await saldo(quien);
-    expect([Number(r.body.balance), r.body.disponibleParaRetirar, r.body.enLiberacion]).toEqual([30000, 0, 30000]);
-    const tarjeta = r.body.cobrosPendientes.find((c: any) => c.contrato?.id === contrato.id);
-    expect(tarjeta).toMatchObject({ monto: 30000, trabajo: { id: trabajo.id } });
-    expect(tarjeta.esperando).toMatch(/contrato termine/i);
-    expect((await retirar(quien)).status).toBe(400);
-    await conSistema(() => Contract.update({ status: 'completed' } as any, { where: { id: contrato.id } as any }));
-    expect((await saldo(quien)).body.disponibleParaRetirar).toBe(30000);
+    expect([Number(r.body.balance), r.body.disponibleParaRetirar, r.body.enLiberacion]).toEqual([30000, 30000, 0]);
+    expect(r.body.cobrosPendientes.find((c: any) => c.contrato?.id === contrato.id)).toBeUndefined();
+    expect((await retirar(quien)).status).toBe(201);
   });
 
   it('el pedido guarda de qué contrato y trabajo sale, y administración lo ve con su estado', async () => {
@@ -98,7 +94,7 @@ describe('retiros atados a su trabajo y contrato', () => {
     expect((await saldo(quien)).body.disponibleParaRetirar).toBe(0);
   });
 
-  it('si un trabajo terminado vuelve a abrirse antes de transferir, tampoco se completa', async () => {
+  it('009 T25c (R12): si un trabajo terminado vuelve a abrirse antes de transferir, lo ya liquidado no se frena por eso', async () => {
     const quien: any = await crearUsuario({ role: 'client', dniVerified: true, bankingInfo: { accountHolder: 'Persona de Prueba', bankName: 'Mercado Pago', cbu: CBU }, bankingInfoUpdatedAt: new Date(Date.now() - 48 * 3_600_000) });
     const trabajo: any = await crearTrabajo(quien.id, { price: 20000, status: 'completed' });
     await conSistema(() => acreditarSaldo(quien.id, 5000, 'Saldo a favor por bajar el precio', { relatedModel: 'Job', relatedId: trabajo.id, metadata: { origen: 'baja_de_precio', reason: 'price_decrease', jobId: trabajo.id } }));
@@ -106,6 +102,6 @@ describe('retiros atados a su trabajo y contrato', () => {
     const w: any = await conSistema(() => WithdrawalRequest.findOne({ where: { userId: quien.id } as any }));
     await conSistema(() => Job.update({ status: 'open' } as any, { where: { id: trabajo.id } as any }));
     const r = await request(app).post(`/api/admin/withdrawals/${w.id}/approve`).set(con(admin)).send({});
-    expect(r.body.code).toBe('RETIRO-CON-RESPALDO-EN-ESPERA');
+    expect([r.status, r.body.code]).toEqual([200, undefined]);
   });
 });
