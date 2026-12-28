@@ -114,6 +114,8 @@ router.get("/", protect, async (req: AuthRequest, res: Response): Promise<void> 
       disponibleParaRetirar: retirable.disponible,
       enLiberacion: retirable.enLiberacion,
       proximaLiberacion: retirable.proximaLiberacion,
+      // Spec 009, T25c (R13): el saldo entero frenado por un reclamo o un reporte en su contra (sin quién ni qué: solo el motivo para la pantalla).
+      frenadoPorConducta: retirable.frenado ? { disputas: retirable.frenado.disputas, reportes: retirable.frenado.reportes, message: retirable.frenado.message } : null,
       aFavorPendiente: pendiente.monto,
       proximaLiquidacion: pendiente.proximaLiquidacion,
       aFavorPendienteDetalle: detalleDelAFavor,
@@ -502,6 +504,11 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
     // Lo que todavía espera no entra en este retiro: tampoco cuenta para calcular lo que se retiene sobre la parte devuelta.
     const enEspera = new Set(creditos.filter((c) => c.espera).map((c) => c.movimientoId));
     const soloEsperaALaPasarela = creditos.every((c) => !c.espera || c.espera.motivo === 'liberacion');
+    // Spec 009, T25c (R13): con un reclamo o un reporte de otra persona en su contra, sin resolver, no se pide ningún retiro.
+    if (retirable.frenado) {
+      res.status(409).json({ success: false, code: retirable.frenado.code, message: retirable.frenado.message });
+      return;
+    }
     // Sin mínimo: alcanza con un centavo disponible. Nada que llegue en el pedido (fechas, «forzar», un monto) cambia lo que se puede retirar.
     if (!(Math.round(amount * 100) >= 1)) {
       const cuando = retirable.proximaLiberacion

@@ -7,22 +7,16 @@ const ahora = new Date('2026-11-20T00:00:00Z');
 const motivo = (c: Partial<CreditoParaRetirar>) => esperaDelCredito({ ...base, ...c }, ahora)?.motivo ?? null;
 
 describe('cuándo se puede retirar', () => {
-  it('lo que cobró quien trabajó espera a que su contrato termine', () => {
+  it('009 T25c (R12): lo liquidado se retira aunque su contrato no haya terminado; manda la fecha de liquidación', () => {
     const cobro = { concepto: 'cobro_del_trabajo' as const, tieneContrato: true };
-    for (const estado of ['pending', 'accepted', 'in_progress', 'awaiting_confirmation', 'disputed']) expect(motivo({ ...cobro, contrato: { estado } })).toBe('contrato_sin_terminar');
-    expect(motivo({ ...cobro, contrato: { estado: 'completed' } })).toBeNull();
-    // Cancelado con parte para quien trabajó (T&C 9.3): el contrato está cerrado.
-    expect(motivo({ ...cobro, contrato: { estado: 'cancelled' } })).toBeNull();
+    for (const estado of ['pending', 'accepted', 'in_progress', 'awaiting_confirmation', 'completed', 'cancelled']) expect(motivo({ ...cobro, contrato: { estado } })).toBeNull();
+    expect(motivo({ ...cobro, contrato: { estado: 'in_progress' }, disponibleDesde: '2026-11-25T00:00:00Z' })).toBe('liberacion');
   });
 
-  it('lo que quedó a favor por bajar un presupuesto espera a que el trabajo termine', () => {
-    const bajaDe = (estado: string, canceladoEl?: string) => motivo({ concepto: 'baja_de_presupuesto', tieneTrabajo: true, trabajo: { estado, canceladoEl } });
-    for (const estado of ['draft', 'open', 'paused', 'in_progress']) expect(bajaDe(estado)).toBe('trabajo_en_curso');
-    expect(bajaDe('completed')).toBeNull();
-    expect(bajaDe('cancelled')).toBeNull();
-    // Se canceló después de la baja y se volvió a publicar: ese presupuesto ya se había cerrado.
-    expect(bajaDe('open', '2026-11-05T00:00:00Z')).toBeNull();
-    expect(bajaDe('open', '2026-10-01T00:00:00Z')).toBe('trabajo_en_curso');
+  it('009 T25c (R12): lo que quedó a favor por bajar un presupuesto, ya liquidado, se retira con el trabajo en curso', () => {
+    const bajaDe = (estado: string) => motivo({ concepto: 'baja_de_presupuesto', tieneTrabajo: true, trabajo: { estado } });
+    for (const estado of ['draft', 'open', 'paused', 'in_progress', 'completed', 'cancelled']) expect(bajaDe(estado)).toBeNull();
+    expect(motivo({ concepto: 'sobrante_de_presupuesto', tieneTrabajo: true, trabajo: { estado: 'open' }, disponibleDesde: '2026-11-25T00:00:00Z' })).toBe('liberacion');
   });
 
   it('con un reclamo abierto o sin la liberación de la pasarela, espera', () => {

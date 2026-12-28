@@ -78,3 +78,18 @@
 - **R11 — Reclamo y liquidación (dueño, 2026-12-24):** «Que se reclame hasta 10+7 pero se liquide en 13+7. Confirmo todo.»
   - El reclamo se cuenta desde `endDate`, que se actualiza si el contrato se aplaza.
   - La liquidación sigue con la regla vieja, con un piso: nunca antes de que venza el reclamo. El piso solo actúa si se confirmó antes del fin.
+
+## Al revisar el borrador de los términos (2026-12-28)
+
+- **T26 aprobado (dueño, 2026-12-28).** El borrador de los diez puntos queda aprobado. Con las dos decisiones siguientes, el 7.12 y el 10.7 se ajustan a ellas antes del commit.
+- **R12 — Saldo liquidado (dueño, 2026-12-28):** «El saldo puedo retirarlo o puedo utilizarlo en la app, siempre y cuando ese saldo ya esté liquidado.» Para retirar no hace falta, además, que el trabajo o el contrato de origen haya terminado (la regla de noviembre de `shared/pagos/retiroPorContrato.ts`): alcanza con la fecha de liquidación. El reclamo abierto sobre el contrato de origen sigue congelando ese crédito (C4).
+- **R13 — Conducta limpia (dueño, 2026-12-28):** «Si existe una disputa o ticket contra el usuario, este no puede retirar o utilizar su saldo. Para que pueda utilizar o retirar, un usuario debe tener conducta limpia.»
+  - **Cómo se lee:**
+    - frena **todo** el saldo de esa persona, para usar y para retirar, no solo el crédito del contrato en disputa;
+    - «disputa contra el usuario» es un reclamo abierto (`negotiation`, `open`, `in_review`, `awaiting_info`) en el que esa persona es la reclamada (`against`);
+    - «ticket contra el usuario» es un ticket sin cerrar (ni `resolved` ni `closed`) que la nombra como usuario relacionado (`relatedUser`) y que creó **otra persona**. Uno propio, como un pedido de ayuda que crea o que el equipo le abre a su nombre, no cuenta.
+  - **Lo que no se frena:** lo que el sistema descuenta solo, como una comisión o una corrección, y un aumento cuyo saldo ya estaba reservado antes del reclamo.
+  - **Riesgo que dejo anotado para que decidas, no lo cambio:** cualquier persona puede abrir un reporte sobre otra. Con esta regla, un reporte infundado congela el saldo de quien lo recibe hasta que el equipo lo cierre. Hay dos mitigaciones posibles, que no apliqué:
+    1. que cuente solo un reporte que alguien del equipo ya tomó (`assigned`, `in_progress` o `waiting_user`);
+    2. un tiempo máximo de revisión.
+

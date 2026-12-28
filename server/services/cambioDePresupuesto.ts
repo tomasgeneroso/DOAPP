@@ -453,7 +453,7 @@ async function aplicarBaja(job: any, base: number, nuevo: number, motivo: string
         alRetirar: { comision: 0 },
       },
     });
-    return { quitados, aFavor, baja, frase: `${fraseDelAFavor(aFavor, baja)} Vas a poder retirarlos cuando el trabajo termine y la pasarela haya liberado el pago.` };
+    return { quitados, aFavor, baja, frase: `${fraseDelAFavor(aFavor, baja)} Desde que se liquiden los podés usar o retirar.` };
   } catch (e) {
     await job.update(anterior as any);
     throw e;

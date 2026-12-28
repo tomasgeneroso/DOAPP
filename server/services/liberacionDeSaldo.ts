@@ -156,6 +156,8 @@ export function devolucionDisponibleDesde(p: {
 }
 
 export interface SaldoRetirable {
+  /** Spec 009, T25c (R13): el saldo entero está frenado por un reclamo o un reporte en su contra; `disponible` es 0. */
+  frenado?: import('./conductaDelUsuario.js').SaldoFrenadoPorConducta | null;
   /** Todo lo que figura en la cuenta. */
   total: number;
   /** Lo que se puede retirar ahora. */
@@ -176,6 +178,9 @@ export async function saldoRetirable(userId: string, saldoTotal: number, opcione
   const { creditosDelSaldo } = await import('./creditosParaRetirar.js');
   const enEspera = (await creditosDelSaldo(userId, opciones)).filter((c) => c.espera);
   const total = r2(Number(saldoTotal) || 0);
+  // Spec 009, T25c (R13): con un reclamo o un reporte de otra persona en su contra, sin resolver, no se retira nada.
+  const frenado = await (await import('./conductaDelUsuario.js')).frenoPorConducta(userId, opciones);
+  if (frenado) return { total, disponible: 0, enLiberacion: total, proximaLiberacion: null, frenado };
   const enLiberacion = r2(Math.max(0, Math.min(total, enEspera.reduce((s, c) => s + c.monto, 0))));
   const fechas = enEspera.filter((c) => c.espera!.motivo === 'liberacion' && c.disponibleDesde).map((c) => new Date(c.disponibleDesde!).getTime());
   return {

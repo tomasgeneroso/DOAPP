@@ -296,7 +296,11 @@ async function frenarSiElRespaldoEspera(withdrawal: any, res: Response): Promise
   const respaldo = withdrawal.metadata?.respaldo;
   const { respaldoConEstado } = await import('../../services/creditosParaRetirar.js');
   let detalle = '';
-  if (Array.isArray(respaldo)) {
+  // Spec 009, T25c (R13): un reclamo o un reporte de otra persona en su contra, sin resolver —aunque se haya abierto después del pedido—, frena la aprobación.
+  const frenado = await (await import('../../services/conductaDelUsuario.js')).frenoPorConducta(userId);
+  if (frenado) {
+    detalle = `Quien pidió el retiro tiene ${frenado.disputas} reclamo(s) y ${frenado.reportes} reporte(s) en su contra sin resolver: no puede retirar hasta que se resuelvan.`;
+  } else if (Array.isArray(respaldo)) {
     const frenados = (await respaldoConEstado(respaldo)).filter((c) => c.espera);
     detalle = frenados.map((c) => `${c.trabajoTitulo || c.descripcion} ($${c.monto}): ${c.espera!.texto}`).join(' | ');
   } else {

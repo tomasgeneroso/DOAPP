@@ -212,7 +212,8 @@ export async function saldoLiberadoUsable(userId: string): Promise<number> {
   const u: any = await User.findByPk(userId, { attributes: ['id', 'balanceArs'] });
   const total = Number(u?.balanceArs) || 0;
   const [{ saldoLiberado }, { reservadoEnRetiros }] = await Promise.all([import('./liberacionDeSaldo.js'), import('./saldoReservado.js')]);
-  // Para usarlo dentro de la app alcanza con que la pasarela lo haya liberado; el estado del trabajo frena solo el RETIRO.
+  // Para usarlo dentro de la app alcanza con que esté liquidado. Spec 009, T25c (R13): con un reclamo o un reporte de otra persona en su contra, nada.
+  if (await (await import('./conductaDelUsuario.js')).frenoPorConducta(userId)) return 0;
   const retirable = await saldoLiberado(userId, total);
   return Math.max(0, r2(retirable.disponible - (await reservadoEnRetiros(userId))));
 }
@@ -264,6 +265,8 @@ export async function pendientesPorPublicacion(userId: string): Promise<Record<s
  */
 export async function usarPendienteDeLaPublicacion(userId: string, jobId: string, necesario: number): Promise<{ usado: number; liberaDesde: Date | null }> {
   const { liquidarSaldoPendiente } = await import('./quotePayment.js');
+  // Spec 009, T25c (R13): lo pendiente de la misma publicación también es usar saldo.
+  if (await (await import('./conductaDelUsuario.js')).frenoPorConducta(userId)) return { usado: 0, liberaDesde: null };
   const pendiente = await pendienteDeLaPublicacion(userId, jobId);
   const lejos = new Date(Date.now() + 366 * 86_400_000); // adelanta la fecha: la comprobación del pago original sigue haciéndose
   let usado = 0;

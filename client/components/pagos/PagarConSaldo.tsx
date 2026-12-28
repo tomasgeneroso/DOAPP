@@ -12,6 +12,8 @@ interface SaldoDelCliente {
   saldoVinculado?: number;
   saldoEnRetiroPendiente?: number;
   publicacionesVinculadas?: Array<{ jobId: string; titulo: string; monto: number }>;
+  /** Spec 009, T25c (R13): el saldo entero frenado por un reclamo o un reporte en su contra. */
+  frenadoPorConducta?: { message: string } | null;
 }
 
 /**
@@ -46,7 +48,7 @@ export default function PagarConSaldo({
     fetch("/api/balance", { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => r.json())
       .then((d) => {
-        if (!cancelado && d?.success) setSaldo({ balance: Number(d.balance) || 0, saldoParaPagar: Number(d.saldoParaPagar) || 0, pendientePorPublicacion: d.pendientePorPublicacion || {}, saldoVinculado: Number(d.saldoVinculado) || 0, saldoEnRetiroPendiente: Number(d.saldoEnRetiroPendiente) || 0, publicacionesVinculadas: d.publicacionesVinculadas });
+        if (!cancelado && d?.success) setSaldo({ balance: Number(d.balance) || 0, saldoParaPagar: Number(d.saldoParaPagar) || 0, pendientePorPublicacion: d.pendientePorPublicacion || {}, saldoVinculado: Number(d.saldoVinculado) || 0, saldoEnRetiroPendiente: Number(d.saldoEnRetiroPendiente) || 0, publicacionesVinculadas: d.publicacionesVinculadas, frenadoPorConducta: d.frenadoPorConducta ?? null });
       })
       .catch(() => {
         /* sin saldo conocido no se ofrece */
@@ -58,10 +60,19 @@ export default function PagarConSaldo({
 
   const propio = saldo?.publicacionesVinculadas?.find((p) => p.jobId === jobId)?.monto ?? 0;
   const pendienteDeEsta = saldo?.pendientePorPublicacion?.[jobId] ?? 0;
-  const alcanza = !!saldo && total > 0 && saldo.saldoParaPagar + pendienteDeEsta + 0.005 >= total;
+  // Frenado por un reclamo o un reporte en su contra (R13): no se ofrece pagar con saldo, ni con lo pendiente de esta publicación; se dice por qué.
+  const frenado = saldo?.frenadoPorConducta ?? null;
+  const alcanza = !!saldo && !frenado && total > 0 && saldo.saldoParaPagar + pendienteDeEsta + 0.005 >= total;
   useEffect(() => {
     alSaberSiAlcanza?.(alcanza);
   }, [alcanza, alSaberSiAlcanza]);
+  if (frenado && (saldo?.balance ?? 0) > 0) {
+    return (
+      <div data-testid="saldo-frenado-por-conducta" className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-100">
+        {frenado.message}
+      </div>
+    );
+  }
   if (!saldo || !alcanza) return null;
   const usaLoPendiente = saldo.saldoParaPagar + 0.005 < total;
 

@@ -42,6 +42,8 @@ export default function WithdrawalRequestPage() {
   const [balance, setBalance] = useState(0);
   const [enLiberacion, setEnLiberacion] = useState(0);
   const [proximaLiberacion, setProximaLiberacion] = useState<string | null>(null);
+  // Spec 009, T25c (R13): con un reclamo o un reporte en su contra, sin resolver, no se puede usar ni retirar el saldo.
+  const [frenadoPorConducta, setFrenadoPorConducta] = useState<string | null>(null);
   // A favor PENDIENTE de liquidar: todavía no está en el saldo (Mercado Pago no liberó el pago original).
   const [aFavorPendiente, setAFavorPendiente] = useState(0);
   const [proximaLiquidacion, setProximaLiquidacion] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export default function WithdrawalRequestPage() {
         setBalance(balanceData.disponibleParaRetirar ?? balanceData.balance);
         setEnLiberacion(Number(balanceData.enLiberacion) || 0);
         setProximaLiberacion(balanceData.proximaLiberacion || null);
+        setFrenadoPorConducta(balanceData.frenadoPorConducta?.message || null);
         setAFavorPendiente(Number(balanceData.aFavorPendiente) || 0);
         setProximaLiquidacion(balanceData.proximaLiquidacion || null);
         setAFavorDetalle(Array.isArray(balanceData.aFavorPendienteDetalle) ? balanceData.aFavorPendienteDetalle : []);
@@ -449,7 +452,12 @@ export default function WithdrawalRequestPage() {
               Este saldo ya está pedido en un retiro en curso (${Number(retiroEnCurso.metadata?.saldoDebitado || retiroEnCurso.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}): hasta que se complete no se puede pedir otro.
             </p>
           )}
-          {enLiberacion > 0 && (
+          {frenadoPorConducta && (
+            <p data-testid="saldo-frenado-por-conducta" className="mt-2 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-900">
+              {frenadoPorConducta}
+            </p>
+          )}
+          {enLiberacion > 0 && !frenadoPorConducta && (
             <p className="mt-2 text-xs text-sky-100">
               + ${enLiberacion.toLocaleString('es-AR')} ya están en tu saldo de DOAPP, pero todavía no los podés retirar: en «Cobros pendientes» ves qué le falta a cada uno
               {proximaLiberacion ? ` (la próxima fecha: ${new Date(proximaLiberacion).toLocaleDateString('es-AR')}, en ${diasQueFaltan(proximaLiberacion)} ${diasQueFaltan(proximaLiberacion) === 1 ? 'día' : 'días'})` : ''}.
@@ -772,7 +780,7 @@ export default function WithdrawalRequestPage() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={submitting || balance <= 0}
+                disabled={submitting || balance <= 0 || !!frenadoPorConducta}
                 className="w-full flex items-center justify-center"
               >
                 {submitting ? (

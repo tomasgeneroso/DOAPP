@@ -158,7 +158,7 @@ describe('cambiar el presupuesto', () => {
       const texto = a.body.efectos.join(' ');
       expect(texto).toMatch(/postul/i);
       expect(texto).toMatch(/comisión.*no se devuelve/i);
-      expect(texto).toMatch(/cuando el trabajo termine/i);
+      expect(texto).toMatch(/hasta que se liquiden.*los podés usar o retirar/i);
       const sinAceptar = await cambiar(cliente, trabajo, 80000, false);
       expect([sinAceptar.status, sinAceptar.body.code]).toEqual([409, 'CONFIRMAR_EFECTOS']);
       expect(await precio(trabajo)).toBe(100000);

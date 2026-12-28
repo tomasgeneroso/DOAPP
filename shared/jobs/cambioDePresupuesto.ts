@@ -174,7 +174,7 @@ export function efectosDelCambio(a: AnalisisDelCambio): string[] {
     return frases;
   }
   if (!sube) {
-    frases.push(`Te quedan ${pesos(a.aFavor)} a favor. Vas a poder retirarlos cuando el trabajo termine y la pasarela haya liberado el pago de la publicación.`);
+    frases.push(`Te quedan ${pesos(a.aFavor)} a favor. Quedan pendientes hasta que se liquiden (pasado el plazo para reclamar desde el fin del trabajo, y con el pago liberado por la pasarela); desde ese día los podés usar o retirar.`);
   } else if (a.aPagar) {
     const partes = [`diferencia ${pesos(a.aPagar.diferencia)}`];
     if (a.aPagar.comision > 0) partes.push(`comisión sobre la diferencia ${pesos(a.aPagar.comision)}`);

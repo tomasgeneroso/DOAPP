@@ -56,18 +56,12 @@ const espera = (motivo: MotivoDeEspera, texto: string): EsperaDelCredito => ({ m
 export function esperaDelCredito(c: CreditoParaRetirar, ahora: Date = new Date()): EsperaDelCredito | null {
   if (c.conReclamo) return espera('reclamo', 'Hay un reclamo abierto en su contrato: se puede retirar cuando se resuelva.');
 
-  if (c.concepto !== 'otro' && c.tieneContrato) {
-    if (!c.contrato) return espera('sin_respaldo', 'No encontramos su contrato. Escribinos desde el Centro de ayuda.');
-    if (!CONTRATO_CERRADO.includes(c.contrato.estado)) return espera('contrato_sin_terminar', 'Se puede retirar cuando el contrato termine.');
-  }
-
-  if (c.concepto === 'baja_de_presupuesto' || c.concepto === 'sobrante_de_presupuesto') {
-    if (c.tieneTrabajo) {
-      if (!c.trabajo) return espera('sin_respaldo', 'No encontramos el trabajo del que viene. Escribinos desde el Centro de ayuda.');
-      // Si el trabajo se canceló después de anotarse, ese presupuesto ya se cerró (aunque después se haya vuelto a publicar).
-      const canceladoDespues = !!c.trabajo.canceladoEl && new Date(c.trabajo.canceladoEl).getTime() >= new Date(c.creadoEl).getTime();
-      if (!TRABAJO_CERRADO.includes(c.trabajo.estado) && !canceladoDespues) return espera('trabajo_en_curso', 'Se puede retirar cuando el trabajo termine.');
-    }
+  // Spec 009, T25c (R12, dueño, 2026-12-28): «el saldo puedo retirarlo o utilizarlo en la app, siempre y cuando ya esté liquidado». Ya no se pide además que
+  // el contrato o el trabajo de origen hayan terminado (regla de noviembre): manda la fecha de liquidación, que ya cae después del fin más los días de
+  // reclamo. Queda el control de que el origen exista: un crédito que dice venir de un contrato o trabajo que no se encuentra no sale.
+  if (c.concepto !== 'otro' && c.tieneContrato && !c.contrato) return espera('sin_respaldo', 'No encontramos su contrato. Escribinos desde el Centro de ayuda.');
+  if ((c.concepto === 'baja_de_presupuesto' || c.concepto === 'sobrante_de_presupuesto') && c.tieneTrabajo && !c.trabajo) {
+    return espera('sin_respaldo', 'No encontramos el trabajo del que viene. Escribinos desde el Centro de ayuda.');
   }
 
   if (c.disponibleDesde && new Date(c.disponibleDesde).getTime() > ahora.getTime()) {

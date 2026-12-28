@@ -51,7 +51,7 @@ test('con alguien elegido, el presupuesto cambia recién cuando acepta, y lo que
   await page.getByTestId('revisar-el-cambio').click();
   const efectos = page.getByTestId('efectos-del-cambio');
   await expect(efectos).toContainText('tiene que aceptar');
-  await expect(efectos).toContainText('cuando el trabajo termine');
+  await expect(efectos).toContainText('los podés usar o retirar');
   await expect(efectos).toContainText('no se devuelve');
   await page.waitForTimeout(800); // que termine la transición antes de la captura
   await page.screenshot({ path: info.outputPath('1-antes-de-aceptar.png') });
