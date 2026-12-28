@@ -153,11 +153,12 @@ Comandos de verificación de uso común:
 
 ## Bloque F — El retiro, única salida
 
-- [ ] **T19 — Comisión del retiro en `shared/`** · alta · `shared/pagos/comisionDelRetiro.ts` (nuevo)
+- [x] **T19 — Comisión del retiro en `shared/`** · alta · `shared/pagos/comisionDelRetiro.ts` (nuevo)
   - Reglas: cuenta de Mercado Pago → 0; Binance → la comisión de la red que se le pase; otra cuenta bancaria → 1,2 % fijo (`COMISION_RETIRO_A_BANCO = 0.012`, P2 del 2026-12-26).
   - Devuelve `{monto, comision, neto}`.
   - **Verificación**: unitarias de los tres casos y los bordes (redondeo, monto chico).
   - **Riesgo de romper**: ninguno hasta T20.
+  - **Resultado (2026-12-28):** `comisionDelRetiro(monto, {medio})` devuelve `{monto, comision, neto}` contado en centavos (el neto es exactamente monto − comisión): Mercado Pago $0, otro banco o billetera 1,2 % redondeado al centavo, Binance la comisión de red que se le pase (ya en pesos). Si la comisión es igual o mayor que el monto tira `RetiroQueNoCubreLaComision` (código `RETIRO_NO_CUBRE_LA_COMISION`), nunca un neto de cero; montos o comisiones inválidos tiran `RangeError`. `medioDelDestino({bankName})` reconoce Mercado Pago por el nombre de la lista de bancos (sin importar mayúsculas ni espacios); todo lo demás, Lemon y Ualá incluidos, es «banco». Verificación: `tests/comisionDelRetiro009.test.ts`, 9 casos (antes: el módulo no existía); unitarias 201 suites en verde; tipos y lint sin errores. Nadie lo usa todavía: lo conecta T20.
 - [ ] **T20 — Retiro con comisión, sin mínimo y sin atajos** · alta · `server/routes/balance.ts:406-560` (`/withdraw`), `shared/pricing/minimums.ts:129`, `server/routes/admin/withdrawals.ts`
   - Al pedir el retiro se guarda la comisión y el neto.
   - Se saca `MINIMUM_WITHDRAWAL_ARS` (C5).
