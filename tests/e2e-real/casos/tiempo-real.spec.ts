@@ -120,6 +120,8 @@ test.describe('Tiempo real · todo se ve al instante', () => {
     await page.locator('form select').first().selectOption('Banco Galicia');
     await page.locator('input.font-mono').fill(CBU_GALICIA);
     await page.getByRole('button', { name: /Solicitar retiro|Enviar solicitud|Solicitar/i }).click();
+    // A una cuenta que no es de Mercado Pago el retiro cuesta el 1,2 % (spec 009, P2): de $5.000 llegan $4.940, y se confirma.
+    await page.getByRole('dialog').filter({ hasText: 'Tu retiro tiene un costo' }).getByRole('button', { name: 'Retirar $4.940' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Solicitud de retiro enviada' })).toBeVisible();
     await page.evaluate(() => {
       (window as unknown as { __sinRecarga: boolean }).__sinRecarga = true;

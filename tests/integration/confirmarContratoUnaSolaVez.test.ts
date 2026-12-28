@@ -196,10 +196,12 @@ describe('terminar un contrato: una sola vez, y el trabajo termina con él', () 
       // y los avisos dicen la verdad: no «se confirmó automáticamente» (las dos partes ya habían confirmado)
       const avisos: any[] = await Notification.findAll({ where: { relatedId: c.id } as any });
       expect(avisos.length).toBeGreaterThanOrEqual(2);
-      for (const aviso of avisos) {
-        expect(String(aviso.message)).toContain('ya habían confirmado');
-        expect(String(aviso.message)).not.toContain('automáticamente');
-      }
+      for (const aviso of avisos) expect(String(aviso.message)).not.toContain('automáticamente');
+      // Al cliente, cómo se cerró. Al trabajador, desde la spec 009 (T24a), el aviso de su cobro: terminó y la fecha desde la que lo puede retirar.
+      const alCliente = avisos.filter((a) => String(a.recipientId) === String(c.clientId));
+      expect(alCliente.map((a) => String(a.message))).toEqual([expect.stringContaining('ya habían confirmado')]);
+      const alTrabajador = avisos.filter((a) => String(a.recipientId) === String(c.doerId));
+      expect(alTrabajador.map((a) => String(a.title))).toEqual([expect.stringMatching(/^Cobraste \$5\.000: se liquida el \d+\/\d+\/\d{4}$/)]);
     });
 
     it('lo mismo si el contrato quedó «en progreso» con las dos confirmaciones (y no se puede puntuar a quien trabajó hasta que cierra)', async () => {
