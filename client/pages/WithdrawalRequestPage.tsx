@@ -128,11 +128,11 @@ export default function WithdrawalRequestPage() {
     e.preventDefault();
     setError(null);
 
-    // Retiro "todo o nada": siempre se retira el saldo completo (mín $1,000 ARS)
+    // Retiro "todo o nada": siempre se retira el saldo disponible completo, sin mínimo (spec 009, C5).
     const amountNum = balance;
 
-    if (isNaN(amountNum) || amountNum < 1000) {
-      setError('El monto mínimo de retiro es $1,000 ARS');
+    if (isNaN(amountNum) || amountNum <= 0) {
+      setError('No tenés saldo disponible para retirar.');
       return;
     }
 
@@ -214,7 +214,7 @@ export default function WithdrawalRequestPage() {
         setSubmitting(false);
         confirmDialog({
           tone: 'warning',
-          title: data.detalle ? 'Retirar saldo devuelto tiene un costo' : 'Vas a retirar saldo de una publicación',
+          title: data.detalle ? 'Tu retiro tiene un costo' : 'Vas a retirar saldo de una publicación',
           message: data.message,
           confirmLabel: data.detalle ? `Retirar $${Number(data.detalle.recibirias || 0).toLocaleString('es-AR')}` : 'Retirar igual',
           onConfirm: () => { void enviarRetiro(amountNum, true); },
@@ -493,10 +493,10 @@ export default function WithdrawalRequestPage() {
                   </p>
                 </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  El retiro es por el total del saldo. Mínimo $1.000 ARS. Tu saldo quedará en $0.
+                  El retiro es por el total del saldo disponible, sin monto mínimo. Antes de confirmar te mostramos la comisión de la transferencia y lo que te llega.
                 </p>
-                {balance < 1000 && (
-                  <p className="mt-1 text-xs text-red-500">{t('withdrawals.belowMinimum', 'Tu saldo es menor al mínimo de $1.000 ARS para retirar.')}</p>
+                {balance <= 0 && (
+                  <p className="mt-1 text-xs text-red-500">{t('withdrawals.nothingAvailable', 'No tenés saldo disponible para retirar.')}</p>
                 )}
               </div>
 
@@ -647,7 +647,7 @@ export default function WithdrawalRequestPage() {
               <Button
                 type="submit"
                 variant="primary"
-                disabled={submitting || balance < 1000}
+                disabled={submitting || balance <= 0}
                 className="w-full flex items-center justify-center"
               >
                 {submitting ? (
@@ -740,9 +740,18 @@ export default function WithdrawalRequestPage() {
                                 ? 'Un administrador tiene que aprobar el envío del retiro a tu cuenta. Suele hacerlo en 24 a 48 horas hábiles. Gracias por tu paciencia.'
                                 : 'Tu retiro ya fue aprobado: lo estamos transfiriendo a tu cuenta.'}
                             </p>
-                            {Number(withdrawal.metadata?.retencion) > 0 && (
+                            {(Number(withdrawal.metadata?.retencion) > 0 || Number(withdrawal.metadata?.comisionTransferencia) > 0) && (
                               <p>
-                                De tus ${Number(withdrawal.metadata?.saldoDebitado).toLocaleString('es-AR', { minimumFractionDigits: 2 })} se retienen ${Number(withdrawal.metadata?.retencion).toLocaleString('es-AR', { minimumFractionDigits: 2 })} (la parte de la comisión de una publicación cancelada, T&C 9.1): recibís ${Number(withdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}.
+                                De tus ${Number(withdrawal.metadata?.saldoDebitado).toLocaleString('es-AR', { minimumFractionDigits: 2 })}{' '}
+                                {[
+                                  Number(withdrawal.metadata?.retencion) > 0
+                                    ? `se retienen $${Number(withdrawal.metadata?.retencion).toLocaleString('es-AR', { minimumFractionDigits: 2 })} (la parte de la comisión de una publicación cancelada, T&C 9.1)`
+                                    : '',
+                                  Number(withdrawal.metadata?.comisionTransferencia) > 0
+                                    ? `se descuentan $${Number(withdrawal.metadata?.comisionTransferencia).toLocaleString('es-AR', { minimumFractionDigits: 2 })} de comisión de transferencia`
+                                    : '',
+                                ].filter(Boolean).join(' y ')}
+                                : recibís ${Number(withdrawal.amount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}.
                               </p>
                             )}
                             {withdrawal.metadata?.destinoNuevo && withdrawal.metadata?.noSeProcesaAntesDe && new Date(withdrawal.metadata.noSeProcesaAntesDe).getTime() > Date.now() && (

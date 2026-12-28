@@ -1,6 +1,6 @@
 import express, { Response } from "express";
 import { protect, requireKyc, AuthRequest } from "../middleware/auth.js";
-import { MINIMUM_WITHDRAWAL_ARS } from "../../shared/pricing/minimums.js";
+import { comisionDelRetiro, medioDelDestino, COMISION_RETIRO_A_BANCO, RetiroQueNoCubreLaComision } from "../../shared/pagos/comisionDelRetiro.js";
 import { BalanceTransaction } from "../models/sql/BalanceTransaction.model.js";
 import { sinCobrosRepetidos } from "../../shared/pagos/cobroEnEspera.js";
 import { User } from "../models/sql/User.model.js";
@@ -449,7 +449,7 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       noSeProcesaAntesDe = new Date(Date.now() + salvaguardas.ENFRIAMIENTO_CBU_HORAS * 3_600_000);
     }
 
-    // Retiro "todo o nada": se retira SIEMPRE todo lo que está DISPONIBLE (mín $1,000 ARS). Lo que está en la cuenta pero todavía no se libera
+    // Retiro "todo o nada": se retira SIEMPRE todo lo que está DISPONIBLE, sin mínimo (spec 009, C5). Lo que está en la cuenta pero todavía no se libera
     // (Mercado Pago no liberó ese pago, o el trabajo está en plazo de reclamo) se suma al saldo ya, pero se retira cuando llegue su fecha.
     const saldoTotal = Number(user.balanceArs) || 0;
     const { saldoRetirable } = await import('../services/liberacionDeSaldo.js');
@@ -462,12 +462,15 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
     // Lo que todavía espera no entra en este retiro: tampoco cuenta para calcular lo que se retiene sobre la parte devuelta.
     const enEspera = new Set(creditos.filter((c) => c.espera).map((c) => c.movimientoId));
     const soloEsperaALaPasarela = creditos.every((c) => !c.espera || c.espera.motivo === 'liberacion');
-    if (amount < MINIMUM_WITHDRAWAL_ARS) {
-      const cuando = retirable.proximaLiberacion ? ` Se libera el ${retirable.proximaLiberacion.toLocaleDateString('es-AR')}.` : '';
+    // Sin mínimo: alcanza con un centavo disponible. Nada que llegue en el pedido (fechas, «forzar», un monto) cambia lo que se puede retirar.
+    if (!(Math.round(amount * 100) >= 1)) {
+      const cuando = retirable.proximaLiberacion
+        ? ` Se libera el ${retirable.proximaLiberacion.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}.`
+        : '';
       res.status(400).json({
         success: false,
         message:
-          `El monto mínimo de retiro es $${MINIMUM_WITHDRAWAL_ARS.toLocaleString("es-AR")} ARS. Tu saldo disponible para retirar es $${amount.toLocaleString("es-AR")}.` +
+          `No tenés saldo disponible para retirar.` +
           (retirable.enLiberacion > 0
             ? ` Otros $${retirable.enLiberacion.toLocaleString("es-AR")} ya están en tu saldo de DOAPP${soloEsperaALaPasarela ? ' pero Mercado Pago todavía no liberó ese pago.' : ', pero todavía no se pueden retirar: en «Cobros pendientes» ves qué le falta a cada uno.'}${cuando}`
             : ''),
@@ -551,33 +554,58 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       ? `Parte de tu saldo está vinculado a publicaciones canceladas (${vinculadoQueSeRetira.map((p) => `"${p.titulo}"`).join(', ')}). Si lo retirás, esas publicaciones ya no se pueden reprogramar: para publicarlas de nuevo vas a tener que pagarlas otra vez.`
       : '';
 
-    if ((retencion > 0 || avisoVinculado) && req.body.aceptaCostoPasarela !== true) {
+
+    // La comisión de la transferencia (spec 009, C1 y P2): se cobra sobre lo que de verdad se transfiere, es decir después de la retención de 9.1
+    // (esa parte DOAPP no la manda, así que no tiene costo de transferencia). A Mercado Pago es 0; a otro banco o billetera, 1,2 %.
+    const medioDelRetiro = medioDelDestino(destino);
+    let cuenta;
+    try {
+      cuenta = comisionDelRetiro(Math.round((amount - retencion) * 100) / 100, { medio: medioDelRetiro });
+    } catch (e) {
+      if (e instanceof RangeError || e instanceof RetiroQueNoCubreLaComision) {
+        res.status(400).json({ success: false, code: 'RETIRO_NO_CUBRE_LA_COMISION', message: 'Lo que tenés disponible no alcanza para cubrir los costos del retiro.' });
+        return;
+      }
+      throw e;
+    }
+    const comisionTransferencia = cuenta.comision;
+    const montoATransferir = cuenta.neto;
+    const tasaTransferencia = medioDelRetiro === 'banco' ? COMISION_RETIRO_A_BANCO : 0;
+    const textoDeLaComision = comisionTransferencia > 0
+      ? `La transferencia a ${destino.bankName} tiene una comisión de transferencia de $${comisionTransferencia.toLocaleString('es-AR')} (${(tasaTransferencia * 100).toLocaleString('es-AR')} %; a una cuenta de Mercado Pago no tiene costo). Recibirías $${montoATransferir.toLocaleString('es-AR')}.`
+      : '';
+
+    // Lo que se descuenta (retención o comisión) y el saldo vinculado a publicaciones se muestran antes, y la persona confirma.
+    if ((retencion > 0 || comisionTransferencia > 0 || avisoVinculado) && req.body.aceptaCostoPasarela !== true) {
       res.status(409).json({
         success: false,
         requiereConfirmacion: true,
         publicacionesVinculadas: vinculadoQueSeRetira,
-        message:
-          retencion <= 0 ? avisoVinculado : avisoVinculado + ' ' +
-          `De tu saldo, $${porcionDevuelta.toLocaleString('es-AR')} son devoluciones de publicaciones canceladas. ` +
-          `Dentro de la app los usás sin costo. Transferirlos al banco descuenta ` +
-          [
-            costoComision > 0 ? `$${costoComision.toLocaleString('es-AR')} de la comisión por la revisión que ya se hizo` : '',
-            costoPasarela > 0 ? `$${costoPasarela.toLocaleString('es-AR')} del costo de la pasarela de pago` : '',
-          ].filter(Boolean).join(' y ') +
-          `. Recibirías $${(amount - retencion).toLocaleString('es-AR')}.`,
+        message: [
+          avisoVinculado,
+          retencion > 0
+            ? `De tu saldo, $${porcionDevuelta.toLocaleString('es-AR')} son devoluciones de publicaciones canceladas. Dentro de la app los usás sin costo. Transferirlos descuenta ` +
+              [
+                costoComision > 0 ? `$${costoComision.toLocaleString('es-AR')} de la comisión por la revisión que ya se hizo` : '',
+                costoPasarela > 0 ? `$${costoPasarela.toLocaleString('es-AR')} del costo de la pasarela de pago` : '',
+              ].filter(Boolean).join(' y ') + '.'
+            : '',
+          textoDeLaComision || (retencion > 0 ? `Recibirías $${montoATransferir.toLocaleString('es-AR')}.` : ''),
+        ].filter(Boolean).join(' '),
         detalle: {
           saldoTotal: amount,
           porcionDevuelta,
           costoComision,
           costoPasarela,
           retencion,
-          recibirias: Math.round((amount - retencion) * 100) / 100,
+          medioDelRetiro,
+          tasaTransferencia,
+          comisionTransferencia,
+          recibirias: montoATransferir,
         },
       });
       return;
     }
-
-    const montoATransferir = Math.round((amount - retencion) * 100) / 100;
 
     // Check for pending withdrawals
     const pendingWithdrawals = await WithdrawalRequest.count({
@@ -609,8 +637,8 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
       if (abiertos > 0) return null;
       return WithdrawalRequest.create({
       userId,
-      // Se transfiere el saldo menos lo retenido sobre la parte devuelta. El
-      // saldo se debita completo: la retencion se cobro, no se perdio.
+      // Se transfiere el saldo menos lo retenido sobre la parte devuelta y menos la comisión de la transferencia. El saldo se debita
+      // completo (`saldoDebitado`): la retención y la comisión se cobraron, no se perdieron.
       amount: montoATransferir,
       bankingInfo: {
         accountHolder: destino.accountHolder,
@@ -637,6 +665,9 @@ router.post("/withdraw", protect, requireKyc, async (req: AuthRequest, res: Resp
         costoComision,
         costoPasarela,
         retencion,
+        medioDelRetiro,
+        tasaTransferencia,
+        comisionTransferencia,
         destinoNuevo: !esDelPerfil,
         ...(noSeProcesaAntesDe ? { noSeProcesaAntesDe: noSeProcesaAntesDe.toISOString() } : {}),
         guardadaEnPerfil: !esDelPerfil && guardarEnPerfil === true,

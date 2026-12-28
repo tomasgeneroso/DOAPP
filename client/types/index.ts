@@ -459,7 +459,7 @@ export interface WithdrawalRequest {
     lemonTag?: string;
   };
   /** Lo que le sirve a la persona del pedido: la retención, y si va a una cuenta nueva, desde cuándo se puede procesar. */
-  metadata?: { retencion?: number; saldoDebitado?: number; destinoNuevo?: boolean; noSeProcesaAntesDe?: string; requiereDueno?: boolean };
+  metadata?: { retencion?: number; saldoDebitado?: number; comisionTransferencia?: number; medioDelRetiro?: 'mercado_pago' | 'banco' | 'binance'; destinoNuevo?: boolean; noSeProcesaAntesDe?: string; requiereDueno?: boolean };
   status: 'pending' | 'approved' | 'processing' | 'completed' | 'rejected' | 'cancelled';
   balanceBeforeWithdrawal: number;
   balanceAfterWithdrawal: number;

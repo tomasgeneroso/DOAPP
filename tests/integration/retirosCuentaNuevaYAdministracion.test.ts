@@ -90,7 +90,7 @@ describe('retiros: cuenta del perfil o nueva, Lemon, lo que ve la persona y lo q
       const lista = await request(app).get('/api/balance/withdrawals').set(con(u));
       const w = lista.body.withdrawals[0];
       expect(typeof w.amount).toBe('number');
-      expect(w.amount).toBe(5000);
+      expect(w.amount).toBe(4940); // $5.000 a un banco que no es Mercado Pago: 1,2 % de comisión de transferencia (spec 009, P2)
       expect(w.bankingInfo.cbu).toBe('****7370');
       expect(JSON.stringify(lista.body)).not.toContain(CBU_PERFIL);
       expect(w.bankingInfo.cbu).not.toMatch(/[:/]/); // el texto cifrado lleva iv:datos

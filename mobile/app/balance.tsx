@@ -153,11 +153,11 @@ export default function BalanceScreen() {
   }, [isAuthenticated, authLoading]);
 
   const handleWithdraw = async () => {
-    // Retiro "todo o nada": se retira el saldo completo (mín $1,000 ARS)
+    // Retiro "todo o nada": se retira el saldo completo, sin mínimo (spec 009, C5).
     const amount = balance;
 
-    if (!amount || amount < 1000) {
-      Alert.alert('Error', 'El monto mínimo de retiro es $1,000 ARS');
+    if (!amount || amount <= 0) {
+      Alert.alert('Error', 'No tenés saldo disponible para retirar.');
       return;
     }
 
@@ -405,7 +405,7 @@ export default function BalanceScreen() {
             </Text>
 
             <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>
-              Vas a retirar todo tu saldo (mínimo $1,000 ARS)
+              Vas a retirar todo tu saldo disponible
             </Text>
             <View
               style={[

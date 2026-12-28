@@ -477,7 +477,18 @@ router.post("/:id/complete", protect, requireRole('admin', 'super_admin', 'owner
         metadata: {
           withdrawalId: withdrawal.id,
           transferido: Number(withdrawal.amount) || 0,
-          retencion: Math.round((saldoADebitar - (Number(withdrawal.amount) || 0)) * 100) / 100,
+          neto: Number(withdrawal.amount) || 0,
+          // Spec 009: lo que se descuenta va por separado. Un retiro anterior sin la comisión anotada guarda toda la diferencia como retención.
+          ...(() => {
+            const meta: any = (withdrawal as any).metadata || {};
+            const comision = Number(meta.comisionTransferencia) || 0;
+            const diferencia = Math.round((saldoADebitar - (Number(withdrawal.amount) || 0)) * 100) / 100;
+            return {
+              retencion: meta.retencion !== undefined ? Number(meta.retencion) || 0 : diferencia,
+              comisionTransferencia: comision,
+              medioDelRetiro: meta.medioDelRetiro ?? null,
+            };
+          })(),
           bankingInfo: withdrawal.bankingInfo,
           proofOfTransfer,
         },

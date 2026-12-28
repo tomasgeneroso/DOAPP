@@ -133,9 +133,11 @@ describe('retiro: el destino es la cuenta del perfil', () => {
     const r = await retirar(u, CBU_PERFIL);
     expect(r.status).toBe(201);
     const pedido: any = await WithdrawalRequest.findOne({ where: { userId: u.id } });
-    expect(Number(pedido.amount)).toBe(4500);
+    // Spec 009: a un banco que no es Mercado Pago además se cobra el 1,2 % sobre lo que se transfiere (4500 × 1,2 % = 54).
+    expect(Number(pedido.amount)).toBe(4446);
     expect(Number(pedido.metadata.saldoDebitado)).toBe(5000);
     expect(Number(pedido.metadata.retencion)).toBe(500);
+    expect(Number(pedido.metadata.comisionTransferencia)).toBe(54);
     expect(Number(pedido.balanceBeforeWithdrawal)).toBe(5000);
   });
 

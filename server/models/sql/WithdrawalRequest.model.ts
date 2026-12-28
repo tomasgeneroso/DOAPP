@@ -22,7 +22,7 @@ import { ErrorDeDinero } from '../../services/controlesDeDinero.js';
  * WithdrawalRequest Model - PostgreSQL/Sequelize
  *
  * Sistema de solicitudes de retiro con:
- * - Monto mínimo $1000 ARS
+ * - Sin monto mínimo (spec 009, C5): alcanza con un centavo
  * - Información bancaria CBU (22 dígitos)
  * - Workflow completo: pending → approved → processing → completed
  * - Tracking de admin (procesado por, notas)
@@ -120,8 +120,8 @@ export class WithdrawalRequest extends Model {
     type: DataType.DECIMAL(12, 2),
     validate: {
       min: {
-        args: [1000],
-        msg: 'El monto mínimo de retiro es $1,000 ARS',
+        args: [0.01],
+        msg: 'El monto del retiro tiene que ser mayor que cero',
       },
     },
   })
@@ -243,20 +243,22 @@ export class WithdrawalRequest extends Model {
       // fallar TODO retiro con retención («Balance calculation error»).
       const debitado = Number(meta.saldoDebitado) > 0 ? Number(meta.saldoDebitado) : aTransferir;
       const retencion = Number(meta.retencion) || 0;
+      // Spec 009: la comisión de la transferencia (0 a Mercado Pago, 1,2 % a otro banco) también sale del saldo y no se transfiere.
+      const comision = Number(meta.comisionTransferencia) || 0;
       const peso = (n: number) => `$${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
       if (Math.abs(antes - debitado - despues) > 0.01) {
         throw new ErrorDeDinero(
           'RETIRO-CUENTA-NO-CIERRA',
           `saldo antes ${peso(antes)} − saldo que se debita ${peso(debitado)} = ${peso(antes - debitado)}, pero el saldo después guardado es ${peso(despues)} ` +
-            `(diferencia ${peso(antes - debitado - despues)}). A transferir ${peso(aTransferir)}, retención ${peso(retencion)}.`,
+            `(diferencia ${peso(antes - debitado - despues)}). A transferir ${peso(aTransferir)}, retención ${peso(retencion)}, comisión ${peso(comision)}.`,
         );
       }
-      if (Math.abs(aTransferir + retencion - debitado) > 0.01) {
+      if (Math.abs(aTransferir + retencion + comision - debitado) > 0.01) {
         throw new ErrorDeDinero(
           'RETIRO-CUENTA-NO-CIERRA',
-          `a transferir ${peso(aTransferir)} + retención ${peso(retencion)} = ${peso(aTransferir + retencion)}, pero el saldo que se debita es ${peso(debitado)} ` +
-            `(diferencia ${peso(aTransferir + retencion - debitado)}).`,
+          `a transferir ${peso(aTransferir)} + retención ${peso(retencion)} + comisión ${peso(comision)} = ${peso(aTransferir + retencion + comision)}, pero el saldo que se debita es ${peso(debitado)} ` +
+            `(diferencia ${peso(aTransferir + retencion + comision - debitado)}).`,
         );
       }
     }
