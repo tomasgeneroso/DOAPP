@@ -265,9 +265,24 @@ Comandos de verificación de uso común:
 
 ## Bloque H — Términos con versión, aceptados al entrar
 
-- [ ] **T26 — Texto nuevo de los términos** · alta (legal) · `shared/legal/terms.es.ts` (7.6, 7.9, 7.10, 7.12, 9.1–9.3 y 10.7), su versión en inglés si existe, `shared/legal/version.ts` (nuevo: `VERSION_DE_LOS_TERMINOS`)
+- [x] **T26 — Texto nuevo de los términos** · alta (legal) · `shared/legal/terms.es.ts` (7.6, 7.9, 7.10, 7.12, 9.1–9.3 y 10.7), su versión en inglés si existe, `shared/legal/version.ts` (nuevo: `VERSION_DE_LOS_TERMINOS`)
   - **Verificación**: el dueño revisa el texto antes del commit, y las pruebas de los términos (las que comparan con `POLITICAS`) en verde.
   - **Riesgo de romper**: lo legal. Mitigación: se redacta después de B a F, así que describe lo que ya está implementado.
+  - **Resultado (2026-12-28)**: el dueño aprobó el borrador. El 7.12 quedó ajustado a R12 a R14 y el 7.9 dice que retirar no es obligatorio.
+    - Cambian diez puntos en español y en inglés, con las mismas claves (la web y la app los toman igual): 7.6, 7.7, 7.9, 7.10, 7.12, 9.1, 9.2, 9.3, 10.7 y 10.11.
+    - El 1,2 % sale de `COMISION_RETIRO_A_BANCO` y los días, de `POLITICAS`.
+    - `shared/legal/version.ts` (`VERSION_DE_LOS_TERMINOS = '2026-12-28'`), «Última actualización» al 28 de diciembre de 2026, y la entrada 4 de `cambiosDePoliticas.ts`: el cartel se le muestra una vez a cada cuenta que ya existía.
+
+    | Verificación | Antes | Después |
+    |---|---|---|
+    | Pruebas de los términos | 105 | 121 (cuatro que afirmaban el texto viejo pasaron al nuevo) |
+    | Unitarias | 2873 | 2881 |
+    | Modelos | 203/203 | 203/203 |
+    | Integración completa | 2655/2655 | 2655/2655 |
+    | Tipos (web, servidor y app) y lint | limpios | limpios (0 errores) |
+    | Navegador | — | `terminos-008` (la página con el 7.9 y el 7.12 nuevos), `terminos-009` (nuevo: una cuenta que ya existía ve el cartel una vez y lo cierra), `K-cuenta-y-acceso` y `conducta-limpia-009`: 9/9 en escritorio y celular. Lecciones 30 (y la 27, rota otra vez). |
+
+    - **Pendiente para producción (puntos 10 y 11):** la revisión legal de un abogado.
 - [ ] **T27 — Aceptar la versión nueva al entrar** (R5) · alta · migración `users.termsVersion` (admite nulos, con `down`), `server/middleware/` (si la versión no es la vigente, 428 `TERMINOS_NUEVOS`, salvo en las rutas de leer y aceptar los términos, cerrar sesión y salud), `client/` (pantalla de aceptación bloqueante)
   - **Verificación**:
     - integración: un usuario sin la versión recibe 428 en cualquier ruta; acepta y sigue; la migración sube y baja;

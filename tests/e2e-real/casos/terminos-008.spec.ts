@@ -16,9 +16,12 @@ test('T16 · los Términos sin «a cotizar» ni sección 19, con el 6.4, el 7.9 
   await expect(cuerpo.getByText(/^6\.6\. Reseñas y puntuación/)).toBeVisible();
   await expect(cuerpo.getByText(/^6\.7\. Fotos de los trabajos/)).toBeVisible();
   await expect(cuerpo.getByText(/^6\.8\. Cambio de presupuesto/)).toBeVisible();
-  await expect(cuerpo.getByText(/queda siempre como saldo a favor/).first()).toBeVisible();
-  await expect(cuerpo.getByText(/los dos plazos del sobrante/).first()).toBeVisible();
-  await expect(cuerpo.getByText(/17 de Diciembre de 2026/)).toBeVisible();
+  // Spec 009, T26: el 7.9 y el 7.12 nuevos (todo al saldo, retiro con su costo, una sola fecha y conducta limpia).
+  await expect(cuerpo.getByText(/se acredita en el saldo de la cuenta/).first()).toBeVisible();
+  await expect(cuerpo.getByText(/a una cuenta de Mercado Pago, sin costo/).first()).toBeVisible();
+  await expect(cuerpo.getByText(/una única fecha/).first()).toBeVisible();
+  await expect(cuerpo.getByText(/Conducta limpia:/).first()).toBeVisible();
+  await expect(cuerpo.getByText(/28 de Diciembre de 2026/)).toBeVisible();
   const texto = await cuerpo.innerText();
-  expect(texto).not.toMatch(/a cotizar|pago al terminar|Trabajos sin protección de pago|Sin contenido|^6\.9\./im);
+  expect(texto).not.toMatch(/a cotizar|pago al terminar|Trabajos sin protección de pago|Sin contenido|^6\.9\.|elige entre dos vías|transferencia efectiva al Trabajador/im);
 });

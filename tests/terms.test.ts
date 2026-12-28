@@ -5,6 +5,7 @@ import {
 import { cambioVigente } from '../shared/legal/cambiosDePoliticas.js';
 import { termsEs } from '../shared/legal/terms.es.js';
 import { termsEn } from '../shared/legal/terms.en.js';
+import { VERSION_DE_LOS_TERMINOS } from '../shared/legal/version.js';
 
 /**
  * Los terminos se arman recorriendo TERMS_BODY_KEYS y buscando cada clave en el
@@ -66,23 +67,56 @@ describe('terminos y condiciones', () => {
       expect(termsEn.s6p4).toMatch(/accepts counter-offers/);
     });
 
-    it('7.9 y 7.12 (D11): el sobrante va siempre a saldo, con los dos plazos de hoy', () => {
-      expect(termsEs.s7p9).toMatch(/queda siempre como saldo a favor/);
-      expect(termsEs.s7p9).toMatch(/no se devuelve al medio de pago/);
-      expect(termsEs.s7p9).toMatch(/vista de saldo/);
-      expect(termsEn.s7p9).toMatch(/always becomes Platform credit/);
-      expect(termsEs.s7p12).toMatch(/los dos plazos del sobrante/);
-      expect(termsEs.s7p12).toMatch(/recién cuando el trabajo termina/);
-      expect(termsEn.s7p12).toMatch(/two periods for the leftover/);
+    it('7.9 y 7.12 (D11, al día con la spec 009 T26): el sobrante va siempre a saldo, con una sola fecha', () => {
+      expect(termsEs.s7p9).toMatch(/se acredita en el saldo de la cuenta<\/b>, nunca al medio de pago: lo que sobra cuando el Cliente acepta una oferta menor/);
+      expect(termsEn.s7p9).toMatch(/credited to the account balance<\/b>, never to the payment method/);
+      expect(termsEs.s7p12).toMatch(/una única fecha/);
+      expect(termsEn.s7p12).toMatch(/a single date/);
     });
 
     it('la version sube y se avisa: el cambio vigente nombra los puntos que cambiaron', () => {
       const c = cambioVigente();
-      expect(c.version).toBeGreaterThanOrEqual(3);
+      expect(c.version).toBeGreaterThanOrEqual(4);
       expect(c.enlace).toBe('/legal/terminos-y-condiciones');
-      expect(c.puntos.join(' ')).toMatch(/6\.4/);
       expect(c.puntos.join(' ')).toMatch(/7\.9/);
-      expect(termsEs.lastUpdated).toMatch(/17 de Diciembre de 2026/);
+      expect(c.puntos.join(' ')).toMatch(/7\.12/);
+      expect(termsEs.lastUpdated).toMatch(/28 de Diciembre de 2026/);
+    });
+  });
+
+  describe('spec 009 T26: todo al saldo, retiro con su costo y una sola fecha', () => {
+    const cuerpo = (d: Record<string, string>) => TERMS_BODY_KEYS.map((k) => d[k] || '').join('\n');
+
+    it('ya no hay devolución al medio de pago ni transferencia al Trabajador, en los dos idiomas', () => {
+      expect(cuerpo(termsEs)).not.toMatch(/devolución al medio de pago|al medio de pago utilizado|transferencia (efectiva )?al Trabajador|liberado automáticamente a los Trabajadores|recién cuando el trabajo termina/i);
+      expect(cuerpo(termsEn)).not.toMatch(/refund to the payment method|transfer(red)? to the Worker|released automatically to the Workers/i);
+    });
+
+    it('7.9: los tres destinos del retiro con su costo, sin mínimo, con aprobación del equipo y sin obligación de retirar', () => {
+      for (const [d, mp, banco, binance, minimo, equipo, obligatorio] of [
+        [termsEs, /Mercado Pago, sin costo/, /1,2 % del importe retirado/, /Binance, en USDT/, /No hay un monto mínimo/, /nunca puede aprobar un retiro propio/, /Retirar no es obligatorio/],
+        [termsEn, /Mercado Pago account, at no cost/, /1\.2% of the amount withdrawn/, /Binance wallet, in USDT/, /There is no minimum/, /never approve their own withdrawal/, /Withdrawing is not mandatory/],
+      ] as const) {
+        for (const re of [mp, banco, binance, minimo, equipo, obligatorio]) expect(d.s7p9).toMatch(re);
+      }
+    });
+
+    it('7.12: liquidado se usa o se retira, y la conducta limpia frena solo lo que confirmó el equipo (R12 a R14)', () => {
+      expect(termsEs.s7p12).toMatch(/liquidado, se puede utilizar o retirar, aunque el trabajo del que proviene siga en curso/);
+      expect(termsEs.s7p12).toMatch(/confirmó como estafa, mal trabajo o problema con el contrato/);
+      expect(termsEn.s7p12).toMatch(/confirmed as fraud, poor work or a contract problem/);
+      expect(termsEs.s7p12).not.toMatch(/para retirarlo, además/i);
+    });
+
+    it('10.7: una devolución total deja sin efecto el cobro del Trabajador y una parcial se descuenta (T15)', () => {
+      expect(termsEs.s10p7).toMatch(/una devolución total deja sin efecto el cobro del Trabajador y una parcial se descuenta de él/);
+      expect(termsEn.s10p7).toMatch(/a full refund cancels the Worker's earnings and a partial one is deducted from them/);
+    });
+
+    it('la versión de los términos es la fecha de la última actualización', () => {
+      expect(VERSION_DE_LOS_TERMINOS).toBe('2026-12-28');
+      expect(termsEs.lastUpdated).toMatch(/28 de Diciembre de 2026/);
+      expect(termsEn.lastUpdated).toMatch(/December 28, 2026/);
     });
   });
 
@@ -108,16 +142,13 @@ describe('terminos y condiciones', () => {
       expect(termsEs.s7p4).toMatch(/no existe un monto m[ií]nimo de trabajo/i);
     });
 
-    it('el cliente elige entre saldo y devolucion al medio de pago, y las dos salidas cuestan lo mismo', () => {
-      // Son los dos botones que ve al cancelar (CancelJobModal). El texto tiene
-      // que ofrecer las dos vias, no solo el saldo.
+    it('al cancelar la plata va al saldo, que se usa sin costo (spec 009: CancelJobModal ya no ofrece devolver al medio de pago)', () => {
       for (const t of [termsEs.s7p9, termsEn.s7p9]) {
-        expect(t).toMatch(/elige entre dos vías|chooses between two routes/i);
-        expect(t).toMatch(/medio de pago|payment method/i);
+        expect(t).not.toMatch(/elige entre dos vías|chooses between two routes/i);
         expect(t).toMatch(/9\.1/);
       }
-      expect(termsEs.s7p9).toMatch(/sin costo alguno/i);
-      expect(termsEs.s7p9).toMatch(/ninguna de las dos tiene costo/i);
+      expect(termsEs.s7p9).toMatch(/lo que se le devuelve por una cancelación/);
+      expect(termsEs.s7p9).toMatch(/puede utilizarse sin costo en cualquier publicación o contratación/);
       // Ya no se le descuenta la pasarela al retirar: la pago el cliente al pagar.
       expect(termsEs.s7p9).not.toMatch(/se descuentan el costo de procesamiento/i);
     });

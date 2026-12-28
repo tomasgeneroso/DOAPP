@@ -4,6 +4,7 @@ import { POLITICAS, DISPUTA_AVISO_DIAS_ANTES, PAGO_TRABAJADOR_RETENCION_DIAS } f
 import { COMMISSION_RATES, MEMBERSHIP_PRICES_EUR, MEMBERSHIP_PROMO_DAYS, precioConIva } from '../../shared/constants/membershipPricing.js';
 import { MINIMUM_COMMISSION_EUR } from '../../shared/pricing/minimums.js';
 import { termsEs } from '../../shared/legal/terms.es.js';
+import { COMISION_RETIRO_A_BANCO } from '../../shared/pagos/comisionDelRetiro.js';
 import { termsEn } from '../../shared/legal/terms.en.js';
 import { TERMS_COMMISSION_ROWS, TERMS_BODY_KEYS } from '../../shared/legal/terms.structure.js';
 
@@ -27,7 +28,8 @@ const CLAUSULAS: Array<{ key: string; valores: Array<number | string>; que: stri
   { key: 's7p4', valores: [`EUR ${MINIMUM_COMMISSION_EUR}`], que: 'piso de comision' },
   { key: 's7p11', valores: [POLITICAS.INVITACION_DIAS_SIN_COMISION], que: 'dias sin comision de una invitacion de creador' },
   { key: 's7p6', valores: [POLITICAS.AUTO_CONFIRMACION_HORAS], que: 'horas de auto-confirmacion' },
-  { key: 's7p12', valores: [POLITICAS.DIAS_LIBERACION_PAGO], que: 'dias que la pasarela tarda en liberar un pago (saldo pendiente)' },
+  { key: 's7p12', valores: [POLITICAS.DIAS_LIBERACION_PAGO, POLITICAS.DIAS_PARA_DISPUTAR], que: 'dias de liberacion de la pasarela y del plazo para reclamar (una sola fecha)' },
+  { key: 's9p1', valores: [`${Math.round(POLITICAS.CANCELACION_EN_REVISION_PARTE_COMISION * 100)}%`], que: 'parte de la comision que se retiene al retirar lo de una cancelacion sin trabajador' },
   {
     key: 's7p13',
     // La clausula dice «el primer periodo mensual» de PRO sin costo: por eso hay un test aparte que fija MESES_DE_PRO_DE_LANZAMIENTO en 1.
@@ -125,6 +127,14 @@ describe('los terminos nombran los numeros vigentes', () => {
   }
 });
 
+describe('spec 009 T26: el costo del retiro a otro banco sale de la constante del retiro', () => {
+  it('el 7.9 nombra COMISION_RETIRO_A_BANCO, con coma en español y punto en inglés', () => {
+    const pct = COMISION_RETIRO_A_BANCO * 100;
+    expect(termsEs.s7p9).toContain(`${pct.toLocaleString('es-AR')} %`);
+    expect(termsEn.s7p9).toContain(`${pct.toLocaleString('en-US')}%`);
+  });
+});
+
 describe('la tabla de comisiones sale de las tasas reales', () => {
   it('cada fila coincide con COMMISSION_RATES', () => {
     const free = TERMS_COMMISSION_ROWS.find((r) => r.plan === 'FREE');
@@ -175,12 +185,14 @@ describe('los textos de la app dicen lo mismo que los terminos', () => {
 
   it('la retencion del pago al trabajador es el plazo para disputar, y los terminos lo dicen', () => {
     // Si se separaran, la promesa "podes reclamar hasta X dias" dejaria de
-    // tener plata detras. 7.6 y 10.7 tienen que hablar de la transferencia.
+    // tener plata detras. Desde la spec 009 (T26) no hay transferencia al
+    // Trabajador: 7.6 y 10.7 dicen que el cobro se liquida vencido el plazo
+    // y que una disputa lo congela.
     expect(PAGO_TRABAJADOR_RETENCION_DIAS).toBe(POLITICAS.DIAS_PARA_DISPUTAR);
-    expect(termsEs.s7p6).toMatch(/transferencia efectiva al Trabajador/i);
-    expect(termsEs.s10p7).toMatch(/retiene la transferencia/i);
-    expect(termsEn.s7p6).toMatch(/actual transfer to the Worker/i);
-    expect(termsEn.s10p7).toMatch(/holds the transfer/i);
+    expect(termsEs.s7p6).toMatch(/se liquida —y desde ese día el Trabajador puede utilizarlo o retirarlo— una vez vencido ese plazo/i);
+    expect(termsEs.s10p7).toMatch(/congela el cobro del Trabajador/i);
+    expect(termsEn.s7p6).toMatch(/settle —and from that day the Worker can use or withdraw them— once that period has expired/i);
+    expect(termsEn.s10p7).toMatch(/freezes the Worker's earnings/i);
   });
 
   it('el aviso de cancelacion nombra el plazo vigente', () => {

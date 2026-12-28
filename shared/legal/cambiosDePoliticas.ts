@@ -52,6 +52,17 @@ export const CAMBIOS_DE_POLITICAS: CambioDePoliticas[] = [
     ],
     enlace: '/legal/terminos-y-condiciones',
   },
+  {
+    version: 4,
+    titulo: 'Actualizamos los Términos: todo va a tu saldo y lo retirás cuando quieras',
+    puntos: [
+      'Todo lo que DOAPP te devuelve o te acredita va a tu saldo, nunca al medio de pago: una oferta menor, una baja de presupuesto, una cancelación, un rechazo o un reclamo (Términos 7.9 y 9). Lo que cobrás por un trabajo también.',
+      'Retirar a una cuenta de Mercado Pago no cuesta nada; a otro banco o billetera cuesta el 1,2 %; a Binance, en USDT, se descuenta la comisión de la red. Antes de confirmar ves cuánto recibís. No hay mínimo, y no estás obligado a retirar (7.9).',
+      'Hay una sola fecha para usar o retirar cada peso: el fin del trabajo más los 7 días para reclamar, o cuando Mercado Pago libera el pago, la que llegue después (7.12).',
+      'Un reclamo abierto en tu contra, o un reporte que el equipo confirmó por estafa, mal trabajo o problema con el contrato, frena tu saldo hasta que se resuelva: no se pierde (7.12).',
+    ],
+    enlace: '/legal/terminos-y-condiciones',
+  },
 ];
 
 export const cambioVigente = (): CambioDePoliticas => CAMBIOS_DE_POLITICAS[CAMBIOS_DE_POLITICAS.length - 1];
