@@ -479,7 +479,7 @@ export default function BalancePage() {
                 {t('balance.fastPayments', 'Cuándo cobrás un trabajo')}
               </h3>
               <p className="text-sm text-green-800 dark:text-green-300">
-                {t('balance.fastPaymentsDesc', 'El pago de un trabajo se transfiere a tu cuenta una vez que pasan los {{dias}} días de reclamo desde que terminó y Mercado Pago libera el dinero del cliente. En cada contrato ves la fecha exacta. Recibís el precio completo: la comisión y el costo de procesamiento los paga el cliente.', { dias: POLITICAS.DIAS_PARA_DISPUTAR })}
+                {t('balance.fastPaymentsDesc', 'El cobro de un trabajo entra a tu saldo de DOAPP cuando termina y se liquida cuando pasan los {{dias}} días de reclamo (o cuando Mercado Pago libera el dinero del cliente, si es después). En cada contrato ves la fecha exacta; desde ese día lo usás o lo retirás. Recibís el precio completo: la comisión y el costo de procesamiento los paga el cliente.', { dias: POLITICAS.DIAS_PARA_DISPUTAR })}
               </p>
             </div>
           </div>

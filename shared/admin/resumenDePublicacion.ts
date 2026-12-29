@@ -239,7 +239,7 @@ export function rotuloDelEstadoDeUnPago(status: string | null | undefined): Rotu
     case 'approved': return { clave: 'aprobado', rotulo: 'Pago aprobado: falta la garantía', tono: 'atender' };
     case 'held_escrow': return { clave: 'en_garantia', rotulo: 'Plata en garantía', tono: 'marcha' };
     case 'awaiting_confirmation': return { clave: 'esperando_confirmacion', rotulo: 'Esperando la confirmación de las partes', tono: 'marcha' };
-    case 'confirmed_for_payout': return { clave: 'listo_para_pagar', rotulo: 'Confirmado: listo para pagar al trabajador', tono: 'atender' };
+    case 'confirmed_for_payout': return { clave: 'listo_para_pagar', rotulo: 'En garantía (confirmado antes de la spec 009): entra al saldo del trabajador al terminar', tono: 'atender' };
     case 'completed': return { clave: 'completado', rotulo: 'Pago completado', tono: 'fin' };
     case 'disputed': return { clave: 'en_disputa', rotulo: 'Pago en disputa', tono: 'atender' };
     case 'refunded': return { clave: 'devuelto', rotulo: 'Pago devuelto', tono: 'cancelada' };

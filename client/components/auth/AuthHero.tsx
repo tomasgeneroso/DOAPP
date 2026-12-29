@@ -62,7 +62,7 @@ export default function AuthHero({ className = "" }: { className?: string }) {
       resaltado: t("authHero.cancelHighlight", "podés recibir tu dinero de vuelta"),
       cuerpo: t(
         "authHero.cancelBody",
-        "Mientras no haya un trabajador elegido, el precio y la comisión vuelven. Elegís si quedan como saldo o te los devolvemos.",
+        "Mientras no haya un trabajador elegido, el precio y la comisión vuelven a tu saldo: lo usás para volver a publicar o lo retirás cuando se liquida.",
       ),
     },
     {

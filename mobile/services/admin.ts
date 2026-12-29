@@ -91,7 +91,7 @@ export function etiquetaDelEstadoDePago(estado: unknown): string {
     verified: 'Verificado',
     approved: 'Aprobado',
     held_escrow: 'En garantía',
-    confirmed_for_payout: 'Listo para pagar al trabajador',
+    confirmed_for_payout: 'En garantía (confirmado antes de la spec 009)',
     completed: 'Completado',
     rejected: 'Rechazado',
     refunded: 'Reembolsado',

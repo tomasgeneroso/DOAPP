@@ -18,49 +18,31 @@ describe('cobro en espera de liberación (textos)', () => {
     expect(diasQueFaltan('no es una fecha', ahora)).toBe(0);
   });
 
-  it('en espera: dice cuántos días faltan, desde cuándo, y recuerda los plazos (los números salen de POLITICAS)', () => {
+  // Spec 009, T7 (C3) y T33: todo está en el saldo; lo que todavía no se puede retirar dice «Se liquida el …», y nunca «pedí el cobro».
+  it('a liquidar: dice el día en que se liquida, los días que faltan y recuerda los plazos (los números salen de POLITICAS)', () => {
     const t = textoDelCobro({ liberado: false, disponibleDesde: enDias(4) }, ahora);
-    expect(t.estado).toBe('En espera de liberación');
-    expect(t.puedePedir).toBe(false);
+    expect(t.estado).toBe('A liquidar');
+    expect(t.detalle).toContain(`Se liquida el ${new Date(enDias(4)).toLocaleDateString('es-AR')}`);
     expect(t.detalle).toContain('Faltan 4 días');
     expect(t.detalle).toContain(String(POLITICAS.DIAS_LIBERACION_PAGO));
     expect(t.detalle).toContain(String(POLITICAS.DIAS_PARA_DISPUTAR));
+    expect(t.puedePedir).toBe(false);
     expect(RECORDATORIO_DE_LIBERACION).toContain(`${POLITICAS.DIAS_LIBERACION_PAGO} días`);
     expect(textoDelCobro({ liberado: false, disponibleDesde: enDias(1) }, ahora).detalle).toContain('Faltan 1 día:');
   });
 
-  it('liberado: se puede pedir (cobro de un trabajo) o retirar (cobro por saldo)', () => {
-    const pedir = textoDelCobro({ liberado: true, disponibleDesde: enDias(-1) }, ahora);
-    expect(pedir).toMatchObject({ estado: 'Liberado', puedePedir: true });
-    expect(pedir.detalle).toContain('pedí el cobro');
-    const saldo = textoDelCobro({ liberado: true, disponibleDesde: enDias(-1) }, ahora, true);
-    expect(saldo.puedePedir).toBe(false);
-    expect(saldo.detalle).toContain('retirar');
-  });
-
-  // Spec 009, T7 (C3): lo que está en el saldo y todavía no se puede retirar dice «Se liquida el …».
-  it('en el saldo, a liquidar: dice el día en que se liquida y los días que faltan', () => {
-    const t = textoDelCobro({ liberado: false, disponibleDesde: enDias(4) }, ahora, true);
-    expect(t.estado).toBe('A liquidar');
-    expect(t.detalle).toContain(`Se liquida el ${new Date(enDias(4)).toLocaleDateString('es-AR')}`);
-    expect(t.detalle).toContain('Faltan 4 días');
-    expect(t.puedePedir).toBe(false);
+  it('liquidado (o con la fecha ya pasada): se usa o se retira; nunca se «pide el cobro» ni lo «transfiere el equipo»', () => {
+    for (const c of [{ liberado: true, disponibleDesde: enDias(-1) }, { liberado: false, disponibleDesde: enDias(-1) }, { liberado: true, disponibleDesde: enDias(-1), pedidoEl: ahora.toISOString() }]) {
+      const t = textoDelCobro(c, ahora, false);
+      expect(t).toMatchObject({ estado: 'Liquidado', puedePedir: false });
+      expect(t.detalle).not.toMatch(/ped[ií] el cobro|te transfiere/);
+    }
   });
 
   it('el aviso previo a trabajar ya no habla de pedir el cobro: entra al saldo y se retira', () => {
     expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).not.toMatch(/ped[ií]s el cobro|te transfiere/);
     expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toMatch(/saldo/);
     expect(AVISO_DEL_COBRO_PARA_QUIEN_TRABAJA).toMatch(/retir/);
-  });
-
-  it('ya pedido: lo paga el equipo, no se vuelve a pedir', () => {
-    const t = textoDelCobro({ liberado: true, disponibleDesde: enDias(-1), pedidoEl: ahora.toISOString() }, ahora);
-    expect(t.estado).toBe('Cobro pedido');
-    expect(t.puedePedir).toBe(false);
-  });
-
-  it('una fecha que ya pasó cuenta como liberado aunque el servidor no lo haya marcado', () => {
-    expect(textoDelCobro({ liberado: false, disponibleDesde: enDias(-1) }, ahora).estado).toBe('Liberado');
   });
 });
 

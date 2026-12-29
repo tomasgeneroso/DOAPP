@@ -47,42 +47,25 @@ export interface TextoDelCobro {
   estado: string;
   /** Lo que falta o lo que sigue, con la fecha y los días. */
   detalle: string;
-  /** ¿Se puede pedir el cobro ahora? */
+  /** Siempre false desde la spec 009: ya no se pide el cobro (se deja el campo para no romper a quien lo lea). */
   puedePedir: boolean;
 }
 
 /**
- * Qué decirle al trabajador de un cobro de un contrato terminado: en espera (con los días que faltan), liberado (se puede pedir) o ya pedido (lo paga el equipo).
- * Lo que llega por SALDO (trabajos de varios lugares) usa el mismo texto con «retirar» en vez de «pedir el cobro» (`conSaldo`).
+ * Qué decirle de un cobro o una devolución que ya está en el saldo: a liquidar (con la fecha y los días que faltan) o liquidado.
+ *
+ * Spec 009, T33 (QA de staging del 2026-12-29): antes tenía otra versión para el cobro de un solo lugar «que paga el equipo» («pedí el cobro y el
+ * equipo de DOAPP te transfiere a tu cuenta»). Desde 009 todo entra al saldo y sale por un retiro, así que esa versión se sacó; el tercer argumento
+ * se acepta y no cambia nada, para no romper a quien todavía lo pase.
  */
-export function textoDelCobro(c: CobroParaDecir, ahora: Date = new Date(), conSaldo = false): TextoDelCobro {
-  const verbo = conSaldo ? 'retirar' : 'pedir el cobro';
-  if (c.pedidoEl) {
-    return {
-      estado: 'Cobro pedido',
-      detalle: `Pediste el cobro el ${fecha(c.pedidoEl)}. El equipo de DOAPP te transfiere a tu cuenta y te avisamos cuando se acredite.`,
-      puedePedir: false,
-    };
-  }
+export function textoDelCobro(c: CobroParaDecir, ahora: Date = new Date(), _conSaldo = true): TextoDelCobro {
   const dias = diasQueFaltan(c.disponibleDesde, ahora);
-  if (c.liberado || dias === 0) {
-    return {
-      estado: 'Liberado',
-      detalle: conSaldo ? 'Ya está liberado: lo podés retirar.' : 'Ya está liberado: pedí el cobro y el equipo de DOAPP te transfiere a tu cuenta.',
-      puedePedir: !conSaldo,
-    };
-  }
-  // Spec 009, T7 (C3): lo que ya está en el saldo y todavía no se puede retirar se liquida en una fecha, y se dice cuál.
-  if (conSaldo && c.disponibleDesde) {
-    return {
-      estado: 'A liquidar',
-      detalle: `Se liquida el ${fecha(c.disponibleDesde)}. Faltan ${plural(dias, 'día', 'días')}: desde ese día lo podés retirar. ${RECORDATORIO_DE_LIBERACION}`,
-      puedePedir: false,
-    };
+  if (c.liberado || dias === 0 || !c.disponibleDesde) {
+    return { estado: 'Liquidado', detalle: 'Ya está liquidado: lo podés usar o retirar.', puedePedir: false };
   }
   return {
-    estado: 'En espera de liberación',
-    detalle: `Faltan ${plural(dias, 'día', 'días')}: desde el ${fecha(c.disponibleDesde as string)} lo podés ${verbo}. ${RECORDATORIO_DE_LIBERACION}`,
+    estado: 'A liquidar',
+    detalle: `Se liquida el ${fecha(c.disponibleDesde)}. Faltan ${plural(dias, 'día', 'días')}: desde ese día lo podés retirar. ${RECORDATORIO_DE_LIBERACION}`,
     puedePedir: false,
   };
 }

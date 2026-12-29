@@ -1890,7 +1890,7 @@
     "whatIsBalance": "What is account credit?",
     "whatIsBalanceDesc": "Your account credit is generated when you reduce a contract's price or when you receive refunds. Until Mercado Pago releases the original payment (about 10 days), what we return to you shows as “pending credit”: you can see it but cannot use or withdraw it yet. Once it moves to your balance, you can use it to increase the price of future contracts without making a new payment.",
     "fastPayments": "When you get paid for a job",
-    "fastPaymentsDesc": "A job payment is transferred to your account once the {{dias}}-day claim period after completion has passed and Mercado Pago releases the client's money. Each contract shows the exact date. You receive the full price: the commission and the processing cost are paid by the client."
+    "fastPaymentsDesc": "A job payment goes into your DOAPP balance when the job ends and settles once the {{dias}}-day claim period has passed (or when Mercado Pago releases the client's money, if later). Each contract shows the exact date; from then on you can use it or withdraw it. You receive the full price: the client pays the commission and the processing cost."
   },
   "profile": {
     "title": "Profile",

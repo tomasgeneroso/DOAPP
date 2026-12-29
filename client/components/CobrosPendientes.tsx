@@ -30,7 +30,7 @@ export default function CobrosPendientes({ cobros }: { cobros: CobroPendiente[] 
             {cobros.map((c) => {
               const aFavor = c.tipo === 'a_favor';
               // Lo que está en el saldo y espera: «A liquidar» con el día en que se liquida (o ya liberado).
-              const texto = !aFavor ? textoDelCobro({ liberado: false, disponibleDesde: c.disponibleDesde }, new Date(), true) : null;
+              const texto = !aFavor ? textoDelCobro({ liberado: false, disponibleDesde: c.disponibleDesde }, new Date()) : null;
               const dias = diasQueFaltan(c.disponibleDesde);
               const liberado = texto?.estado === 'Liberado';
               return (

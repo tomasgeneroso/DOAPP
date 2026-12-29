@@ -29,9 +29,9 @@ export default function CobrosPendientes({ cobros }: { cobros: CobroPendiente[] 
       {cobros.map((c) => {
         const aFavor = c.tipo === 'a_favor';
         const delTrabajo = c.tipo === 'cobro_del_trabajo';
-        const texto = !aFavor ? textoDelCobro({ liberado: c.liberado === true, disponibleDesde: c.disponibleDesde, pedidoEl: c.pedidoEl }, new Date(), !delTrabajo) : null;
+        const texto = !aFavor ? textoDelCobro({ liberado: c.liberado === true, disponibleDesde: c.disponibleDesde }, new Date()) : null;
         const dias = diasQueFaltan(c.disponibleDesde);
-        const liberado = delTrabajo && texto?.estado === 'Liberado';
+        const liberado = texto?.estado === 'Liquidado';
         const pedido = delTrabajo && !!c.pedidoEl;
         const bien = liberado || pedido;
         const colorChip = aFavor ? '#92400e' : bien ? '#166534' : '#044963';

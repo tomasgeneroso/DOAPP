@@ -119,7 +119,7 @@ export default function PaymentsScreen() {
       // El pago llegó y un administrador lo verifica (hoy todo pago de Mercado Pago pasa por ahí).
       case 'pending_verification': return { label: 'En revisión', color: colors.warning[500], icon: Clock };
       case 'verified': return { label: 'Verificado', color: colors.success[500], icon: CheckCircle };
-      case 'confirmed_for_payout': return { label: 'Listo para pagar al trabajador', color: colors.success[500], icon: CheckCircle };
+      case 'confirmed_for_payout': return { label: 'En garantía hasta que termine el trabajo', color: colors.success[500], icon: CheckCircle };
       case 'rejected': return { label: 'Rechazado', color: colors.danger[500], icon: XCircle };
       case 'cancelled': return { label: 'Cancelado', color: colors.slate[500], icon: XCircle };
       case 'failed': return { label: 'Fallido', color: colors.danger[500], icon: XCircle };
@@ -281,7 +281,10 @@ const styles = StyleSheet.create({
   },
   backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
   topBarTitle: { fontSize: fontSize.lg, fontWeight: fontWeight.semibold },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+
+
   listContent: { padding: spacing.md, gap: spacing.sm },
   paymentItem: {
     flexDirection: 'row',
