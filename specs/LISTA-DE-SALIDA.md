@@ -74,3 +74,17 @@ necesita cambiar el modelo de datos o el dinero, pasa a su `spec.md` (Constituci
 | 6.2 | Registro de la base de datos ante la autoridad de datos personales (Ley 25.326) | 🔒 |
 | 6.3 | Claves de producción (Mercado Pago, Didit, correo) cargadas y distintas de las de staging | 🔒 — `server/scripts/paridadDeEntornos.ts` compara qué variables tiene cada entorno (no sus valores) y las migraciones aplicadas: correrlo en el servidor. Que los valores sean los de producción lo confirma el dueño. |
 | 6.4 | `CLAUDE.md` fuera del repo | ✅ — la prueba que lo lee se saltea si no está. Queda la pregunta de fondo: si las instrucciones del proyecto tienen que estar en el repo (hoy el `.gitignore` las excluye, en las líneas 52 y 135). |
+
+## 7. Salida de 009 (todo al saldo y retiro)
+
+Agregada 2026-12-29, con 009 cerrada en la rama y en staging (`specs/009-salidas-por-saldo-y-retiro/cierre.md`). Sale **junto con** 008: el flujo nuevo, los términos nuevos y el corte de los caminos viejos van en la misma salida a producción (plan de 009, «por qué no un interruptor»).
+
+| # | Qué | Estado | Detalle |
+|---|---|---|---|
+| 7.1 | Los que esperan un pago a mano, **antes** del corte | 🔒 | En el servidor de producción: `npx tsx server/scripts/listarPagosEnEspera009.ts` (solo lee) y, para los de varios lugares, `npx tsx server/scripts/cerrarEsperasDeVariosLugares009.ts` (sin `--aplicar` solo lee). El dueño marca como pagados los que salgan, desde el panel de hoy, **antes de desplegar 009**; después del despliegue esas rutas responden 410. Los dos tienen que dar 0. En staging dieron 0. |
+| 7.2 | Copia de seguridad antes de desplegar | 🔒 | `pg_dump -Fc` de producción justo antes, como en 4.1. 009 trae dos migraciones, las dos con `down`: `20261228100000-soporte-aprueba-retiros.cjs` y `20261228120000-version-de-los-terminos.cjs` (`users.terms_version`, admite nulos). |
+| 7.3 | Términos publicados | ⏳ al desplegar | Versión `2026-12-28` (`shared/legal/version.ts`). Al entrar, cada cuenta acepta la versión nueva (428 `TERMINOS_NUEVOS`, T27). El correo del cambio (versión 4 de `shared/legal/cambiosDePoliticas.ts`) se manda desde `/admin/correos`, categoría «servicio», como en 4.7. **Antes**: la revisión de 6.1 (abogado), porque cambia 7.6, 7.9, 7.10, 7.12, 9.1–9.3 y 10.7. |
+| 7.4 | La app del celular a la par | 🔒 | La versión publicada en las tiendas recibe 428 y no tiene la pantalla de aceptación; la nueva (T28) sí. Publicar la nueva app en las tiendas junto con el despliegue. La app nueva **no se vio en un aparato** desde estas sesiones: abrirla en Expo antes. |
+| 7.5 | Auditoría de saldos antes y después | 🔒 | Administración → Auditoría de saldos (`GET /api/admin/hubs/auditoria-saldos`): cero diferencias antes del despliegue y después. En staging tampoco se corrió desde esta sesión (no tiene las cuentas). |
+| 7.6 | Clave de Binance | 🔒 | Las comisiones de retiro a Binance se consultan con la clave de la cuenta de DOAPP, cargada como secreto del entorno (nunca en el código). Sin clave, el retiro a Binance responde 503 y no inventa una comisión. |
+| 7.7 | Tasa del retiro a otra cuenta | ✅ decidido | 1,2 % fija por ahora (`COMISION_RETIRO_A_BANCO`, `shared/pagos/comisionDelRetiro.ts`); a una cuenta de Mercado Pago, 0. |
