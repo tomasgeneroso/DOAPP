@@ -368,6 +368,11 @@ Comandos de verificación de uso común:
   - **Verificación**: la tabla con las salidas reales de cada comando.
   - **Riesgo de romper**: ninguno, porque es una verificación.
 
+  - [x] **T29a — Una prueba que falla de 21 a 24, hora de Argentina** · `tests/integration/contratosEstados.test.ts` (encontrada al correr el cierre, 2026-12-29 a las 21:42 de Argentina; falló igual en el CI de staging y frenó el despliegue de T28)
+    - «Empezar el trabajo antes» arma el inicio dentro de 3 horas y espera «se habilita a las HH:MM». Después de las 21 de Argentina el inicio cae al otro día y el servidor suma la fecha («29/12 00:09»), como corresponde (`textoDeHoraArgentina`, `server/services/cicloDelContrato.ts:68`). La prueba y el texto son del 2026-12-04 (antes de 009): fallaba desde entonces en esas tres horas.
+    - Arreglo: la prueba acepta la fecha opcional y pide «(hora de Argentina)». No cambia el servidor.
+    - **Verificación**: la prueba sola a las 21:5x de Argentina, que con la expresión vieja falla y con la nueva pasa; la suite del archivo entera; el CI de staging.
+
 ## Orden de ejecución
 
 - **A** (T1 → T2 → T3 → T4 → T5): todo lo demás calcula fechas desde acá.

@@ -267,7 +267,9 @@ describe('contratos: cada ruta mira el estado antes de mover nada', () => {
       const c = await contratoEn('accepted', { startDate: new Date(Date.now() + 3 * 3_600_000), endDate: new Date(Date.now() + 8 * 3_600_000), paymentStatus: 'escrow' });
       const r = await iniciar(c.id, cliente);
       expect([r.status, r.body.code]).toEqual([409, 'TODAVIA_NO_SE_PUEDE_EMPEZAR']);
-      expect(r.body.message).toMatch(/Todavía no se puede empezar el trabajo: se habilita a las \d{2}:\d{2}/);
+      // El inicio es dentro de 3 horas: después de las 21 de Argentina cae al otro día y el mensaje suma la fecha («29/12 00:09»). Es lo buscado
+      // (`textoDeHoraArgentina`), y la prueba fallaba tres horas por día (T29a de la spec 009).
+      expect(r.body.message).toMatch(/Todavía no se puede empezar el trabajo: se habilita a las (\d{2}\/\d{2} )?\d{2}:\d{2} \(hora de Argentina\)/);
       const leido: any = await Contract.findByPk(c.id);
       expect([leido.status, leido.clientConfirmedPairing]).toEqual(['accepted', false]);
     });
