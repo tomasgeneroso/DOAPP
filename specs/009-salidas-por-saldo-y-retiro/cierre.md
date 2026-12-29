@@ -2,7 +2,7 @@
 
 Fecha: 2026-12-29. Rama `claude/lucid-knuth-sl3zk8`, mezclada en `staging` en ``62835a8` (el código verificado; este documento entra después, sin código)`.
 
-**Estado: esperando la confirmación del dueño** (constitución, artículo II; `/implement`, «al terminar todas … esperá la confirmación»).
+**Estado: cerrada.** El dueño confirmó el cierre el 2026-12-29. Lo que queda en «Lo que no se pudo verificar» y en la sección 7 de `specs/LISTA-DE-SALIDA.md` se hace antes de la salida a producción.
 
 ## Verificación de cierre (salidas reales)
 
