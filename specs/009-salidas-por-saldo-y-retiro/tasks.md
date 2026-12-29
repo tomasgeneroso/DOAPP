@@ -405,8 +405,10 @@ El cierre de 009 está confirmado, pero el QA en staging encontró fallas. Van c
   - **Verificación**: prueba que busca esos textos en `client`, `shared` y `mobile` y no encuentra ninguno.
   - **Resultado (2026-12-29)**: prueba nueva `textosViejos009` (lee la web, la app y `shared/` sin comentarios): con los textos de antes encontraba 6 lugares, ahora 0. Cambiados: el aviso de la entrada («vuelven a tu saldo»), «Cuándo cobrás un trabajo» en es/en y su texto por defecto, el estado `confirmed_for_payout` en el panel y en la app, y `textoDelCobro`, que todavía tenía la versión «pedí el cobro y el equipo te transfiere» (la tarjeta de la app la usaba para los cobros de un trabajo: T28a no la había visto). Unitarias 2885 → 2883 (3 del camino viejo afuera, 1 nueva); app 526/526; integración de la situación del pago 8/8; navegador: los 9 archivos que pasan por Saldo, cobros y cancelación, 28/28. Tipos de los tres proyectos limpios; lint 0 errores.
 
-- [ ] **T34 — La reseña en el celular** · `client/components/user/PostWorkRatingModal.tsx`
+- [x] **T34 — La reseña en el celular** · `client/components/user/PostWorkRatingModal.tsx`
   - **Verificación**: navegador en 390 × 844: las 5 estrellas de cada fila se ven enteras.
+  - **Resultado (2026-12-29)**: a 390 px el rótulo va arriba y las estrellas abajo (`flex-col sm:flex-row`); en pantallas anchas queda igual. Caso nuevo `estrellas-en-el-celular-009`: con el código de antes fallaba (la quinta estrella terminaba en 385 px y su fila en 349); ahora pasa en escritorio y celular, toca la quinta estrella de cada fila. `pedidos-del-2-de-diciembre` 7/7. Tipos limpios. Visto de paso, no es de esta tarea: en el celular el encabezado fijo tapa unos píxeles del borde de arriba de la ventana de la reseña (anotado para el dueño).
+
 - [ ] **T35 — La lectura que falla en Saldo en staging** · falta saber qué pedido devolvió 5xx
   - Se busca en el registro de fallas del panel (las fallas de la pantalla llegan por `/api/salud/falla`) o en el registro del servidor; con eso se reproduce en una prueba y se arregla.
 

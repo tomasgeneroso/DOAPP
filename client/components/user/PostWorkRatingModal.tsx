@@ -486,8 +486,9 @@ export default function PostWorkRatingModal({
                       icon: Icon,
                       color,
                     }) => (
-                      <div key={key} className="flex items-start gap-3 py-1">
-                        <div className="flex w-44 shrink-0 items-start gap-2">
+                      // En un celular (390 px) el rótulo va arriba: con 176 px fijos al lado, las 5 estrellas no entraban (spec 009, T34).
+                      <div key={key} className="flex flex-col gap-1.5 py-1 sm:flex-row sm:items-start sm:gap-3" data-testid="dimension-de-la-resena">
+                        <div className="flex w-full items-start gap-2 sm:w-44 sm:shrink-0">
                           <Icon
                             className={`mt-0.5 h-4 w-4 shrink-0 ${color}`}
                           />
@@ -500,7 +501,7 @@ export default function PostWorkRatingModal({
                             </p>
                           </div>
                         </div>
-                        <div className="flex flex-1 flex-col gap-1 pt-0.5">
+                        <div className="flex flex-1 flex-col gap-1 pl-6 pt-0.5 sm:pl-0">
                           <StarPicker
                             value={dimensions[key]}
                             onChange={(v) => setDim(key, v)}
