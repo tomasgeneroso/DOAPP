@@ -33,8 +33,18 @@ import { useTheme } from '../context/ThemeContext';
 import { esAFavorPendiente, etiquetaDelAFavor, fechaDeLiquidacion, type AFavorPendienteItem, type CobroPendiente } from '../../shared/pagos/aFavorPendiente';
 import CobrosPendientes from '../components/CobrosPendientes';
 import { useAuth } from '../context/AuthContext';
-import { getBalance, getTransactions, requestWithdrawal, getWithdrawals } from '../services/balance';
-import { diasQueFaltan } from '../../shared/pagos/cobroEnEspera';
+import { getBalance, getTransactions, requestWithdrawal, getWithdrawals, getRedesDeBinance } from '../services/balance';
+import {
+  confirmacionDelRetiro,
+  cuerpoDelRetiro,
+  problemaDelFormulario,
+  resumenDelRetiro,
+  type DatosDelRetiro,
+  type ModoDeCuenta,
+  type RedDeBinance,
+} from '../utils/retiroDelSaldo';
+import { REDES_DE_BINANCE } from '../../shared/pagos/destinoDeRetiro';
+import { diasQueFaltan, RECORDATORIO_DE_LIBERACION } from '../../shared/pagos/cobroEnEspera';
 import { extraerFacturas, pedirDireccionDeDescarga } from '../services/facturas';
 import { get } from '../services/api';
 import { BalanceTransaction, WithdrawalRequest, Invoice } from '../types';
@@ -67,9 +77,17 @@ export default function BalanceScreen() {
     tab === 'withdrawals' ? 'withdrawals' : tab === 'invoices' ? 'invoices' : 'transactions'
   );
   const [showWithdrawForm, setShowWithdrawForm] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [cbu, setCbu] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
+  // Spec 009 (T28c): adónde va el retiro, el freno por conducta y lo que se liquida más adelante.
+  const [frenadoPorConducta, setFrenadoPorConducta] = useState<string | null>(null);
+  const [aLiquidar, setALiquidar] = useState<Array<{ monto: number; contrato: { id: string; titulo: string } | null; liquidaEl: string }>>([]);
+  const [cuentaDelPerfil, setCuentaDelPerfil] = useState<{ etiqueta: string; accountHolder: string; bankName: string } | null>(null);
+  const [enfriamientoDelPerfil, setEnfriamientoDelPerfil] = useState<string | null>(null);
+  const [modoDeCuenta, setModoDeCuenta] = useState<ModoDeCuenta>('perfil');
+  const [datosDelRetiro, setDatosDelRetiro] = useState<DatosDelRetiro>({ accountHolder: '', bankName: '', cbu: '', alias: '', red: 'TRX', direccion: '', guardarEnPerfil: true });
+  const [redesDeBinance, setRedesDeBinance] = useState<RedDeBinance[] | null>(null);
+  const [errorDeBinance, setErrorDeBinance] = useState<string | null>(null);
+  const cambiarDato = (campo: keyof DatosDelRetiro, valor: string | boolean) => setDatosDelRetiro((d) => ({ ...d, [campo]: valor }));
 
   // Filters
   const [txFilter, setTxFilter] = useState<'all' | 'income' | 'expense'>('all');
@@ -99,6 +117,12 @@ export default function BalanceScreen() {
         setAFavorDetalle(balanceRes.data.aFavorPendienteDetalle || []);
         setCobros(balanceRes.data.cobrosPendientes || []);
         setPendingBalance(balanceRes.data.pendingBalance || 0);
+        setFrenadoPorConducta(balanceRes.data.frenadoPorConducta?.message || null);
+        setALiquidar(Array.isArray(balanceRes.data.aLiquidar) ? balanceRes.data.aLiquidar : []);
+        setCuentaDelPerfil(balanceRes.data.cuentaDelPerfil || null);
+        setEnfriamientoDelPerfil(balanceRes.data.enfriamientoDelPerfil?.motivo || null);
+        // Sin cuenta en el perfil, el retiro empieza en «otra cuenta».
+        if (!balanceRes.data.cuentaDelPerfil) setModoDeCuenta((m) => (m === 'perfil' ? 'otra' : m));
       }
 
       if (transactionsRes.success && transactionsRes.data) {
@@ -133,38 +157,83 @@ export default function BalanceScreen() {
     fetchData();
   }, [isAuthenticated, authLoading]);
 
-  const handleWithdraw = async () => {
-    // Retiro "todo o nada": se retira el saldo completo, sin mínimo (spec 009, C5).
-    const amount = balance;
+  // Las comisiones de Binance se consultan al elegir Binance (las da el servidor, consultadas a Binance ahora).
+  useEffect(() => {
+    if (modoDeCuenta !== 'binance' || redesDeBinance) return;
+    let vigente = true;
+    getRedesDeBinance()
+      .then((r) => {
+        if (!vigente) return;
+        if (r?.success && Array.isArray(r.redes)) setRedesDeBinance(r.redes);
+        else setErrorDeBinance(r?.message || 'No pudimos consultar la comisión de Binance; probá en unos minutos.');
+      })
+      .catch(() => vigente && setErrorDeBinance('No pudimos consultar la comisión de Binance; probá en unos minutos.'));
+    return () => {
+      vigente = false;
+    };
+  }, [modoDeCuenta, redesDeBinance]);
 
-    if (!amount || amount <= 0) {
-      Alert.alert('Error', 'No tenés saldo disponible para retirar.');
-      return;
-    }
+  const redElegida = redesDeBinance?.find((r) => r.red === datosDelRetiro.red);
+  const resumen = resumenDelRetiro(
+    balance,
+    modoDeCuenta,
+    modoDeCuenta === 'perfil' ? cuentaDelPerfil?.bankName : datosDelRetiro.bankName,
+    redElegida,
+  );
 
-    if (!cbu || cbu.length !== 22) {
-      Alert.alert('Error', 'El CBU debe tener 22 dígitos');
-      return;
-    }
-
+  const enviarRetiro = async (aceptaCostoPasarela: boolean) => {
     setWithdrawing(true);
     try {
-      const response = await requestWithdrawal({ amount, cbu });
-
-      if (response.success) {
-        Alert.alert('Solicitud enviada', 'Tu solicitud de retiro está siendo procesada');
-        setShowWithdrawForm(false);
-        setWithdrawAmount('');
-        setCbu('');
-        fetchData();
-      } else {
-        Alert.alert('Error', response.message || 'No se pudo procesar el retiro');
+      const response: any = await requestWithdrawal(cuerpoDelRetiro(balance, modoDeCuenta, datosDelRetiro, aceptaCostoPasarela));
+      // El servidor muestra los números (comisión, retención, lo que llega) y la persona confirma antes de pedirlo.
+      if (response?.status === 409 && response.requiereConfirmacion) {
+        const c = confirmacionDelRetiro(response);
+        Alert.alert(c.titulo, c.mensaje, [
+          { text: 'Volver', style: 'cancel' },
+          { text: c.boton, onPress: () => void enviarRetiro(true) },
+        ]);
+        return;
       }
+      if (response?.success) {
+        Alert.alert('Solicitud de retiro enviada', response.message || 'Tu solicitud de retiro está siendo procesada.');
+        setShowWithdrawForm(false);
+        setDatosDelRetiro((d) => ({ ...d, cbu: '', alias: '', direccion: '' }));
+        fetchData();
+        return;
+      }
+      if (response?.code === 'SALDO_FRENADO_POR_CONDUCTA') setFrenadoPorConducta(response.message || null);
+      Alert.alert('No se pudo pedir el retiro', response?.message || 'Probá de nuevo en un momento.');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Error de conexión');
+      Alert.alert('No se pudo pedir el retiro', error?.message || 'Error de conexión');
     } finally {
       setWithdrawing(false);
     }
+  };
+
+  const handleWithdraw = async () => {
+    // Retiro "todo o nada": se retira el saldo completo, sin mínimo (spec 009, C5).
+    if (frenadoPorConducta) {
+      Alert.alert('Tu saldo está frenado', frenadoPorConducta);
+      return;
+    }
+    if (!(balance > 0)) {
+      Alert.alert('Sin saldo para retirar', 'No tenés saldo disponible para retirar.');
+      return;
+    }
+    if (modoDeCuenta === 'perfil' && enfriamientoDelPerfil) {
+      Alert.alert('Todavía no', enfriamientoDelPerfil);
+      return;
+    }
+    const problema = problemaDelFormulario(modoDeCuenta, datosDelRetiro);
+    if (problema) {
+      Alert.alert('Revisá los datos', problema);
+      return;
+    }
+    if (resumen?.noAlcanza) {
+      Alert.alert('No alcanza', resumen.detalle);
+      return;
+    }
+    await enviarRetiro(false);
   };
 
   const filteredTransactions = transactions.filter((tx) => {
@@ -345,8 +414,28 @@ export default function BalanceScreen() {
             </View>
           )}
 
+          {aLiquidar.length > 0 && (
+            <View style={{ marginTop: 6 }} testID="a-liquidar">
+              {aLiquidar.map((x, i) => (
+                <Text key={`${x.contrato?.id ?? 'cobro'}-${i}`} style={styles.pendingText}>
+                  • {formatPrice(x.monto)}{x.contrato?.titulo ? ` de «${x.contrato.titulo}»` : ''}: se liquida el {fechaDeLiquidacion(x.liquidaEl)}
+                </Text>
+              ))}
+              <Text style={[styles.pendingText, { marginTop: 2, opacity: 0.9 }]}>{RECORDATORIO_DE_LIBERACION}</Text>
+            </View>
+          )}
+
+          {!!frenadoPorConducta && (
+            <View style={[styles.pendingRow, { backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: 8, padding: 8 }]} testID="saldo-frenado">
+              <Clock size={14} color="#fff" />
+              <Text style={[styles.pendingText, { color: '#fff', flex: 1 }]}>{frenadoPorConducta}</Text>
+            </View>
+          )}
+
           <TouchableOpacity
-            style={styles.withdrawButton}
+            style={[styles.withdrawButton, !!frenadoPorConducta && styles.buttonDisabled]}
+            disabled={!!frenadoPorConducta}
+            accessibilityState={{ disabled: !!frenadoPorConducta }}
             onPress={() => setShowWithdrawForm(!showWithdrawForm)}
           >
             <CreditCard size={18} color={colors.primary[600]} />
@@ -384,25 +473,125 @@ export default function BalanceScreen() {
               El retiro es por el total del saldo. Tu saldo quedará en $0.
             </Text>
 
-            <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>
-              CBU (22 dígitos)
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: themeColors.slate[50],
-                  borderColor: themeColors.border,
-                  color: themeColors.text.primary,
-                },
-              ]}
-              placeholder="0000000000000000000000"
-              placeholderTextColor={themeColors.text.muted}
-              value={cbu}
-              onChangeText={setCbu}
-              keyboardType="numeric"
-              maxLength={22}
-            />
+            <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>¿Adónde lo mandamos?</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              {([
+                ...(cuentaDelPerfil ? [{ id: 'perfil' as const, texto: 'Mi cuenta' }] : []),
+                { id: 'otra' as const, texto: cuentaDelPerfil ? 'Otra cuenta' : 'Cargar una cuenta' },
+                { id: 'binance' as const, texto: 'Binance (USDT)' },
+              ]).map((op) => (
+                <TouchableOpacity
+                  key={op.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: modoDeCuenta === op.id }}
+                  testID={`destino-${op.id}`}
+                  onPress={() => setModoDeCuenta(op.id)}
+                  style={{
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    borderColor: modoDeCuenta === op.id ? colors.primary[500] : themeColors.border,
+                    backgroundColor: modoDeCuenta === op.id ? colors.primary[50] : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: modoDeCuenta === op.id ? colors.primary[700] : themeColors.text.primary }}>{op.texto}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {modoDeCuenta === 'perfil' && cuentaDelPerfil && (
+              <View style={{ marginBottom: 8 }}>
+                <Text style={{ color: themeColors.text.primary, fontWeight: '600' }}>{cuentaDelPerfil.bankName}</Text>
+                <Text style={{ color: themeColors.text.secondary, fontSize: 13 }}>{cuentaDelPerfil.accountHolder} · {cuentaDelPerfil.etiqueta}</Text>
+                {!!enfriamientoDelPerfil && <Text style={{ color: colors.warning[700], fontSize: 12, marginTop: 4 }}>{enfriamientoDelPerfil}</Text>}
+              </View>
+            )}
+
+            {modoDeCuenta === 'otra' && (
+              <View>
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>Titular</Text>
+                <TextInput style={[styles.input, {
+                    backgroundColor: themeColors.slate[50],
+                    borderColor: themeColors.border,
+                    color: themeColors.text.primary,
+                  }]} value={datosDelRetiro.accountHolder} onChangeText={(v) => cambiarDato('accountHolder', v)} placeholder="Nombre y apellido" placeholderTextColor={themeColors.text.muted} />
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>Banco o billetera</Text>
+                <TextInput style={[styles.input, {
+                    backgroundColor: themeColors.slate[50],
+                    borderColor: themeColors.border,
+                    color: themeColors.text.primary,
+                  }]} value={datosDelRetiro.bankName} onChangeText={(v) => cambiarDato('bankName', v)} placeholder="Ej: Mercado Pago, Galicia, Lemon" placeholderTextColor={themeColors.text.muted} />
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>CBU o CVU (22 dígitos)</Text>
+                <TextInput style={[styles.input, {
+                    backgroundColor: themeColors.slate[50],
+                    borderColor: themeColors.border,
+                    color: themeColors.text.primary,
+                  }]} value={datosDelRetiro.cbu} onChangeText={(v) => cambiarDato('cbu', v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={22} placeholder="0000000000000000000000" placeholderTextColor={themeColors.text.muted} />
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>o alias</Text>
+                <TextInput style={[styles.input, {
+                    backgroundColor: themeColors.slate[50],
+                    borderColor: themeColors.border,
+                    color: themeColors.text.primary,
+                  }]} value={datosDelRetiro.alias} onChangeText={(v) => cambiarDato('alias', v)} autoCapitalize="none" placeholder="mi.alias.mp" placeholderTextColor={themeColors.text.muted} />
+                <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: datosDelRetiro.guardarEnPerfil }} onPress={() => cambiarDato('guardarEnPerfil', !datosDelRetiro.guardarEnPerfil)} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4, marginBottom: 8 }}>
+                  <View style={{ width: 18, height: 18, borderRadius: 4, borderWidth: 1.5, borderColor: themeColors.border, backgroundColor: datosDelRetiro.guardarEnPerfil ? colors.primary[600] : 'transparent' }} />
+                  <Text style={{ color: themeColors.text.secondary, fontSize: 13 }}>Guardarla en mi perfil</Text>
+                </TouchableOpacity>
+                <Text style={{ color: themeColors.text.muted, fontSize: 12, marginBottom: 8 }}>
+                  Por seguridad, un retiro a una cuenta nueva se procesa unas horas después y te avisamos para que lo puedas frenar.
+                </Text>
+              </View>
+            )}
+
+            {modoDeCuenta === 'binance' && (
+              <View>
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>Red</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {REDES_DE_BINANCE.map((r) => {
+                    const datos = redesDeBinance?.find((x) => x.red === r.red);
+                    const apagada = datos ? !datos.habilitada : false;
+                    return (
+                      <TouchableOpacity
+                        key={r.red}
+                        disabled={apagada}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: datosDelRetiro.red === r.red, disabled: apagada }}
+                        onPress={() => cambiarDato('red', r.red)}
+                        style={{
+                          borderWidth: 1,
+                          borderRadius: 8,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          opacity: apagada ? 0.4 : 1,
+                          borderColor: datosDelRetiro.red === r.red ? colors.primary[500] : themeColors.border,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, color: themeColors.text.primary }}>{r.nombre}{datos ? ` · ${datos.comisionUsdt} USDT` : ''}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {!!errorDeBinance && <Text style={{ color: colors.danger[600], fontSize: 12, marginBottom: 8 }}>{errorDeBinance}</Text>}
+                <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>Tu dirección de depósito de USDT en Binance</Text>
+                <TextInput style={[styles.input, {
+                    backgroundColor: themeColors.slate[50],
+                    borderColor: themeColors.border,
+                    color: themeColors.text.primary,
+                  }]} value={datosDelRetiro.direccion} onChangeText={(v) => cambiarDato('direccion', v)} autoCapitalize="none" autoCorrect={false} placeholder="Copiala de Binance: Depositar → USDT → la red" placeholderTextColor={themeColors.text.muted} />
+              </View>
+            )}
+
+            {resumen && (
+              <View style={{ borderWidth: 1, borderColor: themeColors.border, borderRadius: 8, padding: 10, marginBottom: 8 }} testID="resumen-del-retiro">
+                <Text style={{ color: themeColors.text.secondary, fontSize: 13 }}>Retirás: {formatPrice(resumen.monto)}</Text>
+                <Text style={{ color: themeColors.text.secondary, fontSize: 13 }}>Comisión: {formatPrice(resumen.comision)}</Text>
+                <Text style={{ color: themeColors.text.primary, fontSize: 15, fontWeight: '700' }}>
+                  Te llega: {formatPrice(resumen.neto)}{resumen.usdt !== null ? ` (≈ ${resumen.usdt.toLocaleString('es-AR')} USDT)` : ''}
+                </Text>
+                <Text style={{ color: themeColors.text.muted, fontSize: 12, marginTop: 4 }}>{resumen.detalle}</Text>
+              </View>
+            )}
 
             <View style={styles.formActions}>
               <TouchableOpacity

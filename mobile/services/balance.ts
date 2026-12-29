@@ -1,5 +1,6 @@
 import { BalanceTransaction, WithdrawalRequest, ApiResponse } from '../types';
 import { get, post } from './api';
+import type { RedDeBinance } from '../utils/retiroDelSaldo';
 import type { AFavorPendienteItem, CobroPendiente } from '../../shared/pagos/aFavorPendiente';
 
 /**
@@ -21,6 +22,13 @@ interface BalanceData {
   aFavorPendienteDetalle?: AFavorPendienteItem[];
   /** Una tarjeta por cada cobro pendiente (a favor pendiente, en liberación o cobro de un trabajo), con su contrato y su trabajo. */
   cobrosPendientes?: CobroPendiente[];
+  /** Spec 009 (R13/R14): el saldo frenado por una disputa o un reporte abierto sobre la persona; mientras tanto no se usa ni se retira. */
+  frenadoPorConducta?: { disputas: number; reportes: number; message: string } | null;
+  /** Spec 009: lo cobrado que se liquida más adelante, con su fecha. */
+  aLiquidar?: Array<{ monto: number; contrato: { id: string; titulo: string } | null; liquidaEl: string }>;
+  /** La cuenta guardada en el perfil (el CBU enmascarado) y, si se cambió hace poco, el enfriamiento que falta. */
+  cuentaDelPerfil?: { etiqueta: string; accountHolder: string; bankName: string } | null;
+  enfriamientoDelPerfil?: { motivo: string; horasFaltantes?: number } | null;
 }
 
 interface BalanceSummary {
@@ -54,11 +62,18 @@ export async function getBalanceSummary(): Promise<ApiResponse<BalanceSummary>> 
 /**
  * Solicitar retiro
  */
-export async function requestWithdrawal(data: {
-  amount: number;
-  cbu: string;
-}): Promise<ApiResponse<{ withdrawal: WithdrawalRequest }>> {
-  return post<{ withdrawal: WithdrawalRequest }>('/balance/withdraw', data);
+/**
+ * Pide el retiro del saldo (spec 009). El cuerpo lo arma `cuerpoDelRetiro` (utils/retiroDelSaldo): sin cuenta va a la del perfil, `bankingInfo` es
+ * una cuenta nueva y `destinoBinance` es Binance. Un 409 `requiereConfirmacion` trae los números para confirmar y se reenvía con
+ * `aceptaCostoPasarela: true`.
+ */
+export async function requestWithdrawal(cuerpo: Record<string, unknown>): Promise<ApiResponse<{ withdrawal: WithdrawalRequest }>> {
+  return post<{ withdrawal: WithdrawalRequest }>('/balance/withdraw', cuerpo);
+}
+
+/** Las redes de Binance con su comisión de ahora (la consulta el servidor a Binance; si no contesta, no hay retiro a Binance). */
+export async function getRedesDeBinance(): Promise<ApiResponse<unknown> & { redes?: RedDeBinance[] }> {
+  return get('/balance/withdraw/binance') as any;
 }
 
 /**
