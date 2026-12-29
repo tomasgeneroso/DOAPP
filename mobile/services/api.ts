@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { avisarTerminosNuevos } from './terminosNuevos';
 import { Platform } from 'react-native';
 import { ApiResponse, PaginatedResponse } from '../types';
 import { anotarRespuestaFallida } from './redDeErrores';
@@ -232,6 +233,8 @@ async function request<T>(
     }
 
     if (!response.ok) {
+      // Spec 009, T28b: faltan aceptar los Términos nuevos (428 TERMINOS_NUEVOS). La pantalla de aceptación se abre desde _layout.
+      if (response.status === 428) avisarTerminosNuevos();
       anotarRespuestaFallida({ metodo: String(options.method || 'GET'), url: `/api${endpoint}`, status: response.status, cuerpo: data });
       return {
         // El cuerpo se conserva entero. Antes se descartaba todo menos el
@@ -366,6 +369,8 @@ export async function upload<T>(
     }
 
     if (!response.ok) {
+      // Spec 009, T28b: faltan aceptar los Términos nuevos (428 TERMINOS_NUEVOS). La pantalla de aceptación se abre desde _layout.
+      if (response.status === 428) avisarTerminosNuevos();
       anotarRespuestaFallida({ metodo: 'POST', url: `/api${endpoint}`, status: response.status, cuerpo: data });
       return {
         success: false,

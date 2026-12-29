@@ -10,6 +10,7 @@ jest.mock('expo-secure-store', () => ({
 
 import * as SecureStore from 'expo-secure-store';
 import { get, post, put, del, upload } from '../services/api';
+import { alRecibirTerminosNuevos, pantallaLibreSinTerminos, RUTA_DE_ACEPTACION } from '../services/terminosNuevos';
 
 const mockSecure = SecureStore as jest.Mocked<typeof SecureStore>;
 
@@ -20,6 +21,34 @@ function fakeResponse(body: unknown, ok = true) {
     text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
   } as unknown as Response;
 }
+
+describe('spec 009 T28b · un 428 TERMINOS_NUEVOS avisa para abrir la pantalla de aceptación', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSecure.getItemAsync.mockResolvedValue(null);
+    global.fetch = jest.fn();
+  });
+
+  it('avisa con un 428 y conserva el cuerpo; con otro error no avisa', async () => {
+    const avisos: number[] = [];
+    const baja = alRecibirTerminosNuevos(() => avisos.push(1));
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 428, text: async () => JSON.stringify({ success: false, code: 'TERMINOS_NUEVOS', message: 'Actualizamos los Términos' }) });
+    const r: any = await get('/balance');
+    expect(r).toMatchObject({ success: false, status: 428, code: 'TERMINOS_NUEVOS' });
+    expect(avisos).toHaveLength(1);
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 409, text: async () => JSON.stringify({ success: false, message: 'otra cosa' }) });
+    await get('/balance');
+    expect(avisos).toHaveLength(1);
+    baja();
+  });
+
+  it('las pantallas libres son las de la web: aceptar, textos legales y ayuda', async () => {
+    expect(RUTA_DE_ACEPTACION).toBe('/aceptar-terminos');
+    expect(pantallaLibreSinTerminos('/aceptar-terminos')).toBe(true);
+    expect(pantallaLibreSinTerminos('/legal/terms')).toBe(true);
+    expect(pantallaLibreSinTerminos('/balance')).toBe(false);
+  });
+});
 
 describe('mobile api client', () => {
   beforeEach(() => {

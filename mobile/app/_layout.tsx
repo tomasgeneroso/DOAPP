@@ -1,5 +1,6 @@
 // PRIMERO: las fechas se muestran en hora argentina.
 import '../utils/horaArgentina';
+import { alRecibirTerminosNuevos, RUTA_DE_ACEPTACION, pantallaLibreSinTerminos } from '../services/terminosNuevos';
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { Stack, usePathname, useRouter } from 'expo-router';
@@ -35,10 +36,20 @@ function AppContent() {
   // Registro de uso propio (índices del panel): el equipo no cuenta.
   useLatidoDeUso(isAuthenticated && !user?.adminRole);
 
+  // Spec 009, T28b: con los Términos nuevos sin aceptar, se aceptan antes de seguir. Lo dice /auth/me, o un 428 de cualquier pedido.
+  useEffect(() => {
+    const irAAceptar = () => {
+      if (pantallaLibreSinTerminos(pathname)) return;
+      router.replace(RUTA_DE_ACEPTACION as any);
+    };
+    if (isAuthenticated && (user as any)?.debeAceptarTerminos) irAAceptar();
+    return alRecibirTerminosNuevos(irAAceptar);
+  }, [isAuthenticated, (user as any)?.debeAceptarTerminos, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Registro en pasos: mientras falte verificar la identidad y completar los datos, la persona sigue ese recorrido (en vez de entrar a la
   // app a medio registrar). Se dejan abiertas las pantallas del propio recorrido, los textos legales y la ayuda.
   useEffect(() => {
-    if (!isAuthenticated || !user?.registrationPending) return;
+    if (!isAuthenticated || !user?.registrationPending || (user as any)?.debeAceptarTerminos) return;
     const libres = ['/completar-registro', '/auth-callback', '/vinculo-callback', '/legal', '/help', '/contact', '/data-deletion', '/banned', '/login', '/register'];
     if (libres.some((r) => pathname === r || pathname.startsWith(`${r}/`))) return;
     router.replace('/(auth)/completar-registro' as any);
@@ -66,7 +77,7 @@ function AppContent() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       </Stack>
       <PostWorkRatingGate isAuthenticated={isAuthenticated} refreshKey={`${pathname}:${tick}`} />
-      <AvisoDePoliticas conSesion={isAuthenticated && !user?.registrationPending} />
+      <AvisoDePoliticas conSesion={isAuthenticated && !user?.registrationPending && !(user as any)?.debeAceptarTerminos} />
       <AvisoDeError />
     </>
   );
