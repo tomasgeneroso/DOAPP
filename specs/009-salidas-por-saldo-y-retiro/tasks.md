@@ -409,13 +409,14 @@ El cierre de 009 está confirmado, pero el QA en staging encontró fallas. Van c
   - **Verificación**: navegador en 390 × 844: las 5 estrellas de cada fila se ven enteras.
   - **Resultado (2026-12-29)**: a 390 px el rótulo va arriba y las estrellas abajo (`flex-col sm:flex-row`); en pantallas anchas queda igual. Caso nuevo `estrellas-en-el-celular-009`: con el código de antes fallaba (la quinta estrella terminaba en 385 px y su fila en 349); ahora pasa en escritorio y celular, toca la quinta estrella de cada fila. `pedidos-del-2-de-diciembre` 7/7. Tipos limpios. Visto de paso, no es de esta tarea: en el celular el encabezado fijo tapa unos píxeles del borde de arriba de la ventana de la reseña (anotado para el dueño).
 
-- [ ] **T35 — La lectura que falla en Saldo en staging** · falta saber qué pedido devolvió 5xx
+- [x] **T35 — La lectura que falla en Saldo en staging** · falta saber qué pedido devolvió 5xx
   - Se busca en el registro de fallas del panel (las fallas de la pantalla llegan por `/api/salud/falla`) o en el registro del servidor; con eso se reproduce en una prueba y se arregla.
   - **Avance (2026-12-29) — bloqueada, falta el registro del servidor de staging**:
     - El registro de fallas del panel no sirve para esto: `/api/salud/falla` guarda solo el NOMBRE de la parte (a propósito, sin datos), no qué pedido falló.
     - La pantalla hace tres lecturas: `/api/balance`, `/api/balance/summary` y `/api/balance/transactions` (con cada pestaña). El desglose de cada cobro ya está protegido (si falla da `null`, no 500), y la política de RLS usa `current_setting(…, true)` (sin contexto no tira error).
     - Prueba nueva `saldoConDatosRaros009`: una cuenta con lo raro de staging (devolución repetida, pago verificado sin contrato, cobro `fueraDelSaldo`, cobro de un contrato cancelado, a favor pendiente de una publicación que no existe con una fecha inválida, bonus vacío): las 6 lecturas dan 200. No se reproduce acá.
     - Lo que necesita el dueño en el servidor de staging: `pm2 logs doapp-staging --lines 5000 --nostream | grep -E "Error fetching (balance|transactions)|Error al obtener"` alrededor de la hora del QA. Con esa línea se reproduce y se arregla.
+  - **Resultado (2026-12-29)**: el registro de staging (`/var/log/pm2/doapp-staging-error.log`, pasado por el dueño) mostró `GET /api/balance` con 500 en cada carga: `operator does not exist: text[] && character varying[]` en `frenoPorConducta` (`conductaDelUsuario.ts:38`, de T27). En staging `tickets.tags` es `text[]`; en la base de las pruebas, `varchar[]`, y la consulta forzaba `::varchar[]`. Prueba nueva `frenoConTagsText009` (tabla temporal `text[]` dentro de una transacción): antes 1/2 (falla con `text[]`, en la misma línea que staging), después 2/2. Ahora se comparan los dos lados como `text[]`, como ya hacía `problemasDelTrabajo.ts`. Pruebas de conducta y retiro 12/12. Revisadas las demás consultas a mano con arreglos: ninguna con el mismo problema. Lección 35.
 
 ## Orden de ejecución
 

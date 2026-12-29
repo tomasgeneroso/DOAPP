@@ -35,6 +35,8 @@ export function mensajeDelFreno(disputas: number, reportes: number): string {
 export async function frenoPorConducta(userId: string, opciones: { transaction?: unknown } = {}): Promise<SaldoFrenadoPorConducta | null> {
   if (!userId) return null;
   const [{ conSistema }, { sequelize }] = await Promise.all([import('../db/contextoRls.js'), import('../config/database.js')]);
+  // `tags` es `text[]` en las bases creadas por migración (staging, producción) y `varchar[]` en las creadas desde el modelo (pruebas): se comparan
+  // las dos como `text[]`, que anda en ambas. Con `::varchar[]` solo andaba en las pruebas y `GET /api/balance` daba 500 en staging (T35).
   const filas = (await conSistema(() =>
     sequelize.query(
       `SELECT
@@ -42,7 +44,7 @@ export async function frenoPorConducta(userId: string, opciones: { transaction?:
            WHERE against = :userId AND status IN (:disputaAbierta)) AS disputas,
          (SELECT COUNT(*)::int FROM tickets
            WHERE related_user = :userId AND created_by <> :userId AND status NOT IN (:ticketCerrado)
-             AND tags && ARRAY[:etiquetasQueFrenan]::varchar[]) AS reportes`,
+             AND tags::text[] && ARRAY[:etiquetasQueFrenan]::text[]) AS reportes`,
       {
         replacements: { userId, disputaAbierta: [...ESTADOS_DE_DISPUTA_ABIERTA], ticketCerrado: [...ESTADOS_DE_TICKET_CERRADO], etiquetasQueFrenan: [...ETIQUETAS_QUE_FRENAN] },
         type: QueryTypes.SELECT,
