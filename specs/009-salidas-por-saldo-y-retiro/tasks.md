@@ -341,6 +341,12 @@ Comandos de verificación de uso común:
   - **Verificación**: `cd mobile && npx tsc --noEmit` y sus pruebas, más una búsqueda sin `request-payout` en `mobile/`.
   - Revisión en Expo, si el entorno lo permite; si no, se dice explícitamente que no se vio en un aparato.
   - **Riesgo de romper**: la versión publicada en las tiendas. Mitigación: el servidor le responde 410 o 428 con un mensaje legible (T9 y T27).
+  - **Dividida al empezar (2026-12-29, regla «si una tarea resulta más grande, se actualiza el plan»)**, con una verificación y un commit cada una:
+    - [x] **T28a — Cancelación y cobro**: `utils/resumenDeCancelacion.ts` sin la rama del medio de pago; `app/job/[id].tsx` sin el selector «saldo o devolución»; fuera `requestPayout`, «Pedir el cobro» y los `cobroDelTrabajo*`.
+      - **Resultado (2026-12-29)**: la app ya no ofrece devolver al medio de pago al cancelar (un recuadro dice que vuelve al saldo, con el mismo texto que la web) ni manda `salida`; el resumen de la cancelación perdió la rama del medio de pago; fuera `requestPayout`, el botón «Pedir el cobro» y los bloques «en espera de liberación» y «ya liberado» del saldo. Tipos de la app limpios; pruebas de la app 518/518; unitarias 2881 (la del medio de pago pasó a afirmar que ya no existe); lint 0 errores. Una búsqueda sin `request-payout`, `requestPayout`, `devueltoPorMp` ni «Pedir el cobro» en `mobile/`.
+    - [ ] **T28b — Términos nuevos**: el 428 `TERMINOS_NUEVOS` de cualquier pedido lleva a una pantalla de aceptación (`app/aceptar-terminos.tsx`), como en la web.
+    - [ ] **T28c — Saldo y retiro**: «a liquidar» con fecha, el freno por conducta con su motivo, el retiro a la cuenta del perfil, a una cuenta nueva o a Binance, y el 409 `requiereConfirmacion` con monto, comisión y neto (y USDT), reenviado con `aceptaCostoPasarela: true`.
+    - [ ] **T28d — Panel de retiros**: `app/admin/withdrawals.tsx` muestra el medio, la comisión, el neto y los datos de Binance.
 
 ## Bloque I — Cierre
 

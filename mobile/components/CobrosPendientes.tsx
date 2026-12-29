@@ -1,7 +1,6 @@
-import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Clock, FileText, Briefcase, CheckCircle2, Send } from 'lucide-react-native';
+import { Clock, FileText, Briefcase, CheckCircle2 } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { fechaDeLiquidacion, type CobroPendiente } from '../../shared/pagos/aFavorPendiente';
 import { diasQueFaltan, textoDelCobro } from '../../shared/pagos/cobroEnEspera';
@@ -14,23 +13,12 @@ const pesos = (n: number) => `$${n.toLocaleString('es-AR', { minimumFractionDigi
  * viene, para poder abrirlos. Es la misma lista que muestra la web (`GET /balance` → `cobrosPendientes`).
  *
  * Pedido del dueño (2026-11-13): cada cobro en espera de liberación dice cuántos DÍAS faltan y recuerda cuánto tarda en liberarse (mismos textos que la web, de
- * `shared/pagos/cobroEnEspera.ts`); el cobro de un trabajo ya liberado se PIDE desde la tarjeta (lo paga el equipo).
+ * `shared/pagos/cobroEnEspera.ts`). Desde la spec 009 (T7) todo lo cobrado entra al saldo y se retira desde ahí: ya no se pide el cobro.
  */
-export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: CobroPendiente[]; onPedirCobro?: (contractId: string) => Promise<void> }) {
+export default function CobrosPendientes({ cobros }: { cobros: CobroPendiente[] }) {
   const router = useRouter();
   const { colors: tema } = useTheme();
-  const [pidiendo, setPidiendo] = useState<string | null>(null);
   if (cobros.length === 0) return null;
-
-  const pedir = async (contractId: string) => {
-    if (!onPedirCobro || pidiendo) return;
-    setPidiendo(contractId);
-    try {
-      await onPedirCobro(contractId);
-    } finally {
-      setPidiendo(null);
-    }
-  };
 
   return (
     <View style={styles.contenedor} testID="cobros-pendientes">
@@ -82,20 +70,8 @@ export default function CobrosPendientes({ cobros, onPedirCobro }: { cobros: Cob
               </Text>
             )}
 
-            {(c.contrato || c.trabajo || (delTrabajo && texto?.puedePedir)) && (
+            {(c.contrato || c.trabajo) && (
               <View style={styles.botones}>
-                {delTrabajo && texto?.puedePedir && c.contrato && onPedirCobro && (
-                  <TouchableOpacity
-                    style={[styles.botonPedir, pidiendo === c.contrato.id && { opacity: 0.6 }]}
-                    onPress={() => void pedir(c.contrato!.id)}
-                    disabled={pidiendo === c.contrato.id}
-                    accessibilityRole="button"
-                    testID="pedir-cobro"
-                  >
-                    {pidiendo === c.contrato.id ? <ActivityIndicator size="small" color="#fff" /> : <Send size={14} color="#fff" />}
-                    <Text style={styles.botonPrimarioTexto}>{pidiendo === c.contrato.id ? 'Pidiendo…' : 'Pedir el cobro'}</Text>
-                  </TouchableOpacity>
-                )}
                 {c.contrato && (
                   <TouchableOpacity style={styles.botonPrimario} onPress={() => router.push(`/contracts/${c.contrato!.id}` as never)} accessibilityRole="button">
                     <FileText size={14} color="#fff" />
@@ -131,7 +107,6 @@ const styles = StyleSheet.create({
   detalle: { fontSize: fontSize.xs, marginTop: spacing.sm },
   trabajo: { fontSize: fontSize.sm, marginTop: spacing.sm },
   botones: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
-  botonPedir: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#059669', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
   botonPrimario: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1590BB', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
   botonPrimarioTexto: { color: '#fff', fontSize: fontSize.xs, fontWeight: fontWeight.medium },
   botonSecundario: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },

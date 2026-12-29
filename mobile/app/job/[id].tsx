@@ -1,5 +1,6 @@
 import { rotuloDeEstadoDePublicacion } from "../../../shared/jobs/rotuloDeEstadoDePublicacion";
 import { codigoDelTrabajo } from "../../../shared/chat/avisosDelContrato";
+import { PAGO_TRABAJADOR_RETENCION_DIAS } from '../../../shared/constants/policies';
 import { useState, useEffect, useRef } from 'react';
 import { useEventoEnVivo, useRecargaJuntada } from '../../hooks/useSocket';
 import {
@@ -101,7 +102,6 @@ export default function JobDetailScreen() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   /** Por dónde vuelve la plata al cancelar. Arranca en saldo: es lo que no cuesta. */
-  const [salidaDePlata, setSalidaDePlata] = useState<'saldo' | 'devolucion'>('saldo');
   const [actionLoading, setActionLoading] = useState(false);
 
   // Animations
@@ -289,11 +289,11 @@ export default function JobDetailScreen() {
     }
   };
 
-  const handleCancel = async (salida: 'saldo' | 'devolucion' = 'saldo') => {
+  const handleCancel = async () => {
     if (!job) return;
     setActionLoading(true);
     try {
-      const response = await cancelJob(job.id, cancelReason, salida);
+      const response = await cancelJob(job.id, cancelReason);
       if (response.success) {
         setJob((prev) => prev ? { ...prev, status: 'cancelled' } : prev);
         setShowCancelModal(false);
@@ -1129,46 +1129,16 @@ export default function JobDetailScreen() {
               ¿Estás seguro? Esta acción no se puede deshacer.
             </Text>
 
-            {/*
-              Por dónde vuelve la plata. Las dos opciones son legítimas y
-              cuestan distinto, así que se muestran las dos con su consecuencia
-              escrita: dejarla adentro no cuesta nada; sacarla paga la revisión
-              que ya se hizo, igual que un retiro.
-            */}
-            <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>¿Qué hacemos con tu dinero?</Text>
-            {([
-              {
-                id: 'saldo' as const,
-                titulo: 'Dejarlo como saldo a favor',
-                ayuda: 'Queda a tu favor en DOAPP, sin descuentos. Si Mercado Pago todavía no liberó el pago original (unos 10 días desde que pagaste), figura como «a favor pendiente»: no lo podés usar ni retirar hasta esa fecha. Después pasa a tu saldo y lo usás para volver a publicar sin pagar de nuevo.',
-              },
-              {
-                id: 'devolucion' as const,
-                titulo: 'Devolvérmelo al medio con que pagué',
-                ayuda: 'Vuelve a tu tarjeta o cuenta de Mercado Pago; puede tardar unos días. Como el dinero sale de la plataforma, se descuenta la mitad de la comisión por la revisión ya hecha.',
-              },
-            ]).map((op) => (
-              <TouchableOpacity
-                key={op.id}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: salidaDePlata === op.id }}
-                onPress={() => setSalidaDePlata(op.id)}
-                style={{
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  padding: spacing.md,
-                  marginBottom: spacing.sm,
-                  borderColor: salidaDePlata === op.id ? colors.primary[500] : themeColors.border,
-                  backgroundColor: salidaDePlata === op.id ? colors.primary[50] : 'transparent',
-                }}
-              >
-                <Text style={{ fontWeight: '700', color: themeColors.text.primary }}>{op.titulo}</Text>
-                <Text style={{ fontSize: 12, marginTop: 2, color: themeColors.text.secondary }}>{op.ayuda}</Text>
-              </TouchableOpacity>
-            ))}
-            <Text style={{ fontSize: 11, marginBottom: spacing.md, color: themeColors.text.muted }}>
-              En los dos casos, el costo de procesamiento del pago no se devuelve: la pasarela ya lo cobró.
-            </Text>
+            {/* Adónde va la plata (spec 009): siempre al saldo, como en la web. Ya no se elige «devolver al medio de pago». */}
+            <View
+              testID="cancelacion-al-saldo"
+              style={{ borderWidth: 1, borderRadius: 12, padding: spacing.md, marginBottom: spacing.md, borderColor: themeColors.border }}
+            >
+              <Text style={{ fontWeight: '700', color: themeColors.text.primary }}>Lo que te corresponde vuelve a tu saldo</Text>
+              <Text style={{ fontSize: 12, marginTop: 2, color: themeColors.text.secondary }}>
+                {`Queda en tu saldo de DOAPP y lo podés usar o retirar cuando pasan los ${PAGO_TRABAJADOR_RETENCION_DIAS} días de reclamo desde la fecha de fin del trabajo (o cuando Mercado Pago libera el pago, si es después); al cancelar te decimos el día. Usarlo para volver a publicar no cuesta nada. El costo de procesamiento del pago no se devuelve: la pasarela ya lo cobró.`}
+              </Text>
+            </View>
 
             <Text style={[styles.inputLabel, { color: themeColors.text.secondary }]}>Motivo (opcional)</Text>
             <TextInput
@@ -1191,7 +1161,7 @@ export default function JobDetailScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.submitButton, { flex: 1, backgroundColor: colors.danger[600] }, actionLoading && styles.buttonDisabled]}
-                onPress={() => handleCancel(salidaDePlata)}
+                onPress={() => handleCancel()}
                 disabled={actionLoading}
               >
                 {actionLoading ? (

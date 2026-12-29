@@ -169,17 +169,17 @@ describe('app: resultado de la cancelación y modal sin cortes', () => {
     expect(r.cuerpo).not.toContain('TU DINERO'); // no se listan montos como si se hubieran movido
   });
 
-  it('una devolución por Mercado Pago dice cuánto volvió al medio de pago', async () => {
+  it('spec 009 (T28a): la plata de una cancelación vuelve siempre al saldo; ya no hay «devuelto a tu medio de pago»', async () => {
     const { resumenDeCancelacion } = await import('../mobile/utils/resumenDeCancelacion.js');
     const r = resumenDeCancelacion('x', {
-      salida: 'devolucion',
+      salida: 'saldo',
       plataMovida: true,
-      devueltoPorMp: 38556,
-      refund: { toClient: 40356, toWorker: 0, commissionWithheld: 0, processingNotRefunded: 2155.28, onWithdrawal: { comision: 1800 } },
+      refund: { toClient: 40356, toWorker: 0, commissionWithheld: 0, processingNotRefunded: 2155.28 },
     });
-    expect(r.cuerpo).toContain('Devolución en camino');
-    expect(r.cuerpo).toContain('• Devuelto a tu medio de pago: $38.556');
-    expect(r.cuerpo).not.toContain('Si lo retirás a tu banco');
+    expect(r.cuerpo).toContain('• Saldo a favor: $40.356');
+    expect(r.cuerpo).not.toMatch(/medio de pago|Devolución en camino/);
+    const fuente = (await import('fs')).readFileSync('mobile/utils/resumenDeCancelacion.ts', 'utf8');
+    expect(fuente).not.toMatch(/devolucion|devueltoPorMp/);
   });
 
   it('si lo que vuelve quedó a favor PENDIENTE (el pago sigue en Mercado Pago) el resumen NO dice que ya está acreditado: dice cuándo pasa al saldo', async () => {
