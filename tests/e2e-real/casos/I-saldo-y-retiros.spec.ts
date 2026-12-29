@@ -185,5 +185,12 @@ test.describe('I · Saldo y retiros', () => {
     await expect(page.getByRole('button', { name: 'Pedir el cobro' })).toHaveCount(0);
     await expect(page.getByText(/pedí el cobro/i)).toHaveCount(0);
     await page.screenshot({ path: 'tests/e2e-real/.registros/I18-a-liquidar.png', fullPage: true });
+
+    // Spec 009, T31 y T32 (QA de staging del 2026-12-29): el dashboard no llama «disponible» a lo que falta liquidar, y el saldo dice la fecha.
+    await page.goto('/dashboard');
+    await expect(page.getByText('Tu saldo', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('disponible-del-saldo')).toContainText('Disponible para usar o retirar ahora: $0,00');
+    await page.goto('/balance');
+    await expect(page.getByTestId('estado-del-cobro').first()).toContainText(/^Acreditado en tu saldo — se liquida el \d+\/\d+\/\d{4}$/);
   });
 });

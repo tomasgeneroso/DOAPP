@@ -398,8 +398,9 @@ El cierre de 009 está confirmado, pero el QA en staging encontró fallas. Van c
   - Con `metadata.disponibleDesde` futuro: «En tu saldo · se liquida el DD/MM»; ya liquidado: «Liquidado en tu saldo»; sin acreditar: «Pendiente de acreditar» (no «te lo paga DOAPP»).
   - **Verificación**: unitarias de `estadoDelCobro`.
   - **Resultado (2026-12-29)**: unitarias 2881 → 2885 (`estadoDelCobro009`: a liquidar con la fecha, liquidado, pendiente, no es un cobro). El saldo de la web y de la app pinta «a liquidar» en celeste; el desglose del cobro lo cuenta como registrado. Navegador: los 6 archivos que pasan por Saldo, 20/20 (el de avisos ahora espera «Pendiente de acreditar en tu saldo»). Tipos de los tres proyectos limpios; app 526/526; lint 0 errores. De paso se arregló el tipo de la prueba de T30 (`tsconfig.json` no la había revisado: lección 34).
-- [ ] **T32 — El dashboard separa el saldo del disponible** · `client/pages/Dashboard.tsx`
+- [x] **T32 — El dashboard separa el saldo del disponible** · `client/pages/Dashboard.tsx`
   - **Verificación**: navegador: con plata a liquidar, el dashboard dice «Tu saldo» y «Disponible para usar o retirar» con el mismo número que Saldo.
+  - **Resultado (2026-12-29)**: con plata sin liquidar, la tarjeta dice «Tu saldo» (no «disponible») y abajo «Disponible para usar o retirar ahora: $X · el resto se liquida más adelante», con el número de `/api/balance` que usa Saldo. Navegador: I18 ampliado (dashboard y estado del cobro en Saldo), `I-saldo-y-retiros` 5/5. Tipos limpios. De paso, el script del navegador espera que se liberen todos los puertos del entorno (lección 31 ampliada).
 - [ ] **T33 — Textos viejos** · `client/components/auth/AuthHero.tsx`, `client/pages/BalancePage.tsx` y `client/i18n/locales/*.json` (`fastPaymentsDesc`), `shared/admin/resumenDePublicacion.ts` y la app (`confirmed_for_payout`)
   - **Verificación**: prueba que busca esos textos en `client`, `shared` y `mobile` y no encuentra ninguno.
 - [ ] **T34 — La reseña en el celular** · `client/components/user/PostWorkRatingModal.tsx`

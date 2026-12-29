@@ -43,6 +43,10 @@ export default function Dashboard() {
   /** Lo que de verdad se puede retirar ya: el saldo se suma al instante, pero se retira recién cuando Mercado Pago libera ese pago. */
   const [retiro, setRetiro] = useState<{ disponible: number; enLiberacion: number; proxima: string | null; reservado: number; pendiente: number; pendienteDesde: string | null } | null>(null);
 
+  // Spec 009, T32 (QA de staging del 2026-12-29): el saldo total incluye lo que todavía no se liquidó. Si hay algo así, la tarjeta no lo llama
+  // «disponible» y dice cuánto se puede usar o retirar ahora (el mismo número que la pantalla de Saldo).
+  const hayPorLiquidar = !!retiro && (user?.balance || 0) > 0 && retiro.disponible + 0.009 < (user?.balance || 0);
+
   useEffect(() => {
     if (!token) return;
     let cancelado = false;
@@ -405,7 +409,11 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium opacity-90">
-                {(user?.balance || 0) >= 0 ? t('dashboard.availableBalance', 'Available balance') : t('dashboard.debtBalance', 'Debt balance')}
+                {(user?.balance || 0) < 0
+                  ? t('dashboard.debtBalance', 'Debt balance')
+                  : hayPorLiquidar
+                  ? 'Tu saldo'
+                  : t('dashboard.availableBalance', 'Available balance')}
               </p>
               <p className="mt-2 text-4xl font-bold">
                 {(user?.balance || 0) >= 0
@@ -430,7 +438,13 @@ export default function Dashboard() {
                   <Link to="/withdrawals" className="underline font-semibold" data-testid="ver-de-donde-sale">Ver de dónde sale</Link>
                 </p>
               )}
-              {(user?.balance || 0) > 0 && retiro && retiro.enLiberacion > 0 && (
+              {hayPorLiquidar && retiro && (
+                <p className="mt-2 text-sm opacity-95" data-testid="disponible-del-saldo">
+                  Disponible para usar o retirar ahora: <strong>${retiro.disponible.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</strong> · el resto se liquida más adelante.{' '}
+                  <Link to="/balance" className="underline font-semibold">Ver cuándo</Link>
+                </p>
+              )}
+              {(user?.balance || 0) > 0 && retiro && retiro.enLiberacion > 0 && !hayPorLiquidar && (
                 <p className="mt-2 text-sm opacity-95">
                   Retirable ahora: <strong>${retiro.disponible.toLocaleString('es-AR')}</strong> · ${retiro.enLiberacion.toLocaleString('es-AR')} en espera{retiro.proxima ? ` (la próxima fecha: ${fechaCorta(retiro.proxima)})` : ''}: en «Retiros» ves qué le falta a cada importe.
                 </p>
