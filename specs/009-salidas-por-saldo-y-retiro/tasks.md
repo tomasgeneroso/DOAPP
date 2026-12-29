@@ -411,6 +411,11 @@ El cierre de 009 está confirmado, pero el QA en staging encontró fallas. Van c
 
 - [ ] **T35 — La lectura que falla en Saldo en staging** · falta saber qué pedido devolvió 5xx
   - Se busca en el registro de fallas del panel (las fallas de la pantalla llegan por `/api/salud/falla`) o en el registro del servidor; con eso se reproduce en una prueba y se arregla.
+  - **Avance (2026-12-29) — bloqueada, falta el registro del servidor de staging**:
+    - El registro de fallas del panel no sirve para esto: `/api/salud/falla` guarda solo el NOMBRE de la parte (a propósito, sin datos), no qué pedido falló.
+    - La pantalla hace tres lecturas: `/api/balance`, `/api/balance/summary` y `/api/balance/transactions` (con cada pestaña). El desglose de cada cobro ya está protegido (si falla da `null`, no 500), y la política de RLS usa `current_setting(…, true)` (sin contexto no tira error).
+    - Prueba nueva `saldoConDatosRaros009`: una cuenta con lo raro de staging (devolución repetida, pago verificado sin contrato, cobro `fueraDelSaldo`, cobro de un contrato cancelado, a favor pendiente de una publicación que no existe con una fecha inválida, bonus vacío): las 6 lecturas dan 200. No se reproduce acá.
+    - Lo que necesita el dueño en el servidor de staging: `pm2 logs doapp-staging --lines 5000 --nostream | grep -E "Error fetching (balance|transactions)|Error al obtener"` alrededor de la hora del QA. Con esa línea se reproduce y se arregla.
 
 ## Orden de ejecución
 
