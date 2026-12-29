@@ -4,6 +4,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useSocket } from '../../hooks/useSocket';
 import { useState, useEffect, useCallback } from 'react';
 import { get } from '../../services/api';
+import { retiroEnElPanel } from '../../utils/retiroDelSaldo';
 import {
   Banknote,
   Clock,
@@ -21,7 +22,8 @@ interface WithdrawalRequest {
   id: string;
   amount: number;
   status: string;
-  cbu: string;
+  bankingInfo?: Record<string, any>;
+  metadata?: Record<string, any>;
   createdAt: string;
   user?: {
     name: string;
@@ -123,10 +125,6 @@ export default function AdminWithdrawals() {
     }
   };
 
-  const formatCBU = (cbu: string) => {
-    if (!cbu) return 'Sin CBU';
-    return `${cbu.slice(0, 4)}...${cbu.slice(-4)}`;
-  };
 
   return (
     <ScrollView
@@ -176,6 +174,7 @@ export default function AdminWithdrawals() {
       ) : (
         withdrawals.map((withdrawal) => {
           const StatusIcon = getStatusIcon(withdrawal.status);
+          const panel = retiroEnElPanel(withdrawal);
           return (
             <TouchableOpacity
               key={withdrawal.id}
@@ -206,10 +205,19 @@ export default function AdminWithdrawals() {
                 </View>
                 <View style={styles.detailRow}>
                   <CreditCard size={14} color={colors.textSecondary} />
-                  <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                    CBU: {formatCBU(withdrawal.cbu)}
+                  <Text style={[styles.detailText, { color: colors.textSecondary, flex: 1 }]} selectable testID="destino-del-retiro">
+                    {panel.titular ? `${panel.titular} · ` : ''}{panel.destino}
                   </Text>
                 </View>
+                {panel.cuentaNueva && (
+                  <Text style={[styles.detailText, { color: '#b45309' }]}>Cuenta nueva (todavía no estaba en el perfil)</Text>
+                )}
+                {panel.descuentos.map((d) => (
+                  <Text key={d} style={[styles.detailText, { color: colors.textSecondary }]}>{d}</Text>
+                ))}
+                <Text style={[styles.detailText, { color: colors.text?.primary ?? colors.textSecondary, fontWeight: '700' }]} testID="a-transferir">
+                  A transferir: {panel.transferir}
+                </Text>
               </View>
 
               <View style={styles.withdrawalFooter}>

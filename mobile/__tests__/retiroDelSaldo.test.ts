@@ -1,4 +1,4 @@
-import { confirmacionDelRetiro, cuerpoDelRetiro, problemaDelFormulario, resumenDelRetiro, type DatosDelRetiro } from '../utils/retiroDelSaldo';
+import { retiroEnElPanel, confirmacionDelRetiro, cuerpoDelRetiro, problemaDelFormulario, resumenDelRetiro, type DatosDelRetiro } from '../utils/retiroDelSaldo';
 
 const vacio: DatosDelRetiro = { accountHolder: '', bankName: '', cbu: '', alias: '', red: '', direccion: '', guardarEnPerfil: true };
 
@@ -48,5 +48,20 @@ describe('spec 009 T28c · el retiro del saldo en la app', () => {
     expect(binance.mensaje).toContain('Recibís: 9 USDT');
     expect(binance.boton).toBe('Retirar 9 USDT');
     expect(confirmacionDelRetiro({ message: 'Saldo de una publicación.' }).boton).toBe('Retirar igual');
+  });
+});
+
+describe('spec 009 T28d · el retiro en el panel de la app', () => {
+  it('muestra el destino de bankingInfo (antes leía un `cbu` que el servidor no manda), la comisión y lo que se transfiere', () => {
+    const banco = retiroEnElPanel({ amount: 9880, bankingInfo: { accountHolder: 'Ana', bankName: 'Galicia', cbu: '0'.repeat(22) }, metadata: { comisionTransferencia: 120, destinoNuevo: true } });
+    expect(banco.destino).toBe(`Galicia — ${'0'.repeat(22)}`);
+    expect(banco.titular).toBe('Ana');
+    expect(banco.descuentos).toEqual(['Comisión de transferencia: $120']);
+    expect(banco.transferir).toBe('$9.880');
+    expect(banco.cuentaNueva).toBe(true);
+    const usdt = retiroEnElPanel({ amount: 13500, bankingInfo: { binance: { red: 'TRX', direccion: 'Tabc' } }, metadata: { binance: { nombreDeLaRed: 'Tron (TRC20)', netoUsdt: 9 } } });
+    expect(usdt.destino).toBe('USDT · Tron (TRC20) · Tabc');
+    expect(usdt.transferir).toBe('$13.500 = 9 USDT');
+    expect(retiroEnElPanel({ amount: 1 }).destino).toBe('Sin destino');
   });
 });

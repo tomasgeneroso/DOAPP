@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useEventoEnVivo, useRecargaJuntada } from '../../hooks/useSocket';
+import { PAGO_TRABAJADOR_RETENCION_DIAS } from '../../../shared/constants/policies';
 import {
   View,
   Text,
@@ -182,7 +183,7 @@ export default function ContractDetailScreen() {
             try {
               const response = await confirmContract(id!);
               if (response.success) {
-                Alert.alert('Completado', 'Contrato completado. El pago ha sido liberado.');
+                Alert.alert('Completado', `Contrato completado. Lo cobrado entra al saldo de DOAPP de quien hizo el trabajo y se liquida pasados ${PAGO_TRABAJADOR_RETENCION_DIAS} días de reclamo desde la fecha de fin.`);
                 fetchContract();
               } else {
                 Alert.alert('Error', response.message || 'No se pudo confirmar');
@@ -545,9 +546,9 @@ export default function ContractDetailScreen() {
                 {contract.paymentStatus === 'pending_verification'
                   ? 'Pago recibido: un administrador lo verifica'
                   : contract.paymentStatus === 'held_escrow' || contract.paymentStatus === 'escrow'
-                  ? 'Retenido en escrow'
+                  ? 'Pagado: DOAPP lo guarda hasta que termine el trabajo'
                   : contract.paymentStatus === 'released'
-                  ? 'Liberado'
+                  ? 'En el saldo de quien hizo el trabajo'
                   : contract.paymentStatus === 'completed'
                   ? 'Pagado'
                   : contract.paymentStatus === 'pending'

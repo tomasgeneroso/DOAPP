@@ -119,3 +119,27 @@ export function confirmacionDelRetiro(r: any): { titulo: string; mensaje: string
       : 'Retirar igual',
   };
 }
+
+/**
+ * Spec 009, T28d: cómo lee un retiro el panel de la app (lo mismo que `client/pages/admin/AdminWithdrawalManager.tsx`): adónde va, lo que sale del
+ * saldo, lo que se descuenta y lo que hay que transferir (en USDT si es a Binance). El servidor guarda el destino en `bankingInfo` y los números en
+ * `metadata`.
+ */
+export function retiroEnElPanel(w: any): { destino: string; titular: string; transferir: string; descuentos: string[]; cuentaNueva: boolean } {
+  const bi = w?.bankingInfo ?? {};
+  const md = w?.metadata ?? {};
+  const binance = bi.binance;
+  const destino = binance
+    ? `USDT · ${md.binance?.nombreDeLaRed || binance.red} · ${binance.direccion}`
+    : [bi.bankName, [bi.lemonTag, bi.alias, bi.cbu].filter(Boolean).join(' · ')].filter(Boolean).join(' — ') || 'Sin destino';
+  const descuentos: string[] = [];
+  if (Number(md.retencion) > 0) descuentos.push(`Retención: ${pesos(Number(md.retencion))}`);
+  if (Number(md.comisionTransferencia) > 0) descuentos.push(`Comisión de transferencia: ${pesos(Number(md.comisionTransferencia))}`);
+  return {
+    destino,
+    titular: bi.accountHolder || '',
+    transferir: `${pesos(Number(w?.amount))}${md.binance?.netoUsdt !== undefined ? ` = ${md.binance.netoUsdt} USDT` : ''}`,
+    descuentos,
+    cuentaNueva: !!md.destinoNuevo,
+  };
+}
