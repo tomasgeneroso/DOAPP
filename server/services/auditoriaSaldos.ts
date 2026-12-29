@@ -105,7 +105,9 @@ export async function auditarSaldos(): Promise<ResultadoAuditoria> {
 
   for (const a of asientos as any[]) {
     const uid = String(a.userId);
-    if (a.status === 'completed') {
+    // Un asiento `fueraDelSaldo` es historial de lo que el equipo pagó por transferencia (antes de 009): no movió el saldo, así que no va al libro
+    // (spec 009, T30; es la misma regla del modelo y de controlesDeDinero).
+    if (a.status === 'completed' && (a.metadata || {}).fueraDelSaldo !== true) {
       porUsuario.set(uid, r2((porUsuario.get(uid) || 0) + (Number(a.amount) || 0)));
     } else if (a.status === 'pending' && a.type === 'refund') {
       pendientes.push(a);

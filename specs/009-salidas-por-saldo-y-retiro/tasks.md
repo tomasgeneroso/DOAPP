@@ -373,6 +373,39 @@ Comandos de verificación de uso común:
     - Arreglo: la prueba acepta la fecha opcional y pide «(hora de Argentina)». No cambia el servidor.
     - **Verificación**: la prueba sola a las 21:5x de Argentina, que con la expresión vieja falla y con la nueva pasa; la suite del archivo entera; el CI de staging.
 
+## Después del cierre: QA de staging del 2026-12-29 (informe de ChatGPT, dictamen «no promover»)
+
+El cierre de 009 está confirmado, pero el QA en staging encontró fallas. Van como tareas nuevas, con una verificación y un commit cada una; después se repite el QA. Clasificación de cada hallazgo:
+
+| Hallazgo del QA | Qué es | Tarea |
+|---|---|---|
+| P0-01: 2 saldos no coinciden con el libro (−$100.671 y −$10.377) | **falla de la auditoría**: suma los asientos `fueraDelSaldo` (lo pagado a mano por transferencia antes de 009), que el modelo, los controles de dinero y el panel excluyen. Probablemente son esos dos | T30 |
+| P0-02: devolución duplicada de e1e6ff8e ($20.000 sobre $10.560,99) | dato viejo de staging (la doble devolución se corrigió en 008, T18i); la corrección existe en el panel | decisión del dueño |
+| P0-03: 6 pagos con aprobación propia | el dueño puede aprobar sus propios pagos y queda marcado (los demás administradores no pueden: `aprobacionDePagoPropio`). Son los pagos de prueba del dueño | decisión del dueño |
+| P1-01: el dashboard dice «Saldo disponible $2.000» y Saldo dice $0 | el dashboard muestra el saldo **total** (con lo que falta liquidar) con el rótulo «disponible» | T32 |
+| P1-01: «No pudimos cargar una parte de la pantalla» en Saldo | una lectura del servidor falló (5xx) en staging; falta saber cuál | T35 |
+| P1-02: 5be32644 verificado sin contrato, «listo para pagar al trabajador» | dato viejo (antes de T18s); «Crear el contrato» lo arregla (ruta `concretar-cotizacion`, viva en 009). El rótulo es del camino viejo | T33 (rótulo) y decisión del dueño (dato) |
+| P1-03: fin 25/12 y «se puede retirar el 02/01» | es la regla de R10: lo más tarde entre la confirmación (26/12) + 7 y el fin (25/12) + 7. Lo que falta es que el saldo diga «a liquidar» con la fecha en vez de «Acreditado en tu saldo» | T31 |
+| P2-01: textos viejos («te lo paga DOAPP», «se transfiere a tu cuenta», «o te los devolvemos») | textos que T18 no alcanzó | T31 y T33 |
+| P2-02: las estrellas de la reseña cortadas en 390 px | la columna del rótulo mide 176 px fijos | T34 |
+| P2-02: la reseña obligatoria tapa la pantalla de retiros | así se pidió (la reseña es obligatoria) | sin cambio |
+| C2: el contrato de d4051b74 muestra $1.000 | dato viejo: el aumento se aprobó sin aplicar antes del arreglo de 25b (T18r) | decisión del dueño |
+
+- [x] **T30 — La auditoría de saldos excluye los asientos `fueraDelSaldo`** · `server/services/auditoriaSaldos.ts`
+  - **Verificación**: integración: un usuario con un cobro `fueraDelSaldo` y su saldo en cero no da hallazgo (con el código anterior sí); una diferencia real sigue dando hallazgo.
+  - **Resultado (2026-12-29)**: `auditoriaFueraDelSaldo009` (nueva): con el código anterior 1/2 (el cobro pagado a mano daba «el saldo no coincide con el libro»), con el arreglo 2/2. Las 9 suites que usan la auditoría: 67/67. Tipos y lint sin errores. **En staging falta ver** si los 2 hallazgos del invariante 1 desaparecen (se ve al desplegar).
+- [ ] **T31 — El estado de un cobro dice «a liquidar» con su fecha** · `shared/pagos/cobroEnEspera.ts` (`estadoDelCobro`)
+  - Con `metadata.disponibleDesde` futuro: «En tu saldo · se liquida el DD/MM»; ya liquidado: «Liquidado en tu saldo»; sin acreditar: «Pendiente de acreditar» (no «te lo paga DOAPP»).
+  - **Verificación**: unitarias de `estadoDelCobro`.
+- [ ] **T32 — El dashboard separa el saldo del disponible** · `client/pages/Dashboard.tsx`
+  - **Verificación**: navegador: con plata a liquidar, el dashboard dice «Tu saldo» y «Disponible para usar o retirar» con el mismo número que Saldo.
+- [ ] **T33 — Textos viejos** · `client/components/auth/AuthHero.tsx`, `client/pages/BalancePage.tsx` y `client/i18n/locales/*.json` (`fastPaymentsDesc`), `shared/admin/resumenDePublicacion.ts` y la app (`confirmed_for_payout`)
+  - **Verificación**: prueba que busca esos textos en `client`, `shared` y `mobile` y no encuentra ninguno.
+- [ ] **T34 — La reseña en el celular** · `client/components/user/PostWorkRatingModal.tsx`
+  - **Verificación**: navegador en 390 × 844: las 5 estrellas de cada fila se ven enteras.
+- [ ] **T35 — La lectura que falla en Saldo en staging** · falta saber qué pedido devolvió 5xx
+  - Se busca en el registro de fallas del panel (las fallas de la pantalla llegan por `/api/salud/falla`) o en el registro del servidor; con eso se reproduce en una prueba y se arregla.
+
 ## Orden de ejecución
 
 - **A** (T1 → T2 → T3 → T4 → T5): todo lo demás calcula fechas desde acá.
