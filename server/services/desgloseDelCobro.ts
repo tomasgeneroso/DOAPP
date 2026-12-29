@@ -50,7 +50,8 @@ export async function desgloseDelCobro(contrato: ContratoParaElDesglose, movimie
       const pago = await pagoQueRespalda(contrato as any);
       const monto = montoParaElTrabajador(contrato as any, pago as any);
       const estado = registro ? estadoDelCobro(registro) : null;
-      const situacion: SituacionDelRegistro = estado ? estado.clave : 'sin_registro';
+      // «A liquidar» ya está registrado en el saldo (spec 009, T31): para el desglose es lo mismo que acreditado.
+      const situacion: SituacionDelRegistro = estado ? (estado.clave === 'a_liquidar' ? 'en_tu_saldo' : estado.clave) : 'sin_registro';
       return armarDesgloseDelCobro({
         parte: monto.bruto,
         devueltoAQuienContrato: monto.devueltoAlCliente,

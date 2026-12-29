@@ -387,7 +387,7 @@ export default function BalancePage() {
                           </p>
                           <div className="flex items-center gap-2 mt-1 flex-wrap">
                             {estadoDelCobro(transaction as any) ? (
-                              <span data-testid="estado-del-cobro" className={`px-2 py-0.5 rounded text-xs font-medium ${estadoDelCobro(transaction as any)!.clave === 'pendiente' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200'}`}>
+                              <span data-testid="estado-del-cobro" className={`px-2 py-0.5 rounded text-xs font-medium ${estadoDelCobro(transaction as any)!.clave === 'pendiente' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : estadoDelCobro(transaction as any)!.clave === 'a_liquidar' ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200' : 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200'}`}>
                                 {estadoDelCobro(transaction as any)!.rotulo}
                               </span>
                             ) : (

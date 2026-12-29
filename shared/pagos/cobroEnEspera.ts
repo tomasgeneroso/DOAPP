@@ -103,15 +103,24 @@ const esUnCobro = (m: MovimientoDelHistorial): boolean => m.type === 'payment' &
 /** ¿Este movimiento cambió el saldo? Uno pendiente todavía no, y uno pagado por transferencia a la cuenta de la persona nunca pasa por el saldo. */
 export const cambiaElSaldo = (m: MovimientoDelHistorial): boolean => m.status === 'completed' && m.metadata?.fueraDelSaldo !== true;
 
-export type EstadoDeUnCobro = 'pendiente' | 'pagado_a_tu_cuenta' | 'en_tu_saldo';
+export type EstadoDeUnCobro = 'pendiente' | 'pagado_a_tu_cuenta' | 'a_liquidar' | 'en_tu_saldo';
 
-/** El MISMO movimiento cambia de estado: primero «pendiente» y después pagado o acreditado. `null` si no es un cobro por un trabajo. */
-export function estadoDelCobro(m: MovimientoDelHistorial): { clave: EstadoDeUnCobro; rotulo: string } | null {
+/**
+ * El MISMO movimiento cambia de estado: primero «pendiente» y después pagado o acreditado. `null` si no es un cobro por un trabajo.
+ *
+ * Spec 009, T31 (QA de staging del 2026-12-29): acreditado en el saldo no es lo mismo que liquidado. Mientras no llega `metadata.disponibleDesde`
+ * dice «a liquidar» con la fecha (los mismos textos que `plazosDeLaGarantia`); antes decía «Acreditado en tu saldo» y la persona no sabía por qué
+ * no lo podía retirar. Lo pendiente ya no dice «te lo paga DOAPP»: desde 009 todo entra al saldo.
+ */
+export function estadoDelCobro(m: MovimientoDelHistorial, ahora: Date = new Date()): { clave: EstadoDeUnCobro; rotulo: string } | null {
   if (!esUnCobro(m)) return null;
-  if (m.status !== 'completed') return { clave: 'pendiente', rotulo: 'Pendiente: te lo paga DOAPP' };
-  return m.metadata?.fueraDelSaldo === true
-    ? { clave: 'pagado_a_tu_cuenta', rotulo: 'Pagado por DOAPP a tu cuenta' }
-    : { clave: 'en_tu_saldo', rotulo: 'Acreditado en tu saldo' };
+  if (m.status !== 'completed') return { clave: 'pendiente', rotulo: 'Pendiente de acreditar en tu saldo' };
+  if (m.metadata?.fueraDelSaldo === true) return { clave: 'pagado_a_tu_cuenta', rotulo: 'Pagado por DOAPP a tu cuenta' };
+  const desde = m.metadata?.disponibleDesde ? new Date(m.metadata.disponibleDesde) : null;
+  if (desde && !Number.isNaN(desde.getTime()) && desde.getTime() > ahora.getTime()) {
+    return { clave: 'a_liquidar', rotulo: `Acreditado en tu saldo — se liquida el ${desde.toLocaleDateString('es-AR')}` };
+  }
+  return { clave: 'en_tu_saldo', rotulo: 'Liquidado en tu saldo: lo podés usar o retirar' };
 }
 
 /** El texto del movimiento sin el estado escrito adentro (los viejos decían «Pago pendiente…» aun después de pagados, o mostraban el id del contrato). */

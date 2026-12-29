@@ -44,7 +44,7 @@ describe('auditoría: el libro no suma lo pagado por fuera del saldo (invariante
 
   it('una diferencia real sigue siendo un hallazgo', async () => {
     const { acreditarSaldo } = await import('../../server/services/quotePayment.js');
-    await acreditarSaldo(String(otro.id), 3000, 'Saldo de prueba', { tipo: 'adjustment', metadata: { origen: 'prueba' } });
+    await acreditarSaldo(String(otro.id), 3000, 'Saldo de prueba', { metadata: { origen: 'prueba' } });
     await User.update({ balanceArs: 5000 } as any, { where: { id: otro.id } });
     const h = (await auditarSaldos()).hallazgos.filter((x) => x.invariante === 1 && x.userId === String(otro.id));
     expect(h).toHaveLength(1);

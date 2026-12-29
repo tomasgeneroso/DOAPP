@@ -76,7 +76,7 @@ test('chats cerrados, avisos del equipo, presupuesto desde el menú, un solo cob
     );
   }
   await page.goto('/balance');
-  await expect(page.getByText('Pendiente: te lo paga DOAPP')).toHaveCount(1);
+  await expect(page.getByText('Pendiente de acreditar en tu saldo')).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('saldo.png'), fullPage: true });
 
   // ── Un trabajo terminado: primero se ofrece compartir; ya compartido, se enlaza ──

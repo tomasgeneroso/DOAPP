@@ -690,7 +690,7 @@ export default function BalanceScreen() {
                       {formatDate(tx.createdAt)}
                     </Text>
                     {estadoDelCobro(tx as any) && (
-                      <Text style={[styles.txDate, { color: estadoDelCobro(tx as any)!.clave === 'pendiente' ? colors.warning[600] : colors.success[600] }]}>
+                      <Text style={[styles.txDate, { color: estadoDelCobro(tx as any)!.clave === 'pendiente' ? colors.warning[600] : estadoDelCobro(tx as any)!.clave === 'a_liquidar' ? colors.primary[600] : colors.success[600] }]}>
                         {estadoDelCobro(tx as any)!.rotulo}
                       </Text>
                     )}
